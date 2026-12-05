@@ -1,0 +1,49 @@
+# Orb — shared brief for research and implementation agents
+
+Orb is an AstraFoundry project: a **full-duplex, real-time voice super agent** that runs on the user's Mac.
+
+## What Orb is
+
+- **One agent, many hands.** Orb is a single conversational agent the user talks to. It does not replace the
+  user's coding agents (Claude Code, Codex, Cursor Agent, Gemini CLI, Antigravity `agy`, opencode, Kimi, Qwen …);
+  it **mounts** them. Orb opens and drives sessions on those local agents over the
+  **Agent Client Protocol (ACP)**, so the user never has to juggle sessions across agents again. Orb remembers
+  which session is doing what, routes follow-ups to the right one, and reports back by voice.
+- **Full duplex.** The user can talk over Orb at any time (barge-in), Orb can backchannel, and Orb keeps talking
+  while slow work (an ACP session, a browser task) runs in the background — "fast talker, slow thinker".
+- **Skill-ifies apps.** Orb can turn a website or an Electron app into a reusable skill / CLI command
+  (ideas from Hermes Agent's self-authored skills and jackwener/OpenCLI), then call it later.
+- **Proactive.** Like Muse, Orb pushes a feed of things worth the user's attention (session finished, PR
+  review needed, a page it watches changed, a daily brief). It **configures its own triggers** (cron, file
+  watch, session-finished, webhook) and **borrows configuration from the user's other agents** (MCP servers,
+  skills, rules from `~/.claude`, `~/.codex`, `~/.cursor`, `~/.gemini`, …) and registers them for itself.
+- **Not** a Grok-Bot-style chat persona with its own isolated tools. Orb's identity is "the single place you
+  talk to, which drives the agents you already use".
+
+## Phase 1 scope (now)
+
+Local only, single Mac, single user. Cross-device is a later phase: a cloud "steward" agent will mount the
+on-device agents, like Cursor projects. Design so that the local agent runtime could later be mounted remotely
+(clean transport boundary), but do not build the cloud part.
+
+## Repository conventions
+
+- Repo: `/Users/steven/code/orb` (AstraFoundry agentic-coding template). Read `AGENTS.md` and `docs/`.
+- Frontend: Feature-Sliced Design, React + `@astrafoundry/design` (Sunbeam). **Research and backend agents
+  must never edit anything under `frontend/`.**
+- Backend: DDD layers (`domain`, `application`, `infrastructure`, `interfaces`).
+- Research output goes to `docs/research/<topic>.md`, written in English, with links to sources and a clear
+  "Recommendation for Orb" section. Facts must be checked against the real repos/docs (use `gh`, web, deepwiki,
+  context7, REA for closed binaries) — do not answer from memory. Date today: 2026-12-06.
+
+## Machine facts
+
+- macOS on Apple silicon, Node 24, pnpm, bun, uv, Python 3, ffmpeg, `say`.
+- Local ACP-capable agents on PATH: `cursor-agent acp`, `agy acp`, `claude-code-acp`, `codex-acp`,
+  `gemini` (ACP flag), `opencode`, `kimi`, `qwen`, `claude`, `grok`.
+- Installed closed apps worth reverse engineering with REA: `/Applications/Grok Bot.app`, `/Applications/Lody.app`
+  (both Electron).
+- No OpenAI / Gemini API key in the environment. A DeepSeek API key exists in the macOS keychain
+  (service `codex-deepseek-api-key`, account `steven`). HF cache has `mlx-community/whisper-large-v3-turbo`.
+  Arion (`~/code/Arion`) ships on-device Qwen3-ASR via speech.cpp; its models live in
+  `~/Library/Application Support/Arion/models`.
