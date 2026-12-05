@@ -1,0 +1,166 @@
+// Package theme resolves Orb's semantic tokens from Sunbeam, AstraFoundry's
+// design system (github.com/AstraFoundry/design/packages/mygo/sunbeam): warm
+// ink neutrals, one yellow, flat chrome and raised floating layers. Views use
+// these tokens only; no view picks a physical color. Orb adds one color
+// Sunbeam has no token for: the warning orange for something waiting on the
+// user.
+package theme
+
+import (
+	"time"
+
+	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
+	"github.com/egoist/mygo/ui"
+)
+
+// Type scale in DIPs. Steps are at least 1.15× apart, so hierarchy comes
+// from size and weight, not from shades of gray.
+const (
+	Hero    = 40 // Fraunces, the one display line of a screen
+	Display = 28
+	Title   = 20
+	Lead    = 17 // Orb's spoken reply
+	Heading = 15
+	Body    = 13
+	Caption = 11.5
+)
+
+// Display and text families. Fraunces and IBM Plex Sans are Sunbeam's faces;
+// the system face stands in where they are not installed.
+const (
+	DisplayFont = "Fraunces"
+	MonoFont    = "JetBrains Mono"
+)
+
+// Radii, from Sunbeam. Nested corners are computed (inner = outer − inset).
+const (
+	RadiusXS      = sunbeam.RadiusXS
+	RadiusSM      = sunbeam.RadiusSM
+	RadiusMD      = sunbeam.RadiusMD
+	RadiusControl = sunbeam.RadiusLG
+	RadiusCard    = sunbeam.RadiusXL
+	RadiusTile    = sunbeam.RadiusTile
+	RadiusPill    = sunbeam.RadiusFull
+)
+
+// Spacing by relationship: tight inside a group, generous between groups.
+const (
+	GapTight   = 4
+	GapRelated = 8
+	GapGroup   = 28
+	Gutter     = 24
+)
+
+// Window geometry.
+const (
+	SidebarWidth = 248
+	FeedWidth    = 340
+	TitleBar     = 44 // the hidden title bar's height, where the traffic lights sit
+)
+
+var (
+	warningLight = ui.Hex("#e6780a")
+	warningDark  = ui.Hex("#f29233")
+)
+
+// Tokens are semantic colors resolved for the current appearance.
+type Tokens struct {
+	Dark bool
+
+	Canvas   ui.Color // the window's ground
+	Sidebar  ui.Color // the flat sidebar's ground
+	Card     ui.Color // grouped surfaces on the canvas
+	Border   ui.Color // edges of cards and controls
+	Hairline ui.Color // dividers inside a card
+	Text     ui.Color
+	Muted    ui.Color
+	Faint    ui.Color
+	Subtle   ui.Color // quiet fills: wells, keycaps, inline code
+
+	Accent     ui.Color // yellow: the one primary action, the awake Orb
+	AccentText ui.Color // ink on yellow
+	AccentSoft ui.Color // yellow wash for a selected or highlighted row
+	AccentInk  ui.Color // the accent as a line or text on a surface
+
+	Success ui.Color
+	Danger  ui.Color
+	Warning ui.Color // something waits on the user
+	Info    ui.Color
+
+	Scrim     ui.Color // shadows and halos, keyed off ink-900
+	FlatFace  ui.Color
+	FlatHover ui.Color
+
+	// Orb figure colors.
+	OrbPaper ui.Color // the sleeping Orb and the moons: paper
+	OrbShade ui.Color // the paper's turned-away side
+	OrbLit   ui.Color // the awake Orb: yellow 500
+	OrbDeep  ui.Color // the yellow's shade: yellow 700
+}
+
+// Resolve returns the tokens of c's current appearance.
+func Resolve(c *ui.Context) Tokens {
+	dark := c.Theme() != nil && c.Theme().Dark
+	p := sunbeam.Light()
+	if dark {
+		p = sunbeam.Dark()
+	}
+	t := Tokens{
+		Dark:       dark,
+		Canvas:     p.Background,
+		Sidebar:    p.Background.Mix(p.Foreground, 0.025),
+		Card:       p.Card,
+		Border:     p.Border,
+		Hairline:   p.Border.Mix(p.Card, 0.5),
+		Text:       p.Foreground,
+		Muted:      p.MutedForeground,
+		Faint:      p.Faint,
+		Subtle:     p.Muted,
+		Accent:     p.Primary,
+		AccentText: p.PrimaryForeground,
+		AccentSoft: p.Accent,
+		AccentInk:  p.AccentForeground,
+		Success:    p.Success,
+		Danger:     p.Danger,
+		Warning:    warningLight,
+		Info:       p.Info,
+		Scrim:      p.Scrim,
+		FlatFace:   p.FlatFace,
+		FlatHover:  p.FlatFaceHover,
+		OrbPaper:   sunbeam.Ink50,
+		OrbShade:   sunbeam.Ink300,
+		OrbLit:     sunbeam.Yellow500,
+		OrbDeep:    sunbeam.Yellow700,
+	}
+	if dark {
+		t.Warning = warningDark
+		t.Sidebar = p.Background.Mix(p.Foreground, 0.035)
+		t.OrbPaper = sunbeam.Ink200
+		t.OrbShade = sunbeam.Ink600
+	}
+	return t
+}
+
+// Apply themes the window with Sunbeam and returns the tokens. Call it first
+// in every root view.
+func Apply(c *ui.Context) Tokens {
+	sunbeam.Use(c)
+	return Resolve(c)
+}
+
+// Motion curves and durations, from Sunbeam.
+var (
+	EaseOut    = ui.CubicBezier(0.22, 1, 0.36, 1)
+	EaseSpring = ui.CubicBezier(0.34, 1.4, 0.64, 1)
+	EaseInOut  = ui.CubicBezier(0.65, 0, 0.35, 1)
+	EaseDrawer = ui.CubicBezier(0.32, 0.72, 0, 1)
+
+	// Page moves a page in when the route changes.
+	Page = ui.Animation{Duration: 320 * time.Millisecond, Ease: EaseOut}
+	// Appear brings small things in: chips, cards, bubbles.
+	Appear = ui.Animation{Duration: 360 * time.Millisecond, Ease: EaseSpring}
+	// Settle moves something already on screen to a new shape.
+	Settle = ui.Animation{Duration: 240 * time.Millisecond, Ease: EaseInOut}
+	// Quick answers input: hover and press.
+	Quick = ui.Animation{Duration: 120 * time.Millisecond, Ease: EaseOut}
+)
