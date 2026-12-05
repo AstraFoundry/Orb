@@ -1,0 +1,147 @@
+// Package application holds Orb's use cases. Its facade (Orb) is the only
+// thing the native UI talks to: an observable State snapshot plus actions.
+// Infrastructure plugs in through the ports in ports.go.
+package application
+
+import (
+	"time"
+
+	"orb.local/core/domain"
+)
+
+// State is an immutable snapshot of everything the UI shows. The facade
+// returns a fresh copy from Snapshot; slices in it must not be mutated.
+type State struct {
+	Voice domain.Voice
+	// Conversation holds the most recent turns, oldest first (at most ~200).
+	Conversation []domain.Turn
+	Agents       []domain.Agent
+	// Sessions, most recently updated first.
+	Sessions []domain.Session
+	// Feed holds unresolved items, newest first.
+	Feed     []domain.FeedItem
+	Triggers []domain.Trigger
+	Skills   []domain.Skill
+	// Borrowables is the last scan of other agents' configuration.
+	Borrowables []domain.Borrowable
+	Facts       []domain.Fact
+	Settings    Settings
+	Health      Health
+	// Onboarded is set once the user finished first-run setup.
+	Onboarded bool
+}
+
+// Language is the interface and speech language.
+type Language string
+
+const (
+	English           Language = "en"
+	SimplifiedChinese Language = "zh-Hans"
+)
+
+// Proactivity is how freely Orb pushes and speaks unprompted.
+type Proactivity string
+
+const (
+	// Quiet: feed only; Orb never speaks unprompted.
+	Quiet Proactivity = "quiet"
+	// Balanced: Orb speaks urgent items and finished sessions when idle.
+	Balanced Proactivity = "balanced"
+	// Eager: Orb also offers suggestions aloud and sets up triggers on its own.
+	Eager Proactivity = "eager"
+)
+
+// ApprovalPolicy is how agent permission requests are handled.
+type ApprovalPolicy string
+
+const (
+	// AskAlways asks the user for every request.
+	AskAlways ApprovalPolicy = "ask"
+	// AllowReads lets read-only tool kinds (read, search, fetch, think) through and asks for the rest.
+	AllowReads ApprovalPolicy = "allow-reads"
+)
+
+// BrainProvider selects the language model behind Orb.
+type BrainProvider string
+
+const (
+	// BrainDeepSeek uses DeepSeek's OpenAI-compatible API (key from the keychain).
+	BrainDeepSeek BrainProvider = "deepseek"
+	// BrainOpenAICompatible uses any OpenAI-compatible endpoint the user configured.
+	BrainOpenAICompatible BrainProvider = "openai-compatible"
+	// BrainLocal runs the on-device model (Qwen 3.5 2B via llama.cpp).
+	BrainLocal BrainProvider = "local"
+)
+
+// Settings are the user's preferences.
+type Settings struct {
+	Language    Language
+	Proactivity Proactivity
+	Approval    ApprovalPolicy
+	// Workspace is the default directory sessions open in.
+	Workspace string
+	Brain     BrainProvider
+	// BrainModel and BrainBaseURL apply to API brains.
+	BrainModel   string
+	BrainBaseURL string
+	// Voice names the speaking voice.
+	Voice string
+	// HoldToTalk is a key that opens the microphone while held, in addition to the
+	// always-listening mode ("" for none).
+	HoldToTalk string
+	// QuietFrom and QuietUntil bound hours in which Orb never speaks unprompted
+	// (local time, "22:00" / "08:00"; empty for none).
+	QuietFrom  string
+	QuietUntil string
+}
+
+// Readiness is the state of one dependency.
+type Readiness string
+
+const (
+	NotReady    Readiness = "not-ready"
+	Preparing   Readiness = "preparing"
+	Ready       Readiness = "ready"
+	Unavailable Readiness = "unavailable"
+)
+
+// Dependency is one thing Orb needs, and its state.
+type Dependency struct {
+	State Readiness
+	// Detail is short and user-facing ("DeepSeek · deepseek-v4", "Downloading 42%").
+	Detail string
+	// Progress is 0–1 while State is Preparing and the work is measurable; -1 otherwise.
+	Progress float64
+}
+
+// Health is what Orb needs to hear, think and speak.
+type Health struct {
+	Microphone Dependency // permission and device
+	Hearing    Dependency // speech recognition
+	Brain      Dependency // language model
+	Voice      Dependency // speech synthesis
+	CheckedAt  time.Time
+}
+
+// Meter is the live sound level, read every frame by the UI. Bands are
+// magnitudes in 0–1, low to high frequency; Level is the overall loudness.
+type Meter struct {
+	Level float32
+	Bands [24]float32
+}
+
+// Levels are the live meters of both directions of the duplex loop.
+type Levels struct {
+	Mic     Meter // what the microphone hears (after echo cancellation)
+	Speaker Meter // what Orb is saying
+}
+
+// OpenSession asks a mounted agent to start a new session.
+type OpenSession struct {
+	Agent domain.AgentID
+	// Cwd defaults to Settings.Workspace.
+	Cwd string
+	// Prompt is the first message; Title defaults to a summary of it.
+	Prompt string
+	Title  string
+}
