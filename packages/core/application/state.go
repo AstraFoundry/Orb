@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"orb.local/core/domain"
+	"orb.local/core/task"
 )
 
 // State is an immutable snapshot of everything the UI shows. The facade
@@ -25,7 +26,14 @@ type State struct {
 	// Borrowables is the last scan of other agents' configuration.
 	Borrowables []domain.Borrowable
 	Facts       []domain.Fact
-	Settings    Settings
+	// Tasks are the work the user asked for, newest first: delivery receipts
+	// over agent sessions (ADR 007).
+	Tasks []task.Task
+	// Libraries are the memory libraries; Settings.MemoryLibrary is the active one.
+	Libraries []string
+	// Daemon is the always-on runtime's connection state, seen from the host.
+	Daemon   Dependency
+	Settings Settings
 	Health      Health
 	// Onboarded is set once the user finished first-run setup.
 	Onboarded bool
@@ -93,6 +101,17 @@ type Settings struct {
 	// (local time, "22:00" / "08:00"; empty for none).
 	QuietFrom  string
 	QuietUntil string
+
+	// Realtime selects the voice provider ("cascade", "openai", "dashscope",
+	// "gemini") and its model; providers with no key fall back to cascade.
+	Realtime      string
+	RealtimeModel string
+	// BrainProfile names the llm.Profile the Main Agent runs on (BYOK).
+	BrainProfile string
+	// Visual is how Orb sees the screen: "off", "on-demand" or "live".
+	Visual string
+	// MemoryLibrary is the active memory library.
+	MemoryLibrary string
 }
 
 // Readiness is the state of one dependency.

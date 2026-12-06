@@ -84,6 +84,12 @@ const (
 	TriggerWatchURL TriggerKind = "watch-url"
 	// TriggerWatchPath fires when files under a path change (Spec: path).
 	TriggerWatchPath TriggerKind = "watch-path"
+	// TriggerMonitorScreen fires when a visual condition holds on screen (Spec: the condition).
+	TriggerMonitorScreen TriggerKind = "monitor-screen"
+	// TriggerMonitorAudio fires when an audio condition holds (Spec: the condition).
+	TriggerMonitorAudio TriggerKind = "monitor-audio"
+	// TriggerReminder fires once at a time (Spec: RFC 3339 time).
+	TriggerReminder TriggerKind = "reminder"
 )
 
 // Trigger is an automation: when it fires, Orb carries out Instruction.
