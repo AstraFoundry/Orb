@@ -1,0 +1,411 @@
+// Package orbclient implements the desktop facade over the local daemon
+// connection. Like Qwen-Live-Harness's daemon-connection.ts, it rediscovers
+// the daemon on reconnect and waits for a fresh state before sending controls.
+package orbclient
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"orb.local/core/application"
+	"orb.local/core/protocol"
+)
+
+var errDisconnected = errors.New("Orb is connecting to its daemon.")
+
+type Options struct {
+	Dir string
+	// Start launches a detached daemon if no daemon can be reached.
+	Start    func() error
+	NewAudio func() application.AudioDuplex
+	Action   func(context.Context, protocol.Action) (any, error)
+	Logger   *slog.Logger
+}
+
+type Client struct {
+	opts   Options
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
+	first  chan struct{}
+	next   atomic.Uint64
+
+	mu     sync.Mutex
+	peer   *connection
+	state  application.State
+	levels application.Levels
+	subs   map[uint64]func()
+	listen *bool
+}
+
+type connection struct {
+	ctx     context.Context
+	conn    *websocket.Conn
+	pending map[string]chan protocol.Envelope
+	audio   hostAudio
+}
+
+var _ application.Orb = (*Client)(nil)
+
+func New(opts Options) *Client {
+	if opts.Logger == nil {
+		opts.Logger = slog.New(slog.DiscardHandler)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &Client{
+		opts: opts, ctx: ctx, cancel: cancel, done: make(chan struct{}),
+		first: make(chan struct{}), subs: make(map[uint64]func()),
+		state: application.State{Daemon: application.Dependency{State: application.Preparing, Progress: -1}},
+	}
+	go c.run()
+	return c
+}
+
+func (c *Client) WaitReady(ctx context.Context) error {
+	select {
+	case <-c.first:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.ctx.Done():
+		return errDisconnected
+	}
+}
+
+func (c *Client) Disconnect() {
+	c.cancel()
+	<-c.done
+}
+
+func (c *Client) Snapshot() application.State {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Snapshots are replaced atomically. Like the remote State, published
+	// slices belong to the snapshot and are read-only to callers.
+	return c.state
+}
+
+func (c *Client) Levels() application.Levels {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.levels
+}
+
+func (c *Client) Subscribe(fn func()) func() {
+	id := c.next.Add(1)
+	c.mu.Lock()
+	c.subs[id] = fn
+	c.mu.Unlock()
+	return func() {
+		c.mu.Lock()
+		delete(c.subs, id)
+		c.mu.Unlock()
+	}
+}
+
+func (c *Client) changed() {
+	c.mu.Lock()
+	callbacks := make([]func(), 0, len(c.subs))
+	for _, fn := range c.subs {
+		callbacks = append(callbacks, fn)
+	}
+	c.mu.Unlock()
+	for _, fn := range callbacks {
+		fn()
+	}
+}
+
+func (c *Client) run() {
+	defer close(c.done)
+	backoff := 100 * time.Millisecond
+	var lastStart time.Time
+	var reported bool
+	for c.ctx.Err() == nil {
+		err := c.connect()
+		if err != nil && c.ctx.Err() == nil {
+			if !reported {
+				c.opts.Logger.Warn("daemon connection unavailable", "err", err)
+				reported = true
+			}
+			// A live daemon can reject a lease or protocol version. Startup
+			// only follows discovery or transport failure before authentication.
+			var connectErr *unreachable
+			if c.opts.Start != nil && errors.As(err, &connectErr) && time.Since(lastStart) >= 5*time.Second {
+				lastStart = time.Now()
+				if err := c.opts.Start(); err != nil {
+					c.opts.Logger.Warn("daemon could not start", "err", err)
+				}
+			}
+		} else {
+			backoff = 100 * time.Millisecond
+			reported = false
+		}
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-time.After(backoff):
+			backoff = min(backoff*2, 2*time.Second)
+		}
+	}
+}
+
+type unreachable struct{ error }
+
+func (c *Client) connect() error {
+	endpoint, err := protocol.ReadEndpoint(c.opts.Dir)
+	if err != nil {
+		return &unreachable{err}
+	}
+	setup, cancelSetup := context.WithTimeout(c.ctx, 3*time.Second)
+	defer cancelSetup()
+	// The local endpoint must bypass proxy environment variables.
+	dial := websocket.DialOptions{HTTPClient: &http.Client{Transport: &http.Transport{}}}
+	conn, _, err := websocket.Dial(setup, endpoint.URL(), &dial)
+	if err != nil {
+		return &unreachable{err}
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(protocol.MaxMessage)
+	hello, err := protocol.Pack(protocol.Hello, "", protocol.Greeting{
+		Version: protocol.Version, Token: endpoint.Token, Client: "orb-desktop",
+		Capabilities: []string{protocol.CapabilityAudio, protocol.CapabilityReceipts, protocol.CapabilityActions},
+	})
+	if err != nil {
+		return err
+	}
+	if err := wsjson.Write(setup, conn, hello); err != nil {
+		return err
+	}
+	var welcome, snapshot protocol.Envelope
+	if err := wsjson.Read(setup, conn, &welcome); err != nil {
+		return err
+	}
+	greeting, err := protocol.Decode[protocol.Greeting](welcome)
+	if err != nil || welcome.Type != protocol.Welcome || greeting.Version != protocol.Version {
+		return fmt.Errorf("incompatible Orb daemon")
+	}
+	if err := wsjson.Read(setup, conn, &snapshot); err != nil {
+		return err
+	}
+	state, err := protocol.Decode[application.State](snapshot)
+	if err != nil || snapshot.Type != protocol.StateSnapshot {
+		return fmt.Errorf("missing initial Orb state")
+	}
+	cancelSetup()
+	ctx, cancel := context.WithCancel(c.ctx)
+	p := &connection{ctx: ctx, conn: conn, pending: make(map[string]chan protocol.Envelope)}
+	p.audio.peer = p
+	p.audio.newAudio = c.opts.NewAudio
+
+	c.mu.Lock()
+	c.peer = p
+	state.Daemon = application.Dependency{State: application.Ready, Progress: -1}
+	c.state = state
+	listen := c.listen
+	c.mu.Unlock()
+	if listen != nil {
+		// Preserve this host's explicit microphone selection across restart,
+		// before callers observe readiness.
+		if err := p.send(protocol.Command, c.id(), protocol.Call{Method: "listen", Args: protocol.Args{On: *listen}}); err != nil {
+			cancel()
+			c.mu.Lock()
+			if c.peer == p {
+				c.peer = nil
+			}
+			c.mu.Unlock()
+			return err
+		}
+	}
+	select {
+	case <-c.first:
+	default:
+		close(c.first)
+	}
+	c.changed()
+	var workers sync.WaitGroup
+	actions := make(chan protocol.Envelope, 16)
+	workers.Go(func() { c.actions(p, actions) })
+	workers.Go(p.audio.publishLevels)
+	c.read(p, actions)
+	cancel()
+	_ = conn.CloseNow()
+	workers.Wait()
+	p.audio.stop()
+	c.mu.Lock()
+	c.peer = nil
+	c.levels = application.Levels{}
+	c.state.Daemon = application.Dependency{State: application.NotReady, Progress: -1}
+	c.mu.Unlock()
+	c.changed()
+	return nil
+}
+
+func (c *Client) read(p *connection, actions chan<- protocol.Envelope) {
+	for {
+		kind, data, err := p.conn.Read(p.ctx)
+		if err != nil {
+			return
+		}
+		if kind == websocket.MessageBinary {
+			pcm, err := protocol.DecodePCM(data, protocol.AudioOut)
+			if err != nil {
+				return
+			}
+			p.audio.play(pcm)
+			continue
+		}
+		var e protocol.Envelope
+		if err := json.Unmarshal(data, &e); err != nil {
+			return
+		}
+		switch e.Type {
+		case protocol.StateSnapshot:
+			state, err := protocol.Decode[application.State](e)
+			if err != nil {
+				return
+			}
+			state.Daemon = application.Dependency{State: application.Ready, Progress: -1}
+			c.mu.Lock()
+			c.state = state
+			c.mu.Unlock()
+			c.changed()
+		case protocol.Levels:
+			levels, err := protocol.Decode[application.Levels](e)
+			if err != nil {
+				return
+			}
+			c.mu.Lock()
+			c.levels = levels
+			c.mu.Unlock()
+		case protocol.Result:
+			c.mu.Lock()
+			waiter := p.pending[e.ID]
+			c.mu.Unlock()
+			if waiter != nil {
+				select {
+				case waiter <- e:
+				default:
+				}
+			}
+		case protocol.ActionRequest:
+			select {
+			case actions <- e:
+			default:
+				return
+			}
+		case protocol.PlaybackBegin, protocol.PlaybackEnd, protocol.PlaybackFlush:
+			meta, err := protocol.Decode[protocol.Playback](e)
+			if err != nil {
+				return
+			}
+			p.audio.control(e.Type, meta)
+		}
+	}
+}
+
+func (c *Client) actions(p *connection, actions <-chan protocol.Envelope) {
+	for {
+		select {
+		case <-p.ctx.Done():
+			return
+		case e := <-actions:
+			if p.ctx.Err() != nil {
+				return
+			}
+			a, err := protocol.Decode[protocol.Action](e)
+			var result any
+			if err == nil {
+				ctx, cancel := context.WithTimeout(p.ctx, 25*time.Second)
+				switch a.Name {
+				case "mic.start":
+					err = p.audio.start()
+				case "mic.stop":
+					p.audio.stop()
+				case "mic.request":
+					err = p.audio.request(ctx)
+				default:
+					if c.opts.Action == nil {
+						err = fmt.Errorf("unsupported host action")
+					} else {
+						result, err = c.opts.Action(ctx, a)
+					}
+				}
+				cancel()
+			}
+			reply, packErr := protocol.Pack(protocol.ActionResult, e.ID, result)
+			if packErr != nil {
+				err = packErr
+			}
+			if err != nil {
+				reply.Error = err.Error()
+			}
+			if err := p.write(reply); err != nil {
+				_ = p.conn.CloseNow()
+				return
+			}
+		}
+	}
+}
+
+func (c *Client) id() string { return strconv.FormatUint(c.next.Add(1), 10) }
+
+func (c *Client) call(ctx context.Context, method string, args protocol.Args, result any) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	id := c.id()
+	waiter := make(chan protocol.Envelope, 1)
+	c.mu.Lock()
+	p := c.peer
+	if p == nil {
+		c.mu.Unlock()
+		return errDisconnected
+	}
+	p.pending[id] = waiter
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(p.pending, id)
+		c.mu.Unlock()
+	}()
+	if err := p.send(protocol.Command, id, protocol.Call{Method: method, Args: args}); err != nil {
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.ctx.Done():
+		return errDisconnected
+	case reply := <-waiter:
+		if reply.Error != "" {
+			return errors.New(reply.Error)
+		}
+		if result != nil {
+			return json.Unmarshal(reply.Payload, result)
+		}
+		return nil
+	}
+}
+
+func (p *connection) send(kind, id string, value any) error {
+	e, err := protocol.Pack(kind, id, value)
+	if err != nil {
+		return err
+	}
+	return p.write(e)
+}
+
+func (p *connection) write(e protocol.Envelope) error {
+	ctx, cancel := context.WithTimeout(p.ctx, 3*time.Second)
+	defer cancel()
+	return wsjson.Write(ctx, p.conn, e)
+}

@@ -1,0 +1,123 @@
+package orbclient
+
+import (
+	"context"
+
+	"orb.local/core/application"
+	"orb.local/core/domain"
+	"orb.local/core/protocol"
+)
+
+func (c *Client) Listen(on bool) {
+	c.mu.Lock()
+	c.listen = &on
+	p := c.peer
+	c.mu.Unlock()
+	if p == nil {
+		return
+	}
+	// Release the client lock before writing. A full socket must not block
+	// the read loop that drains daemon snapshots.
+	if err := p.send(protocol.Command, c.id(), protocol.Call{Method: "listen", Args: protocol.Args{On: on}}); err != nil {
+		c.opts.Logger.Warn("listen command failed", "err", err)
+	}
+}
+
+func (c *Client) notify(method string, args protocol.Args) {
+	if err := c.call(context.Background(), method, args, nil); err != nil {
+		c.opts.Logger.Warn("daemon command failed", "method", method, "err", err)
+	}
+}
+
+func (c *Client) Interrupt()      { c.notify("interrupt", protocol.Args{}) }
+func (c *Client) Say(text string) { c.notify("say", protocol.Args{Text: text}) }
+
+func (c *Client) OpenSession(req application.OpenSession) (domain.SessionID, error) {
+	var id domain.SessionID
+	err := c.call(context.Background(), "openSession", protocol.Args{Session: &req}, &id)
+	return id, err
+}
+
+func (c *Client) Prompt(id domain.SessionID, text string) error {
+	return c.call(context.Background(), "prompt", protocol.Args{ID: string(id), Text: text}, nil)
+}
+
+func (c *Client) Cancel(id domain.SessionID) error {
+	return c.call(context.Background(), "cancel", protocol.Args{ID: string(id)}, nil)
+}
+
+func (c *Client) Close(id domain.SessionID) error {
+	return c.call(context.Background(), "close", protocol.Args{ID: string(id)}, nil)
+}
+
+func (c *Client) Answer(id domain.SessionID, requestID, optionID string) error {
+	return c.call(context.Background(), "answer", protocol.Args{ID: string(id), RequestID: requestID, OptionID: optionID}, nil)
+}
+
+func (c *Client) Timeline(id domain.SessionID) []domain.Entry {
+	var entries []domain.Entry
+	if err := c.call(context.Background(), "timeline", protocol.Args{ID: string(id)}, &entries); err != nil {
+		return nil
+	}
+	return entries
+}
+
+func (c *Client) MarkRead(id domain.SessionID) { c.notify("markRead", protocol.Args{ID: string(id)}) }
+
+func (c *Client) Act(id domain.FeedID, actionID string) error {
+	return c.call(context.Background(), "act", protocol.Args{ID: string(id), OptionID: actionID}, nil)
+}
+
+func (c *Client) Dismiss(id domain.FeedID) { c.notify("dismiss", protocol.Args{ID: string(id)}) }
+
+func (c *Client) EnableTrigger(id domain.TriggerID, on bool) error {
+	return c.call(context.Background(), "enableTrigger", protocol.Args{ID: string(id), On: on}, nil)
+}
+
+func (c *Client) DeleteTrigger(id domain.TriggerID) error {
+	return c.call(context.Background(), "deleteTrigger", protocol.Args{ID: string(id)}, nil)
+}
+
+func (c *Client) Learn(target string) error {
+	return c.call(context.Background(), "learn", protocol.Args{Text: target}, nil)
+}
+
+func (c *Client) DeleteSkill(id domain.SkillID) error {
+	return c.call(context.Background(), "deleteSkill", protocol.Args{ID: string(id)}, nil)
+}
+
+func (c *Client) Forget(id domain.FactID) error {
+	return c.call(context.Background(), "forget", protocol.Args{ID: string(id)}, nil)
+}
+
+func (c *Client) ProbeAgents() { c.notify("probeAgents", protocol.Args{}) }
+
+func (c *Client) EnableAgent(id domain.AgentID, on bool) error {
+	return c.call(context.Background(), "enableAgent", protocol.Args{ID: string(id), On: on}, nil)
+}
+
+func (c *Client) ScanBorrowables() { c.notify("scanBorrowables", protocol.Args{}) }
+
+func (c *Client) Borrow(ids []string) error {
+	return c.call(context.Background(), "borrow", protocol.Args{IDs: ids}, nil)
+}
+
+func (c *Client) UpdateSettings(change func(*application.Settings)) error {
+	if change == nil {
+		return nil
+	}
+	before := c.Snapshot().Settings
+	after := before
+	change(&after)
+	patch, err := protocol.SettingsDiff(before, after)
+	if err != nil || len(patch) == 0 {
+		return err
+	}
+	return c.call(context.Background(), "settings", protocol.Args{Settings: patch}, nil)
+}
+
+func (c *Client) CompleteOnboarding() { c.notify("completeOnboarding", protocol.Args{}) }
+
+func (c *Client) RequestMicrophone(ctx context.Context) error {
+	return c.call(ctx, "requestMicrophone", protocol.Args{}, nil)
+}

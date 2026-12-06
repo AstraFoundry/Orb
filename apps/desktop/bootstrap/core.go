@@ -2,144 +2,164 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"image"
+	_ "image/jpeg"
 	"log/slog"
 	"os"
 	"os/exec"
-	"time"
+	"path/filepath"
+	"strconv"
+	"syscall"
 
 	"orb.local/core/application"
-	"orb.local/desktop/infrastructure/acp"
+	"orb.local/core/domain"
+	"orb.local/core/protocol"
 	"orb.local/desktop/infrastructure/audio"
-	"orb.local/desktop/infrastructure/borrow"
-	"orb.local/desktop/infrastructure/brain"
 	"orb.local/desktop/infrastructure/datapath"
-	"orb.local/desktop/infrastructure/hearing"
-	"orb.local/desktop/infrastructure/keychain"
-	"orb.local/desktop/infrastructure/skills"
-	"orb.local/desktop/infrastructure/speech"
-	"orb.local/desktop/infrastructure/store"
-	"orb.local/desktop/infrastructure/watch"
+	"orb.local/desktop/infrastructure/orbclient"
 )
 
-// core is the wired application and what must be released on quit.
-type core struct {
-	orb    *application.App
-	agents *acp.Connector
-	store  *store.Store
-	cancel context.CancelFunc
-}
-
-// buildCore wires Orb's application to its adapters on this Mac.
-func buildCore(log *slog.Logger, notify application.Notifier, mic micOverride) (*core, error) {
+func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error) {
 	dir, err := datapath.Dir()
 	if err != nil {
-		return nil, fmt.Errorf("data directory: %w", err)
+		return nil, err
+	}
+	dir, err = filepath.Abs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve daemon data directory: %w", err)
+	}
+	return orbclient.New(orbclient.Options{
+		Dir: dir, Logger: log,
+		NewAudio: func() application.AudioDuplex { return micDuplex{audio.New()} },
+		Start:    func() error { return startDaemon(dir) },
+		Action: func(ctx context.Context, action protocol.Action) (any, error) {
+			switch action.Name {
+			case "screen.snapshot":
+				// perception.Screen decodes protocol.ScreenSnapshot.
+				data, err := captureScreen(ctx, action)
+				if err != nil {
+					return nil, err
+				}
+				return protocol.ScreenSnapshot{Image: data}, nil
+			case "notification.show":
+				var item domain.FeedItem
+				if err := json.Unmarshal(action.Args, &item); err != nil {
+					return nil, fmt.Errorf("decode notification: %w", err)
+				}
+				go func() {
+					if err := notify.Notify(item); err != nil {
+						log.Warn("notification unavailable", "err", err)
+					}
+				}()
+				return nil, nil
+			default:
+				return nil, fmt.Errorf("unsupported host action")
+			}
+		},
+	}), nil
+}
+
+func startDaemon(dir string) error {
+	path, err := daemonPath()
+	if err != nil {
+		return err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("data directory: %w", err)
+		return fmt.Errorf("create daemon data directory: %w", err)
 	}
-	st, err := store.Open(dir)
+	log, err := os.OpenFile(filepath.Join(dir, "orbd.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return nil, fmt.Errorf("store: %w", err)
+		return fmt.Errorf("open daemon log: %w", err)
 	}
-	keys := &keychain.Store{}
+	defer log.Close()
+	// A new session keeps orbd alive after the window closes and after the
+	// host process exits. Qwen-Live-Harness detaches the daemon the same way.
+	cmd := daemonCommand(path, dir, log)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start daemon: %w", err)
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
 
-	settings, _, err := st.LoadSettings()
+func daemonPath() (string, error) {
+	if path := os.Getenv("ORB_DAEMON_BINARY"); path != "" {
+		return filepath.Abs(path)
+	}
+	self, err := os.Executable()
 	if err != nil {
-		log.Warn("settings unreadable, using defaults", "err", err)
+		return "", fmt.Errorf("resolve desktop executable: %w", err)
 	}
-	b := brain.New(brain.Config{
-		Provider: settings.Brain,
-		Model:    settings.BrainModel,
-		BaseURL:  settings.BrainBaseURL,
-		Secrets:  keys,
-		Log:      log,
-	})
-
-	agents := acp.New()
-	var duplex application.AudioDuplex = micDuplex{audio.New()}
-	if mic != nil {
-		duplex = mic(duplex)
-	}
-	deps := application.Deps{
-		Agents:    agents,
-		Store:     st,
-		Brain:     b,
-		Hearing:   hearing.New(),
-		Speech:    speech.New(),
-		Audio:     duplex,
-		Skills:    &skills.Service{DataDir: dir, Author: authorWithAgent(log)},
-		Borrowing: &borrow.Scanner{DataDir: dir, Keys: keys},
-		Watcher:   &watch.Watcher{DataDir: dir},
-		Notifier:  notify,
-		Logger:    log,
-	}
-	app := application.New(deps)
-	ctx, cancel := context.WithCancel(context.Background())
-	if err := app.Start(ctx); err != nil {
-		cancel()
-		agents.Shutdown()
-		_ = st.Close()
-		return nil, fmt.Errorf("start: %w", err)
-	}
-	// Keep the brain's connection warm so the first turn answers fast.
-	go func() {
-		wctx, wcancel := context.WithTimeout(ctx, 15*time.Second)
-		defer wcancel()
-		if err := b.Warm(wctx); err != nil {
-			log.Info("brain warmup failed", "err", err)
+	// Beside the executable, or in the bundle's Resources, where mygo build
+	// copies resources/darwin-arm64.
+	dir := filepath.Dir(self)
+	for _, candidate := range []string{filepath.Join(dir, "orbd"), filepath.Join(dir, "..", "Resources", "orbd")} {
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+			return filepath.Clean(candidate), nil
 		}
-	}()
-	return &core{orb: app, agents: agents, store: st, cancel: cancel}, nil
+	}
+	path, err := exec.LookPath("orbd")
+	if err != nil {
+		return "", fmt.Errorf("locate orbd beside Orb or on PATH: %w", err)
+	}
+	return path, nil
 }
 
-func (c *core) close() {
-	c.cancel()
-	c.agents.Shutdown()
-	_ = c.store.Close()
+// daemonCommand starts orbd in its own session so the host cannot signal it
+// by exiting. The caller waits only to reap the process, and does not stop it.
+func daemonCommand(path, dir string, log *os.File) *exec.Cmd {
+	cmd := exec.Command(path, "-data-dir", dir)
+	cmd.Stdout, cmd.Stderr = log, log
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd
 }
 
-// micDuplex is the real duplex device, asking for the microphone under
-// the name the core looks for.
+func captureScreen(ctx context.Context, action protocol.Action) ([]byte, error) {
+	var opts protocol.ScreenOptions
+	if len(action.Args) != 0 {
+		if err := json.Unmarshal(action.Args, &opts); err != nil {
+			return nil, fmt.Errorf("decode screen options: %w", err)
+		}
+	}
+	dir, err := os.MkdirTemp("", "orb-screen-")
+	if err != nil {
+		return nil, fmt.Errorf("prepare screen snapshot: %w", err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "screen.jpg")
+	if err := exec.CommandContext(ctx, "/usr/sbin/screencapture", "-x", "-m", "-t", "jpg", path).Run(); err != nil {
+		return nil, fmt.Errorf("Orb could not capture the screen: %w", err)
+	}
+	if opts.MaxHeight > 0 {
+		snapshot, err := os.Open(path)
+		if err != nil {
+			return nil, fmt.Errorf("open screen snapshot: %w", err)
+		}
+		config, _, err := image.DecodeConfig(snapshot)
+		_ = snapshot.Close()
+		if err != nil {
+			return nil, fmt.Errorf("read screen snapshot size: %w", err)
+		}
+		if config.Height > opts.MaxHeight {
+			if err := exec.CommandContext(ctx, "/usr/bin/sips", "--resampleHeight", strconv.Itoa(opts.MaxHeight), path).Run(); err != nil {
+				return nil, fmt.Errorf("resize screen snapshot: %w", err)
+			}
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read screen snapshot: %w", err)
+	}
+	if len(data) > 5<<20 {
+		return nil, fmt.Errorf("screen snapshot exceeds the size limit")
+	}
+	return data, nil
+}
+
 type micDuplex struct{ *audio.Duplex }
 
 func (d micDuplex) RequestMicrophone(ctx context.Context) error {
 	return d.Duplex.RequestPermission(ctx)
-}
-
-// micOverride replaces the microphone side of the duplex device, for
-// end-to-end runs that speak recorded audio to Orb.
-type micOverride func(application.AudioDuplex) application.AudioDuplex
-
-// authorWithAgent writes a skill by handing its instructions to a mounted
-// coding agent: Orb's hands build its skills. Cursor's agent is used when it
-// is installed, else Claude Code.
-func authorWithAgent(log *slog.Logger) skills.Author {
-	return func(ctx context.Context, instructions, dir string) error {
-		var cmd *exec.Cmd
-		switch {
-		case lookPath("cursor-agent") != "":
-			cmd = exec.CommandContext(ctx, lookPath("cursor-agent"), "-p", "--force", "--trust", "--model", "grok-4.7-high", "--workspace", dir, instructions)
-		case lookPath("claude") != "":
-			cmd = exec.CommandContext(ctx, lookPath("claude"), "-p", "--dangerously-skip-permissions", instructions)
-		default:
-			return fmt.Errorf("no coding agent is installed to write the skill")
-		}
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "PATH="+agentPath())
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			log.Warn("skill authoring failed", "err", err, "tail", tail(string(out), 400))
-			return fmt.Errorf("the agent could not write the skill")
-		}
-		return nil
-	}
-}
-
-func tail(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[len(s)-n:]
 }

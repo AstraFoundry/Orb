@@ -41,6 +41,11 @@ type Deps struct {
 	Logger    *slog.Logger
 	// WatchEvery is how often watch triggers are polled. Zero means 5 minutes.
 	WatchEvery time.Duration
+	// ExternalTriggers delegates scheduling to the resident runtime.
+	ExternalTriggers bool
+	// SkipAgentProbe leaves the startup catalog probe to the gateway. A second
+	// probe would start another process for every mounted agent.
+	SkipAgentProbe bool
 }
 
 // App is Orb's application service. It implements Orb.
@@ -227,14 +232,18 @@ func (a *App) Start(ctx context.Context) error {
 	}
 	go a.convWorker(root)
 	go a.agentEvents(root)
-	go a.triggerLoop(root)
+	if !a.deps.ExternalTriggers {
+		go a.triggerLoop(root)
+	}
 	go a.refreshHealth(root)
 	if a.deps.Brain != nil {
 		go func() { _ = a.deps.Brain.Warm(root) }()
 	}
 	a.warm(root, a.deps.Hearing)
 	a.warm(root, a.deps.Speech)
-	a.ProbeAgents()
+	if !a.deps.SkipAgentProbe {
+		a.ProbeAgents()
+	}
 	return nil
 }
 

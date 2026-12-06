@@ -1,0 +1,138 @@
+package protocol
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"orb.local/core/application"
+	"orb.local/core/domain"
+)
+
+type Call struct {
+	Method string `json:"method"`
+	Args   Args   `json:"args"`
+}
+
+type Args struct {
+	ID        string                     `json:"id,omitempty"`
+	Text      string                     `json:"text,omitempty"`
+	On        bool                       `json:"on,omitempty"`
+	RequestID string                     `json:"request_id,omitempty"`
+	OptionID  string                     `json:"option_id,omitempty"`
+	IDs       []string                   `json:"ids,omitempty"`
+	Session   *application.OpenSession   `json:"session,omitempty"`
+	Settings  map[string]json.RawMessage `json:"settings,omitempty"`
+}
+
+// Dispatch translates an authenticated command into the unchanged UI facade.
+func Dispatch(ctx context.Context, orb application.Orb, call Call) (any, error) {
+	a := call.Args
+	switch call.Method {
+	case "listen":
+		orb.Listen(a.On)
+	case "interrupt":
+		orb.Interrupt()
+	case "say":
+		orb.Say(a.Text)
+	case "openSession":
+		if a.Session == nil {
+			return nil, fmt.Errorf("missing session request")
+		}
+		return orb.OpenSession(*a.Session)
+	case "prompt":
+		return nil, orb.Prompt(domain.SessionID(a.ID), a.Text)
+	case "cancel":
+		return nil, orb.Cancel(domain.SessionID(a.ID))
+	case "close":
+		return nil, orb.Close(domain.SessionID(a.ID))
+	case "answer":
+		return nil, orb.Answer(domain.SessionID(a.ID), a.RequestID, a.OptionID)
+	case "timeline":
+		return orb.Timeline(domain.SessionID(a.ID)), nil
+	case "markRead":
+		orb.MarkRead(domain.SessionID(a.ID))
+	case "act":
+		return nil, orb.Act(domain.FeedID(a.ID), a.OptionID)
+	case "dismiss":
+		orb.Dismiss(domain.FeedID(a.ID))
+	case "enableTrigger":
+		return nil, orb.EnableTrigger(domain.TriggerID(a.ID), a.On)
+	case "deleteTrigger":
+		return nil, orb.DeleteTrigger(domain.TriggerID(a.ID))
+	case "learn":
+		return nil, orb.Learn(a.Text)
+	case "deleteSkill":
+		return nil, orb.DeleteSkill(domain.SkillID(a.ID))
+	case "forget":
+		return nil, orb.Forget(domain.FactID(a.ID))
+	case "probeAgents":
+		orb.ProbeAgents()
+	case "enableAgent":
+		return nil, orb.EnableAgent(domain.AgentID(a.ID), a.On)
+	case "scanBorrowables":
+		orb.ScanBorrowables()
+	case "borrow":
+		return nil, orb.Borrow(a.IDs)
+	case "settings":
+		change, err := settingsChange(a.Settings)
+		if err != nil {
+			return nil, err
+		}
+		return nil, orb.UpdateSettings(change)
+	case "completeOnboarding":
+		orb.CompleteOnboarding()
+	case "requestMicrophone":
+		return nil, orb.RequestMicrophone(ctx)
+	default:
+		return nil, fmt.Errorf("unknown daemon command")
+	}
+	return nil, nil
+}
+
+func SettingsDiff(before, after application.Settings) (map[string]json.RawMessage, error) {
+	a, err := settingsFields(before)
+	if err != nil {
+		return nil, err
+	}
+	b, err := settingsFields(after)
+	if err != nil {
+		return nil, err
+	}
+	for field, value := range b {
+		if string(a[field]) == string(value) {
+			delete(b, field)
+		}
+	}
+	return b, nil
+}
+
+func settingsFields(settings application.Settings) (map[string]json.RawMessage, error) {
+	data, err := json.Marshal(settings)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	err = json.Unmarshal(data, &fields)
+	return fields, err
+}
+
+func settingsChange(patch map[string]json.RawMessage) (func(*application.Settings), error) {
+	fields, err := settingsFields(application.Settings{})
+	if err != nil {
+		return nil, err
+	}
+	for field, value := range patch {
+		if _, ok := fields[field]; !ok || string(value) == "null" {
+			return nil, fmt.Errorf("invalid setting %q", field)
+		}
+	}
+	data, err := json.Marshal(patch)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &application.Settings{}); err != nil {
+		return nil, fmt.Errorf("invalid settings update: %w", err)
+	}
+	return func(s *application.Settings) { _ = json.Unmarshal(data, s) }, nil
+}

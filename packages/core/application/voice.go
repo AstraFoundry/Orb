@@ -600,6 +600,8 @@ func (a *App) playClause(ctx context.Context, gen int64, turn domain.TurnID, job
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	// Heard means playback started. Spoken waits until the speaker drains,
+	// so a barge-in during the clause does not advance the transcript.
 	a.markHeard(turn)
 	a.notePhase(gen, domain.VoiceSpeaking)
 	var n int
@@ -619,12 +621,17 @@ func (a *App) playClause(ctx context.Context, gen int64, turn domain.TurnID, job
 		return ctx.Err()
 	}
 	if n > 0 {
-		dur := time.Duration(n) * time.Second / ttsRate
-		timer := a.clock.After(dur)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer:
+		if playback, ok := a.deps.Audio.(interface{ WaitPlayback(context.Context) error }); ok {
+			if err := playback.WaitPlayback(ctx); err != nil {
+				return err
+			}
+		} else {
+			dur := time.Duration(n) * time.Second / ttsRate
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-a.clock.After(dur):
+			}
 		}
 	}
 	a.addSpoken(turn, len(job.clause))

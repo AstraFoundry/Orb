@@ -13,6 +13,7 @@ require (
 )
 
 require (
+	github.com/coder/websocket v1.8.14
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
@@ -27,8 +28,11 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+	orb.local/orbd v0.0.0
 )
 
 replace orb.local/core => ../../packages/core
 
 tool github.com/egoist/mygo/cmd/mygo
+
+replace orb.local/orbd => ../orbd

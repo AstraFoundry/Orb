@@ -1,0 +1,417 @@
+package runtime
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"orb.local/core/application"
+	"orb.local/core/domain"
+	"orb.local/core/llm"
+	"orb.local/core/memory"
+	"orb.local/core/perception"
+	"orb.local/core/protocol"
+	"orb.local/core/realtime"
+	screen "orb.local/orbd/infrastructure/perception"
+	"orb.local/orbd/internal/server"
+)
+
+func (e *engine) Listen(on bool) {
+	e.mu.Lock()
+	e.desired = on
+	e.mu.Unlock()
+	select {
+	case e.control <- struct{}{}:
+	default:
+	}
+}
+
+func (e *engine) Say(text string) {
+	if text = strings.TrimSpace(text); text == "" {
+		return
+	}
+	select {
+	case e.input <- text:
+	default:
+		e.log.Warn("voice input queue is full")
+	}
+}
+
+func (e *engine) Interrupt() {
+	select {
+	case e.interrupt <- struct{}{}:
+	default:
+	}
+}
+
+func (e *engine) setVoice(phase domain.VoicePhase, partial, problem string) {
+	e.mu.Lock()
+	e.voice = domain.Voice{Phase: phase, Partial: partial, Problem: problem}
+	e.mu.Unlock()
+	e.changed()
+}
+
+func (e *engine) wantMic() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.desired
+}
+
+func (e *engine) addTurn(turn domain.Turn) {
+	e.mu.Lock()
+	for i := len(e.turns) - 1; i >= 0; i-- {
+		if e.turns[i].ID == turn.ID {
+			e.turns[i] = turn
+			e.mu.Unlock()
+			e.changed()
+			return
+		}
+	}
+	e.turns = append(e.turns, turn)
+	if len(e.turns) > 200 {
+		e.turns = e.turns[len(e.turns)-200:]
+	}
+	e.mu.Unlock()
+	e.changed()
+}
+
+type voiceRun struct {
+	*realtime.Runtime
+	ctx      context.Context
+	cancel   context.CancelFunc
+	audio    bool
+	reply    domain.Turn
+	response string
+	playing  bool
+	playDone chan playbackResult
+	dialogue []llm.Message
+}
+
+type playbackResult struct {
+	response string
+	err      error
+}
+
+func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
+	var call *voiceRun
+	var events <-chan realtime.Event
+	var playback <-chan playbackResult
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	stop := func() {
+		if call == nil {
+			return
+		}
+		call.cancel()
+		if call.audio {
+			_ = e.audio.Stop()
+		}
+		_ = call.Close()
+		e.finishReply(call, false, true)
+		e.consolidate(call, model)
+		call, events, playback = nil, nil, nil
+	}
+	defer stop()
+	open := func(audio bool) bool {
+		if call != nil && call.audio == audio {
+			return true
+		}
+		stop()
+		if audio {
+			e.setVoice(domain.VoiceStarting, "", "")
+		}
+		var err error
+		call, err = e.openVoice(host, model, audio)
+		if err != nil {
+			e.log.Warn("open realtime conversation", "err", err)
+			e.setVoice(domain.VoiceOff, "", "Orb could not open the voice session.")
+			return false
+		}
+		events, playback = call.Events(), call.playDone
+		if audio {
+			e.setVoice(domain.VoiceListening, "", "")
+		}
+		return true
+	}
+	for {
+		select {
+		case <-e.ctx.Done():
+			return
+		case <-e.control:
+			if e.wantMic() {
+				open(true)
+			} else {
+				stop()
+				e.setVoice(domain.VoiceOff, "", "")
+			}
+		case text := <-e.input:
+			if open(e.wantMic()) {
+				err := call.SendText(text)
+				if errors.Is(err, realtime.ErrInputBusy) {
+					_ = call.Interrupt()
+					err = call.SendText(text)
+				}
+				if err != nil {
+					e.log.Warn("send typed turn", "err", err)
+					continue
+				}
+				e.userTurn(call, text, true)
+			}
+		case <-e.interrupt:
+			if call != nil {
+				_ = call.Interrupt()
+			}
+		case event, ok := <-events:
+			if !ok {
+				stop()
+				e.setVoice(domain.VoiceOff, "", "The voice session ended.")
+				continue
+			}
+			e.voiceEvent(call, event)
+		case outcome := <-playback:
+			if outcome.response == call.response {
+				if outcome.err == nil {
+					_ = call.PlaybackStarted(outcome.response)
+					_ = call.PlaybackCompleted(outcome.response)
+				}
+				e.finishReply(call, outcome.err == nil, outcome.err != nil)
+				e.idle(call)
+			}
+		case <-ticker.C:
+			if call != nil && call.audio && e.Orb.Snapshot().Settings.Proactivity != application.Quiet {
+				if err := e.scheduler.QueueFeed(call.Enqueue); err != nil && e.ctx.Err() == nil {
+					e.log.Warn("queue proactive notices", "err", err)
+				}
+			}
+			e.changed()
+		}
+	}
+}
+
+func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*voiceRun, error) {
+	settings := e.Orb.Snapshot().Settings
+	ctx, cancel := context.WithCancel(e.ctx)
+	opts := realtime.RuntimeOptions{Owner: owner, Cwd: settings.Workspace}
+	if settings.Visual == "on-demand" || settings.Visual == "live" {
+		opts.OptionalTools = screenTools(screen.Screen{Host: host}, model)
+	}
+	r, err := realtime.OpenRuntime(ctx, e.provider, realtime.Config{Language: string(settings.Language), Voice: settings.Voice}, e.tasks, opts)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	call := &voiceRun{Runtime: r, ctx: ctx, cancel: cancel, audio: audio, playDone: make(chan playbackResult, 2)}
+	if audio {
+		err := e.audio.Start(ctx, func(pcm []float32) {
+			_ = r.SendAudio(protocol.PCMFrame(protocol.AudioIn, pcm)[1:])
+		})
+		if err != nil {
+			cancel()
+			_ = r.Close()
+			return nil, err
+		}
+		e.mu.Lock()
+		e.micReady = application.Dependency{State: application.Ready, Progress: -1}
+		e.mu.Unlock()
+	}
+	return call, nil
+}
+
+func screenTools(capture screen.Screen, model llm.Model) map[string]realtime.ToolHandler {
+	visual := perception.Visual{Screen: capture, Model: model}
+	const name = "look_at_screen"
+	return map[string]realtime.ToolHandler{
+		name: {
+			Tool: realtime.Tool{Name: name, Description: "Look at the current screen when the user asks about it.",
+				Parameters: map[string]any{"type": "object", "properties": map[string]any{
+					"question": map[string]any{"type": "string"},
+				}, "required": []string{"question"}}},
+			Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+				var args struct {
+					Question string `json:"question"`
+				}
+				if err := json.Unmarshal(raw, &args); err != nil {
+					return nil, err
+				}
+				return visual.Look(ctx, args.Question)
+			},
+		},
+	}
+}
+
+func (e *engine) userTurn(call *voiceRun, text string, typed bool) {
+	if text == "" {
+		return
+	}
+	turn := domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerUser,
+		Text: text, At: time.Now(), Typed: typed, Done: true,
+	}
+	e.addTurn(turn)
+	e.saveTurn(turn)
+	call.addDialogue(llm.Message{Role: "user", Content: text})
+	e.setVoice(domain.VoiceThinking, "", "")
+}
+
+func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
+	e.observe.ObserveVoice(event)
+	switch event.Kind {
+	case realtime.SpeechStarted, realtime.TranscriptPartial:
+		e.setVoice(domain.VoiceHearing, event.Text, "")
+	case realtime.SpeechStopped:
+		if event.Abandoned {
+			e.idle(call)
+		}
+	case realtime.TranscriptFinal:
+		e.userTurn(call, event.Text, false)
+	case realtime.ResponseStarted:
+		e.beginResponse(call, event)
+	case realtime.ResponseText:
+		if call.response == event.ResponseID && event.Text != "" {
+			call.reply.Text += event.Text
+			e.addTurn(call.reply)
+		}
+	case realtime.ResponseAudio:
+		e.playResponse(call, event)
+	case realtime.ResponseDone:
+		if call.response != event.ResponseID {
+			return
+		}
+		if call.playing && !event.Interrupted {
+			e.waitPlayback(call)
+		} else {
+			e.finishReply(call, false, event.Interrupted)
+			e.idle(call)
+		}
+	case realtime.PlaybackFlush:
+		e.audio.Flush()
+		e.finishReply(call, false, true)
+	case realtime.DeliveryChanged:
+		if err := e.scheduler.ObserveDelivery(e.ctx, event); err != nil && e.ctx.Err() == nil {
+			e.log.Warn("save proactive delivery", "err", err)
+		}
+		e.changed()
+	case realtime.Error:
+		e.log.Warn("realtime provider reported an error")
+		e.setVoice(domain.VoiceOff, "", "The voice provider could not finish the turn.")
+	}
+}
+
+func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
+	e.finishReply(call, false, true)
+	call.response = event.ResponseID
+	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerOrb, At: time.Now()}
+}
+
+func (e *engine) idle(call *voiceRun) {
+	phase := domain.VoiceOff
+	if call.audio {
+		phase = domain.VoiceListening
+	}
+	e.setVoice(phase, "", "")
+}
+
+func (e *engine) playResponse(call *voiceRun, event realtime.Event) {
+	if !call.audio || call.response != event.ResponseID {
+		return
+	}
+	frame := make([]byte, 1+len(event.Audio))
+	frame[0] = protocol.AudioOut
+	copy(frame[1:], event.Audio)
+	pcm, err := protocol.DecodePCM(frame, protocol.AudioOut)
+	if err != nil {
+		return
+	}
+	e.audio.Play(pcm)
+	if !call.playing {
+		call.playing = true
+		e.setVoice(domain.VoiceSpeaking, "", "")
+		if audio, ok := e.audio.(interface{ PlaybackStart() <-chan bool }); ok {
+			go func(id string, started <-chan bool) {
+				select {
+				case started := <-started:
+					if started {
+						_ = call.PlaybackStarted(id)
+					}
+				case <-call.ctx.Done():
+				}
+			}(event.ResponseID, audio.PlaybackStart())
+		} else {
+			_ = call.PlaybackStarted(event.ResponseID)
+		}
+	}
+}
+
+func (e *engine) waitPlayback(call *voiceRun) {
+	id := call.response
+	var wait func(context.Context) error
+	if audio, ok := e.audio.(interface {
+		SealPlayback() func(context.Context) error
+	}); ok {
+		wait = audio.SealPlayback()
+	} else {
+		wait = func(ctx context.Context) error {
+			tick := time.NewTicker(20 * time.Millisecond)
+			defer tick.Stop()
+			for e.audio.Playing() {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-tick.C:
+				}
+			}
+			return nil
+		}
+	}
+	go func() {
+		err := wait(call.ctx)
+		select {
+		case call.playDone <- playbackResult{response: id, err: err}:
+		case <-call.ctx.Done():
+		}
+	}()
+}
+
+func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
+	turn := call.reply
+	if turn.Text != "" && !turn.Done {
+		turn.Done = true
+		turn.Interrupted = interrupted
+		if heard {
+			turn.Spoken = len(turn.Text)
+		}
+		e.addTurn(turn)
+		e.saveTurn(turn)
+		if !interrupted {
+			call.addDialogue(llm.Message{Role: "assistant", Content: turn.Text})
+		}
+	}
+	call.reply, call.response, call.playing = domain.Turn{}, "", false
+}
+
+func (e *engine) saveTurn(turn domain.Turn) {
+	if err := e.store.SaveTurn(turn); err != nil {
+		e.log.Warn("save conversation turn", "err", err)
+	}
+}
+
+func (c *voiceRun) addDialogue(message llm.Message) {
+	c.dialogue = append(c.dialogue, message)
+	if len(c.dialogue) > 24 {
+		c.dialogue = c.dialogue[len(c.dialogue)-24:]
+	}
+}
+
+func (e *engine) consolidate(call *voiceRun, model llm.Model) {
+	if e.ctx.Err() != nil || len(call.dialogue) == 0 {
+		return
+	}
+	extractor := memory.Extractor{Memory: memory.Service{Store: e.memory}, Model: model}
+	ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
+	defer cancel()
+	if err := extractor.Consolidate(ctx, "", call.dialogue); err != nil && e.ctx.Err() == nil {
+		e.log.Warn("consolidate conversation memory", "err", err)
+	}
+}

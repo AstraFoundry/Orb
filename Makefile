@@ -1,6 +1,7 @@
 # Orb — AstraFoundry's full-duplex voice super agent for the Mac.
 DESKTOP := apps/desktop
 CORE    := packages/core
+ORBD    := apps/orbd
 SNAP    ?= $(CURDIR)/.workspace/snap
 
 .PHONY: help run preview fresh build app check test vet snapshots icon models clean
@@ -17,19 +18,25 @@ preview: ## Run the interface on the scripted preview Orb
 fresh: ## Run the preview from first-run onboarding
 	cd $(DESKTOP) && ORB_PREVIEW=1 ORB_FRESH=1 go run .
 
-app: ## Build and open the development .app (needed for microphone permission)
+app: orbd ## Build and open the development .app (needed for microphone permission)
 	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo dev
 
-build: ## Build the production .app and .dmg
+build: orbd ## Build the production .app with orbd inside
 	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo build -skip-dmg -platform darwin/arm64
 
-vet: ## Vet both modules
+vet: ## Vet all modules
 	cd $(CORE) && go vet ./...
+	cd $(ORBD) && go vet ./...
 	cd $(DESKTOP) && go vet ./...
 
 test: ## Unit and headless UI tests
 	cd $(CORE) && go test ./...
+	cd $(ORBD) && go test ./...
 	cd $(DESKTOP) && go test ./...
+
+orbd: ## Build the always-on runtime into the app's resources
+	mkdir -p $(DESKTOP)/resources/darwin-arm64
+	cd $(ORBD) && CGO_ENABLED=1 go build -o ../desktop/resources/darwin-arm64/orbd .
 
 check: vet test ## Vet and test everything
 

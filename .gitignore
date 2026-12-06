@@ -16,3 +16,4 @@ out/
 *~
 build/
 .mygo/
+apps/desktop/resources/darwin-arm64/orbd

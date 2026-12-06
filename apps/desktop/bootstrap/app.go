@@ -1,6 +1,5 @@
-// Package bootstrap is Orb's composition root: it builds the core with its
-// infrastructure (or the preview Orb), then the windows, the menu bar item
-// and the global shortcut.
+// Package bootstrap connects the desktop host to the daemon and wires the
+// windows, menu bar and shortcuts to its facade.
 package bootstrap
 
 import (
@@ -35,8 +34,6 @@ type Options struct {
 	// Path is the first page of the main window.
 	Path string
 	Log  *slog.Logger
-	// Mic replaces the microphone, for end-to-end runs with recorded speech.
-	Mic micOverride
 	// SkipOnboarding and Listen set up unattended end-to-end runs.
 	SkipOnboarding bool
 	Listen         bool
@@ -44,19 +41,21 @@ type Options struct {
 
 // App is the running application.
 type App struct {
-	opts  Options
-	orb   application.Orb
-	store *runtime.Store
-	main  *mygo.Window
-	onb   *mygo.Window
-	tray  *mygo.Tray
-	hud   *mygo.Window
-	hudAt time.Time
-	ui    *uiapp.App
-	stop  func()
+	opts        Options
+	orb         application.Orb
+	store       *runtime.Store
+	main        *mygo.Window
+	mainWatched bool
+	onb         *mygo.Window
+	onbWatched  bool
+	tray        *mygo.Tray
+	hud         *mygo.Window
+	hudAt       time.Time
+	ui          *uiapp.App
+	stop        func()
 }
 
-// New builds the core and the UI state; windows open in Run.
+// New connects the facade and builds the UI state. Windows open in Run.
 func New(opts Options) (*App, error) {
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -65,11 +64,11 @@ func New(opts Options) (*App, error) {
 	if opts.Preview {
 		a.orb = preview.New(systemLanguage(), opts.Fresh)
 	} else {
-		c, err := buildCore(opts.Log, notifier{app: a}, opts.Mic)
+		c, err := connectDaemon(opts.Log, notifier{app: a})
 		if err != nil {
 			return nil, err
 		}
-		a.orb, a.stop = c.orb, c.close
+		a.orb, a.stop = c, c.Disconnect
 	}
 	a.store = runtime.New(a.orb)
 	a.ui = uiapp.New(a.store, opts.Path)
@@ -79,39 +78,71 @@ func New(opts Options) (*App, error) {
 // Run shows the windows and runs the app loop until quit.
 func (a *App) Run() error {
 	typography.Register()
+	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.WhenReady(func() {
-		if a.opts.SkipOnboarding && !a.store.State.Onboarded {
-			a.orb.CompleteOnboarding()
-			a.store.Refresh()
-		}
-		if a.opts.Listen {
-			a.orb.Listen(true)
-		}
-		if a.store.State.Onboarded {
-			a.showMain()
-		} else {
-			a.showOnboarding()
-		}
+		a.openWhenReady()
+		a.closeWindowDuringTest()
 		a.menuBar()
 		a.floatingPill()
 		if say := os.Getenv("ORB_DEMO_SAY"); say != "" {
-			time.AfterFunc(3*time.Second, func() { a.orb.Say(say) })
+			delay := 3 * time.Second
+			if v := os.Getenv("ORB_DEMO_SAY_DELAY"); v != "" {
+				if parsed, err := time.ParseDuration(v); err == nil && parsed > 0 {
+					delay = parsed
+				}
+			}
+			time.AfterFunc(delay, func() { a.orb.Say(say) })
 		}
 		if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleListening); err != nil {
 			a.opts.Log.Warn("global shortcut unavailable", "err", err)
 		}
 	})
 	mygo.App.OnActivate(func(bool) {
-		if a.main != nil {
-			a.main.Show()
-			a.main.Focus()
-		}
+		a.openCurrentWindow()
 	})
 	err := mygo.App.Run()
 	if a.stop != nil {
 		a.stop()
 	}
 	return err
+}
+
+func (a *App) openWhenReady() {
+	opened, onboardingRequested := false, false
+	open := func() {
+		if opened || (!a.opts.Preview && a.store.State.Daemon.State != application.Ready) {
+			return
+		}
+		if a.opts.SkipOnboarding && !a.store.State.Onboarded {
+			if !onboardingRequested {
+				onboardingRequested = true
+				a.orb.CompleteOnboarding()
+				a.store.Refresh()
+			}
+			if !a.store.State.Onboarded {
+				return
+			}
+		}
+		opened = true
+		a.openCurrentWindow()
+		if a.opts.Listen {
+			a.orb.Listen(true)
+		}
+	}
+	a.store.Watch(open)
+	a.store.Refresh()
+	open()
+}
+
+func (a *App) openCurrentWindow() {
+	if a.store.State.Onboarded {
+		a.showMain()
+	} else if a.onb != nil {
+		a.onb.Show()
+		a.onb.Focus()
+	} else if a.opts.Preview || a.store.State.Daemon.State == application.Ready {
+		a.showOnboarding()
+	}
 }
 
 func (a *App) showMain() {
@@ -130,7 +161,17 @@ func (a *App) showMain() {
 		TitleBarStyle: mygo.TitleBarHidden,
 		Content:       ui.View(a.ui.View),
 	})
-	a.store.Watch(a.main.Invalidate)
+	main := a.main
+	main.OnClosed(func() { a.main = nil })
+	// Register once and invalidate the current main window after reopening.
+	if !a.mainWatched {
+		a.mainWatched = true
+		a.store.Watch(func() {
+			if a.main != nil {
+				a.main.Invalidate()
+			}
+		})
+	}
 }
 
 func (a *App) showOnboarding() {
@@ -138,7 +179,6 @@ func (a *App) showOnboarding() {
 		a.showMain()
 		if a.onb != nil {
 			a.onb.Close()
-			a.onb = nil
 		}
 	})
 	a.onb = mygo.NewWindow(mygo.WindowOptions{
@@ -151,7 +191,15 @@ func (a *App) showOnboarding() {
 		DisableFullScreen: true,
 		Content:           ui.View(page.View),
 	})
-	a.store.Watch(a.onb.Invalidate)
+	a.onb.OnClosed(func() { a.onb = nil })
+	if !a.onbWatched {
+		a.onbWatched = true
+		a.store.Watch(func() {
+			if a.onb != nil {
+				a.onb.Invalidate()
+			}
+		})
+	}
 }
 
 // floatingPill shows the voice pill near the bottom of the screen while Orb
@@ -231,12 +279,7 @@ func (a *App) menuBar() {
 		}
 		return mygo.NewMenu([]*mygo.MenuItem{
 			{Label: cat.Text(copy.MenuOpen), Click: func(*mygo.MenuItem, *mygo.Window) {
-				if a.store.State.Onboarded {
-					a.showMain()
-				} else if a.onb != nil {
-					a.onb.Show()
-					a.onb.Focus()
-				}
+				a.openCurrentWindow()
 			}},
 			{Label: label, Accelerator: "Alt+Space", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleListening() }},
 			{Type: mygo.MenuItemSeparator},
