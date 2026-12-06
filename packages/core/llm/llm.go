@@ -34,6 +34,9 @@ type Message struct {
 	Images     [][]byte // PNG/JPEG, for vision-capable models
 	ToolCalls  []ToolCall
 	ToolCallID string
+	// ProviderState is opaque assistant-turn data returned by the same model.
+	// Replay it with the assistant message. Do not display or log it.
+	ProviderState []byte
 }
 
 // Tool is a function the model may call; Parameters is a JSON Schema.
@@ -64,6 +67,8 @@ type Delta struct {
 	ToolCalls []ToolCall
 	Done      bool
 	Err       error
+	// ProviderState, when present, is the complete assistant-turn state for replay.
+	ProviderState []byte
 }
 
 // Model streams completions. The channel closes after Done or an Err.
