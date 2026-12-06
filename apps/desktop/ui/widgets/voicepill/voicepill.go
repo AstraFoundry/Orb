@@ -1,0 +1,78 @@
+// Package voicepill is the dark capsule that carries the conversation where
+// the stage is not in view: the Orb, small, and the line being said. The
+// floating pill window and the main window's other pages both show it.
+package voicepill
+
+import (
+	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
+	"github.com/egoist/mygo/ui"
+	"orb.local/core/domain"
+	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/runtime"
+	"orb.local/desktop/ui/shared/theme"
+	"orb.local/desktop/ui/widgets/captions"
+	"orb.local/desktop/ui/widgets/orb"
+)
+
+// Active reports whether there is something to carry: Orb hears, thinks or speaks.
+func Active(p domain.VoicePhase) bool {
+	return p == domain.VoiceHearing || p == domain.VoiceThinking || p == domain.VoiceSpeaking
+}
+
+// Render draws the capsule, at most maxWidth wide; onClick opens the stage.
+func Render(c *ui.Context, store *runtime.Store, maxWidth float32, onClick func()) ui.Element {
+	s := store.State
+	cat := store.Copy()
+	text, muted := Line(cat, s.Voice, s.Conversation)
+	return sunbeam.Scheme(c, true, func() {
+		t := theme.Resolve(c)
+		pill := ui.ButtonBase(c).Height(56).MaxWidth(maxWidth).Radius(28).Padding(0, 22, 0, 12).Gap(12).AlignItems(ui.Center).
+			Background(sunbeam.SubstrateSurface).Border(1, sunbeam.SubstrateLine).Cursor(ui.CursorPointer).Label(cat.Text(copy.MenuOpen))
+		pill.Shadow(0, 10, 30, -6, ui.RGBA(0, 0, 0, 0.45))
+		if onClick != nil {
+			pill.OnClick(onClick)
+		}
+		entered := ui.Local(pill, "entered", func() bool { return false })
+		pose := ui.Pose{}
+		if !*entered {
+			pose, *entered = ui.Pose{Y: 12, Fade: 1, Scale: 0.96}, true
+			c.Invalidate()
+		}
+		pill.AnimatePose(pose, ui.Snappy)
+		pill.Children(func() {
+			orb.Figure(c, t, orb.Props{Size: 32, Compact: true, Phase: s.Voice.Phase, Levels: store.Orb.Levels, Label: cat.Text(copy.AppName)})
+			color := sunbeam.SubstrateHi
+			if muted {
+				color = sunbeam.SubstrateMuted
+			}
+			ui.Text(c, text).FontSize(theme.Heading).TextColor(color).SingleLine().Ellipsis("…").MaxWidth(maxWidth - 96)
+		})
+	})
+}
+
+// Line is what the capsule says: the user's words while they talk, Orb's
+// current sentence while it speaks, else what it is doing.
+func Line(cat copy.Catalog, v domain.Voice, turns []domain.Turn) (string, bool) {
+	switch v.Phase {
+	case domain.VoiceHearing:
+		if v.Partial != "" {
+			return v.Partial, true
+		}
+		return cat.Text(copy.PhaseHearing), true
+	case domain.VoiceThinking:
+		return cat.Text(copy.PhaseThinking), true
+	}
+	if t, ok := captions.Last(turns); ok {
+		return tail(t.Text, 62), false
+	}
+	return cat.Text(copy.PhaseListening), true
+}
+
+// tail keeps the end of a long reply, where Orb is speaking now.
+func tail(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return "…" + string(r[len(r)-n:])
+}

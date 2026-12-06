@@ -19,6 +19,7 @@ import (
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
 	"orb.local/desktop/ui/widgets/sidebar"
+	"orb.local/desktop/ui/widgets/voicepill"
 )
 
 // App is the main window's state.
@@ -101,6 +102,13 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
+	// Away from the stage, the conversation rides along in the capsule.
+	if path := a.Router.Path(); path != "/" && voicepill.Active(store.State.Voice.Phase) {
+		ui.Column(c.Key("voice")).Absolute().Left(theme.SidebarWidth).Right(0).Bottom(84).AlignItems(ui.Center).
+			Transition(ui.ElementTransition{Animation: &theme.Appear, Exit: &ui.Motion{Opacity: 0, Y: 8}}).Children(func() {
+			voicepill.Render(c, store, 560, func() { a.Navigate("/") })
+		})
+	}
 	newtask.Render(c, t, store, &a.newTask, a.OpenSession)
 	sunbeam.Toasts(c, cat.Text(copy.Close))
 }
