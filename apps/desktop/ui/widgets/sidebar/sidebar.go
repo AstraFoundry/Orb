@@ -142,17 +142,34 @@ func hands(c *ui.Context, t theme.Tokens, agents []domain.Agent, sessions []doma
 		}
 		byAgent[s.AgentID] = append(byAgent[s.AgentID], s)
 	}
-	kit.SectionTitle(c, t, cat.Text(copy.NavHands)).PaddingX(8)
-	// Agents with sessions, as groups; ready agents with none, as one row of marks.
+	// Agents with sessions, as groups; ready agents with none, as marks on
+	// the heading's line, each one click from a new task.
 	var idle []domain.Agent
+	for _, a := range agents {
+		if len(byAgent[a.ID]) == 0 && a.Availability == domain.AgentReady && a.Enabled {
+			idle = append(idle, a)
+		}
+	}
+	ui.Row(c).Height(28).PaddingX(8).Gap(2).AlignItems(ui.Center).Children(func() {
+		kit.SectionTitle(c, t, cat.Text(copy.NavHands)).Grow(1)
+		for _, a := range idle {
+			a := a
+			label := cat.Text(copy.NavNewTask) + " · " + a.Name
+			e := ui.ButtonBase(c.Key(a.ID)).Size(26, 26).Radius(7).Center().Cursor(ui.CursorPointer).Label(label).Tooltip(label).
+				OnClick(func() { props.NewTask(a.ID) }).Transition(kit.Enter)
+			if e.Hovered() {
+				e.Background(t.FlatFace)
+			}
+			if e.Pressed() {
+				e.Scale(0.94, 0.94)
+			}
+			e.Children(func() { agent.Mark(a.ID).Element(c, 15, t.Text) })
+		}
+	})
 	busy := 0
 	for _, a := range agents {
 		list := byAgent[a.ID]
-		usable := a.Availability == domain.AgentReady && a.Enabled
 		if len(list) == 0 {
-			if usable {
-				idle = append(idle, a)
-			}
 			continue
 		}
 		busy++
@@ -171,23 +188,6 @@ func hands(c *ui.Context, t theme.Tokens, agents []domain.Agent, sessions []doma
 				ui.ButtonBase(c).Height(26).PaddingStart(40).AlignItems(ui.Center).Cursor(ui.CursorPointer).OnClick(func() { st.expanded[a.ID] = !open }).Children(func() {
 					ui.Text(c, label).FontSize(theme.Caption).TextColor(t.Faint)
 				})
-			}
-		})
-	}
-	if len(idle) > 0 {
-		ui.Row(c.Key("idle")).Gap(4).PaddingX(6).Wrap().Transition(kit.Enter).Children(func() {
-			for _, a := range idle {
-				a := a
-				label := cat.Text(copy.NavNewTask) + " · " + a.Name
-				e := ui.ButtonBase(c.Key(a.ID)).Size(32, 32).Radius(9).Center().Cursor(ui.CursorPointer).Label(label).Tooltip(label).
-					OnClick(func() { props.NewTask(a.ID) })
-				if e.Hovered() {
-					e.Background(t.FlatFace)
-				}
-				if e.Pressed() {
-					e.Scale(0.94, 0.94)
-				}
-				e.Children(func() { agent.Mark(a.ID).Element(c, 18, t.Text) })
 			}
 		})
 	}
