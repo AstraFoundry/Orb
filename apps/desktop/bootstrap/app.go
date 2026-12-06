@@ -5,13 +5,13 @@ package bootstrap
 
 import (
 	"bytes"
-	"time"
 	"image"
 	"image/color"
 	"image/png"
 	"log/slog"
 	"math"
 	"os"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -35,6 +35,11 @@ type Options struct {
 	// Path is the first page of the main window.
 	Path string
 	Log  *slog.Logger
+	// Mic replaces the microphone, for end-to-end runs with recorded speech.
+	Mic micOverride
+	// SkipOnboarding and Listen set up unattended end-to-end runs.
+	SkipOnboarding bool
+	Listen         bool
 }
 
 // App is the running application.
@@ -60,11 +65,11 @@ func New(opts Options) (*App, error) {
 	if opts.Preview {
 		a.orb = preview.New(systemLanguage(), opts.Fresh)
 	} else {
-		orb, stop, err := buildCore(opts.Log)
+		c, err := buildCore(opts.Log, notifier{app: a}, opts.Mic)
 		if err != nil {
 			return nil, err
 		}
-		a.orb, a.stop = orb, stop
+		a.orb, a.stop = c.orb, c.close
 	}
 	a.store = runtime.New(a.orb)
 	a.ui = uiapp.New(a.store, opts.Path)
@@ -75,6 +80,13 @@ func New(opts Options) (*App, error) {
 func (a *App) Run() error {
 	typography.Register()
 	mygo.App.WhenReady(func() {
+		if a.opts.SkipOnboarding && !a.store.State.Onboarded {
+			a.orb.CompleteOnboarding()
+			a.store.Refresh()
+		}
+		if a.opts.Listen {
+			a.orb.Listen(true)
+		}
 		if a.store.State.Onboarded {
 			a.showMain()
 		} else {

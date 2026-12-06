@@ -107,6 +107,9 @@ func Activity(s domain.Session) string {
 	case domain.SessionFailed:
 		return s.Problem
 	case domain.SessionWorking, domain.SessionStarting:
+		if s.Activity != "" {
+			return s.Activity
+		}
 		for _, p := range s.Plan {
 			if p.Status == domain.PlanInProgress {
 				return p.Text

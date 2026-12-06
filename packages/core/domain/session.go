@@ -43,6 +43,10 @@ type Session struct {
 	// Summary is Orb's one-line account of the latest outcome, written when a
 	// turn ends ("Tests pass; 3 files changed").
 	Summary string
+	// Activity is what the agent is doing right now, while a turn runs: the
+	// title of its latest tool call in flight ("Edit ui/settings.go") or its
+	// plan step in progress. Empty between turns.
+	Activity string
 	// StopReason of the last finished turn (ACP: end_turn, cancelled, refusal, max_tokens …).
 	StopReason string
 	// Pending is the open permission request, if Status is Waiting.
