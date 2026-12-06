@@ -1,0 +1,145 @@
+// Package gateway is Orb's Agent Gateway: one protocol-neutral BackendPort
+// for every agent Orb mounts (ACP first, A2A and native adapters beside it),
+// following qwen-audio-agent's BackendPort (server/src/backend/backend-port.mjs)
+// extended to many agents and named sessions.
+package gateway
+
+import (
+	"context"
+	"time"
+)
+
+// Protocol is how an agent is reached.
+type Protocol string
+
+const (
+	ACP    Protocol = "acp"
+	A2A    Protocol = "a2a"
+	Native Protocol = "native"
+)
+
+// Capabilities an agent declares; callers never infer support from errors.
+type Capabilities struct {
+	LoadSession   bool
+	ResumeSession bool
+	ListSessions  bool
+	WorkUpdates   bool // steer a running turn
+	Delegation    bool // coordinator can start project sessions
+	Images        bool
+	Modes         []string
+	Models        []string
+}
+
+// Availability is an agent's readiness.
+type Availability string
+
+const (
+	Ready     Availability = "ready"
+	NeedsAuth Availability = "needs-auth"
+	Missing   Availability = "missing"
+	Broken    Availability = "broken"
+	Probing   Availability = "probing"
+)
+
+// Descriptor is an agent in the catalog.
+type Descriptor struct {
+	ID           string // "claude", "codex", "cursor", "remote:research"
+	Name         string // product name
+	Protocol     Protocol
+	Version      string
+	Availability Availability
+	Problem      string // plain sentence for NeedsAuth/Broken
+	Capabilities Capabilities
+	ProbedAt     time.Time
+}
+
+// Work is one unit submitted to an agent.
+type Work struct {
+	TaskID      string
+	SessionID   string // Orb session to continue; "" starts one
+	Instruction string
+	Cwd         string
+	// Conversation is bounded reference dialogue, never new work.
+	Conversation string
+	Images       [][]byte
+	// Continuation is adapter-private context from an earlier outcome.
+	Continuation []byte
+}
+
+// Outcome is the end of one submitted turn.
+type Outcome struct {
+	SessionID    string
+	StopReason   string // end_turn, cancelled, refusal, max_tokens …
+	Text         string
+	Artifacts    []string
+	Continuation []byte // nil keeps the prior one
+}
+
+// EventKind classifies normalized agent events.
+type EventKind string
+
+const (
+	EvText       EventKind = "text"    // accumulated message text
+	EvThought    EventKind = "thought" // a thinking signal (no content shown to users)
+	EvTool       EventKind = "tool"    // tool call and its state
+	EvPlan       EventKind = "plan"
+	EvPermission EventKind = "permission" // authorization requested
+	EvInput      EventKind = "input"      // information requested
+	EvRenamed    EventKind = "renamed"
+	EvTurnEnded  EventKind = "turn-ended"
+	EvFailed     EventKind = "failed"
+)
+
+// Event is a normalized update from an agent session.
+type Event struct {
+	Agent     string
+	SessionID string
+	TaskID    string
+	Kind      EventKind
+	Text      string
+	ToolID    string
+	ToolTitle string
+	ToolKind  string
+	ToolState string // pending, in_progress, completed, failed
+	Plan      []PlanStep
+	RequestID string
+	Options   []Option
+	Err       string
+	At        time.Time
+}
+
+// PlanStep is one step of an agent's plan.
+type PlanStep struct{ Text, Status string }
+
+// Option is one answer to a permission request.
+type Option struct{ ID, Name, Kind string }
+
+// Port is one mounted agent. Every adapter implements all methods and
+// rejects unsupported ones explicitly.
+type Port interface {
+	Describe() Descriptor
+	Start(ctx context.Context) error
+	Health(ctx context.Context) Descriptor
+	Submit(ctx context.Context, w Work) (Outcome, error) // runs one turn to its end
+	Update(ctx context.Context, sessionID, instruction string) error
+	Cancel(ctx context.Context, sessionID string) error
+	RespondAuthorization(ctx context.Context, sessionID, requestID, optionID string) error
+	RespondInput(ctx context.Context, sessionID, requestID, answer string) error
+	Sessions(ctx context.Context) ([]SessionInfo, error)
+	Subscribe(fn func(Event)) (unsubscribe func())
+	Close() error
+}
+
+// SessionInfo is a session the agent knows about.
+type SessionInfo struct {
+	ID, RemoteID, Title, Cwd string
+	UpdatedAt                time.Time
+}
+
+// Gateway is the catalog and router over all ports.
+type Gateway interface {
+	Agents() []Descriptor
+	Probe(ctx context.Context) []Descriptor
+	Port(agentID string) (Port, bool)
+	Subscribe(fn func(Event)) (unsubscribe func())
+}

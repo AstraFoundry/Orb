@@ -1,0 +1,125 @@
+// Package realtime is Orb's voice layer, decoupled from the Main Agent. A
+// Provider opens a session that takes audio (and images) in and gives
+// transcripts, speech and tool calls out: either a cascade (streaming ASR +
+// fast LLM + streaming TTS) or a native realtime model (OpenAI Realtime, Qwen
+// Omni/Audio Realtime, Gemini Live). Aligned with qwen-audio-agent's Realtime
+// Provider contract (docs/voice-frontends/custom-provider.md) and its
+// frontend tool contract (docs/architecture/deep-dive.md §3).
+package realtime
+
+import (
+	"context"
+	"time"
+)
+
+// Core frontend tools: the only tools the fixed voice prompt may name.
+const (
+	ToolSpawnThinking     = "spawn_thinking" // hand a self-contained objective to the Main Agent
+	ToolUpdateTask        = "update_agent_task"
+	ToolTaskStatus        = "get_agent_task_status"
+	ToolCancelTask        = "cancel_agent_task"
+	ToolRespondPermission = "respond_permission"
+	ToolCurrentTime       = "get_current_time"
+)
+
+// Capabilities a provider declares (qwen-audio-agent's provider flags).
+type Capabilities struct {
+	ConcurrentVoicePlayback bool // full duplex: speaks while work runs, model decides replies
+	InterruptionPlaysOut    bool
+	AutomaticToolResponses  bool
+	ContextOnlyItems        bool // can inject silent context
+	Images                  bool
+	InputSampleRate         int
+	OutputSampleRate        int
+}
+
+// Config opens a session.
+type Config struct {
+	Language     string
+	Voice        string
+	Instructions string // the fixed voice prompt plus user personalization
+	Tools        []Tool
+}
+
+// Tool is a frontend tool; Parameters is a JSON Schema.
+type Tool struct {
+	Name, Description string
+	Parameters        map[string]any
+}
+
+// EventKind classifies session events.
+type EventKind string
+
+const (
+	SpeechStarted     EventKind = "speech.started" // user began talking (barge-in signal)
+	SpeechStopped     EventKind = "speech.stopped"
+	TranscriptPartial EventKind = "transcript.partial"
+	TranscriptFinal   EventKind = "transcript.final"
+	ResponseStarted   EventKind = "response.started"
+	ResponseText      EventKind = "response.text"  // text of what is being said
+	ResponseAudio     EventKind = "response.audio" // PCM16 at OutputSampleRate
+	ResponseDone      EventKind = "response.done"
+	ToolCall          EventKind = "tool.call"
+	Error             EventKind = "error"
+)
+
+// Event is one session event.
+type Event struct {
+	Kind        EventKind
+	ResponseID  string
+	Text        string
+	Audio       []byte
+	CallID      string
+	Tool        string
+	Arguments   string // JSON
+	Interrupted bool
+	At          time.Time
+}
+
+// Session is one live voice conversation.
+type Session interface {
+	SendAudio(pcm16 []byte) error
+	SendImage(jpeg []byte) error
+	// SendText is typed user input that expects a reply.
+	SendText(text string) error
+	// InjectContext adds passive context without starting a reply.
+	InjectContext(text string) error
+	// Speak asks the model to say something now (a delivery), returning its response ID.
+	Speak(ctx context.Context, instructions string) (string, error)
+	RespondTool(callID, output string) error
+	Interrupt() error
+	Events() <-chan Event
+	Close() error
+}
+
+// Provider opens sessions with one service.
+type Provider interface {
+	ID() string
+	Capabilities() Capabilities
+	Configured() bool
+	Open(ctx context.Context, cfg Config) (Session, error)
+}
+
+// DeliveryState tracks an announcement: accepted is not completed, and
+// completed is not heard. Only a host playback receipt confirms Heard.
+type DeliveryState string
+
+const (
+	DeliveryQueued    DeliveryState = "queued"
+	DeliveryAccepted  DeliveryState = "accepted"
+	DeliveryStarted   DeliveryState = "started" // host reported playback.started
+	DeliveryCompleted DeliveryState = "completed"
+	DeliveryHeard     DeliveryState = "heard"
+	DeliveryDropped   DeliveryState = "dropped"
+)
+
+// Delivery is something Orb should say when it is safe: a task result, a
+// permission question, a proactive notice.
+type Delivery struct {
+	ID      string
+	TaskID  string
+	Text    string // what to convey; the voice model phrases it
+	Urgent  bool   // may interrupt silence promptly (permission asks)
+	State   DeliveryState
+	Created time.Time
+}
