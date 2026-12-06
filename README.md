@@ -1,27 +1,103 @@
-# Agentic Coding Template
+<div align="center">
 
-A language- and framework-agnostic template for projects that are driven by coding agents.
+# Orb
 
-Any agent that opens this repository should start with **`AGENTS.md`** (or `CLAUDE.md` — they are the same file). It contains the ground rules, documentation map, and evolution policy.
+One voice for all your agents. A full-duplex, local-first voice super agent for macOS, built with [MyGo](https://github.com/egoist/mygo) native Go UI.
 
-## Documentation map
+<p align="center">
+  <a href="go.work"><img src="https://img.shields.io/badge/Go-1.27.3-00ADD8?logo=go&logoColor=white" alt="Go 1.27.3" /></a>
+  <a href="apps/desktop/go.mod"><img src="https://img.shields.io/badge/MyGo-v0.8.3-4B5563" alt="MyGo v0.8.3" /></a>
+  <img src="https://img.shields.io/badge/License-TBD-6B7280" alt="License: TBD" />
+</p>
 
-- [`docs/`](docs/README.md) — top-level documentation index.
-- [`docs/project/`](docs/project/README.md) — project overview, architecture, and boundaries.
-- [`docs/frontend/`](docs/frontend/README.md) — **Feature-Sliced Design (FSD)** conventions.
-- [`docs/backend/`](docs/backend/README.md) — **Domain-Driven Design (DDD)** layered conventions.
-- [`docs/operations/`](docs/operations/README.md) — development, CI/CD, and deployment guides.
-- [`docs/quality/`](docs/quality/README.md) — testing and code-review expectations.
-- [`docs/decisions/`](docs/decisions/README.md) — architecture decision records (ADRs).
-- [`deploy/`](deploy/README.md) — deployment assets (Docker, Kubernetes) to be adjusted per project.
+</div>
 
-## For agents
+## Overview
 
-1. Read `AGENTS.md` first.
-2. Read the relevant section of `docs/` before writing code.
-3. When a boundary is unclear, ask the user before making assumptions.
-4. After completing a task, update or add `docs/` if the implementation changes behavior, architecture, or conventions.
+Orb is an AstraFoundry desktop app that gives you one conversational agent to talk to while it drives the coding agents you already run on your Mac.
 
-## Human quick start
+- **One voice, many hands.** Orb mounts local coding agents (Cursor, Antigravity, Claude Code, Codex, OpenCode, Kimi, Qwen) over the Agent Client Protocol (ACP). It owns session IDs and titles, routes follow-ups to the right session, and reports outcomes aloud.
+- **Full duplex.** You can talk over Orb at any time (barge-in). Orb stops speaking without cancelling running ACP sessions, and keeps talking while slow work runs in the background.
+- **Skill-ifies sites and apps.** Orb delegates authoring to a mounted coding agent to turn a website or Electron app into a reusable command with a JSON envelope, then runs it without re-exploring the page.
+- **Proactive feed.** Operational items (permission requests, finished or failed sessions, watch changes, learned skills) appear in the feed beside the stage. Orb speaks only when an item clears its attention policy.
+- **Self-configured triggers.** Schedules, session events, URL watches, and path watches run locally with unchanged-content suppression. Triggers Orb creates itself start disabled until you arm them.
+- **Borrows configuration.** Orb scans `~/.claude`, `~/.codex`, `~/.cursor`, `~/.gemini`, `~/.config/opencode`, `~/.kimi-code`, and `~/.qwen` to mount existing skills, rules, and MCP servers, moving secrets into the macOS keychain.
 
-Copy this repository, replace placeholders in `docs/project/architecture.md`, and start adding your own code under the FSD/DDD structure described in the docs.
+Phase 1 runs locally on a single Mac for one user. Cross-device access through a cloud steward is planned for Phase 2.
+
+## Screenshots
+
+![Orb home stage and feed](docs/images/home-light.png)
+
+![Mounted agent session timeline](docs/images/session.png)
+
+![First-run onboarding](docs/images/onboarding.png)
+
+## Platform support
+
+| Platform | Architecture | Status |
+| --- | --- | --- |
+| macOS 14+ | Apple silicon (`arm64`) | Phase 1 target. Native UI, preview runtime, and core infrastructure packages (`acp`, `brain`, `store`, `borrow`, `watch`, `skills`, `keychain`) are in the tree. Duplex audio, on-device hearing/speech, and core facade wiring are in progress. |
+
+## Quick start
+
+### Prerequisites
+
+- Go 1.27.3 (`go.work` uses `go 1.27.3` with `GOTOOLCHAIN=auto`)
+- macOS 14+ on Apple silicon with Apple Command Line Tools
+- At least one ACP-capable local coding agent on `PATH` (for real sessions)
+- A DeepSeek API key in the macOS keychain (or an OpenAI-compatible endpoint)
+
+### Commands
+
+```sh
+make run        # run Orb from source with the real core (falls back to preview until wired)
+make preview    # run the native interface on the scripted preview Orb (ORB_PREVIEW=1)
+make check      # run go vet and go test in both packages/core and apps/desktop
+make snapshots  # render headless UI screenshots to .workspace/snap
+```
+
+Other useful targets in [Makefile](Makefile):
+
+```sh
+make fresh      # run the preview starting from first-run onboarding
+make app        # build and open the development .app bundle (required for macOS microphone TCC)
+make build      # build the production .app and .dmg via MyGo
+make models     # install on-device speech models (scripts/models.sh, planned)
+```
+
+See [Local development](docs/operations/local-dev.md) for environment variables, TCC microphone permission notes, and model paths.
+
+## Repository layout
+
+```text
+.
+├── packages/core/             # Go module orb.local/core (std library only)
+│   ├── domain/                # Business vocabulary: agents, sessions, turns, feed, triggers, skills, facts, borrowables
+│   └── application/           # UI contract (State, Orb facade), ports, and use cases
+├── apps/desktop/              # Go module orb.local/desktop
+│   ├── main.go                # Entry point
+│   ├── mygo.json              # macOS bundle configuration
+│   ├── bootstrap/             # Composition root: core wiring, windows, menu bar, global shortcut
+│   ├── infrastructure/        # Concrete adapters: acp, brain, store, borrow, watch, skills, keychain, datapath (+ audio, hearing, speech planned)
+│   └── ui/                    # Native MyGo UI in Feature-Sliced Design (app, pages, widgets, features, entities, shared)
+├── docs/                      # Architecture, product, frontend, backend, operations, quality, ADRs, research
+├── scripts/                   # Helper scripts
+├── Makefile                   # Standard local workflows
+└── go.work                    # Go workspace joining packages/core and apps/desktop
+```
+
+## Documentation
+
+| Area | Entry points |
+| --- | --- |
+| Project | [Documentation index](docs/README.md) · [Project overview](docs/project/README.md) · [Product](docs/project/product.md) · [Architecture](docs/project/architecture.md) |
+| Guidelines | [Agent guidelines](CLAUDE.md) (symlinked at `AGENTS.md`) |
+| Frontend | [FSD overview](docs/frontend/README.md) · [Design system](docs/frontend/design-system.md) · [UI patterns](docs/frontend/ui-patterns.md) |
+| Backend | [DDD overview](docs/backend/README.md) · [Backend plan](docs/backend/orb-backend-plan.md) · [Database](docs/backend/database.md) |
+| Operations & quality | [Local development](docs/operations/local-dev.md) · [Deployment](docs/operations/deployment.md) · [Testing](docs/quality/testing.md) |
+| Decisions & research | [ADRs](docs/decisions/README.md) · [Voice harness](docs/research/voice-harness.md) · [ACP and local agents](docs/research/acp-and-local-agents.md) · [Reference teardown](docs/research/reference-teardown.md) |
+
+## License
+
+TBD.

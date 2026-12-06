@@ -1,45 +1,14 @@
 # Public API
 
-Every slice exposes a public API through its root `index.ts`. Other slices must import only from this public API.
+In Go, a slice's public API is the set of **exported identifiers** in its package. There is no `index.ts` barrel file; Go's package boundary enforces encapsulation at compile time.
 
-## Rules
+## Conventions
 
-- Each slice has one `index.ts` at its root.
-- All consumers import from the slice directory, never from internal files.
-- Re-export only what is intended for external use.
-- Do not re-export internals that may change frequently.
-
-## Example
-
-```ts
-// features/add-to-cart/index.ts
-export { AddToCartButton } from './ui/AddToCartButton';
-export { useCartCount } from './lib/useCartCount';
-export type { AddToCartPayload } from './api/addToCart';
-```
-
-```ts
-// widgets/header/index.ts
-export { Header } from './ui/Header';
-```
-
-## Import pattern
-
-```ts
-// ✅ Good
-import { AddToCartButton } from 'features/add-to-cart';
-
-// ❌ Bad
-import { AddToCartButton } from 'features/add-to-cart/ui/AddToCartButton';
-```
-
-Use path aliases (e.g., `features/...`, `shared/...`) so the public API rule is easy to follow.
-
-## Shared public API
-
-`shared` is also a slice in the lowest layer. It exposes primitives through its own `index.ts` or through sub-module indexes such as `shared/ui`, `shared/lib`, `shared/api`.
-
-```ts
-import { Button } from 'shared/ui';
-import { formatDate } from 'shared/lib';
-```
+- Export only what callers in higher layers need:
+  - `State` — caller-owned UI state struct, when the slice has state (`home.State`, `session.State`, `sidebar.State`, `captions.State`, `composer.State`, `newtask.State`).
+  - `Props` — callback and data struct passed into `Render`.
+  - `Render` (or `Figure`, `Mark`, `Tile`) — the entry point that draws the slice.
+  - `New` and `View` — for window roots (`app.App`, `onboarding.Page`).
+- Keep internal layout helpers, icon mappers, formatting helpers, and animation state unexported.
+- Do not expose internal sub-packages for other slices to reach into. The one nested package under `shared/runtime` (`shared/runtime/preview`) is a separate test/preview implementation of `application.Orb`, not internal state of `runtime`.
+- When adding a new reusable primitive, add it to `ui/shared/kit` rather than exporting a helper from a page or widget.

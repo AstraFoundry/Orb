@@ -7,7 +7,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 log="$root/.workspace/logs/$name.log"
 mkdir -p "$root/.workspace/logs"
 prompt="$(cat "$prompt_file")"
-run_cursor() { cursor-agent -p --model grok-4.7-high --force --trust --approve-mcps --output-format text "$prompt"; }
+run_cursor() { cursor-agent -p --model "${CURSOR_MODEL:-grok-4.7-high}" --force --trust --approve-mcps --output-format text "$prompt"; }
 run_codex() { codex exec -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -s danger-full-access --skip-git-repo-check "$prompt"; }
 attempt() {
   echo "=== [$name] engine=$1 start $(date '+%F %T')" >>"$log"

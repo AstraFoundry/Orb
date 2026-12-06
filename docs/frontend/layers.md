@@ -1,62 +1,66 @@
 # Layers
 
-FSD uses six layers. Each layer has a single responsibility and a strict downward dependency direction.
+Every package under `apps/desktop/ui` belongs to one of six FSD layers.
 
 ## `app`
 
-- Application initialization.
-- Global providers (theme, router, state store, i18n).
-- Global styles and CSS variables.
-- Routing entry point.
+Root of the main window (`apps/desktop/ui/app`). Owns the `ui.Router`, per-page state structs, route matching, and window-level overlays (`newtask.Render`, `sunbeam.Toasts`).
 
-**Does not contain:** business logic, reusable UI, or page-specific code.
+- `ui/app` — routes `/`, `/session/{id}`, `/skills`, `/triggers`, `/memory`, `/settings`.
 
 ## `pages`
 
-- Page components mapped to URLs.
-- Reading route parameters and passing them down.
-- Page-level layout skeleton (header / content / footer).
-- Composing widgets and features into a complete screen.
+Full screens composed from widgets, features, entities, and shared primitives. Pages hold local view state (scroll positions, open disclosure maps, form drafts) and wire callbacks to `runtime.Store` or router navigation. They do not contain core business rules.
 
-**Does not contain:** reusable UI, business logic, or direct API calls. Keep pages thin.
+| Package | Route / window | Role |
+| --- | --- | --- |
+| `ui/pages/home` | `/` | Orb stage with moons, live captions, composer, and the feed column |
+| `ui/pages/session` | `/session/{id}` | Session header, plan card, streaming timeline, permission panel, and direct composer |
+| `ui/pages/skills` | `/skills` | Learn target field and list of web, app, CLI, and borrowed skills |
+| `ui/pages/triggers` | `/triggers` | Schedules, session triggers, URL/path watches, enable switches, and delete controls |
+| `ui/pages/memory` | `/memory` | Remembered facts and grouped borrowables (MCP, skills, rules) |
+| `ui/pages/settings` | `/settings` | Language, proactivity, approval policy, workspace, brain, mounted agents, and dependency health |
+| `ui/pages/onboarding` | Standalone 840 × 560 window | First-run six-step setup flow (Welcome, Microphone, Hands, Borrow, Speaking, Hello) |
 
 ## `widgets`
 
-- Self-contained UI blocks that belong to a page or a feature.
-- Examples: header, sidebar, dashboard card, order summary panel.
-- Can compose features and entities, but should remain focused on one visual block.
+Self-contained composite UI blocks reused by pages or the app shell. Widgets may compose features, entities, and shared packages.
 
-**Does not contain:** application-wide state or routing logic.
+| Package | Role |
+| --- | --- |
+| `ui/widgets/orb` | GPU shader sphere (`shader.go`), orbiting session moons, level smoothing, and hit testing |
+| `ui/widgets/captions` | Live conversation transcript with spoken/unspoken split, partial text, and action chips |
+| `ui/widgets/composer` | Flat pill input with optional mic toggle, send button, and stop-speaking button |
+| `ui/widgets/feed` | Right-hand proactive feed column and feed cards |
+| `ui/widgets/sidebar` | Left navigation column: Orb status row, mounted agents with attention-sorted sessions, and section links |
 
 ## `features`
 
-- Complete user scenarios.
-- Examples: authentication, search, add to cart, submit feedback.
-- Contains UI, state, API calls, and utilities that belong to that scenario.
+Complete user scenarios that can be triggered from multiple places. Features may import `entities` and `shared`, never `widgets` or `pages`.
 
-**Does not contain:** generic primitives (those go in `shared`) or domain rules that belong to `entities`.
+| Package | Role |
+| --- | --- |
+| `ui/features/newtask` | Modal dialog (`sunbeam.Dialog`) to start a new session on a chosen agent and folder |
 
 ## `entities`
 
-- Domain data and rules.
-- Examples: `User`, `Order`, `Product`, `Comment`.
-- Contains types, factories, validation, and pure functions that operate on the entity.
+Domain presentation helpers: names, two-letter marks, status colors, and ordering. Entities hold no page layout or application orchestration.
 
-**Does not contain:** UI, HTTP clients, or framework-specific code.
+| Package | Role |
+| --- | --- |
+| `ui/entities/agent` | Two-letter marks (`Cl`, `Cx`, `Cu`, `Oc`, `Ag`, `Ki`, `Qw`, `Ge`), `Tile`, `Name`, `Find`, `Availability` |
+| `ui/entities/session` | `Status` word/color mapping, `ByAttention` sorting, and `Mark` (animated working ring or colored status dot) |
 
 ## `shared`
 
-- Reusable primitives and utilities used by any layer.
-- Examples: `Button`, `Input`, `formatDate`, `httpClient`, theme tokens, i18n helpers.
+Reusable infrastructure and primitives with no knowledge of specific pages or features.
 
-**Does not contain:** business logic or references to specific entities/features.
-
-## Layer dependency direction
-
-Imports can only go downward:
-
-```
-app -> pages -> widgets -> features -> entities -> shared
-```
-
-`shared` cannot import from any other layer. `entities` cannot import from `features` or above.
+| Package | Role |
+| --- | --- |
+| `ui/shared/theme` | Sunbeam semantic tokens, type scale, radii, spacing, window geometry, and motion curves |
+| `ui/shared/typography` | Embedded OFL font files (Fraunces, IBM Plex Sans, JetBrains Mono) and `Register()` |
+| `ui/shared/kit` | Small UI primitives (`Page`, `PageTitle`, `SectionTitle`, `Card`, `Rows`, `Row`, `Group`, `EmptyNote`, `Dot`, `Ghost`, `Chip`, `Markdown`, `Since`, `Until`, `Enter`) |
+| `ui/shared/copy` | Bilingual message catalog (`en` and `zh-Hans`) |
+| `ui/shared/icons` | Embedded Lucide SVG icons and LobeHub provider marks |
+| `ui/shared/assets` | Embedded artwork (`night.jpg` for onboarding) |
+| `ui/shared/runtime` | `Store` bridging `application.Orb` to MyGo's main thread; `runtime/preview` scripted fake for `ORB_PREVIEW=1` and UI tests |

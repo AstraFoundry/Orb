@@ -1,25 +1,24 @@
 # Decisions
 
-This section records architecture decision records (ADRs). Each ADR explains why a significant decision was made and what alternatives were considered.
+This directory records Architecture Decision Records (ADRs) for Orb. Each ADR captures a significant decision, its context, consequences, and rejected alternatives.
 
 ## When to write an ADR
 
-Write an ADR when the decision:
+Write an ADR when a decision:
 
 - Is hard to reverse.
-- Affects multiple layers or teams.
+- Affects multiple modules or ownership boundaries.
 - Has non-obvious trade-offs.
 
-## Existing decisions
+## Index
 
-- [`adr-template.md`](adr-template.md) — template for new ADRs.
+| Number | Title | Status |
+| --- | --- | --- |
+| [`001-native-mygo-app.md`](001-native-mygo-app.md) | Native MyGo desktop app | Accepted |
+| [`002-single-process-voice-cascade.md`](002-single-process-voice-cascade.md) | Single Go process with an in-process voice cascade | Accepted |
+| [`003-acp-mounted-agents.md`](003-acp-mounted-agents.md) | ACP as the only way to mount agents, one process per session | Accepted |
+| [`004-operational-feed-and-attention-policy.md`](004-operational-feed-and-attention-policy.md) | Operational feed and attention policy | Accepted |
+| [`005-sunbeam-design-system-and-bundled-faces.md`](005-sunbeam-design-system-and-bundled-faces.md) | Sunbeam design system and bundled faces | Accepted |
+| [`006-docs-and-delegation-workflow.md`](006-docs-and-delegation-workflow.md) | Documentation and multi-agent delegation workflow | Accepted |
 
-## Naming
-
-Use a sequential number and a short kebab-case title:
-
-```
-decisions/
-  001-use-uuid-for-ids.md
-  002-choose-postgresql.md
-```
+Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

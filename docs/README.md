@@ -1,20 +1,21 @@
 # Documentation
 
-This directory is the single source of truth for how this project is built, organized, and evolved by agents.
+This directory is the source of truth for how Orb is designed, built, tested, and operated.
 
 ## Domain map
 
-- [`project/`](project/README.md) — project overview, goals, architecture, and boundaries.
-- [`frontend/`](frontend/README.md) — Feature-Sliced Design (FSD) conventions.
-- [`backend/`](backend/README.md) — Domain-Driven Design (DDD) layered conventions.
-- [`operations/`](operations/README.md) — local development, CI/CD, and deployment.
-- [`quality/`](quality/README.md) — testing strategy and code-review expectations.
+- [`project/`](project/README.md) — overview, product specification, and system architecture.
+- [`frontend/`](frontend/README.md) — Go + MyGo Feature-Sliced Design (FSD), Sunbeam design system, and UI patterns.
+- [`backend/`](backend/README.md) — Go Domain-Driven Design (DDD), ports, persistence, logging, and the Phase 1 backend plan.
+- [`operations/`](operations/README.md) — local development, environment variables, TCC permissions, and packaging.
+- [`quality/`](quality/README.md) — testing strategy, snapshots, integration gates, and code review.
 - [`decisions/`](decisions/README.md) — architecture decision records (ADRs).
+- [`research/`](research/_brief.md) — primary research notes on voice harnesses, ACP agents, and reference teardowns.
 
 ## How to use this documentation
 
-1. If you are new to the project, read [`project/README.md`](project/README.md) and [`project/architecture.md`](project/architecture.md) first.
-2. Before writing frontend code, read [`frontend/README.md`](frontend/README.md).
-3. Before writing backend code, read [`backend/README.md`](backend/README.md).
-4. Before changing deployment, build, or operational behavior, read [`operations/README.md`](operations/README.md).
-5. If you change behavior, architecture, or conventions, update the relevant doc in the same change set.
+1. Start with [`project/README.md`](project/README.md), [`project/product.md`](project/product.md), and [`project/architecture.md`](project/architecture.md).
+2. Before changing UI code, read [`frontend/README.md`](frontend/README.md), [`frontend/design-system.md`](frontend/design-system.md), and [`frontend/ui-patterns.md`](frontend/ui-patterns.md).
+3. Before changing core or infrastructure code, read [`backend/README.md`](backend/README.md) and [`backend/orb-backend-plan.md`](backend/orb-backend-plan.md).
+4. Before changing build or packaging behavior, read [`operations/local-dev.md`](operations/local-dev.md) and [`operations/deployment.md`](operations/deployment.md).
+5. Update the relevant document whenever behavior, boundaries, or commands change.

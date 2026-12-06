@@ -1,55 +1,23 @@
 # Logging
 
-This document defines logging, tracing, and observability conventions.
+Orb uses Go's standard structured logger (`log/slog`).
 
-## Requirements
+## Configuration
 
-- All logs must be structured (JSON in production).
-- Logs must include a correlation/request ID.
-- Logs must be written in English.
-- Sensitive data must be masked.
+- `apps/desktop/bootstrap/app.go` defaults to `slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})` when `Options.Log` is nil.
+- Pass `*slog.Logger` into infrastructure adapters (`brain.Config.Log`, etc.) rather than printing with `fmt.Println` or `log.Printf` inside library packages.
 
-## Log levels
+## Levels
 
 | Level | Use |
-|-------|-----|
-| `debug` | Detailed diagnostic information. Off by default in production. |
-| `info` | Significant business events (request handled, order placed). |
-| `warn` | Recoverable problems or unexpected but handled states. |
-| `error` | Failures that require attention. |
+| --- | --- |
+| `Debug` | Verbose wire traces, SSE chunk diagnostics, local development debugging |
+| `Info` | Lifecycle milestones (startup, core ready, agent probe finished, session started/closed) |
+| `Warn` | Recoverable degradation (fallback to preview mode, global shortcut unavailable, menu bar unavailable) |
+| `Error` | Unhandled or failed operations with structured context (`"err", err`) |
 
-## What to log
+## Privacy and secret redaction rules
 
-- Request start/end with method, path, status, and duration.
-- Business events that matter for debugging or auditing.
-- External service calls with duration and outcome.
-- Errors with context, but without sensitive payloads.
-
-## What not to log
-
-- Passwords, tokens, API keys, credit card numbers, or personal identifiers.
-- Full request/response bodies that contain user data.
-- Stack traces in production error responses (log them internally instead).
-
-## Masking
-
-Mask sensitive fields with a consistent pattern:
-
-```json
-{
-  "email": "u***@example.com",
-  "phone": "+1-***-****-1234"
-}
-```
-
-## Tracing
-
-- Propagate a correlation ID across all layers.
-- Include the correlation ID in every log entry.
-- Pass the correlation ID to external service calls when possible.
-
-## Errors
-
-- Log unexpected errors with full context.
-- Do not swallow errors with silent `catch` blocks.
-- Translate low-level errors into domain/application errors before exposing them to interfaces.
+1. **Never log secrets.** API keys, keychain outputs, OAuth tokens, Authorization headers, and secret-bearing CLI arguments must never appear in logs at any level. `infrastructure/keychain` scrubs stderr before returning errors; `infrastructure/borrow` redacts secret values before writing `borrowed.json`.
+2. **Never log raw audio or user transcripts at `Info` level.** Voice buffers and spoken text stay out of default logs.
+3. **Never log full ACP prompts or file contents at `Info` level.** Log session IDs, agent IDs, event kinds, and stop reasons instead.

@@ -1,40 +1,74 @@
 # Testing
 
-## Test pyramid
+Orb tests run across four layers: fast unit tests with fakes, headless UI and snapshot tests, opt-in live integration tests (`ORB_IT=1`), and manual end-to-end acceptance on macOS.
 
-1. **Unit tests** — fast, isolated tests for domain logic and pure functions.
-2. **Integration tests** — verify repositories, external-service clients, and API endpoints against real or test doubles.
-3. **End-to-end tests** — verify critical user journeys through the full stack.
+## 1. Unit tests with fakes
 
-## Unit tests
+Every package in `packages/core` and `apps/desktop/infrastructure` has fast, deterministic unit tests that run without network calls, live agents, or audio hardware:
 
-- Place unit tests next to the source file or in a `__tests__` directory.
-- Test domain invariants and edge cases thoroughly.
-- Do not test framework code.
+- **Core (`packages/core`):** Tests drive use cases against fake implementations of `ports.go` (`AudioDuplex`, `Hearing`, `Speech`, `Brain`, `Agents`, `Store`, `Skills`, `Borrowing`, `Watcher`, `Notifier`).
+- **Infrastructure (`apps/desktop/infrastructure/*`):**
+  - `acp` — tests catalog resolution, env scrubbing, event mapping, and ACP wire behavior with fake child processes/streams.
+  - `brain` — tests SSE streaming, tool call parsing, and `Warm`/`Check` against `httptest.Server` and a fake `SecretSource`.
+  - `store` — tests SQLite migrations and round-trip CRUD in `t.TempDir()`.
+  - `borrow` — tests scanning, deduplication, conflict detection, and secret redaction against checked-in fixture directories (`borrow/testdata/home/`).
+  - `watch` — tests URL and path fingerprinting and changed-region excerpts against `httptest.Server` and temp directories.
+  - `skills` — tests loading `skill.json`, mounting borrowed `SKILL.md` dirs, script execution envelopes, and `Learn` with a fake `Author`.
+  - `keychain` — tests command construction and stderr scrubbing with a fake `Runner`.
+  - `datapath` — tests `ORB_DATA_DIR` override and default macOS path.
 
-## Integration tests
+Run all unit tests and `go vet` across both modules:
 
-- Use a test database or in-memory equivalent.
-- Reset state between tests.
-- Test the boundary between layers (e.g., repository mapping).
+```sh
+make check
+```
 
-## End-to-end tests
+## 2. Headless UI tests and snapshots (`ui.Tester`)
 
-- Cover the most important user journeys only.
-- Keep them stable and fast enough to run in CI.
-- Use deterministic test data.
+MyGo's `ui.Tester` renders views headlessly on the CPU with a deterministic virtual clock (`tt.Advance`, `tt.Frame`, `tt.Click`, `tt.Image`). No desktop display or running app loop is required.
 
-## Test data
+- `apps/desktop/ui/app/app_test.go`:
+  - `TestPagesBuild` walks every route (`/`, `/session/s-codex`, `/session/s-cursor`, `/session/missing`, `/skills`, `/triggers`, `/memory`, `/settings`) in both `en` and `zh-Hans`.
+  - `TestSnapshots` renders light, dark, and Chinese frames to `ORB_SNAPSHOT` when set (`ORB_SNAPSHOT_ONLY` filters one target).
+- `apps/desktop/ui/pages/onboarding/onboarding_test.go`:
+  - `TestFlow` steps through all six onboarding steps in both `en` and `zh-Hans`, clicks the finish button, verifies `Onboarded == true`, and writes step PNGs when `ORB_SNAPSHOT` is set.
+- `apps/desktop/ui/widgets/orb/orb_test.go`:
+  - `TestFigureSnapshots` renders the Orb in `off`, `listening`, `speaking`, and `speaking-dark` phases with moons at 2× scale.
+- `apps/desktop/ui/widgets/orb/icon_test.go`:
+  - `TestAppIcon` renders the 1024 × 1024 macOS app icon when `ORB_ICON` is set.
 
-- Use factories, not fixtures, for test data.
-- Avoid shared mutable state between tests.
+Run headless UI tests and generate snapshots:
 
-## Naming
+```sh
+make snapshots
+```
 
-- Test descriptions should read like specifications: `it('rejects a negative amount')`.
-- Group tests by behavior, not by method name.
+Inspect the PNGs in `.workspace/snap/` to verify layout, typography, light/dark contrast, one-yellow discipline, and Chinese wrapping.
 
-## Coverage
+## 3. Live integration tests (`ORB_IT=1`)
 
-- Aim for high coverage of domain and application layers.
-- Do not chase 100% coverage at the expense of meaningful tests.
+Tests that hit real local ACP agents, the real DeepSeek API, or real on-device models are gated behind `ORB_IT=1` and skipped during `make check`.
+
+Existing integration tests:
+
+- `apps/desktop/infrastructure/acp/integration_test.go` — probes and prompts real ACP agents installed on the Mac.
+- `apps/desktop/infrastructure/brain/brain_it_test.go` — streams a real DeepSeek completion using the macOS keychain key.
+- `apps/desktop/infrastructure/skills/skills_it_test.go` — runs real skill authoring/execution checks.
+
+Run a single package's integration tests:
+
+```sh
+cd apps/desktop && ORB_IT=1 go test -v ./infrastructure/acp/...
+cd apps/desktop && ORB_IT=1 go test -v ./infrastructure/brain/...
+```
+
+## 4. End-to-end acceptance checklist
+
+Before calling Phase 1 ready on an Apple silicon Mac (using `make app` so TCC attributes microphone permission to `Orb.app`):
+
+1. **First-run onboarding:** Fresh data dir (`ORB_DATA_DIR=$(mktemp -d)`) opens the 840 × 560 onboarding window; language toggle switches live between English and Simplified Chinese; microphone permission prompt succeeds and wakes the Orb; Hands step probes and lists installed ACP agents; Borrow step discovers and imports selected items without leaking secrets into `borrowed.json`; finishing opens the main window.
+2. **Duplex voice and barge-in:** Speak in English and Simplified Chinese; verify live partial captions, streamed reply, and spoken/unspoken caption highlight. Interrupt Orb mid-sentence on speakers (AEC) and confirm playback flushes immediately, `Turn.Interrupted` is set, and the next turn starts cleanly.
+3. **Fast-talker / slow-thinker ACP session:** Ask Orb aloud to start a task on a mounted agent (e.g., Cursor or OpenCode). Confirm Orb acknowledges immediately, a working moon orbits the Orb, the session streams entries/tools/diffs on `/session/{id}`, and barge-in does not cancel the ACP session.
+4. **Permissions:** Trigger a tool call requiring approval under `ask` or `allow-reads`. Confirm the session enters `waiting`, a `needs-you` card appears in the feed, a raised permission panel appears in the timeline, and approving/rejecting resumes the session.
+5. **Feed, triggers, and skills:** Confirm a finished session posts `session-done` and speaks once when idle in `balanced` mode (and stays silent in `quiet` mode). Confirm an Orb-created trigger starts disabled until enabled, unchanged URL/path watches stay silent, and a learned skill executes with a JSON envelope.
+6. **Restart persistence:** Quit and reopen Orb; confirm settings, onboarding state, sessions, timeline entries, facts, triggers, and skills reload from `orb.db`.

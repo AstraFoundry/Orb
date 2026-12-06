@@ -1,23 +1,18 @@
 # Quality
 
-This section defines testing strategy, code-review expectations, and quality gates.
+This section defines Orb's testing strategy, verification commands, and review standards.
 
 ## Documents
 
-- [`testing.md`](testing.md) — testing strategy and test types.
+- [`testing.md`](testing.md) — unit tests with fakes, headless UI tests and snapshots, `ORB_IT=1` integration tests, and the end-to-end acceptance checklist.
 - [`code-review.md`](code-review.md) — code-review checklist.
 
-## Quality principles
+## Quality gates
 
-- Tests must be deterministic.
-- Tests must run quickly enough to be executed on every change.
-- Code review is required before merging to the main branch.
-- Static analysis (lint, type check, formatting) must pass before merge.
+Before handing off or merging any change:
 
-## Definition of done
-
-- Feature is implemented according to the documented architecture.
-- Unit tests cover domain logic and critical paths.
-- Integration tests cover repository and external-service boundaries.
-- Documentation is updated if behavior or conventions changed.
-- No hardcoded strings, redundant copy, duplicated code, or fallback cleverness.
+- Run `gofmt` on changed Go files.
+- Run `make check` (`go vet ./...` and `go test ./...` in both `packages/core` and `apps/desktop`).
+- Run `make snapshots` when UI code changes and visually inspect the rendered PNGs in light and dark appearances.
+- Keep secrets, audio recordings, and `.workspace/` scratch files out of the repository.
+- Update documentation in the same change set when behavior, boundaries, or commands change.

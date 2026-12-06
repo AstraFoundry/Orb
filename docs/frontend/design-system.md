@@ -1,0 +1,88 @@
+# Design system
+
+Orb uses **Sunbeam**, AstraFoundry's design system, rendered natively with MyGo (`github.com/egoist/mygo/ui`) and `github.com/AstraFoundry/design/packages/mygo/sunbeam` ([ADR 005](../decisions/005-sunbeam-design-system-and-bundled-faces.md)).
+
+## Principles
+
+1. **Warm ink, one yellow.** Neutrals are warm ink (`ink-50` through `ink-900`). Yellow (`yellow-500`) marks the awake Orb or the one primary action on a screen, nothing else.
+2. **Flat chrome, raised floating layers.** Material follows elevation, not the component.
+3. **Nothing moves without input.** Motion explains a real state or answers real sound, then rests. No idle breathing, no decorative pulses.
+4. **Concentric corners.** Nested rounded elements use `inner radius = outer radius − inset`.
+5. **Every color is a token.** Views read `theme.Tokens` resolved by `theme.Apply(c)` or `theme.Resolve(c)`. No physical hex values or `dark:` branches in views.
+
+## Tokens (`ui/shared/theme`)
+
+`theme.Resolve` maps Sunbeam's light and dark palettes into `theme.Tokens` and adds one semantic color Sunbeam does not define (`Warning`):
+
+| Token | Source (light / dark) | Use |
+| --- | --- | --- |
+| `Canvas` | `sunbeam.Background` | Main window ground |
+| `Sidebar` | `Background` mixed 2.5% / 3.5% toward `Foreground` | Flat left sidebar ground |
+| `Card` | `sunbeam.Card` | Grouped flat cards on the canvas |
+| `Border` / `Hairline` | `sunbeam.Border` / halfway between `Border` and `Card` | Card edges / dividers inside cards |
+| `Text` / `Muted` / `Faint` | `Foreground` / `MutedForeground` / `Faint` | Text hierarchy alongside size and weight |
+| `Subtle` | `sunbeam.Muted` | Quiet fills: command chips, code blocks, icon wells |
+| `Accent` + `AccentText` | `Primary` (`yellow-500`) + `PrimaryForeground` (`ink-900`) | The one primary action, the awake Orb; never light text on yellow |
+| `AccentSoft` / `AccentInk` | `Accent` / `AccentForeground` | Highlight wash / accent as ink or line |
+| `Success` / `Danger` / `Info` | `sunbeam.Success` / `Danger` / `Info` | Settled outcomes, failures, informational marks |
+| `Warning` | `#e6780a` / `#f29233` (Orb addition) | Waiting on the user (permission requests, `needs-you`, needs auth) |
+| `FlatFace` / `FlatHover` | `sunbeam.FlatFace` / `FlatFaceHover` | Flat control fills, composer pill, sidebar hover/selection |
+| `Scrim` | `sunbeam.Scrim` | Shadows, contact halo, and onboarding photo scrim |
+| `OrbPaper` / `OrbShade` | `Ink50`/`Ink300` (light), `Ink200`/`Ink600` (dark) | Sleeping Orb and session moons |
+| `OrbLit` / `OrbDeep` | `Yellow500` / `Yellow700` | Awake Orb surface and its turned-away shade |
+
+### The one-yellow rule
+
+On the home screen, the awake Orb itself is the yellow focal point. Feed cards therefore use an ink-filled button (`t.Text` background, `t.Canvas` text) for urgent lead actions rather than adding a second yellow fill. On other screens (onboarding, session permission panel, new task dialog, skills learn bar), yellow belongs to the single primary button (`sunbeam.PrimaryButton`).
+
+## Flat chrome vs raised panels
+
+- **Flat chrome:** The window, sidebar, composer pill, list cards (`kit.Card`, `kit.Rows`), and feed cards sit in the flow with flat fills (`t.Card` + 1 DIP `t.Border`, or `t.FlatFace`), no gradients, and no drop shadows.
+- **Raised panels:** Layers that float above the window's flow take Sunbeam's raised material (`sunbeam.Panel`, `sunbeam.Dialog`, `sunbeam.Select` popups, tooltips).
+  - In a session timeline, an **unanswered permission request** is rendered inside `sunbeam.Panel` because it floats above the timeline's flow until answered; its `allow_once` option is that page's one yellow `sunbeam.PrimaryButton`. Once answered, it collapses to a quiet flat row.
+  - `features/newtask` uses `sunbeam.Dialog` for the same reason.
+
+## Bundled typography (`ui/shared/typography`)
+
+Three font families under the SIL Open Font License are embedded via `go:embed` in `ui/shared/typography/fonts/` and registered once at startup by `typography.Register()`:
+
+| Role | Family | Files | Use |
+| --- | --- | --- | --- |
+| Display | `Fraunces` | `Fraunces-Display.ttf` (static 72 pt optical size, weight 400) | Page titles (`kit.PageTitle`, onboarding step titles) at weight 400, `-0.02` tracking. Never bold or italic. |
+| Text | `IBM Plex Sans` | `IBMPlexSans-{Regular,Medium,SemiBold}.ttf` | All UI labels, body copy, captions, and headings (`theme.Apply` sets `th.Font = TextFont`) |
+| Mono | `JetBrains Mono` | `JetBrainsMono-Regular.ttf` | Working directories, diffs, command outputs, skill commands, summaries |
+
+Simplified Chinese falls back to system faces (PingFang SC on macOS).
+
+Type scale in DIPs (`ui/shared/theme`): `Hero` 40, `Display` 28, `Title` 20, `Lead` 17, `Heading` 15, `Body` 13, `Caption` 11.5. Use `FontFeatures("tnum")` for counters, diff stats, and timestamps.
+
+## Radii, spacing, and window geometry
+
+- **Radii:** `RadiusXS` (2), `RadiusSM` (4), `RadiusMD` (6), `RadiusControl` (`RadiusLG`, 10), `RadiusCard` (`RadiusXL`, 14), `RadiusTile` (28), `RadiusPill` (full).
+- **Spacing:** `GapTight` 4, `GapRelated` 8, `GapGroup` 28, `Gutter` 24.
+- **Window geometry:** Main window defaults to 1240 × 800 (min 960 × 620) with `TitleBarHidden` (`TitleBar` 44 DIP), `SidebarWidth` 248 DIP, `FeedWidth` 340 DIP. Onboarding is fixed at 840 × 560 with a 320 DIP left art pane and 420 DIP content column.
+
+## Motion rules
+
+Curves and durations in `ui/shared/theme` match Sunbeam:
+
+| Token | Curve / duration | Use |
+| --- | --- | --- |
+| `Page` | 320 ms `EaseOut` `(0.22, 1, 0.36, 1)` | Route and onboarding step transitions |
+| `Appear` | 360 ms `EaseSpring` `(0.34, 1.4, 0.64, 1)` | Small elements arriving (`kit.Enter`: rise 8 DIP, fade in; exit collapses in 180 ms) |
+| `Settle` | 240 ms `EaseInOut` `(0.65, 0, 0.35, 1)` | On-screen elements changing shape (stepper dots) |
+| `Quick` | 120 ms `EaseOut` | Hover and press feedback |
+
+- **Nothing moves without input.** Loops exist only for real waiting: a working session's turning ring (`entities/session.Mark`), an orbiting working moon, the thinking sweep on the Orb, and the learning shimmer on a skill row (`pages/skills`).
+- Respect `c.Preferences().ReduceMotion`: stop orbiting moons and turning rings when reduced motion is enabled.
+
+## The Orb figure and moons (`ui/widgets/orb`)
+
+The Orb is a GPU-shader sphere (`widgets/orb/shader.go`) resting above a soft `Scrim` contact halo:
+
+- **Asleep (`VoiceOff`):** Paper (`OrbPaper` / `OrbShade`), completely still.
+- **Awake (`VoiceListening`, `VoiceHearing`, `VoiceThinking`, `VoiceSpeaking`):** Transitions to yellow (`OrbLit` / `OrbDeep`) on a 700 ms spring.
+- **Sound response:** `figureState.follow` reads live `Orb.Levels()` (`Mic` while listening/hearing, `Speaker` while speaking), easing upward with a 40 ms time constant and settling over 240 ms across 6 frequency bands. When silence settles (`energy <= 0.002` and no active phase or working moon), `moving()` returns false and stops requesting animation frames.
+- **Thinking sweep:** Runs only while `VoicePhase == VoiceThinking` (420 ms `EaseInOut` blend).
+- **Moons:** Up to 7 moons orbit the Orb on a tilted ellipse (`tilt = 0.26`), one per live, unread, or failed session (`pages/home.Moons`). Each moon is a small paper sphere carrying the agent's two-letter mark (`entities/agent.Mark`) and at most one badge dot (`Warning` when waiting/failed, `Success` when done and unread). A moon orbits only while `Working` is true (16 s per revolution); clicking a moon opens its session.
+- **Compact mode:** Used in the session page header (28 DIP, no moons, no halo) as a live listening indicator and toggle.

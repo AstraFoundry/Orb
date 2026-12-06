@@ -1,45 +1,15 @@
 # Slices
 
-A slice is a business-domain grouping inside a layer. Slices make the codebase searchable and keep related code together.
+In Orb's Go frontend, **one slice is one Go package** inside `pages/`, `widgets/`, `features/`, or `entities/`.
 
-## Naming slices
+## Naming
 
-- Use kebab-case names that describe the business concept.
-- Prefer nouns over verbs: `order`, `user-profile`, `shopping-cart`.
-- For actions, use a concise phrase: `checkout`, `user-auth`.
+- Use short, lowercase, single-word Go package names matching the domain concept (`home`, `session`, `skills`, `triggers`, `memory`, `settings`, `onboarding`, `orb`, `captions`, `composer`, `feed`, `sidebar`, `newtask`, `agent`).
+- Avoid generic catch-all names (`common`, `misc`, `helpers`, `components`).
 
-## Examples by layer
+## Isolation
 
-```
-features/
-  auth/
-  add-to-cart/
-  checkout/
-  search/
-
-entities/
-  user/
-  order/
-  product/
-
-widgets/
-  header/
-  order-summary/
-  recent-activity/
-```
-
-## Slice boundaries
-
-- A slice should be **cohesive**: everything inside serves the same business concept.
-- A slice should be **decoupled**: it does not depend on internals of another slice in the same layer.
-- When two slices in the same layer need to communicate, they do so through the public API of each slice or through a shared abstraction in a lower layer.
-
-## When to split a slice
-
-Split a slice when:
-
-- It has more than one independent responsibility.
-- It needs to be reused in unrelated parts of the app.
-- Its state and API surface become hard to reason about.
-
-Do not split prematurely. A slice with three files is fine.
+- Slices in the same layer do not import each other. For example, `widgets/feed` does not import `widgets/sidebar`, and `pages/home` does not import `pages/session`.
+- When two pages or widgets need shared presentation logic for a domain concept, move it down to `entities/` (such as `entities/agent` or `entities/session`) or `shared/kit`.
+- When a page triggers navigation to another page, pass a callback in `Props` (for example, `OpenSession func(domain.SessionID)` and `Navigate func(string)` from `ui/app`) rather than importing the target page.
+- Exception to note: `pages/onboarding` is a standalone window mounted directly by `bootstrap`, not a route inside `ui/app`. Keep shared pieces between `pages/memory` and `pages/onboarding` either in a lower layer or explicitly scoped if reused.

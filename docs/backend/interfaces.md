@@ -1,38 +1,14 @@
-# Interfaces Layer
+# Interfaces
 
-The interfaces layer adapts the application layer to the outside world. It handles HTTP requests, CLI commands, scheduled jobs, and event consumers.
+In a web backend, the `interfaces` layer holds HTTP controllers, middleware, and DTO mappers. Orb Phase 1 is a single-process native desktop app, so there is no HTTP server or REST API between frontend and backend.
 
-## What belongs in `interfaces/`
+## Phase 1 interface boundary
 
-- **HTTP controllers** — parse input, call an application service, format output.
-- **CLI commands** — parse arguments, call an application service.
-- **Event handlers** — consume domain events or external messages and call application services.
-- **Input validation** — validate request shape before passing it to the application layer.
-- **Output serialization** — convert DTOs into wire format.
+The boundary between presentation and application is the Go interface `application.Orb` (`packages/core/application/facade.go`) plus the immutable `application.State` snapshot (`packages/core/application/state.go`):
 
-## Rules
+- **Inbound adapter:** `apps/desktop/ui/shared/runtime.Store` subscribes to `Orb.Subscribe`, coalesces notifications onto MyGo's main thread (`mygo.RunOnMain`), refreshes `Store.State = Orb.Snapshot()`, and invalidates open windows.
+- **OS entry points:** `apps/desktop/bootstrap/app.go` binds the macOS menu bar item (`mygo.NewTray`) and global shortcut (`Alt+Space` via `mygo.GlobalShortcut`) to `Orb.Listen`.
 
-- Controllers and handlers must be thin. No business logic, no direct database access.
-- Validate input at the boundary. Invalid input should produce a clear error response (see [`api-conventions.md`](api-conventions.md)).
-- Do not pass HTTP request objects into application services.
-- Use the DTOs returned by application services for responses.
+## Phase 2 remote boundary (planned)
 
-## Example
-
-```ts
-// interfaces/http/order-controller.ts
-export class OrderController {
-  constructor(private readonly placeOrderService: PlaceOrderService) {}
-
-  async create(request: Request, response: Response): Promise<void> {
-    const command = PlaceOrderCommandSchema.parse(request.body);
-    const dto = await this.placeOrderService.execute(command);
-    response.status(201).json(dto);
-  }
-}
-```
-
-## Error handling
-
-- Catch expected application/domain errors and map them to HTTP status codes using the convention in [`api-conventions.md`](api-conventions.md).
-- Unexpected errors should be logged and returned as a generic 500. Do not leak stack traces or sensitive details in production.
+When a cloud steward or secondary device mounts Orb's local runtime in Phase 2, a transport adapter (for example, WebSocket or RPC) will sit beside `runtime.Store` as another thin consumer of `application.Orb` and `application.Agents`. Keeping all state behind `State` snapshots and all actions on `Orb` avoids leaking native UI or OS process handles into core logic.

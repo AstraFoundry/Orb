@@ -1,6 +1,124 @@
-# Agentic Coding Guidelines
+# Agentic coding guidelines
 
-> 语言与框架无关的、面向智能体驱动项目的模板。  
-> 请先阅读本文件，然后按下面的文档地图进行查阅，再开始编写任何代码。
+> Orb: AstraFoundry's full-duplex voice super agent for macOS, built in Go with MyGo native UI.
+> Read this file first, then follow the documentation map below before editing any code or docs. `AGENTS.md` is a symlink to this file; edit only `CLAUDE.md`.
 
 ---
+
+## Before you start
+
+1. **Read the relevant docs first.** Use the documentation map below, then inspect the affected packages and tests. Do not read unrelated domains by default.
+2. **Respect ownership boundaries.** Check who owns the path before editing it.
+3. **Fix causes, not symptoms.** Investigate unexpected behavior before adding recovery logic. Do not hide failures behind silent defaults or bypasses.
+4. **Never commit secrets.** API keys, OAuth tokens, and borrowed credentials live in the macOS keychain. Never write them into source files, fixtures, logs, or documentation.
+
+---
+
+## Ownership boundaries
+
+| Path | Responsibility | Owner |
+| --- | --- | --- |
+| `apps/desktop/ui/**` | Native MyGo frontend (FSD) | Lead only — backend and docs agents must never edit |
+| `apps/desktop/bootstrap/**`, `apps/desktop/main.go` | Composition root, windows, menu bar, shortcuts | Lead (backend agents touch only wiring they are explicitly assigned) |
+| `packages/core/domain/**` | Business vocabulary | Lead; backend agents extend only additively |
+| `packages/core/application/{state,facade}.go` | UI contract (`State` snapshot and `Orb` facade) | Lead; do not change signatures |
+| `packages/core/application/ports.go` | Port interfaces | Backend may refine with lead review |
+| `packages/core/application/*` (other files) | Use cases and facade implementation | Backend agents |
+| `apps/desktop/infrastructure/**` | Concrete adapters (ACP, voice, brain, store, borrow, watch, skills, keychain) | Backend agents |
+| `docs/**`, `README.md`, `CLAUDE.md` | Project documentation | Docs agent and lead |
+
+---
+
+## Documentation map
+
+Use [docs/README.md](docs/README.md) for the full index.
+
+| Task | Read before starting |
+| --- | --- |
+| New to Orb | [Project overview](docs/project/README.md), [Product](docs/project/product.md), [Architecture](docs/project/architecture.md) |
+| Native UI (`apps/desktop/ui`) | [Frontend FSD](docs/frontend/README.md), [Design system](docs/frontend/design-system.md), [UI patterns](docs/frontend/ui-patterns.md) |
+| Core or infrastructure (`packages/core`, `apps/desktop/infrastructure`) | [Backend DDD](docs/backend/README.md), [Backend plan](docs/backend/orb-backend-plan.md) |
+| Build, local setup, or packaging | [Operations](docs/operations/README.md), [Local development](docs/operations/local-dev.md), [Deployment](docs/operations/deployment.md) |
+| Verification and tests | [Quality](docs/quality/README.md), [Testing](docs/quality/testing.md) |
+| Why a technology or boundary was chosen | [ADRs](docs/decisions/README.md) and `docs/research/` |
+
+---
+
+## Language and quality rules
+
+- **English only for code, comments, identifiers, and docs.** User-facing UI copy lives in `apps/desktop/ui/shared/copy` in both English (`en`) and Simplified Chinese (`zh-Hans`).
+- **No hardcoded UI strings.** Every user-facing string must be a key in `apps/desktop/ui/shared/copy` with both `en` and `zh-Hans` entries.
+- **No redundant UI copy.** Do not repeat what a heading, icon, or control state already says.
+- **No physical colors in views.** Views use semantic tokens from `apps/desktop/ui/shared/theme` (resolved from Sunbeam).
+- **Wrap errors with `%w`.** Surface user-facing failures as short, plain sentences in domain `Problem` fields — no error codes or stack traces.
+- **Structured logging only.** Use `log/slog`. Never log secrets, raw audio, or transcripts at info level.
+- **Do not run a dev server or leave background processes running.**
+
+---
+
+## Architecture rules
+
+### Frontend: Feature-Sliced Design in Go (`apps/desktop/ui`)
+
+- Layers, top to bottom: `app` → `pages` → `widgets` → `features` → `entities` → `shared`.
+- Imports point strictly downward. Slices in the same layer do not import each other.
+- Each slice is a Go package; its exported identifiers are its public API.
+- Core values enter the UI only through `apps/desktop/ui/shared/runtime` (`runtime.Store` wrapping `application.Orb`).
+
+See [docs/frontend/README.md](docs/frontend/README.md).
+
+### Backend: Domain-Driven Design in Go (`packages/core`, `apps/desktop/infrastructure`)
+
+- `packages/core` imports only the Go standard library.
+- `packages/core/domain` holds vocabulary and business rules.
+- `packages/core/application` holds the `State` snapshot, the `Orb` facade, port interfaces (`ports.go`), and use cases.
+- `apps/desktop/infrastructure` implements the ports. It imports `orb.local/core`, never the reverse.
+- `apps/desktop/bootstrap` is the composition root that wires adapters into the application and mounts the UI.
+
+See [docs/backend/README.md](docs/backend/README.md).
+
+---
+
+## Verification commands
+
+Run `gofmt` and check both Go modules before finishing any code change:
+
+```sh
+cd packages/core && go vet ./... && go test ./...
+cd apps/desktop && go vet ./... && go test ./...
+```
+
+Or run both with the Makefile target:
+
+```sh
+make check
+```
+
+To verify UI snapshots headlessly:
+
+```sh
+make snapshots
+```
+
+Integration tests against live local agents or APIs are gated behind `ORB_IT=1` and are not part of `make check`. See [docs/quality/testing.md](docs/quality/testing.md).
+
+---
+
+## Self-evolution rule
+
+Update the relevant doc in the same change set when you change:
+
+- Product behavior, attention rules, or user-facing workflows.
+- Architecture, package boundaries, or port signatures.
+- Build commands, environment variables, or packaging.
+- Testing strategy or quality gates.
+
+Add new architectural decisions under `docs/decisions/` with the next sequential number and list them in [docs/decisions/README.md](docs/decisions/README.md).
+
+---
+
+## Working tree and `.workspace`
+
+- Concurrent agents may share this working tree. Edit only the files within your assignment. Do not commit unless explicitly asked.
+- `.workspace/` holds untracked local scratch files (briefs, logs, experiments, snapshots). Do not commit anything from `.workspace/`.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) when committing: `<type>(<scope>): <subject>` (lowercase, no trailing period).

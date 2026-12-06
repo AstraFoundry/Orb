@@ -1,46 +1,37 @@
 # Deployment
 
-> How the project is built and deployed.
+Orb Phase 1 is packaged as a macOS `.app` bundle and `.dmg` using MyGo.
 
-## Deployment target
+## Bundle configuration (`apps/desktop/mygo.json`)
 
-- Hosting: `__HOSTING__`
-- CI/CD platform: `__CI_CD__`
-- Container registry: `__REGISTRY__`
+`apps/desktop/mygo.json` defines the macOS application bundle:
 
-## Build
+- **Name / slug:** `Orb` / `orb`
+- **Bundle identifier:** `si.astrafoundry.orb`
+- **Version:** `0.1.0`
+- **Output directory:** `apps/desktop/build/`
+- **Minimum macOS version:** `14.0`
+- **Info.plist entries:**
+  - `NSMicrophoneUsageDescription` — explains on-device speech recognition for macOS microphone TCC.
+  - `LSApplicationCategoryType` — `public.app-category.developer-tools`.
+  - `CFBundleDevelopmentRegion` — `en`, with localizations `["en", "zh-Hans"]`.
+
+App icon source: `apps/desktop/resources/icon.png` (generated from the Orb shader via `make icon`).
+
+## Building the release bundle
 
 ```sh
-__BUILD_COMMAND__
+make build
 ```
 
-## Deploy
+Runs `cd apps/desktop && go tool mygo build`, producing `Orb.app` and a `.dmg` under `apps/desktop/build/`.
+
+Clean build artifacts with:
 
 ```sh
-__DEPLOY_COMMAND__
+make clean
 ```
 
-Deployment assets (Dockerfiles, Kubernetes manifests) live in [`deploy/`](../../deploy/README.md). They are placeholders and must be adjusted to the project's actual stack and hosting environment.
+## Code signing and notarization (planned)
 
-## Database migrations
-
-- Run migrations as part of the deployment pipeline.
-- Back up production data before running destructive migrations.
-- Migrations should be idempotent and reversible when possible.
-
-## Rollback
-
-- Keep the previous release available for quick rollback.
-- Document the rollback command and expected recovery time.
-
-## Health checks
-
-- Expose a `/health` endpoint.
-- Health checks should verify database connectivity and critical dependencies.
-- Do not include dependency details in the public health response that could aid attackers.
-
-## Monitoring
-
-- Collect logs with structured JSON.
-- Set up alerts for error rate, latency, and dependency failures.
-- Use correlation IDs to trace requests across services.
+Developer ID signing, hardened runtime entitlements, and Apple notarization are planned for a later milestone before public distribution. Phase 1 builds are unsigned local bundles.

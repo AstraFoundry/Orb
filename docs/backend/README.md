@@ -1,24 +1,28 @@
 # Backend
 
-This section defines how the backend is organized using **Domain-Driven Design (DDD)** layered architecture.
+Orb's backend follows **Domain-Driven Design (DDD)** in Go across two workspace modules: `packages/core` (`orb.local/core`) for the pure domain and application layers, and `apps/desktop` (`orb.local/desktop`) for infrastructure adapters and the composition root.
 
 ## Documents
 
-- [`domain.md`](domain.md) — entities, value objects, aggregates, domain services, and domain events.
-- [`application.md`](application.md) — use cases, application services, transactions, and DTOs.
-- [`infrastructure.md`](infrastructure.md) — persistence, external services, messaging, and configuration.
-- [`interfaces.md`](interfaces.md) — HTTP/CLI/event adapters, controllers, and input validation.
-- [`api-conventions.md`](api-conventions.md) — response format, error codes, and versioning.
-- [`database.md`](database.md) — database, migrations, and ID strategy.
-- [`logging.md`](logging.md) — logging, tracing, and masking.
+- [`orb-backend-plan.md`](orb-backend-plan.md) — Phase 1 implementation plan, ownership table, and key technical decisions.
+- [`domain.md`](domain.md) — `packages/core/domain` vocabulary and invariants.
+- [`application.md`](application.md) — `packages/core/application` (`State`, `Orb` facade, `ports.go`, and use cases).
+- [`infrastructure.md`](infrastructure.md) — `apps/desktop/infrastructure/*` adapters and `apps/desktop/bootstrap` composition root.
+- [`interfaces.md`](interfaces.md) — how the Go facade replaces HTTP controllers in Phase 1 and defines the Phase 2 remote boundary.
+- [`api-conventions.md`](api-conventions.md) — facade/port contracts, error handling, ACP wire rules, and skill JSON envelopes.
+- [`database.md`](database.md) — SQLite (`orb.db`), migrations, and ID conventions.
+- [`logging.md`](logging.md) — `log/slog` structured logging and secret/audio redaction rules.
 
-## Quick start
+## Dependency rule
 
-1. Read [`domain.md`](domain.md) to understand where business rules live.
-2. Read [`application.md`](application.md) before adding a new use case.
-3. Read [`interfaces.md`](interfaces.md) before adding a controller or handler.
-4. Read [`api-conventions.md`](api-conventions.md) before designing an endpoint.
+```text
+apps/desktop/bootstrap       (composition root: wires infrastructure into core and UI)
+        |
+        +---> apps/desktop/infrastructure/*  ---> packages/core/application ---> packages/core/domain
+        |
+        +---> apps/desktop/ui/*              ---> packages/core/{application,domain}
+```
 
-## Core principle
-
-Business rules are isolated in the `domain` layer. All other layers depend on `domain` through abstractions. Infrastructure implements those abstractions. Interfaces adapt the application to the outside world.
+- `packages/core` imports only the Go standard library.
+- `apps/desktop/infrastructure/*` implements the interfaces in `packages/core/application/ports.go`.
+- `packages/core` never imports `apps/desktop`.

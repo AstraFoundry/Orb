@@ -1,39 +1,27 @@
 # Operations
 
-This section covers how the project is run, built, deployed, and monitored.
+This section covers local development, environment variables, macOS permissions, speech models, and app packaging.
 
 ## Documents
 
-- [`local-dev.md`](local-dev.md) — local development setup.
-- [`deployment.md`](deployment.md) — deployment guide.
+- [`local-dev.md`](local-dev.md) — Go toolchain, preview and snapshot commands, microphone TCC rules, models setup, and environment variables.
+- [`deployment.md`](deployment.md) — `mygo.json` bundle configuration, production builds, and planned code signing.
 
 ## Environment
 
-Fill in concrete environment requirements here once the technology stack is chosen:
+- **OS:** macOS 14+ on Apple silicon (`arm64`)
+- **Go:** 1.27.3 (`go.work` with `GOTOOLCHAIN=auto`)
+- **UI toolkit:** MyGo `v0.8.3` (`go tool mygo` defined in `apps/desktop/go.mod`)
+- **Data directory:** `~/Library/Application Support/Orb` (overridden by `ORB_DATA_DIR`)
 
-- Runtime version: `__RUNTIME_VERSION__`
-- Required environment variables: `DATABASE_URL`, `PORT`, `LOG_LEVEL`, etc.
-- Local services: database, cache, message broker.
-
-## Commands
-
-Define the standard commands for this project. Placeholders:
+## Standard commands
 
 ```sh
-# Install dependencies
-__INSTALL_COMMAND__
-
-# Run tests
-__TEST_COMMAND__
-
-# Run type checks
-__TYPECHECK_COMMAND__
-
-# Start the backend
-__START_BACKEND__
-
-# Start the frontend
-__START_FRONTEND__
+make run        # run Orb from source (falls back to preview until core is wired)
+make preview    # run the native UI against the scripted preview Orb
+make fresh      # run the preview starting from first-run onboarding
+make app        # build and open the development .app bundle (for macOS microphone TCC)
+make check      # run go vet and go test in both packages/core and apps/desktop
+make snapshots  # render headless UI screenshots to .workspace/snap
+make build      # build the production .app and .dmg via MyGo
 ```
-
-Replace these with real commands when the stack is selected.

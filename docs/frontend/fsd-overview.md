@@ -1,50 +1,28 @@
-# FSD Overview
+# FSD overview
 
-Feature-Sliced Design (FSD) is an architectural methodology for frontend applications. It splits the codebase into layers, slices, and segments so that each file has a clear, enforceable location.
+Orb uses **Feature-Sliced Design (FSD)** inside `apps/desktop/ui` to organize its native Go + MyGo interface by **scope of change** rather than by technical role.
 
-## Why FSD
+## Why FSD in Go
 
-- **Predictability.** Every file belongs to a known layer and slice.
-- **Isolation.** A change in one feature rarely touches unrelated code.
-- **Scalability.** New developers can locate code without understanding the whole project.
-- **Agent friendliness.** A coding agent can follow layer rules instead of guessing where to place new code.
+- Go packages enforce visibility natively: unexported identifiers stay private to a slice, and exported identifiers form its public API.
+- Unidirectional imports prevent circular dependencies — Go itself rejects import cycles, and FSD's layer order keeps dependencies strictly top-down.
+- Core state enters the UI at a single boundary (`apps/desktop/ui/shared/runtime`), so pages and widgets stay decoupled from concrete infrastructure packages.
 
-## Key concepts
+## Layer stack
 
-### Layers
-
-Layers define the scope of the code. From top to bottom:
-
-1. `app` — application initialization, providers, global styles, routing entry.
-2. `pages` — page components that compose widgets and features.
-3. `widgets` — independent UI blocks used by pages.
-4. `features` — complete user scenarios (e.g., "add to cart").
-5. `entities` — domain models and rules (e.g., `User`, `Product`).
-6. `shared` — reusable primitives and utilities.
-
-### Slices
-
-Within a layer, code is grouped by **business domain** rather than by file type. For example, under `features/` you might have:
-
-```
-features/
-  auth/
-  add-to-cart/
-  checkout/
+```text
+apps/desktop/ui/
+├── app/        # Main window root, router, and global overlays
+├── pages/      # Route screens and the onboarding window
+├── widgets/    # Self-contained composite blocks (orb, captions, composer, feed, sidebar)
+├── features/   # Complete user interactions (newtask)
+├── entities/   # Domain presentation helpers (agent, session)
+└── shared/     # Theme, typography, kit, copy, icons, assets, runtime
 ```
 
-### Segments
+Imports point downward only: `app` → `pages` → `widgets` → `features` → `entities` → `shared`.
 
-Inside a slice, code is grouped by **technical responsibility**:
+## Relationship to bootstrap and core
 
-- `ui/` — components.
-- `model/` — state, stores, selectors.
-- `lib/` — helpers and hooks specific to the slice.
-- `api/` — API clients and mutations.
-- `config/` — slice-level configuration.
-
-## FSD is not
-
-- A folder structure only. It is a set of dependency rules.
-- A replacement for state-management libraries. It tells you where to put them.
-- Tied to React. The same layering works for Vue, Svelte, or native frameworks.
+- `apps/desktop/bootstrap` is the composition root outside `ui/`. It registers bundled fonts (`typography.Register`), builds `runtime.Store` around `application.Orb`, and mounts `ui/app.App` or `ui/pages/onboarding.Page` into `mygo.Window`.
+- UI packages may import `orb.local/core/domain` and `orb.local/core/application` for read-only snapshot types and enums. They invoke actions only through `*runtime.Store` (`store.Orb.*`), never by importing `apps/desktop/infrastructure/*`.
