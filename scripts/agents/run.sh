@@ -17,8 +17,16 @@ attempt() {
   return $code
 }
 cd "$root"
-attempt "$engine"
-code=$?
+# Retry quick failures (network blips, an empty model list) before falling back.
+for try in 1 2 3; do
+  started=$(date +%s)
+  attempt "$engine"
+  code=$?
+  [ $code -eq 0 ] && break
+  [ $(( $(date +%s) - started )) -gt 120 ] && break
+  echo "=== [$name] quick failure, retrying in 30s" >>"$log"
+  sleep 30
+done
 if [ $code -ne 0 ]; then
   other=cursor; [ "$engine" = cursor ] && other=codex
   echo "=== [$name] falling back to $other" >>"$log"
