@@ -5,6 +5,15 @@
 // Omni/Audio Realtime, Gemini Live). Aligned with qwen-audio-agent's Realtime
 // Provider contract (docs/voice-frontends/custom-provider.md) and its
 // frontend tool contract (docs/architecture/deep-dive.md §3).
+//
+// Orb differs from that project where the Main Agent sits between voice and
+// the agent gateway. spawn_thinking submits one self-contained objective to
+// task.Manager; the voice model does not choose an agent, a session, or an
+// execution mode. Activity is observability and is not spoken (deep-dive §6).
+// Permission questions, input requests, and final results wait for a safe
+// window (voice/announcement/announcement-window.mjs). Only a host playback
+// receipt marks a result heard. Optional tools are supplied by the daemon and
+// stay out of the fixed prompt.
 package realtime
 
 import (
@@ -25,7 +34,7 @@ const (
 // Capabilities a provider declares (qwen-audio-agent's provider flags).
 type Capabilities struct {
 	ConcurrentVoicePlayback bool // full duplex: speaks while work runs, model decides replies
-	InterruptionPlaysOut    bool
+	InterruptionPlaysOut    bool // provider cancels its response on speech onset
 	AutomaticToolResponses  bool
 	ContextOnlyItems        bool // can inject silent context
 	Images                  bool
@@ -61,19 +70,28 @@ const (
 	ResponseDone      EventKind = "response.done"
 	ToolCall          EventKind = "tool.call"
 	Error             EventKind = "error"
+	PlaybackFlush     EventKind = "playback.flush"   // runtime → host, discard queued PCM
+	DeliveryChanged   EventKind = "delivery.changed" // runtime delivery state transition
 )
 
 // Event is one session event.
 type Event struct {
-	Kind        EventKind
-	ResponseID  string
-	Text        string
-	Audio       []byte
-	CallID      string
-	Tool        string
-	Arguments   string // JSON
-	Interrupted bool
-	At          time.Time
+	Kind       EventKind
+	ResponseID string
+	DeliveryID string
+	Delivery   *Delivery
+	// Abandoned is set on SpeechStopped when no model response will follow.
+	Abandoned bool
+	// AwaitingToolResponse keeps a foreground turn open after a native model
+	// ends a tool-call response and will begin another response after its results.
+	AwaitingToolResponse bool
+	Text                 string
+	Audio                []byte
+	CallID               string
+	Tool                 string
+	Arguments            string // JSON
+	Interrupted          bool
+	At                   time.Time
 }
 
 // Session is one live voice conversation.
@@ -84,7 +102,7 @@ type Session interface {
 	SendText(text string) error
 	// InjectContext adds passive context without starting a reply.
 	InjectContext(text string) error
-	// Speak asks the model to say something now (a delivery), returning its response ID.
+	// Speak asks the model to say something now (a delivery), returning the response ID that will appear on all of its events.
 	Speak(ctx context.Context, instructions string) (string, error)
 	RespondTool(callID, output string) error
 	Interrupt() error

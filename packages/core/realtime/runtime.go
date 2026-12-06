@@ -1,0 +1,514 @@
+package realtime
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"orb.local/core/task"
+)
+
+// RuntimeOptions holds trusted host state for one live conversation.
+type RuntimeOptions struct {
+	Owner          string
+	ConversationID string
+	// RecoverOlder allows this connection to present earlier results for its owner.
+	RecoverOlder  bool
+	Cwd           string
+	OptionalTools map[string]ToolHandler
+}
+
+// Runtime owns the foreground turn and delivery window for one host connection.
+// Consume Events until Close. Provider commands and host receipts are serialized.
+type Runtime struct {
+	cancel   context.CancelFunc
+	done     chan struct{}
+	commands chan command
+	output   chan Event
+	session  Session
+	caps     Capabilities
+	tasks    task.Manager
+	options  RuntimeOptions
+	claimant string
+}
+
+type command struct {
+	run    func(*conversation) error
+	result chan error
+}
+
+var (
+	ErrClosed    = errors.New("voice conversation is closed")
+	ErrInputBusy = errors.New("voice input is busy")
+)
+
+const (
+	turnTimeout     = 30 * time.Second
+	playbackTimeout = 120 * time.Second
+)
+
+// OpenRuntime opens the provider and connects its tools and deliveries to tasks.
+func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.Manager, options RuntimeOptions) (*Runtime, error) {
+	if provider == nil || !provider.Configured() {
+		return nil, errors.New("voice provider is not configured")
+	}
+	if tasks != nil && strings.TrimSpace(options.Owner) == "" {
+		return nil, errors.New("voice task owner is required")
+	}
+	if options.ConversationID == "" {
+		options.ConversationID = rand.Text()
+		options.RecoverOlder = true
+	}
+	personalization := strings.TrimSpace(cfg.Instructions)
+	cfg.Instructions = Instructions
+	if personalization != "" {
+		cfg.Instructions += "\n\nUser personalization:\n" + personalization
+	}
+	cfg.Tools = frontendTools(tasks != nil)
+	handlers := make(map[string]ToolHandler, len(options.OptionalTools))
+	names := make([]string, 0, len(options.OptionalTools))
+	for name := range options.OptionalTools {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		h := options.OptionalTools[name]
+		if name == "" || h.Tool.Name != name || h.Run == nil || isCoreTool(name) {
+			return nil, fmt.Errorf("invalid optional voice tool %q", name)
+		}
+		handlers[name] = h
+		cfg.Tools = append(cfg.Tools, h.Tool)
+	}
+	options.OptionalTools = handlers
+	ctx, cancel := context.WithCancel(ctx)
+	s, err := provider.Open(ctx, cfg)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("open voice provider: %w", err)
+	}
+	r := &Runtime{cancel: cancel, done: make(chan struct{}), commands: make(chan command), output: make(chan Event, 128), session: s, caps: provider.Capabilities(), tasks: tasks, options: options, claimant: rand.Text()}
+	go r.run(ctx)
+	return r, nil
+}
+
+func isCoreTool(name string) bool {
+	switch name {
+	case ToolSpawnThinking, ToolUpdateTask, ToolTaskStatus, ToolCancelTask, ToolRespondPermission, ToolCurrentTime:
+		return true
+	}
+	return false
+}
+
+func (r *Runtime) Capabilities() Capabilities { return r.caps }
+func (r *Runtime) Events() <-chan Event       { return r.output }
+func (r *Runtime) Close() error               { r.cancel(); <-r.done; return nil }
+
+func (r *Runtime) invoke(run func(*conversation) error) error {
+	cmd := command{run: run, result: make(chan error, 1)}
+	select {
+	case r.commands <- cmd:
+	case <-r.done:
+		return ErrClosed
+	}
+	return <-cmd.result
+}
+
+// SendAudio takes host PCM16 at 16 kHz. Suspended input is discarded.
+func (r *Runtime) SendAudio(pcm []byte) error {
+	if len(pcm)%2 != 0 {
+		return errors.New("unaligned PCM16 audio")
+	}
+	return r.invoke(func(c *conversation) error {
+		if c.inputSuspended(time.Now()) {
+			return nil
+		}
+		if r.caps.InputSampleRate == 24000 {
+			pcm = c.resampler.convert(pcm)
+		}
+		return r.session.SendAudio(pcm)
+	})
+}
+
+func (r *Runtime) SendImage(jpeg []byte) error {
+	return r.invoke(func(c *conversation) error {
+		if !r.caps.Images {
+			return errors.New("voice provider does not accept images")
+		}
+		return r.session.SendImage(jpeg)
+	})
+}
+
+func (r *Runtime) SendText(text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	return r.invoke(func(c *conversation) error {
+		if c.speaking || c.inputSuspended(time.Now()) {
+			return ErrInputBusy
+		}
+		if err := c.interrupt(true); err != nil {
+			return err
+		}
+		c.beginInput(task.FromTyped)
+		if err := r.session.SendText(text); err != nil {
+			c.pendingUntil = time.Time{}
+			c.origin = ""
+			return err
+		}
+		c.addUserText(text)
+		return nil
+	})
+}
+
+func (r *Runtime) InjectContext(text string) error {
+	return r.invoke(func(*conversation) error {
+		if !r.caps.ContextOnlyItems {
+			return errors.New("voice provider does not accept silent context")
+		}
+		return r.session.InjectContext(text)
+	})
+}
+
+func (r *Runtime) Interrupt() error {
+	return r.invoke(func(c *conversation) error { return c.interrupt(true) })
+}
+
+// SuspendInput is an expiring, idempotent microphone lease per holder, following
+// qwen-audio-agent's voice/input-arbitration.mjs.
+func (r *Runtime) SuspendInput(holder string, ttl time.Duration) error {
+	holder = strings.TrimSpace(holder)
+	if holder == "" {
+		return errors.New("input suspension holder is required")
+	}
+	if ttl <= 0 {
+		ttl = 15 * time.Second
+	}
+	ttl = min(ttl, 5*time.Minute)
+	return r.invoke(func(c *conversation) error {
+		now := time.Now()
+		first := !c.inputSuspended(now)
+		c.holds[holder] = now.Add(ttl)
+		if first {
+			c.resampler = pcmResampler{}
+			c.speaking = false
+			err := c.interrupt(true)
+			if input, ok := r.session.(interface{ DiscardInput() error }); ok {
+				return errors.Join(err, input.DiscardInput())
+			}
+			return err
+		}
+		return nil
+	})
+}
+
+func (r *Runtime) ResumeInput(holder string) error {
+	return r.invoke(func(c *conversation) error { delete(c.holds, strings.TrimSpace(holder)); return nil })
+}
+
+// PlaybackStarted and PlaybackCompleted accept a response ID or a delivery ID
+// on its first attempt. Use response IDs to distinguish retries.
+func (r *Runtime) PlaybackStarted(id string) error {
+	return r.invoke(func(c *conversation) error { c.receipt(id, false); return nil })
+}
+
+func (r *Runtime) PlaybackCompleted(id string) error {
+	return r.invoke(func(c *conversation) error { c.receipt(id, true); return nil })
+}
+
+// PlaybackCancelled reports a host-side discard without confirming any audio.
+func (r *Runtime) PlaybackCancelled(id string) error {
+	return r.invoke(func(c *conversation) error {
+		if c.current.matches(id) {
+			return c.interrupt(true)
+		}
+		return nil
+	})
+}
+
+// Enqueue adds a proactive or caller-owned announcement. IDs deduplicate within
+// the connection. Task results and pending questions are added by the runtime.
+func (r *Runtime) Enqueue(d Delivery) error {
+	if d.ID == "" || strings.TrimSpace(d.Text) == "" {
+		return errors.New("delivery ID and text are required")
+	}
+	return r.invoke(func(c *conversation) error { c.enqueue(d); return nil })
+}
+
+type toolResult struct {
+	toolRequest
+	output string
+	turn   uint64
+}
+
+type conversation struct {
+	*Runtime
+	ctx          context.Context
+	holds        map[string]time.Time
+	speaking     bool
+	pendingUntil time.Time
+	turn         uint64
+	origin       task.Origin
+	userInput    bool
+	permissions  map[string]bool
+	consent      *permissionReceipt
+	dialogue     string
+	current      *utterance
+	ignored      map[string]bool
+	calls        map[string]bool
+	waiting      []toolRequest
+	toolResults  chan toolResult
+	toolRunning  bool
+	cancelTool   context.CancelFunc
+	quietUntil   time.Time
+	resampler    pcmResampler
+	pending      []Event
+	queue        []*announcement
+	deliveries   map[string]*announcement
+}
+
+func (r *Runtime) run(ctx context.Context) {
+	defer close(r.done)
+	defer close(r.output)
+	defer r.session.Close()
+	defer r.cancel()
+	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, calls: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1)}
+	defer func() {
+		if c.current != nil && c.current.delivery != nil {
+			c.release(c.current.delivery)
+		}
+	}()
+	wake := make(chan struct{}, 1)
+	if r.tasks != nil {
+		defer r.tasks.Subscribe(func(task.Event) {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		})()
+		c.syncTasks()
+	}
+	tick := time.NewTicker(120 * time.Millisecond)
+	defer tick.Stop()
+	claims := time.NewTicker(time.Second)
+	defer claims.Stop()
+	events := r.session.Events()
+	for {
+		if events == nil && len(c.pending) == 0 {
+			return
+		}
+		var next Event
+		var out chan Event
+		input := events
+		if len(c.pending) > 0 {
+			next, out = c.pending[0], c.output
+		}
+		if len(c.pending) >= 256 {
+			input = nil // Keep control and receipt commands responsive under audio backpressure.
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case cmd := <-r.commands:
+			cmd.result <- cmd.run(c)
+		case out <- next:
+			c.pending[0] = Event{}
+			c.pending = c.pending[1:]
+			if len(c.pending) == 0 {
+				c.pending = nil
+			}
+		case ev, ok := <-input:
+			if !ok {
+				events = nil
+				if c.current != nil {
+					_ = c.interrupt(false)
+				}
+				continue
+			}
+			c.onEvent(ev)
+		case <-wake:
+			c.syncTasks()
+		case result := <-c.toolResults:
+			c.toolReturned(result)
+		case now := <-tick.C:
+			c.expire(now)
+			c.nextTool()
+		case <-claims.C:
+			c.checkClaim()
+		}
+		if events != nil {
+			c.deliver()
+		}
+	}
+}
+
+func (c *conversation) emit(event Event) {
+	if event.At.IsZero() {
+		event.At = time.Now()
+	}
+	c.pending = append(c.pending, event)
+}
+
+func (c *conversation) inputSuspended(now time.Time) bool {
+	for holder, end := range c.holds {
+		if !now.Before(end) {
+			delete(c.holds, holder)
+		}
+	}
+	return len(c.holds) > 0
+}
+
+func (c *conversation) beginInput(origin task.Origin) {
+	c.turn++
+	c.origin = origin
+	c.userInput = false
+	c.pendingUntil = time.Now().Add(turnTimeout)
+	c.permissions = map[string]bool{}
+	c.consent = &permissionReceipt{}
+	if c.tasks != nil {
+		for _, t := range c.tasks.List() {
+			if c.ownsRequest(t) && t.Permission != nil && !t.State.Terminal() {
+				c.permissions[t.Permission.ID] = true
+			}
+		}
+	}
+}
+
+func (c *conversation) addUserText(text string) {
+	if strings.TrimSpace(text) != "" {
+		c.userInput = true
+		c.appendDialogue("User", text)
+	}
+}
+
+func (c *conversation) appendDialogue(role, text string) {
+	runes := []rune(c.dialogue + "\n" + role + ": " + bound(text, 2000))
+	c.dialogue = string(runes[max(0, len(runes)-2000):])
+}
+
+func (c *conversation) onEvent(ev Event) {
+	switch ev.Kind {
+	case SpeechStarted:
+		if c.inputSuspended(time.Now()) {
+			return
+		}
+		c.interrupt(!c.caps.InterruptionPlaysOut)
+		c.beginInput(task.FromVoice)
+		c.speaking = true
+	case SpeechStopped:
+		if c.inputSuspended(time.Now()) {
+			return
+		}
+		c.speaking = false
+		c.quietUntil = time.Now().Add(800 * time.Millisecond)
+		if ev.Abandoned {
+			c.pendingUntil = time.Time{}
+			c.origin = ""
+		} else {
+			c.pendingUntil = time.Now().Add(turnTimeout)
+		}
+	case TranscriptPartial, TranscriptFinal:
+		if c.inputSuspended(time.Now()) {
+			return
+		}
+		if ev.Kind == TranscriptFinal {
+			if c.origin == task.FromVoice {
+				c.speaking = false
+				c.addUserText(ev.Text)
+				c.nextTool()
+			}
+		}
+	case ResponseStarted, ResponseAudio, ResponseText, ResponseDone, ToolCall:
+		c.onResponse(ev)
+		return
+	case Error:
+		if c.current == nil {
+			c.pendingUntil = time.Time{}
+		}
+	}
+	c.emit(ev)
+}
+
+func (c *conversation) interrupt(notifyProvider bool) error {
+	c.turn++
+	c.origin = ""
+	c.userInput = false
+	c.waiting = nil
+	if c.cancelTool != nil {
+		c.cancelTool()
+	}
+	c.pendingUntil = time.Time{}
+	if u := c.current; u != nil {
+		c.ignore(u.id)
+		ev := Event{Kind: PlaybackFlush, ResponseID: u.id, Interrupted: true}
+		if u.delivery != nil {
+			ev.DeliveryID = u.delivery.ID
+		}
+		c.emit(ev)
+		c.abandon(u, u.started)
+	}
+	if notifyProvider {
+		return c.session.Interrupt()
+	}
+	return nil
+}
+
+func (c *conversation) ignore(id string) {
+	if len(c.ignored) >= 256 {
+		clear(c.ignored)
+	}
+	c.ignored[id] = true
+}
+
+func (c *conversation) startTool(ev Event) {
+	if ev.CallID == "" || c.calls[ev.CallID] || len(c.waiting) >= 32 {
+		return
+	}
+	if len(c.calls) >= 1024 {
+		clear(c.calls)
+	}
+	c.calls[ev.CallID] = true
+	c.waiting = append(c.waiting, toolRequest{Event: ev, origin: c.origin, permissions: c.permissions, consent: c.consent, queuedAt: time.Now()})
+	c.nextTool()
+}
+
+func (c *conversation) nextTool() {
+	if c.toolRunning || len(c.waiting) == 0 {
+		return
+	}
+	req := c.waiting[0]
+	if req.Tool == ToolRespondPermission && req.origin == task.FromVoice && len(req.permissions) > 0 && !c.userInput && time.Since(req.queuedAt) < 2*time.Second {
+		return // Native transcription can arrive after the function call.
+	}
+	req.haveUserInput = c.userInput
+	req.dialogue = strings.TrimSpace(c.dialogue)
+	c.waiting = c.waiting[1:]
+	turn := c.turn
+	c.toolRunning = true
+	ctx, cancel := context.WithTimeout(c.ctx, turnTimeout)
+	c.cancelTool = cancel
+	go func() {
+		defer cancel()
+		result := toolResult{toolRequest: req, output: c.runTool(ctx, req), turn: turn}
+		select {
+		case c.toolResults <- result:
+		case <-c.ctx.Done():
+		}
+	}()
+}
+
+func (c *conversation) toolReturned(result toolResult) {
+	c.toolRunning = false
+	c.cancelTool = nil
+	if result.turn == c.turn {
+		if err := c.session.RespondTool(result.CallID, result.output); err != nil {
+			c.emit(Event{Kind: Error, Text: "The voice provider could not receive the tool result."})
+			c.interrupt(true)
+		}
+	}
+	c.nextTool()
+}
