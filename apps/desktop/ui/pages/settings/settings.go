@@ -20,8 +20,11 @@ import (
 type State struct {
 	workspace string
 	editing   bool
-	brainSel  sunbeam.SelectState
-	libSel    sunbeam.SelectState
+	brainSel  kit.SelectState
+	libSel    kit.SelectState
+	proSel    kit.SelectState
+	rtSel     kit.SelectState
+	visSel    kit.SelectState
 }
 
 // Render draws the page.
@@ -47,13 +50,20 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 					label(c, t, cat.Text(copy.SettingsProactivity))
-					levels := []application.Proactivity{application.Quiet, application.Balanced, application.Eager}
-					i := index(levels, s.Proactivity, 1)
-					if kit.Segmented(c, &i, cat.Text(copy.ProactivityQuiet), cat.Text(copy.ProactivityBalanced), cat.Text(copy.ProactivityEager)).Label(cat.Text(copy.SettingsProactivity)).Changed() {
-						set(func(x *application.Settings) { x.Proactivity = levels[i] })
+					v := string(s.Proactivity)
+					opts := []kit.Option{
+						{Value: string(application.Quiet), Label: cat.Text(copy.ProactivityQuiet)},
+						{Value: string(application.Balanced), Label: cat.Text(copy.ProactivityBalanced)},
+						{Value: string(application.Eager), Label: cat.Text(copy.ProactivityEager)},
+					}
+					if kit.Select(c, t, &st.proSel, &v, opts).Label(cat.Text(copy.SettingsProactivity)).Changed() {
+						set(func(x *application.Settings) { x.Proactivity = application.Proactivity(v) })
 					}
 				})
-				desc := []copy.Key{copy.ProactivityQuietD, copy.ProactivityBalD, copy.ProactivityEagerD}[index([]application.Proactivity{application.Quiet, application.Balanced, application.Eager}, s.Proactivity, 1)]
+				desc := map[application.Proactivity]copy.Key{application.Quiet: copy.ProactivityQuietD, application.Balanced: copy.ProactivityBalD, application.Eager: copy.ProactivityEagerD}[s.Proactivity]
+				if desc == "" {
+					desc = copy.ProactivityBalD
+				}
 				ui.Text(c.Key(desc), cat.Text(desc)).FontSize(theme.Body).TextColor(t.Muted).LineHeight(1.45).Transition(ui.ElementTransition{Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
 			})
 			kit.Row(c).Children(func() {
@@ -76,10 +86,19 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 			})
 			kit.Row(c).Children(func() {
 				label(c, t, cat.Text(copy.SettingsRealtime))
-				engines := []string{"cascade", "openai", "dashscope", "gemini"}
-				i := index(engines, s.Realtime, 0)
-				if kit.Segmented(c, &i, cat.Text(copy.RealtimeCascade), cat.Text(copy.RealtimeOpenAI), cat.Text(copy.RealtimeQwen), cat.Text(copy.RealtimeGemini)).Label(cat.Text(copy.SettingsRealtime)).Changed() {
-					set(func(x *application.Settings) { x.Realtime = engines[i] })
+				v := s.Realtime
+				if v == "" {
+					v = "cascade"
+				}
+				mark := func(id string) icons.Mark { m, _ := icons.For(id); return m }
+				opts := []kit.Option{
+					{Value: "cascade", Label: cat.Text(copy.RealtimeCascade), Mark: icons.Mark{SVG: icons.CPU}},
+					{Value: "openai", Label: cat.Text(copy.RealtimeOpenAI), Mark: mark("openai")},
+					{Value: "dashscope", Label: cat.Text(copy.RealtimeQwen), Mark: mark("qwen-model")},
+					{Value: "gemini", Label: cat.Text(copy.RealtimeGemini), Mark: mark("gemini-model")},
+				}
+				if kit.Select(c, t, &st.rtSel, &v, opts).Label(cat.Text(copy.SettingsRealtime)).Changed() {
+					set(func(x *application.Settings) { x.Realtime = v })
 				}
 			})
 			if profiles := store.State.BrainProfiles; len(profiles) > 0 {
@@ -89,7 +108,12 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 					if chosen == "" {
 						chosen = profiles[0]
 					}
-					if sunbeam.Select(c, &st.brainSel, &chosen, profiles).Width(240).Changed() {
+					var opts []kit.Option
+					for _, p := range profiles {
+						m, _ := icons.Model(p)
+						opts = append(opts, kit.Option{Value: p, Label: p, Mark: m})
+					}
+					if kit.Select(c, t, &st.brainSel, &chosen, opts).Label(cat.Text(copy.SettingsBrain)).Changed() {
 						set(func(x *application.Settings) { x.BrainProfile = chosen })
 					}
 				})
@@ -97,10 +121,17 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 					label(c, t, cat.Text(copy.SettingsVisual))
-					modes := []string{"off", "on-demand", "live"}
-					i := index(modes, s.Visual, 1)
-					if kit.Segmented(c, &i, cat.Text(copy.VisualOff), cat.Text(copy.VisualOnDemand), cat.Text(copy.VisualLive)).Label(cat.Text(copy.SettingsVisual)).Changed() {
-						set(func(x *application.Settings) { x.Visual = modes[i] })
+					v := s.Visual
+					if v == "" {
+						v = "on-demand"
+					}
+					opts := []kit.Option{
+						{Value: "off", Label: cat.Text(copy.VisualOff), Mark: icons.Mark{SVG: icons.Eye}},
+						{Value: "on-demand", Label: cat.Text(copy.VisualOnDemand), Mark: icons.Mark{SVG: icons.Eye}},
+						{Value: "live", Label: cat.Text(copy.VisualLive), Mark: icons.Mark{SVG: icons.Radio}},
+					}
+					if kit.Select(c, t, &st.visSel, &v, opts).Label(cat.Text(copy.SettingsVisual)).Changed() {
+						set(func(x *application.Settings) { x.Visual = v })
 					}
 				})
 				switch s.Visual {
@@ -118,7 +149,11 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 					if chosen == "" {
 						chosen = libs[0]
 					}
-					if sunbeam.Select(c, &st.libSel, &chosen, libs).Width(240).Changed() {
+					var opts []kit.Option
+					for _, l := range libs {
+						opts = append(opts, kit.Option{Value: l, Label: l, Mark: icons.Mark{SVG: icons.Bookmark}})
+					}
+					if kit.Select(c, t, &st.libSel, &chosen, opts).Label(cat.Text(copy.SettingsLibrary)).Changed() {
 						set(func(x *application.Settings) { x.MemoryLibrary = chosen })
 					}
 				})

@@ -9,7 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
 )
@@ -20,7 +22,7 @@ type State struct {
 	agent  string
 	prompt string
 	cwd    string
-	sel    sunbeam.SelectState
+	sel    kit.SelectState
 }
 
 // Show opens the dialog for an agent.
@@ -55,7 +57,11 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, onSt
 	sunbeam.Dialog(c, &st.Open, cat.Text(copy.SessionNewTitle), func() {
 		ui.Column(c).FillWidth().Gap(14).Children(func() {
 			field(c, t, cat.Text(copy.SessionAgent), func() {
-				sunbeam.Select(c, &st.sel, &st.agent, names).FillWidth()
+				var opts []kit.Option
+				for _, n := range names {
+					opts = append(opts, kit.Option{Value: n, Label: n, Mark: agent.Mark(ids[n])})
+				}
+				kit.Select(c, t, &st.sel, &st.agent, opts).FillWidth()
 			})
 			field(c, t, cat.Text(copy.SessionNewPrompt), func() {
 				sunbeam.Field(c, ui.TextArea(c, &st.prompt).Lines(3, 8).FillWidth().AutoFocus().FontSize(theme.Body+1))

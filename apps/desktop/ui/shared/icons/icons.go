@@ -38,6 +38,7 @@ var (
 	CirclePause   = load("circle-pause")
 	Clock         = load("clock")
 	Code          = load("code")
+	CPU           = load("cpu")
 	Copy          = load("copy")
 	Ellipsis      = load("ellipsis")
 	ExternalLink  = load("external-link")
