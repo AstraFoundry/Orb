@@ -56,6 +56,7 @@ type Descriptor struct {
 // Work is one unit submitted to an agent.
 type Work struct {
 	TaskID      string
+	Owner       string // trusted owner scope for session reuse
 	SessionID   string // Orb session to continue; "" starts one
 	Instruction string
 	Cwd         string
@@ -79,15 +80,20 @@ type Outcome struct {
 type EventKind string
 
 const (
-	EvText       EventKind = "text"    // accumulated message text
-	EvThought    EventKind = "thought" // a thinking signal (no content shown to users)
-	EvTool       EventKind = "tool"    // tool call and its state
-	EvPlan       EventKind = "plan"
-	EvPermission EventKind = "permission" // authorization requested
-	EvInput      EventKind = "input"      // information requested
-	EvRenamed    EventKind = "renamed"
-	EvTurnEnded  EventKind = "turn-ended"
-	EvFailed     EventKind = "failed"
+	EvSession            EventKind = "session"             // an execution target is ready for controls
+	EvDelegated          EventKind = "delegated"           // coordinator lease released while project work runs
+	EvFinalizing         EventKind = "finalizing"          // synthesizing results
+	EvPermissionResolved EventKind = "permission-resolved" // a pending request was settled by the backend
+	EvInputResolved      EventKind = "input-resolved"
+	EvText               EventKind = "text"    // accumulated message text
+	EvThought            EventKind = "thought" // a thinking signal (no content shown to users)
+	EvTool               EventKind = "tool"    // tool call and its state
+	EvPlan               EventKind = "plan"
+	EvPermission         EventKind = "permission" // authorization requested
+	EvInput              EventKind = "input"      // information requested
+	EvRenamed            EventKind = "renamed"
+	EvTurnEnded          EventKind = "turn-ended"
+	EvFailed             EventKind = "failed"
 )
 
 // Event is a normalized update from an agent session.

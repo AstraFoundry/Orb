@@ -77,11 +77,12 @@ type Artifact struct {
 
 // Task is the public record.
 type Task struct {
-	ID        ID
-	Objective string // the self-contained instruction, not raw ASR
-	Origin    Origin
-	Owner     string
-	State     State
+	ID             ID
+	Objective      string // the self-contained instruction, not raw ASR
+	Origin         Origin
+	Owner          string
+	ConversationID string // originating runtime conversation for permissions and delivery
+	State          State
 	// Activity is the latest user-safe progress line ("Editing ui/settings.go").
 	Activity   string
 	Agents     []string // agents working on it, by ID
@@ -119,7 +120,8 @@ type Manager interface {
 
 // SubmitOptions carry trusted runtime hints, never model-controlled fields.
 type SubmitOptions struct {
-	Owner string
+	Owner          string
+	ConversationID string // trusted runtime conversation scope
 	// Agent pins the work to one agent ("" lets the Main Agent decide).
 	Agent string
 	Cwd   string
