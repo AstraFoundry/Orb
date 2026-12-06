@@ -265,12 +265,20 @@ func (a *App) onEntry(ev AgentEvent) {
 		e.At = a.now()
 	}
 	added := a.appendEntry(ev.Session, e)
+	var activity string
+	setActivity := e.Kind == domain.EntryTool || e.Kind == domain.EntryPlan
+	if setActivity {
+		activity = activityFrom(a.Timeline(ev.Session))
+	}
 	a.withSession(ev.Session, func(s *domain.Session) {
 		if added && e.Kind != domain.EntryUser {
 			s.Unread++
 		}
 		if e.Kind == domain.EntryPlan {
 			s.Plan = clonePlan(e.Plan)
+		}
+		if setActivity {
+			s.Activity = activity
 		}
 		if s.Status == domain.SessionIdle || s.Status == domain.SessionStarting {
 			s.Status = domain.SessionWorking
@@ -326,6 +334,7 @@ func (a *App) onTurnEnded(ev AgentEvent) {
 	})
 	sess := a.withSession(ev.Session, func(s *domain.Session) {
 		s.StopReason = ev.StopReason
+		s.Activity = ""
 		if s.Status == domain.SessionClosed {
 			return
 		}
@@ -365,6 +374,7 @@ func (a *App) onFailed(ev AgentEvent) {
 		At: a.now(), Kind: domain.EntryStatus, Text: msg,
 	})
 	sess := a.withSession(ev.Session, func(s *domain.Session) {
+		s.Activity = ""
 		if s.Status == domain.SessionClosed {
 			return
 		}
@@ -384,7 +394,11 @@ func (a *App) onRenamed(ev AgentEvent) {
 	if title == "" {
 		return
 	}
-	a.withSession(ev.Session, func(s *domain.Session) { s.Title = titleFromPrompt(title) })
+	a.withSession(ev.Session, func(s *domain.Session) {
+		if strings.TrimSpace(s.Title) == "" {
+			s.Title = titleFromPrompt(title)
+		}
+	})
 }
 
 func (a *App) finishSession(id domain.SessionID) {
@@ -523,6 +537,59 @@ func (a *App) noteAnswer(id domain.SessionID, requestID, name string) {
 	a.regMu.Unlock()
 }
 
+// activityFrom is the latest tool call still in flight, or the plan step
+// in progress when nothing is in flight.
+func activityFrom(tl []domain.Entry) string {
+	for i := len(tl) - 1; i >= 0; i-- {
+		e := tl[i]
+		if e.Kind != domain.EntryTool || e.Tool == nil {
+			continue
+		}
+		switch e.Tool.Status {
+		case domain.ToolPending, domain.ToolInProgress:
+			if t := strings.TrimSpace(e.Tool.Title); t != "" {
+				return t
+			}
+		}
+	}
+	for i := len(tl) - 1; i >= 0; i-- {
+		if tl[i].Kind != domain.EntryPlan {
+			continue
+		}
+		for _, step := range tl[i].Plan {
+			if step.Status == domain.PlanInProgress {
+				if t := strings.TrimSpace(step.Text); t != "" {
+					return t
+				}
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
+func lastKind(tl []domain.Entry, kind domain.EntryKind) int {
+	for i := len(tl) - 1; i >= 0; i-- {
+		if tl[i].Kind == kind {
+			return i
+		}
+	}
+	return -1
+}
+
+// sameMessage reports whether next is the accumulated text of prev.
+// A new message is a fresh string. A shorter snapshot only counts while
+// that entry is still the latest row.
+func sameMessage(prev, next string, adjacent bool) bool {
+	if next == "" {
+		return true
+	}
+	if next == prev || (prev != "" && strings.HasPrefix(next, prev)) {
+		return true
+	}
+	return adjacent && strings.HasPrefix(prev, next)
+}
+
 // mergeEntry folds a streaming update into the timeline.
 // added is true when a new row was appended. idx is the row that changed.
 func mergeEntry(tl []domain.Entry, e domain.Entry, seq int) ([]domain.Entry, bool, int) {
@@ -544,21 +611,18 @@ func mergeEntry(tl []domain.Entry, e domain.Entry, seq int) ([]domain.Entry, boo
 		return tl, false, len(tl) - 1
 	}
 	if e.Kind == domain.EntryAgent || e.Kind == domain.EntryThought || e.Kind == domain.EntryUser {
-		if n := len(tl); n > 0 && tl[n-1].Kind == e.Kind {
-			prev := tl[n-1].Text
-			switch {
-			case e.Text == prev || strings.HasPrefix(e.Text, prev):
-				tl[n-1].Text = e.Text
-			case strings.HasPrefix(prev, e.Text):
-				// A shorter snapshot of the same text.
-			default:
-				tl[n-1].Text += e.Text
+		i := lastKind(tl, e.Kind)
+		if i >= 0 && sameMessage(tl[i].Text, e.Text, i == len(tl)-1) {
+			if e.Text == "" || e.Text == tl[i].Text || strings.HasPrefix(e.Text, tl[i].Text) {
+				if e.Text != "" || tl[i].Text == "" {
+					tl[i].Text = e.Text
+				}
 			}
-			tl[n-1].At = e.At
+			tl[i].At = e.At
 			if e.By != "" {
-				tl[n-1].By = e.By
+				tl[i].By = e.By
 			}
-			return tl, false, n - 1
+			return tl, false, i
 		}
 	}
 	if e.Seq == 0 {

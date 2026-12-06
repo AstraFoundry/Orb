@@ -68,10 +68,12 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 	}
 	switch {
 	case st.hypothesis != "":
+		// At is when speech ended, not when the silence rule fired.
+		ago := time.Duration(st.silenceRun) * time.Second / turnRate
 		ev = append(ev, application.HearingEvent{
 			Kind: application.SpeechFinal,
 			Text: st.hypothesis,
-			At:   now,
+			At:   now.Add(-ago),
 		})
 	case st.heard >= abandonMinSamples:
 		ev = append(ev, application.HearingEvent{Kind: application.SpeechAbandoned, At: now})

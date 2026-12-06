@@ -62,6 +62,7 @@ func TestRoundTrip(t *testing.T) {
 	older.UpdatedAt = at
 	older.Pending = nil
 	older.Plan = nil
+	sess.Activity = "Edit main.go"
 	if err := s.SaveSession(older); err != nil || s.SaveSession(sess) != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +152,9 @@ func TestRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(sessions[0].Pending, sess.Pending) || !reflect.DeepEqual(sessions[0].Plan, sess.Plan) {
 		t.Fatalf("session payload = %#v", sessions[0])
 	}
+	if sessions[0].Activity != "Edit main.go" || sessions[1].Activity != "" {
+		t.Fatalf("activity %#v %#v", sessions[0].Activity, sessions[1].Activity)
+	}
 	timeline, err := s.Timeline("s1")
 	if err != nil || len(timeline) != 1 || timeline[0].Text != "ran again" || !reflect.DeepEqual(timeline[0].Tool, entry.Tool) {
 		t.Fatalf("timeline = %#v err=%v", timeline, err)
@@ -223,7 +227,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("foreign_keys = %d", fk)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 1 {
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("migrations = %d err=%v", n, err)
 	}
 	info, err := os.Stat(filepath.Join(dir, "orb.db"))

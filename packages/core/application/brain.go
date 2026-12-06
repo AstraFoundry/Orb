@@ -168,6 +168,11 @@ func (a *App) runToolLoop(j job) {
 		a.failOrb(j, fmt.Errorf("no language model"))
 		return
 	}
+	var pipe *speakPipe
+	if j.speak {
+		pipe = a.openSpeak(j.ctx, j.gen, j.orbTurn)
+		defer func() { _ = pipe.finish() }()
+	}
 	messages := a.contextMessages(j)
 	var full strings.Builder
 	split := clauseSplitter{}
@@ -197,16 +202,21 @@ func (a *App) runToolLoop(j job) {
 				return
 			}
 			if d.Text != "" {
-				roundText.WriteString(d.Text)
-				full.WriteString(d.Text)
-				a.mutateTurn(j.orbTurn, func(t *domain.Turn) { t.Text = full.String() })
-				if j.speak {
-					for _, clause := range split.Push(d.Text) {
-						if err := a.speakClause(j.ctx, j.gen, j.orbTurn, clause); err != nil {
+				if roundText.Len() == 0 {
+					if sep := segmentSep(full.String(), d.Text); sep != "" {
+						full.WriteString(sep)
+						if err := feedClauses(pipe, &split, sep); err != nil {
 							a.finishCancelled(j)
 							return
 						}
 					}
+				}
+				roundText.WriteString(d.Text)
+				full.WriteString(d.Text)
+				a.mutateTurn(j.orbTurn, func(t *domain.Turn) { t.Text = full.String() })
+				if err := feedClauses(pipe, &split, d.Text); err != nil {
+					a.finishCancelled(j)
+					return
 				}
 			}
 			if len(d.ToolCalls) > 0 {
@@ -218,23 +228,15 @@ func (a *App) runToolLoop(j job) {
 			return
 		}
 		if len(calls) == 0 {
-			if j.speak {
-				if tail := split.Flush(); tail != "" {
-					if err := a.speakClause(j.ctx, j.gen, j.orbTurn, tail); err != nil {
-						a.finishCancelled(j)
-						return
-					}
-				}
+			if err := flushSpeak(pipe, &split); err != nil {
+				a.finishCancelled(j)
+				return
 			}
 			break
 		}
-		if j.speak {
-			if tail := split.Flush(); speakable(tail) {
-				if err := a.speakClause(j.ctx, j.gen, j.orbTurn, tail); err != nil {
-					a.finishCancelled(j)
-					return
-				}
-			}
+		if err := flushSpeak(pipe, &split); err != nil {
+			a.finishCancelled(j)
+			return
 		}
 		messages = append(messages, ChatMessage{
 			Role: "assistant", Content: roundText.String(), ToolCalls: calls,
@@ -248,6 +250,12 @@ func (a *App) runToolLoop(j job) {
 			messages = append(messages, ChatMessage{
 				Role: "tool", ToolCallID: call.ID, Content: result,
 			})
+		}
+	}
+	if pipe != nil {
+		if err := pipe.finish(); err != nil {
+			a.finishCancelled(j)
+			return
 		}
 	}
 	turn, ok := a.mutateTurn(j.orbTurn, func(t *domain.Turn) {

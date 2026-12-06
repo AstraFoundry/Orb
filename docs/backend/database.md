@@ -19,7 +19,7 @@ Orb persists state locally in a single SQLite database managed by `apps/desktop/
 | --- | --- | --- |
 | `settings` | `id` (`CHECK (id = 1)`) | Singleton row for `application.Settings` |
 | `meta` | `key` | Key/value metadata (such as `onboarded`) |
-| `sessions` | `id` | `domain.Session`; nested `Pending` and `Plan` stored as JSON (`pending_json`, `plan_json`) |
+| `sessions` | `id` | `domain.Session`; nested `Pending` and `Plan` stored as JSON (`pending_json`, `plan_json`). `activity` was added in `002_session_activity.sql`. |
 | `entries` | `(session_id, seq)` | `domain.Entry` timeline; `Tool`, `Plan`, `Permission` stored as JSON |
 | `turns` | `id` | `domain.Turn` conversation history; indexed by `at` (`idx_turns_at`) |
 | `feed_items` | `id` | `domain.FeedItem`; indexed by `created_at` (`idx_feed_created`) |

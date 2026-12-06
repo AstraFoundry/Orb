@@ -29,7 +29,15 @@ func (e *Ear) Open(context.Context, application.Language) (application.HearingSt
 	return nil, errors.New("Speech recognition models are not installed.")
 }
 
+// Warm reports that recognition is macOS-only in this build.
+func (e *Ear) Warm(context.Context) error {
+	return errors.New("Speech recognition models are not installed.")
+}
+
 // Close is a no-op.
 func (e *Ear) Close() {}
 
-var _ application.Hearing = (*Ear)(nil)
+var (
+	_ application.Hearing = (*Ear)(nil)
+	_ application.Warmer  = (*Ear)(nil)
+)

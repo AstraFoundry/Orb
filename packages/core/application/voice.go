@@ -9,6 +9,12 @@ import (
 	"orb.local/core/domain"
 )
 
+// captureRate is the microphone rate AudioDuplex promises.
+const captureRate = 16000
+
+// captureBacklog is how much PCM we keep while Hearing.Open is still loading.
+const captureBacklog = captureRate * 10
+
 type vMode int
 
 const (
@@ -114,18 +120,8 @@ func (a *App) runVoice(ctx context.Context) {
 		a.setVoiceProblem(gen, "Microphone is not available.")
 		return
 	}
-	var (
-		streamMu sync.Mutex
-		stream   HearingStream
-	)
-	err := a.deps.Audio.Start(ctx, func(pcm []float32) {
-		streamMu.Lock()
-		s := stream
-		streamMu.Unlock()
-		if s != nil {
-			s.Feed(pcm)
-		}
-	})
+	buf := &captureBuf{}
+	err := a.deps.Audio.Start(ctx, buf.write)
 	if err != nil {
 		a.setVoiceProblem(gen, oneLine(err))
 		return
@@ -137,9 +133,7 @@ func (a *App) runVoice(ctx context.Context) {
 		a.setVoiceProblem(gen, oneLine(err))
 		return
 	}
-	streamMu.Lock()
-	stream = hs
-	streamMu.Unlock()
+	buf.attach(hs)
 	checked := a.now()
 	a.hub.update(func(st *State) {
 		if st.Health.Microphone.State != Ready {
@@ -226,7 +220,7 @@ func (vl *voiceLoop) onCmd(cmd voiceCmd) {
 		if vl.mode == vTurn || vl.mode == vSpeculative || vl.mode == vHearing {
 			vl.stopTurn(false)
 		}
-		vl.beginTurn(cmd.text, false, true, false)
+		vl.beginTurn(cmd.text, false, true, false, time.Time{})
 	case opGreet:
 		const greet = "Greet the user briefly in their language. One short sentence. Welcome them to Orb."
 		if vl.mode == vTurn || vl.mode == vSpeculative {
@@ -250,7 +244,7 @@ func (vl *voiceLoop) onEvent(ev HearingEvent) {
 		vl.partial = ev.Text
 		vl.onPartial()
 	case SpeechFinal:
-		vl.onFinal(ev.Text)
+		vl.onFinal(ev)
 	case SpeechAbandoned:
 		vl.onAbandoned()
 	}
@@ -288,8 +282,12 @@ func (vl *voiceLoop) onPartial() {
 	}
 }
 
-func (vl *voiceLoop) onFinal(text string) {
-	text = strings.TrimSpace(text)
+func (vl *voiceLoop) onFinal(ev HearingEvent) {
+	text := strings.TrimSpace(ev.Text)
+	ended := ev.At
+	if ended.IsZero() {
+		ended = time.Now()
+	}
 	overTalk := vl.mode == vTurn || vl.mode == vSpeculative || vl.barge != nil
 	if overTalk {
 		if text == "" || backchannel(text) {
@@ -300,9 +298,9 @@ func (vl *voiceLoop) onFinal(text string) {
 		prev := vl.userText
 		vl.stopTurn(keep)
 		if keep {
-			vl.beginTurn(mergeTranscript(prev, text), true, false, true)
+			vl.beginTurn(mergeTranscript(prev, text), true, false, true, ended)
 		} else {
-			vl.beginTurn(text, false, false, true)
+			vl.beginTurn(text, false, false, true, ended)
 		}
 		return
 	}
@@ -315,10 +313,10 @@ func (vl *voiceLoop) onFinal(text string) {
 	if vl.contUser && vl.userTurn != "" {
 		prev := vl.userText
 		vl.contUser = false
-		vl.beginTurn(mergeTranscript(prev, text), true, false, true)
+		vl.beginTurn(mergeTranscript(prev, text), true, false, true, ended)
 		return
 	}
-	vl.beginTurn(text, false, false, true)
+	vl.beginTurn(text, false, false, true, ended)
 }
 
 func (vl *voiceLoop) onAbandoned() {
@@ -390,7 +388,10 @@ func (vl *voiceLoop) stopTurn(keepUser bool) {
 	vl.mode = vIdle
 }
 
-func (vl *voiceLoop) beginTurn(text string, cont, typed, speculative bool) {
+func (vl *voiceLoop) beginTurn(text string, cont, typed, speculative bool, spokeAt time.Time) {
+	if !typed && !spokeAt.IsZero() {
+		vl.a.armFirstAudio(spokeAt)
+	}
 	vl.disarmBarge()
 	vl.contUser = false
 	vl.userText = text
@@ -463,55 +464,153 @@ func (vl *voiceLoop) armPreempt() {
 func (vl *voiceLoop) disarmPreempt() { vl.preempt = nil }
 
 func (a *App) speakAll(ctx context.Context, gen int64, turn domain.TurnID, text string) error {
+	pipe := a.openSpeak(ctx, gen, turn)
 	split := clauseSplitter{}
+	var err error
 	for _, clause := range split.Push(text) {
-		if err := a.speakClause(ctx, gen, turn, clause); err != nil {
-			return err
+		if err = pipe.push(clause); err != nil {
+			break
 		}
 	}
-	if tail := split.Flush(); tail != "" {
-		if err := a.speakClause(ctx, gen, turn, tail); err != nil {
+	if err == nil {
+		if tail := split.Flush(); tail != "" {
+			err = pipe.push(tail)
+		}
+	}
+	if fin := pipe.finish(); err == nil {
+		err = fin
+	}
+	return err
+}
+
+// spokenJob is one clause. clause is the original slice of Turn.Text.
+// Synthesis uses the normalized form; Spoken advances by len(clause).
+type spokenJob struct {
+	clause string
+	ch     <-chan []float32
+	err    error
+	skip   bool
+	mute   bool
+}
+
+// speakPipe plays clauses in order and synthesizes at most one clause ahead.
+type speakPipe struct {
+	a      *App
+	ctx    context.Context
+	gen    int64
+	turn   domain.TurnID
+	jobs   chan spokenJob
+	done   chan error
+	once   sync.Once
+	err    error
+	mu     sync.Mutex
+	failed error
+}
+
+func (a *App) openSpeak(ctx context.Context, gen int64, turn domain.TurnID) *speakPipe {
+	p := &speakPipe{
+		a:    a,
+		ctx:  ctx,
+		gen:  gen,
+		turn: turn,
+		jobs: make(chan spokenJob),
+		done: make(chan error, 1),
+	}
+	go func() { p.done <- p.play() }()
+	return p
+}
+
+func (p *speakPipe) push(clause string) error {
+	if err := p.ctx.Err(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	failed := p.failed
+	p.mu.Unlock()
+	if failed != nil {
+		return failed
+	}
+	job := p.prepare(clause)
+	select {
+	case <-p.ctx.Done():
+		return p.ctx.Err()
+	case p.jobs <- job:
+	}
+	p.mu.Lock()
+	failed = p.failed
+	p.mu.Unlock()
+	return failed
+}
+
+func (p *speakPipe) finish() error {
+	p.once.Do(func() {
+		close(p.jobs)
+		p.err = <-p.done
+	})
+	return p.err
+}
+
+func (p *speakPipe) prepare(clause string) spokenJob {
+	lang := p.a.Snapshot().Settings.Language
+	norm := strings.TrimSpace(normalizeSpoken(clause, lang))
+	if !speakable(norm) {
+		return spokenJob{clause: clause, skip: true}
+	}
+	if p.a.deps.Speech == nil {
+		return spokenJob{clause: clause, skip: true, mute: true}
+	}
+	voice := p.a.Snapshot().Settings.Voice
+	if voice == "" {
+		voice = "af_sarah"
+	}
+	ch, err := p.a.deps.Speech.Speak(p.ctx, norm, lang, voice)
+	return spokenJob{clause: clause, ch: ch, err: err}
+}
+
+func (p *speakPipe) play() error {
+	for job := range p.jobs {
+		if err := p.a.playClause(p.ctx, p.gen, p.turn, job); err != nil {
+			p.mu.Lock()
+			p.failed = err
+			p.mu.Unlock()
+			go func() {
+				for range p.jobs {
+				}
+			}()
 			return err
 		}
 	}
 	return nil
 }
 
-func (a *App) speakClause(ctx context.Context, gen int64, turn domain.TurnID, clause string) error {
-	if !speakable(clause) {
-		a.addSpoken(turn, len(clause))
+func (a *App) playClause(ctx context.Context, gen int64, turn domain.TurnID, job spokenJob) error {
+	if job.err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return job.err
+	}
+	if job.skip {
+		if job.mute {
+			a.markHeard(turn)
+		}
+		a.addSpoken(turn, len(job.clause))
 		return nil
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if a.deps.Speech == nil {
-		a.markHeard(turn)
-		a.addSpoken(turn, len(clause))
-		return nil
-	}
 	a.markHeard(turn)
 	a.notePhase(gen, domain.VoiceSpeaking)
-	st := a.Snapshot().Settings
-	voice := st.Voice
-	if voice == "" {
-		voice = "af_sarah"
-	}
-	ch, err := a.deps.Speech.Speak(ctx, strings.TrimSpace(clause), st.Language, voice)
-	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return err
-	}
 	var n int
-	if ch != nil {
-		for pcm := range ch {
+	if job.ch != nil {
+		for pcm := range job.ch {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			n += len(pcm)
 			if a.deps.Audio != nil && len(pcm) > 0 {
+				a.logFirstAudio()
 				a.deps.Audio.Play(pcm)
 			}
 		}
@@ -528,8 +627,107 @@ func (a *App) speakClause(ctx context.Context, gen int64, turn domain.TurnID, cl
 		case <-timer:
 		}
 	}
-	a.addSpoken(turn, len(clause))
+	a.addSpoken(turn, len(job.clause))
 	return nil
+}
+
+func feedClauses(p *speakPipe, split *clauseSplitter, delta string) error {
+	if p == nil || delta == "" {
+		return nil
+	}
+	for _, clause := range split.Push(delta) {
+		if err := p.push(clause); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func flushSpeak(p *speakPipe, split *clauseSplitter) error {
+	if p == nil {
+		return nil
+	}
+	if tail := split.Flush(); tail != "" {
+		return p.push(tail)
+	}
+	return nil
+}
+
+// captureBuf holds microphone PCM until a hearing stream exists, then feeds
+// the backlog before any newer audio.
+type captureBuf struct {
+	mu      sync.Mutex
+	stream  HearingStream
+	backlog []float32
+	limit   int
+	priming bool
+}
+
+func (b *captureBuf) write(pcm []float32) {
+	if len(pcm) == 0 {
+		return
+	}
+	b.mu.Lock()
+	if b.stream != nil && !b.priming {
+		s := b.stream
+		b.mu.Unlock()
+		s.Feed(pcm)
+		return
+	}
+	b.backlog = append(b.backlog, pcm...)
+	limit := b.limit
+	if limit <= 0 {
+		limit = captureBacklog
+	}
+	if extra := len(b.backlog) - limit; extra > 0 {
+		b.backlog = append([]float32(nil), b.backlog[extra:]...)
+	}
+	b.mu.Unlock()
+}
+
+func (b *captureBuf) attach(s HearingStream) {
+	b.mu.Lock()
+	b.priming = true
+	b.stream = s
+	pending := b.backlog
+	b.backlog = nil
+	b.mu.Unlock()
+	for {
+		if len(pending) > 0 {
+			s.Feed(pending)
+		}
+		b.mu.Lock()
+		pending = b.backlog
+		b.backlog = nil
+		if len(pending) == 0 {
+			b.priming = false
+			b.mu.Unlock()
+			return
+		}
+		b.mu.Unlock()
+	}
+}
+
+func (a *App) armFirstAudio(at time.Time) {
+	if at.IsZero() {
+		return
+	}
+	a.audioMu.Lock()
+	a.speechEnded = at
+	a.audioLogged = false
+	a.audioMu.Unlock()
+}
+
+func (a *App) logFirstAudio() {
+	a.audioMu.Lock()
+	if a.speechEnded.IsZero() || a.audioLogged {
+		a.audioMu.Unlock()
+		return
+	}
+	ms := time.Since(a.speechEnded).Milliseconds()
+	a.audioLogged = true
+	a.audioMu.Unlock()
+	a.info("voice first audio", "ms", ms)
 }
 
 func (a *App) markHeard(id domain.TurnID) {

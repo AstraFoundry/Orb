@@ -25,7 +25,15 @@ func (s *Speaker) Speak(context.Context, string, application.Language, string) (
 	return nil, errors.New("No speech model is installed.")
 }
 
+// Warm reports that synthesis is macOS-only in this build.
+func (s *Speaker) Warm(context.Context) error {
+	return errors.New("No speech model is installed.")
+}
+
 // Close is a no-op.
 func (s *Speaker) Close() {}
 
-var _ application.Speech = (*Speaker)(nil)
+var (
+	_ application.Speech = (*Speaker)(nil)
+	_ application.Warmer = (*Speaker)(nil)
+)

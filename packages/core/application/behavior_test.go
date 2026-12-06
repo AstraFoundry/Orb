@@ -251,7 +251,7 @@ func TestSessionEventsMergeAndRestore(t *testing.T) {
 	w.Agents.Emit(application.AgentEvent{Session: id, Kind: application.AgentTurnEnded, StopReason: "end_turn"})
 	poll(t, 2*time.Second, func() bool {
 		s, ok := findSession(app, id)
-		if !ok || s.Status != domain.SessionIdle || s.Summary != "Tests pass now" || s.Title != "Fix the flaky test" {
+		if !ok || s.Status != domain.SessionIdle || s.Summary != "Tests pass now" || s.Title != "fix tests" {
 			return false
 		}
 		for _, it := range app.Snapshot().Feed {
@@ -479,6 +479,203 @@ func TestPreemptiveCancel(t *testing.T) {
 		return strings.Contains(user.Text, "hello") && strings.Contains(user.Text, "actually wait") &&
 			orb.Speaker == domain.SpeakerOrb && orb.Done && strings.Contains(orb.Text, "OK")
 	})
+}
+
+func TestToolRoundsJoinWithSpace(t *testing.T) {
+	w := fakes.NewWorld()
+	w.Brain.Handle = func(call int, msgs []application.ChatMessage, tools []application.ToolSpec) ([]application.BrainDelta, error) {
+		if call == 1 {
+			return []application.BrainDelta{{
+				Text:      "I'll hand that to an agent now.",
+				ToolCalls: []application.ToolCall{{ID: "c", Name: "list_agents", Arguments: `{}`}},
+			}}, nil
+		}
+		return []application.BrainDelta{{Text: "I handed it to Cursor.", Done: true}}, nil
+	}
+	app := start(t, w)
+	app.Say("please")
+	poll(t, 2*time.Second, func() bool {
+		st := app.Snapshot()
+		if len(st.Conversation) < 2 {
+			return false
+		}
+		orb := st.Conversation[len(st.Conversation)-1]
+		return orb.Done && orb.Text == "I'll hand that to an agent now. I handed it to Cursor."
+	})
+}
+
+func TestSpeaksNormalizedAndPipelines(t *testing.T) {
+	w := fakes.NewWorld()
+	w.Speech.Samples = 24000
+	w.Brain.Handle = func(call int, msgs []application.ChatMessage, tools []application.ToolSpec) ([]application.BrainDelta, error) {
+		return []application.BrainDelta{{Text: "Hello, this is the rest of the sentence.", Done: true}}, nil
+	}
+	app := start(t, w)
+	if err := app.UpdateSettings(func(s *application.Settings) { s.Language = application.English }); err != nil {
+		t.Fatal(err)
+	}
+	app.Listen(true)
+	poll(t, 2*time.Second, func() bool {
+		return app.Snapshot().Voice.Phase == domain.VoiceListening
+	})
+	w.Hearing.Emit(application.HearingEvent{Kind: application.SpeechFinal, Text: "go"})
+	poll(t, 2*time.Second, func() bool {
+		said := w.Speech.Spoken()
+		return len(said) >= 2 && said[0] == "Hello," && said[1] == "this is the rest of the sentence."
+	})
+	advanceUntil(t, w.Clock, time.Second, func() bool {
+		for _, turn := range app.Snapshot().Conversation {
+			if turn.Speaker == domain.SpeakerOrb && turn.Done && turn.Text == "Hello, this is the rest of the sentence." && turn.Spoken == len(turn.Text) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func TestSpeaksPathsNotMarkup(t *testing.T) {
+	w := fakes.NewWorld()
+	w.Speech.Samples = 2400
+	const original = "Created `dod/ctetelow.txt`."
+	w.Brain.Handle = func(call int, msgs []application.ChatMessage, tools []application.ToolSpec) ([]application.BrainDelta, error) {
+		return []application.BrainDelta{{Text: original, Done: true}}, nil
+	}
+	app := start(t, w)
+	if err := app.UpdateSettings(func(s *application.Settings) { s.Language = application.English }); err != nil {
+		t.Fatal(err)
+	}
+	app.Listen(true)
+	poll(t, 2*time.Second, func() bool {
+		return app.Snapshot().Voice.Phase == domain.VoiceListening
+	})
+	w.Hearing.Emit(application.HearingEvent{Kind: application.SpeechFinal, Text: "go"})
+	advanceUntil(t, w.Clock, time.Second, func() bool {
+		said := w.Speech.Spoken()
+		if len(said) != 1 || said[0] != "Created ctetelow dot txt." {
+			return false
+		}
+		for _, turn := range app.Snapshot().Conversation {
+			if turn.Speaker == domain.SpeakerOrb && turn.Done {
+				return turn.Text == original && turn.Spoken == len(original)
+			}
+		}
+		return false
+	})
+}
+
+func TestTimelineReplacesAccumulatedMessage(t *testing.T) {
+	w := fakes.NewWorld()
+	w.Brain.Handle = func(call int, msgs []application.ChatMessage, tools []application.ToolSpec) ([]application.BrainDelta, error) {
+		if len(tools) == 0 {
+			return []application.BrainDelta{{Text: "Created the file", Done: true}}, nil
+		}
+		return []application.BrainDelta{{Text: "OK.", Done: true}}, nil
+	}
+	app := start(t, w)
+	id, err := app.OpenSession(application.OpenSession{Agent: "codex", Prompt: "create dod/x.txt", Title: "Create the file"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll(t, 2*time.Second, func() bool {
+		for _, e := range app.Timeline(id) {
+			if e.Kind == domain.EntryUser {
+				return true
+			}
+		}
+		return false
+	})
+	emit := func(e domain.Entry) {
+		w.Agents.Emit(application.AgentEvent{Session: id, Kind: application.AgentEntry, Entry: e})
+	}
+	emit(domain.Entry{Kind: domain.EntryThought, Text: "th"})
+	emit(domain.Entry{Kind: domain.EntryThought, Text: "thinking"})
+	emit(domain.Entry{Kind: domain.EntryAgent, Text: "I"})
+	emit(domain.Entry{Kind: domain.EntryAgent, Text: "I'll create it"})
+	emit(domain.Entry{Kind: domain.EntryPlan, Plan: []domain.PlanStep{{Text: "Write the file", Status: domain.PlanInProgress}}})
+	poll(t, 2*time.Second, func() bool {
+		s, ok := findSession(app, id)
+		return ok && s.Activity == "Write the file"
+	})
+	emit(domain.Entry{Kind: domain.EntryTool, Tool: &domain.ToolCall{ID: "t1", Title: "Write dod/x.txt", Status: domain.ToolPending}})
+	poll(t, 2*time.Second, func() bool {
+		s, ok := findSession(app, id)
+		return ok && s.Activity == "Write dod/x.txt"
+	})
+	emit(domain.Entry{Kind: domain.EntryTool, Tool: &domain.ToolCall{ID: "t1", Title: "Write dod/x.txt", Status: domain.ToolCompleted, Output: "ok"}})
+	poll(t, 2*time.Second, func() bool {
+		s, ok := findSession(app, id)
+		return ok && s.Activity == "Write the file"
+	})
+	// The connector re-sends the accumulated message after the tool, then continues it.
+	emit(domain.Entry{Kind: domain.EntryAgent, Text: "I'll create it"})
+	emit(domain.Entry{Kind: domain.EntryAgent, Text: "I'll create it. Created the file."})
+	emit(domain.Entry{Kind: domain.EntryThought, Text: "thinking"})
+	emit(domain.Entry{Kind: domain.EntryAgent, Text: "All done."})
+	w.Agents.Emit(application.AgentEvent{
+		Session: id, Kind: application.AgentRenamed, Entry: domain.Entry{Text: "Folder File Content"},
+	})
+	w.Agents.Emit(application.AgentEvent{Session: id, Kind: application.AgentTurnEnded, StopReason: "end_turn"})
+	poll(t, 2*time.Second, func() bool {
+		s, ok := findSession(app, id)
+		if !ok || s.Status != domain.SessionIdle || s.Activity != "" || s.Title != "Create the file" {
+			return false
+		}
+		return timelineOnce(app.Timeline(id))
+	})
+
+	blank, err := app.OpenSession(application.OpenSession{Agent: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Agents.Emit(application.AgentEvent{
+		Session: blank, Kind: application.AgentRenamed, Entry: domain.Entry{Text: "Folder File Content"},
+	})
+	poll(t, 2*time.Second, func() bool {
+		s, ok := findSession(app, blank)
+		return ok && s.Title == "Folder File Content"
+	})
+}
+
+func timelineOnce(tl []domain.Entry) bool {
+	var thoughts, agents, tools, plans, users, statuses int
+	var thought, agent string
+	var toolDone bool
+	for _, e := range tl {
+		switch e.Kind {
+		case domain.EntryThought:
+			thoughts++
+			thought = e.Text
+		case domain.EntryAgent:
+			agents++
+			if agent == "" {
+				agent = e.Text
+			}
+		case domain.EntryTool:
+			tools++
+			toolDone = e.Tool != nil && e.Tool.Status == domain.ToolCompleted && e.Tool.Title == "Write dod/x.txt"
+		case domain.EntryPlan:
+			plans++
+		case domain.EntryUser:
+			users++
+		case domain.EntryStatus:
+			statuses++
+		}
+	}
+	if thoughts != 1 || thought != "thinking" || agents != 2 || tools != 1 || !toolDone || plans != 1 || users != 1 || statuses != 1 {
+		return false
+	}
+	var first, second string
+	for _, e := range tl {
+		if e.Kind != domain.EntryAgent {
+			continue
+		}
+		if first == "" {
+			first = e.Text
+			continue
+		}
+		second = e.Text
+	}
+	return first == "I'll create it. Created the file." && second == "All done."
 }
 
 func TestLevelsDelegate(t *testing.T) {

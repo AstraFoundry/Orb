@@ -48,6 +48,22 @@ func (s *Speaker) Check() application.Dependency {
 	return application.Dependency{State: application.Unavailable, Detail: "No speech model is installed.", Progress: -1}
 }
 
+// Warm loads the English and Chinese Kokoro instances so the first Speak
+// does not pay for model load.
+func (s *Speaker) Warm(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.en.get(loadKokoro); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := s.zh.get(loadKokoro)
+	return err
+}
+
 // Speak synthesizes text into 24 kHz mono float32 chunks of about 100 ms.
 // The language is taken from the text when it contains Han characters.
 func (s *Speaker) Speak(ctx context.Context, text string, lang application.Language, voice string) (<-chan []float32, error) {
@@ -196,4 +212,7 @@ func renderSay(ctx context.Context, text string, lang application.Language) ([]f
 	return audio.Resample(samples, rate, playbackRate), nil
 }
 
-var _ application.Speech = (*Speaker)(nil)
+var (
+	_ application.Speech = (*Speaker)(nil)
+	_ application.Warmer = (*Speaker)(nil)
+)

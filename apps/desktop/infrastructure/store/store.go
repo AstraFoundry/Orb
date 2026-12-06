@@ -134,7 +134,7 @@ func (s *Store) SetOnboarded() error {
 }
 
 func (s *Store) Sessions() ([]domain.Session, error) {
-	rows, err := s.db.Query(`SELECT id, agent_id, remote_id, title, cwd, status, problem, summary, stop_reason, pending_json, plan_json, unread, created_at, updated_at
+	rows, err := s.db.Query(`SELECT id, agent_id, remote_id, title, cwd, status, problem, summary, activity, stop_reason, pending_json, plan_json, unread, created_at, updated_at
 		FROM sessions ORDER BY updated_at DESC, rowid DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("store: sessions: %w", err)
@@ -163,8 +163,8 @@ func (s *Store) SaveSession(sess domain.Session) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO sessions(id, agent_id, remote_id, title, cwd, status, problem, summary, stop_reason, pending_json, plan_json, unread, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err = s.db.Exec(`INSERT INTO sessions(id, agent_id, remote_id, title, cwd, status, problem, summary, activity, stop_reason, pending_json, plan_json, unread, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			agent_id = excluded.agent_id,
 			remote_id = excluded.remote_id,
@@ -173,13 +173,14 @@ func (s *Store) SaveSession(sess domain.Session) error {
 			status = excluded.status,
 			problem = excluded.problem,
 			summary = excluded.summary,
+			activity = excluded.activity,
 			stop_reason = excluded.stop_reason,
 			pending_json = excluded.pending_json,
 			plan_json = excluded.plan_json,
 			unread = excluded.unread,
 			created_at = excluded.created_at,
 			updated_at = excluded.updated_at`,
-		string(sess.ID), string(sess.AgentID), sess.RemoteID, sess.Title, sess.Cwd, string(sess.Status), sess.Problem, sess.Summary, sess.StopReason, pending, plan, sess.Unread, formatTime(sess.CreatedAt), formatTime(sess.UpdatedAt),
+		string(sess.ID), string(sess.AgentID), sess.RemoteID, sess.Title, sess.Cwd, string(sess.Status), sess.Problem, sess.Summary, sess.Activity, sess.StopReason, pending, plan, sess.Unread, formatTime(sess.CreatedAt), formatTime(sess.UpdatedAt),
 	)
 	if err != nil {
 		return fmt.Errorf("store: session: %w", err)
@@ -527,7 +528,7 @@ type scanner interface {
 func scanSession(rows scanner) (domain.Session, error) {
 	var sess domain.Session
 	var status, pending, plan, created, updated string
-	if err := rows.Scan(&sess.ID, &sess.AgentID, &sess.RemoteID, &sess.Title, &sess.Cwd, &status, &sess.Problem, &sess.Summary, &sess.StopReason, &pending, &plan, &sess.Unread, &created, &updated); err != nil {
+	if err := rows.Scan(&sess.ID, &sess.AgentID, &sess.RemoteID, &sess.Title, &sess.Cwd, &status, &sess.Problem, &sess.Summary, &sess.Activity, &sess.StopReason, &pending, &plan, &sess.Unread, &created, &updated); err != nil {
 		return domain.Session{}, fmt.Errorf("store: session: %w", err)
 	}
 	sess.Status = domain.SessionStatus(status)

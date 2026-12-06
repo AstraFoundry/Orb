@@ -16,7 +16,12 @@ func TestSplitClauses(t *testing.T) {
 		{"Wait，stop", []string{"Wait，", "stop"}},
 		{"Go; then stop", []string{"Go;", " then stop"}},
 		{"version 1.2 is out.", []string{"version 1.2 is out."}},
-		{strings.Repeat("a", 70), []string{strings.Repeat("a", 60), strings.Repeat("a", 10)}},
+		{"Hello, world. Next sentence here.", []string{"Hello,", " world.", " Next sentence here."}},
+		{"Costs 1,234 dollars.", []string{"Costs 1,234 dollars."}},
+		{"Created `dod/ctetelow.txt`.", []string{"Created `dod/ctetelow.txt`."}},
+		{"See https://example.com/a/b.txt today.", []string{"See https://example.com/a/b.txt", " today."}},
+		{strings.Repeat("a", 30), []string{strings.Repeat("a", 24), strings.Repeat("a", 6)}},
+		{strings.Repeat("a", 94), []string{strings.Repeat("a", 24), strings.Repeat("a", 60), strings.Repeat("a", 10)}},
 	}
 	for _, tc := range cases {
 		got := SplitClauses(tc.in)
@@ -43,6 +48,97 @@ func TestClauseSplitterStreams(t *testing.T) {
 		t.Fatalf("tail %q", tail)
 	}
 }
+
+func TestNormalizeSpoken(t *testing.T) {
+	cases := []struct {
+		in, lang, want string
+	}{
+		{"Created `dod/ctetelow.txt`.", "en", "Created ctetelow dot txt."},
+		{"Cursor: Created `dod/x.txt` now.", "en", "Cursor: Created x dot txt now."},
+		{"dod/ctetelow.txt", "zh-Hans", "ctetelow 点 txt"},
+		{"See [the docs](https://example.com/a) now", "en", "See the docs now"},
+		{"Go to https://example.com/foo/bar today", "en", "Go to example.com today"},
+		{"# Title\n- one\n* two", "en", "Title one two"},
+		{"**bold** and *em* and _it_", "en", "bold and em and it"},
+		{"a  b\n\nc", "en", "a b c"},
+		{"version 1.2 is out.", "en", "version 1.2 is out."},
+		{"目录/文件.txt", "zh-Hans", "文件 点 txt"},
+		{"open 24/7 and/or src/main", "en", "open 24/7 and/or src/main"},
+	}
+	for _, tc := range cases {
+		lang := English
+		if tc.lang == "zh-Hans" {
+			lang = SimplifiedChinese
+		}
+		if got := normalizeSpoken(tc.in, lang); got != tc.want {
+			t.Errorf("normalizeSpoken(%q, %s) = %q, want %q", tc.in, tc.lang, got, tc.want)
+		}
+	}
+}
+
+func TestSpokenIndexFollowsOriginal(t *testing.T) {
+	text := "Created `dod/ctetelow.txt`."
+	parts := SplitClauses(text)
+	n := 0
+	for _, p := range parts {
+		if n+len(p) > len(text) || text[n:n+len(p)] != p {
+			t.Fatalf("clause %q is not a slice at %d of %q", p, n, text)
+		}
+		n += len(p)
+		if strings.Contains(normalizeSpoken(p, English), "`") || strings.Contains(normalizeSpoken(p, English), "/") {
+			t.Fatalf("spoken form of %q still has markup: %q", p, normalizeSpoken(p, English))
+		}
+	}
+	if n != len(text) {
+		t.Fatalf("covered %d of %d", n, len(text))
+	}
+}
+
+func TestSegmentSep(t *testing.T) {
+	if got := segmentSep("I'll hand that to an agent now.", "I handed it to Cursor"); got != " " {
+		t.Fatalf("english sep %q", got)
+	}
+	joined := "I'll hand that to an agent now." + segmentSep("I'll hand that to an agent now.", "I handed it to Cursor") + "I handed it to Cursor"
+	if joined != "I'll hand that to an agent now. I handed it to Cursor" {
+		t.Fatalf("joined %q", joined)
+	}
+	if segmentSep("你好", "世界") != "" || segmentSep("好", "。") != "" || segmentSep("现在", "有") != "" {
+		t.Fatal("cjk should not take a space")
+	}
+	if segmentSep("On it. ", "Next") != "" {
+		t.Fatal("existing space should stay single")
+	}
+	if segmentSep("hello", ".") != "" {
+		t.Fatal("no space before punctuation")
+	}
+}
+
+func TestCaptureBacklogFeedsInOrder(t *testing.T) {
+	var b captureBuf
+	b.limit = 4
+	b.write([]float32{1, 2, 3})
+	b.write([]float32{4, 5})
+	s := &memStream{}
+	b.attach(s)
+	b.write([]float32{6})
+	want := []float32{2, 3, 4, 5, 6}
+	if len(s.pcm) != len(want) {
+		t.Fatalf("fed %#v", s.pcm)
+	}
+	for i := range want {
+		if s.pcm[i] != want[i] {
+			t.Fatalf("fed %#v", s.pcm)
+		}
+	}
+}
+
+type memStream struct {
+	pcm []float32
+}
+
+func (m *memStream) Feed(p []float32)            { m.pcm = append(m.pcm, p...) }
+func (m *memStream) Events() <-chan HearingEvent { return nil }
+func (m *memStream) Close() error                { return nil }
 
 func TestBackchannel(t *testing.T) {
 	for _, s := range []string{"嗯", "啊", "mm", "uh-huh", "ok", "对", " OK ", "uh huh"} {

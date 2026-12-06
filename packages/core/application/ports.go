@@ -218,3 +218,10 @@ type ReadyProbe interface {
 type MicrophoneRequester interface {
 	RequestMicrophone(ctx context.Context) error
 }
+
+// Warmer is an optional port capability. Start calls Warm in the background
+// so the first listen does not wait on model load. Ports that do not
+// implement it stay valid.
+type Warmer interface {
+	Warm(ctx context.Context) error
+}

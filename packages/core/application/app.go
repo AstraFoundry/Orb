@@ -83,6 +83,10 @@ type App struct {
 
 	heardMu sync.Mutex
 	heard   map[domain.TurnID]bool
+
+	audioMu     sync.Mutex
+	speechEnded time.Time
+	audioLogged bool
 }
 
 type jobKind int
@@ -228,8 +232,18 @@ func (a *App) Start(ctx context.Context) error {
 	if a.deps.Brain != nil {
 		go func() { _ = a.deps.Brain.Warm(root) }()
 	}
+	a.warm(root, a.deps.Hearing)
+	a.warm(root, a.deps.Speech)
 	a.ProbeAgents()
 	return nil
+}
+
+func (a *App) warm(ctx context.Context, port any) {
+	w, ok := port.(Warmer)
+	if !ok || w == nil {
+		return
+	}
+	go func() { _ = w.Warm(ctx) }()
 }
 
 func (a *App) ctx() context.Context {
@@ -282,6 +296,7 @@ func (a *App) load() error {
 		if sessions[i].Status != domain.SessionClosed {
 			sessions[i].Status = domain.SessionIdle
 			sessions[i].Pending = nil
+			sessions[i].Activity = ""
 		}
 		tl, err := a.deps.Store.Timeline(sessions[i].ID)
 		if err != nil {

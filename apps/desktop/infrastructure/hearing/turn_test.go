@@ -47,6 +47,12 @@ func TestTurnPunctuationEndsSooner(t *testing.T) {
 	if !done || !hasKind(ev, application.SpeechFinal) {
 		t.Fatalf("punctuated short text should end at 500 ms, got %#v", ev)
 	}
+	want := now.Add(-time.Duration(silenceSamples) * time.Second / turnRate)
+	for _, e := range ev {
+		if e.Kind == application.SpeechFinal && !e.At.Equal(want) {
+			t.Fatalf("speech end %s, want %s", e.At, want)
+		}
+	}
 }
 
 func TestTurnLongTextDoesNotWait(t *testing.T) {

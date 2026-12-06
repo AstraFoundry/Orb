@@ -40,6 +40,14 @@ func (e *Ear) Check() application.Dependency {
 	}
 }
 
+// Warm loads the recognizer so the first Open does not pay for model load.
+func (e *Ear) Warm(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return e.ensure()
+}
+
 // Open starts one recognition stream. lang is accepted for the port; the
 // bilingual Paraformer model does not take a language switch.
 func (e *Ear) Open(ctx context.Context, lang application.Language) (application.HearingStream, error) {
@@ -263,4 +271,7 @@ func hasFinal(ev []application.HearingEvent) bool {
 	return false
 }
 
-var _ application.Hearing = (*Ear)(nil)
+var (
+	_ application.Hearing = (*Ear)(nil)
+	_ application.Warmer  = (*Ear)(nil)
+)

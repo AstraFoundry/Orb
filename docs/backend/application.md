@@ -26,6 +26,7 @@ Infrastructure adapters plug into the application layer through narrow interface
 | `AudioDuplex` | Echo-cancelled mic capture (16 kHz mono float32, ~20 ms frames), speaker playback (24 kHz mono float32), `Flush()` for barge-in, and `Levels()` |
 | `Hearing` / `HearingStream` | Streaming VAD, end-of-turn detection, and partials/finals (`SpeechStarted`, `SpeechPartial`, `SpeechFinal`, `SpeechAbandoned`) |
 | `Speech` | Streaming TTS returning 24 kHz mono float32 chunks, cancellable via `context.Context` |
+| `Warmer` | Optional. `Warm(ctx) error` loads models in the background at `Start` so the first listen does not wait. Hearing and Speech implement it. |
 | `Brain` | Streamed chat completions with tool calls (`Stream`), connection warmup (`Warm`), and readiness check (`Check`) |
 | `Agents` | Local ACP agent catalog, probe, session start/load, prompt, cancel, permission answer, close, and `AgentEvent` stream |
 | `Store` | Persistence for settings, onboarding flag, sessions, timeline entries, conversation turns, feed items, triggers, skills, facts, and agent preferences |
