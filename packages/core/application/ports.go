@@ -101,6 +101,10 @@ type BrainDelta struct {
 // Brain is the language model behind Orb.
 type Brain interface {
 	Stream(ctx context.Context, messages []ChatMessage, tools []ToolSpec) (<-chan BrainDelta, error)
+	// Warm sends a tiny request so the next Stream reuses a live connection.
+	Warm(ctx context.Context) error
+	// Check reports whether this brain can take a turn.
+	Check(ctx context.Context) Dependency
 }
 
 // AgentEventKind classifies an event from a mounted agent session.
@@ -111,6 +115,8 @@ const (
 	AgentPermission                       // a permission request opened (Permission)
 	AgentTurnEnded                        // the prompt turn finished (StopReason)
 	AgentFailed                           // the session or process failed (Err)
+	// AgentRenamed is a session_info_update title. Entry.Text is the new title.
+	AgentRenamed
 )
 
 // AgentEvent is an update from a mounted agent session.
@@ -120,7 +126,8 @@ type AgentEvent struct {
 	Entry      domain.Entry
 	Permission *domain.PermissionRequest
 	StopReason string
-	Err        error
+	// Err's Error method is a short sentence when Kind is AgentFailed.
+	Err error
 }
 
 // Agents mounts local coding agents over the Agent Client Protocol.
@@ -192,4 +199,22 @@ type Watcher interface {
 // Notifier shows OS notifications for feed items while Orb is in the background.
 type Notifier interface {
 	Notify(item domain.FeedItem) error
+}
+
+// Checker is an optional port capability. A port that implements it reports
+// its own readiness; health checks type-assert to this.
+type Checker interface {
+	Check(ctx context.Context) Dependency
+}
+
+// ReadyProbe is an optional port capability. A nil error means the dependency
+// can be used; the error text is a short sentence for the user.
+type ReadyProbe interface {
+	Ready(ctx context.Context) error
+}
+
+// MicrophoneRequester is an optional AudioDuplex capability. The facade asks
+// for it when the user grants microphone access.
+type MicrophoneRequester interface {
+	RequestMicrophone(ctx context.Context) error
 }
