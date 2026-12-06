@@ -37,8 +37,8 @@ snapshots: ## Render every screen to .workspace/snap
 	mkdir -p $(SNAP)
 	cd $(DESKTOP) && ORB_SNAPSHOT=$(SNAP) go test ./ui/... -run 'Snapshot|Flow' -count=1
 
-icon: ## Render the app icon from the Orb figure
-	cd $(DESKTOP) && ORB_ICON=$(CURDIR)/$(DESKTOP)/resources/icon.png go test ./ui/widgets/orb -run TestAppIcon -count=1
+icon: ## Render the app icon (ceramic Orb, orbit trace, two moons)
+	uv run --quiet --with numpy --with pillow --with scipy python scripts/icon/render_icon.py $(DESKTOP)/resources/icon.png
 
 models: ## Install the on-device speech models
 	./scripts/models.sh
