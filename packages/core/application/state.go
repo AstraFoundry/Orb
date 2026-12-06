@@ -34,7 +34,7 @@ type State struct {
 	// Daemon is the always-on runtime's connection state, seen from the host.
 	Daemon   Dependency
 	Settings Settings
-	Health      Health
+	Health   Health
 	// Onboarded is set once the user finished first-run setup.
 	Onboarded bool
 }
