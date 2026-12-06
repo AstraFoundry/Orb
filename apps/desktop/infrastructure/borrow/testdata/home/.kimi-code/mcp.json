@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "stdio": {"type": "stdio", "command": "echo", "args": ["hi"]},
+    "trans": {"transport": "stdio", "command": "echo", "args": ["yo"]},
+    "bare": {"url": "https://kimi.example/mcp"}
+  }
+}

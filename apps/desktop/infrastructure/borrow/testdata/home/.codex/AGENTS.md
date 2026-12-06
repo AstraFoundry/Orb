@@ -1,0 +1,3 @@
+# Codex agents
+
+Shared instructions.

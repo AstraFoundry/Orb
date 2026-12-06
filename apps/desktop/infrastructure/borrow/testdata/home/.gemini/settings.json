@@ -1,0 +1,10 @@
+{
+  "selectedAuthType": "oauth-personal",
+  "mcpServers": {
+    "pencil": {
+      "command": "pencil",
+      "args": ["--stdio"],
+      "env": {"PENCIL_KEY": "super-secret-gemini"}
+    }
+  }
+}

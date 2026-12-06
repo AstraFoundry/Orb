@@ -1,0 +1,3 @@
+# OpenCode
+
+Same notes.

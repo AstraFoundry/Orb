@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "local": {"command": "echo", "args": ["hi"]},
+    "pencil": {"type": "http", "url": "https://pencil.example/mcp"}
+  }
+}

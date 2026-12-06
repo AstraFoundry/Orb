@@ -1,0 +1,21 @@
+{
+  "apiKey": "super-secret-claude-root",
+  "mcpServers": {
+    "firecrawl": {
+      "command": "npx",
+      "args": ["-y", "firecrawl-mcp"],
+      "env": {"FIRECRAWL_API_KEY": "super-secret-fc"}
+    }
+  },
+  "projects": {
+    "/tmp/proj": {
+      "mcpServers": {
+        "pencil": {
+          "type": "http",
+          "url": "https://pencil.example/mcp",
+          "headers": {"Authorization": "Bearer super-secret-pencil"}
+        }
+      }
+    }
+  }
+}

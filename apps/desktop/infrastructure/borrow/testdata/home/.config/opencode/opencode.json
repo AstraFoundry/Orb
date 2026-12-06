@@ -1,0 +1,15 @@
+{
+  "mcp": {
+    "magic": {
+      "type": "local",
+      "command": ["npx", "magic", "API_KEY=\"super-secret-magic\""],
+      "enabled": true
+    },
+    "remote": {
+      "type": "remote",
+      "url": "https://example.com/mcp",
+      "headers": {"Authorization": "Bearer super-secret-oc"},
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,26 @@
+model = "gpt-test"
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+enabled = true
+
+[mcp_servers.secretone]
+command = "node"
+args = ["server.js", "--token", "super-secret-codex-arg"]
+env = { API_TOKEN = "super-secret-codex-env" }
+
+[mcp_servers.deepwiki]
+url = "https://mcp.deepwiki.com/mcp"
+type = "http"
+
+[mcp_servers.deepwiki.headers]
+Authorization = "Bearer super-secret-codex-header"
+
+[mcp_servers.disabled]
+command = "nope"
+enabled = false
+
+[mcp_servers.passthrough]
+command = "echo"
+env_vars = ["HOME"]

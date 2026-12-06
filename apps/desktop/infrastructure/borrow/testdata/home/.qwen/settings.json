@@ -1,0 +1,15 @@
+{
+  "selectedAuthType": "qwen-oauth",
+  "mcpServers": {
+    "jina": {
+      "url": "https://mcp.jina.ai",
+      "headers": {
+        "Authorization": "Bearer super-secret-jina" // optional
+      }
+    },
+    "supabase": {
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp", "--access-token", "super-secret-supabase"]
+    }
+  }
+}
