@@ -38,7 +38,7 @@ func (p *Page) View(c *ui.Context) {
 	ui.Column(c).Fill().Background(ui.Transparent).AlignItems(ui.Center).Justify(ui.End).Padding(0, 0, 14, 0).Children(func() {
 		sunbeam.Scheme(c, true, func() {
 			t := theme.Resolve(c)
-			pill := ui.ButtonBase(c).Height(56).MaxWidth(Width - 24).Radius(28).Padding(0, 22, 0, 12).Gap(12).AlignItems(ui.Center).
+			pill := ui.ButtonBase(c).Height(56).MaxWidth(Width-24).Radius(28).Padding(0, 22, 0, 12).Gap(12).AlignItems(ui.Center).
 				Background(sunbeam.SubstrateSurface).Border(1, sunbeam.SubstrateLine).Cursor(ui.CursorPointer).Label(cat.Text(copy.MenuOpen))
 			pill.Shadow(0, 10, 30, -6, ui.RGBA(0, 0, 0, 0.45))
 			if p.Open != nil {

@@ -92,11 +92,17 @@ type Tokens struct {
 	FlatFace  ui.Color
 	FlatHover ui.Color
 
-	// Orb figure colors.
-	OrbPaper ui.Color // the sleeping Orb and the moons: paper
-	OrbShade ui.Color // the paper's turned-away side
-	OrbLit   ui.Color // the awake Orb: yellow 500
-	OrbDeep  ui.Color // the yellow's shade: yellow 700
+	// Orb figure colors: a ceramic ball, paper asleep and yellow awake, as
+	// the app icon draws it. Sunbeam has no amber or cream; they are the
+	// figure's own, used nowhere else.
+	OrbPaper    ui.Color // the sleeping Orb: paper
+	OrbPaperMid ui.Color // the paper's terminator, warm
+	OrbShade    ui.Color // the paper's turned-away side
+	OrbLit      ui.Color // the awake Orb: yellow 500
+	OrbAmber    ui.Color // the yellow's terminator, where light scatters under the glaze
+	OrbDeep     ui.Color // the yellow's core shadow
+	OrbCream    ui.Color // the room's light on the rim
+	MoonPaper   ui.Color // the moons' paper
 }
 
 // Resolve returns the tokens of c's current appearance.
@@ -107,37 +113,44 @@ func Resolve(c *ui.Context) Tokens {
 		p = sunbeam.Dark()
 	}
 	t := Tokens{
-		Dark:       dark,
-		Canvas:     p.Background,
-		Sidebar:    p.Background.Mix(p.Foreground, 0.025),
-		Card:       p.Card,
-		Border:     p.Border,
-		Hairline:   p.Border.Mix(p.Card, 0.5),
-		Text:       p.Foreground,
-		Muted:      p.MutedForeground,
-		Faint:      p.Faint,
-		Subtle:     p.Muted,
-		Accent:     p.Primary,
-		AccentText: p.PrimaryForeground,
-		AccentSoft: p.Accent,
-		AccentInk:  p.AccentForeground,
-		Success:    p.Success,
-		Danger:     p.Danger,
-		Warning:    warningLight,
-		Info:       p.Info,
-		Scrim:      p.Scrim,
-		FlatFace:   p.FlatFace,
-		FlatHover:  p.FlatFaceHover,
-		OrbPaper:   sunbeam.Ink50,
-		OrbShade:   sunbeam.Ink300,
-		OrbLit:     sunbeam.Yellow500,
-		OrbDeep:    sunbeam.Yellow700,
+		Dark:        dark,
+		Canvas:      p.Background,
+		Sidebar:     p.Background.Mix(p.Foreground, 0.025),
+		Card:        p.Card,
+		Border:      p.Border,
+		Hairline:    p.Border.Mix(p.Card, 0.5),
+		Text:        p.Foreground,
+		Muted:       p.MutedForeground,
+		Faint:       p.Faint,
+		Subtle:      p.Muted,
+		Accent:      p.Primary,
+		AccentText:  p.PrimaryForeground,
+		AccentSoft:  p.Accent,
+		AccentInk:   p.AccentForeground,
+		Success:     p.Success,
+		Danger:      p.Danger,
+		Warning:     warningLight,
+		Info:        p.Info,
+		Scrim:       p.Scrim,
+		FlatFace:    p.FlatFace,
+		FlatHover:   p.FlatFaceHover,
+		OrbPaper:    sunbeam.Ink50,
+		OrbPaperMid: ui.RGB(228, 216, 199),
+		OrbShade:    ui.RGB(150, 139, 127),
+		OrbLit:      sunbeam.Yellow500,
+		OrbAmber:    ui.RGB(242, 150, 0),
+		OrbDeep:     ui.RGB(150, 70, 0),
+		OrbCream:    ui.RGB(255, 238, 204),
+		MoonPaper:   ui.RGB(255, 255, 255),
 	}
 	if dark {
 		t.Warning = warningDark
 		t.Sidebar = p.Background.Mix(p.Foreground, 0.035)
 		t.OrbPaper = sunbeam.Ink200
+		t.OrbPaperMid = ui.RGB(186, 170, 150)
 		t.OrbShade = sunbeam.Ink600
+		t.OrbDeep = ui.RGB(124, 56, 0)
+		t.MoonPaper = sunbeam.Ink200
 	}
 	return t
 }

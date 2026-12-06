@@ -143,14 +143,19 @@ func hands(c *ui.Context, t theme.Tokens, agents []domain.Agent, sessions []doma
 		byAgent[s.AgentID] = append(byAgent[s.AgentID], s)
 	}
 	kit.SectionTitle(c, t, cat.Text(copy.NavHands)).PaddingX(8)
-	shown := 0
+	// Agents with sessions, as groups; ready agents with none, as one row of marks.
+	var idle []domain.Agent
+	busy := 0
 	for _, a := range agents {
 		list := byAgent[a.ID]
 		usable := a.Availability == domain.AgentReady && a.Enabled
-		if !usable && len(list) == 0 {
+		if len(list) == 0 {
+			if usable {
+				idle = append(idle, a)
+			}
 			continue
 		}
-		shown++
+		busy++
 		ui.Column(c.Key(a.ID)).Gap(1).Transition(kit.Enter).Children(func() {
 			agentRow(c, t, a, cat, props)
 			limit := len(list)
@@ -158,18 +163,35 @@ func hands(c *ui.Context, t theme.Tokens, agents []domain.Agent, sessions []doma
 				limit = perAgent
 			}
 			for _, s := range list[:limit] {
-				sessionRow(c.Key(s.ID), t, s, props)
+				sessionRow(c.Key(s.ID), t, cat, s, props)
 			}
 			if len(list) > perAgent {
 				open := st.expanded[a.ID]
 				label := pick(open, cat.Text(copy.NavLess), cat.Text(copy.NavMore))
-				ui.ButtonBase(c).Height(26).PaddingStart(38).AlignItems(ui.Center).Cursor(ui.CursorPointer).OnClick(func() { st.expanded[a.ID] = !open }).Children(func() {
+				ui.ButtonBase(c).Height(26).PaddingStart(40).AlignItems(ui.Center).Cursor(ui.CursorPointer).OnClick(func() { st.expanded[a.ID] = !open }).Children(func() {
 					ui.Text(c, label).FontSize(theme.Caption).TextColor(t.Faint)
 				})
 			}
 		})
 	}
-	if shown == 0 {
+	if len(idle) > 0 {
+		ui.Row(c.Key("idle")).Gap(4).PaddingX(6).Wrap().Transition(kit.Enter).Children(func() {
+			for _, a := range idle {
+				a := a
+				label := cat.Text(copy.NavNewTask) + " · " + a.Name
+				e := ui.ButtonBase(c.Key(a.ID)).Size(32, 32).Radius(9).Center().Cursor(ui.CursorPointer).Label(label).Tooltip(label).
+					OnClick(func() { props.NewTask(a.ID) })
+				if e.Hovered() {
+					e.Background(t.FlatFace)
+				}
+				if e.Pressed() {
+					e.Scale(0.94, 0.94)
+				}
+				e.Children(func() { agent.Mark(a.ID).Element(c, 18, t.Text) })
+			}
+		})
+	}
+	if busy == 0 && len(idle) == 0 {
 		ui.Text(c, cat.Text(copy.OnbHandsNone)).FontSize(theme.Caption).TextColor(t.Faint).PaddingX(8).LineHeight(1.5)
 	}
 }
@@ -177,7 +199,7 @@ func hands(c *ui.Context, t theme.Tokens, agents []domain.Agent, sessions []doma
 func agentRow(c *ui.Context, t theme.Tokens, a domain.Agent, cat copy.Catalog, props Props) {
 	r := ui.Row(c).Height(30).PaddingX(8).Gap(10).AlignItems(ui.Center)
 	r.Children(func() {
-		agent.Tile(c, t, a.ID, 20)
+		agent.Tile(c, t, a.ID, 22)
 		ui.Text(c, a.Name).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).Grow(1).SingleLine()
 		if a.Availability != domain.AgentReady {
 			key, color := agent.Availability(t, a.Availability)
@@ -190,17 +212,31 @@ func agentRow(c *ui.Context, t theme.Tokens, a domain.Agent, cat copy.Catalog, p
 	})
 }
 
-func sessionRow(c *ui.Context, t theme.Tokens, s domain.Session, props Props) {
+// sessionRow is a session's title over what it is doing or did, with how
+// long ago it last moved.
+func sessionRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, s domain.Session, props Props) {
 	path := "/session/" + string(s.ID)
 	selected := strings.HasPrefix(props.Path, path)
-	row(c, t, selected).PaddingStart(13).Label(s.Title).OnClick(func() { props.Navigate(path) }).Transition(kit.Enter).Children(func() {
-		session.Mark(c, t, s)
-		weight := 400
-		color := t.Muted
-		if s.Unread > 0 || s.Status == domain.SessionWaiting || selected {
-			weight, color = 500, t.Text
-		}
-		ui.Text(c, s.Title).FontSize(theme.Body).FontWeight(weight).TextColor(color).Grow(1).SingleLine().Ellipsis("…")
+	activity := session.Activity(s)
+	e := row(c, t, selected).Height(pick(activity != "", float32(46), 32)).PaddingStart(15).AlignItems(ui.Start).Label(s.Title).
+		OnClick(func() { props.Navigate(path) }).Transition(kit.Enter)
+	e.Children(func() {
+		ui.Box(c).Margin(pick(activity != "", float32(8), 9), 0, 0, 0).Children(func() { session.Mark(c, t, s) })
+		ui.Column(c).Grow(1).Gap(1).Justify(ui.Center).FillHeight().Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				strong := s.Unread > 0 || s.Status == domain.SessionWaiting || selected
+				ui.Text(c, s.Title).FontSize(theme.Body).FontWeight(pick(strong, 500, 400)).TextColor(pick(strong, t.Text, t.Muted)).
+					Grow(1).SingleLine().Ellipsis("…")
+				ui.Text(c, kit.Since(cat, s.UpdatedAt)).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum")
+			})
+			if activity != "" {
+				color := t.Faint
+				if s.Status == domain.SessionWaiting {
+					color = t.Muted
+				}
+				ui.Text(c, activity).FontSize(theme.Caption).TextColor(color).SingleLine().Ellipsis("…")
+			}
+		})
 	})
 }
 

@@ -7,6 +7,7 @@ package session
 import (
 	"math"
 	"strings"
+	"time"
 
 	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
 	"github.com/egoist/mygo/ui"
@@ -26,12 +27,19 @@ import (
 type State struct {
 	Scroll   ui.ScrollState
 	Composer composer.State
-	open     map[string]bool // expanded tool calls and thoughts
+	open     map[string]bool // expanded tool calls, thoughts and files
 	read     domain.SessionID
-	seen     int
+	present  string
+	viewH    float32
+	nowH     float32
+	lastY    float32
+	movedAt  time.Time
+	free     bool // the user scrolled away from the present
 }
 
-// Render draws the session page for id.
+// Render draws the session page for id. It opens on the present — what the
+// agent waits on, its plan, what it is doing or what it produced, the files
+// it changed — and keeps the full log above, for scrolling up into.
 func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, id domain.SessionID, st *State) {
 	cat := store.Copy()
 	var s domain.Session
@@ -57,29 +65,57 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, id domain.Sessi
 	entries := store.Orb.Timeline(id)
 	name := agent.Name(store.State.Agents, s.AgentID)
 
+	// Glide to the present when it changes, and back to it after a while
+	// spent reading the log.
+	now := c.Now()
+	key := string(s.Status) + itoa(len(entries))
+	if s.Pending != nil {
+		key += s.Pending.ID
+	}
+	// The view stays pinned to the present until the user scrolls away
+	// from it; a new present, or a while left alone, pins it again.
+	if st.Scroll.Y != st.lastY && !st.Scroll.Scrolling() {
+		st.free = st.Scroll.Y < st.Scroll.MaxY-2
+		st.movedAt = now
+	}
+	st.lastY = st.Scroll.Y
+	switch {
+	case key != st.present:
+		st.present, st.free = key, false
+	case st.free && now.Sub(st.movedAt) > 20*time.Second:
+		st.free = false
+	case st.free:
+		c.After(20 * time.Second)
+	}
+	if !st.free && !st.Scroll.Scrolling() {
+		st.Scroll.Y = math.MaxFloat32
+	}
+
 	ui.Column(c).Fill().Children(func() {
 		header(c, t, store, cat, s, name)
 		ui.Box(c).Height(1).FillWidth().Background(t.Border)
-		follow := st.Scroll.Y >= st.Scroll.MaxY-32
-		if len(entries) != st.seen || s.Status == domain.SessionWorking {
-			if follow || st.seen == 0 {
-				st.Scroll.Y = math.MaxFloat32
-			}
-			st.seen = len(entries)
+		scroll := ui.Scroll(c).TrackScroll(&st.Scroll).Grow(1).FillWidth()
+		if b := scroll.Bounds(); b.H > 0 {
+			st.viewH = b.H
 		}
-		ui.Scroll(c).TrackScroll(&st.Scroll).Grow(1).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().AlignItems(ui.Center).PaddingY(28).Children(func() {
-				ui.Column(c).FillWidth().MaxWidth(760).PaddingX(theme.Gutter + 8).Gap(18).Children(func() {
-					if len(s.Plan) > 0 {
-						plan(c.Key("plan"), t, cat, s.Plan)
+		scroll.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+			{Color: ui.RGBA(0, 0, 0, 0), At: 0}, {Color: ui.RGBA(0, 0, 0, 1), At: 0.08}, {Color: ui.RGBA(0, 0, 0, 1), At: 1},
+		}})
+		scroll.Children(func() {
+			ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Column(c).FillWidth().MaxWidth(760).PaddingX(theme.Gutter + 8).Children(func() {
+					// The log, above the present.
+					ui.Column(c.Key("log")).FillWidth().Gap(16).Padding(28, 0, 36, 0).Opacity(0.85).Children(func() {
+						for _, e := range entries {
+							entry(c.Key(e.Seq), t, store, cat, s, e, false, st)
+						}
+					})
+					nowBlock := ui.Column(c.Key("present")).FillWidth().Gap(16).Padding(24, 0, 24, 0)
+					nowBlock.Children(func() { present(c, t, store, cat, s, entries, st) })
+					if b := nowBlock.Bounds(); b.H > 0 {
+						st.nowH = b.H
 					}
-					if len(entries) == 0 {
-						kit.EmptyNote(c, t, cat.Text(copy.SessionEmpty), "")
-					}
-					for i, e := range entries {
-						last := i == len(entries)-1
-						entry(c.Key(e.Seq), t, store, cat, s, e, last, st)
-					}
+					ui.Box(c.Key("room")).Height(max(0, st.viewH-st.nowH))
 				})
 			})
 		})
@@ -96,18 +132,121 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, id domain.Sessi
 	})
 }
 
+// present is the session as it stands: the question it waits on, its plan,
+// what it is doing now or its last word, and the files it changed.
+func present(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, s domain.Session, entries []domain.Entry, st *State) {
+	if s.Status == domain.SessionWaiting && s.Pending != nil {
+		for i := len(entries) - 1; i >= 0; i-- {
+			if e := entries[i]; e.Kind == domain.EntryPermission && e.Permission != nil && e.Permission.ID == s.Pending.ID {
+				permission(c.Key("ask"), t, store, cat, s, e, false)
+				break
+			}
+		}
+	}
+	if len(s.Plan) > 0 {
+		plan(c.Key("plan"), t, cat, s.Plan)
+	}
+	if s.Status == domain.SessionFailed && s.Problem != "" {
+		ui.Row(c.Key("failed")).Gap(8).AlignItems(ui.Start).Transition(kit.Enter).Children(func() {
+			ui.Icon(c, icons.CircleAlert).Size(15, 15).TextColor(t.Danger).Margin(2, 0, 0, 0)
+			ui.Text(c, s.Problem).FontSize(theme.Body + 1).TextColor(t.Text).LineHeight(1.5).Grow(1)
+		})
+	}
+	working := s.Status == domain.SessionWorking || s.Status == domain.SessionStarting
+	// What it is doing: the tools still running, newest last.
+	if working {
+		for _, e := range entries {
+			if e.Kind == domain.EntryTool && e.Tool != nil && (e.Tool.Status == domain.ToolPending || e.Tool.Status == domain.ToolInProgress) {
+				tool(c.Key("now"+e.Tool.ID), t, cat, *e.Tool, st)
+			}
+		}
+	}
+	// Its last word: the final agent message of the latest turn.
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if e.Kind == domain.EntryUser {
+			break
+		}
+		if e.Kind == domain.EntryAgent && e.Text != "" {
+			ui.Column(c.Key("word")).FillWidth().Transition(kit.Enter).Children(func() {
+				kit.Markdown(c, t, e.Text, theme.Body+2, false, working)
+			})
+			break
+		}
+	}
+	files(c.Key("files"), t, cat, entries, st)
+}
+
+// files lists every file the session changed, with its lines added and
+// removed, each opening its edits.
+func files(c *ui.Context, t theme.Tokens, cat copy.Catalog, entries []domain.Entry, st *State) {
+	type change struct {
+		path     string
+		add, del int
+		diffs    []domain.FileDiff
+	}
+	var order []string
+	byPath := map[string]*change{}
+	for _, e := range entries {
+		if e.Kind != domain.EntryTool || e.Tool == nil {
+			continue
+		}
+		for _, d := range e.Tool.Diffs {
+			ch := byPath[d.Path]
+			if ch == nil {
+				ch = &change{path: d.Path}
+				byPath[d.Path] = ch
+				order = append(order, d.Path)
+			}
+			a, r := diffStat(d)
+			ch.add += a
+			ch.del += r
+			ch.diffs = append(ch.diffs, d)
+		}
+	}
+	if len(order) == 0 {
+		return
+	}
+	kit.Card(c, t).Clip().Dividers(1, t.Hairline).Transition(kit.Enter).Children(func() {
+		for _, p := range order {
+			ch := byPath[p]
+			key := "file" + p
+			open := st.open[key]
+			head := ui.ButtonBase(c.Key(p)).FillWidth().Height(38).PaddingX(14).Gap(10).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+				OnClick(func() { st.open[key] = !open })
+			if head.Hovered() {
+				head.Background(t.FlatFace)
+			}
+			head.Children(func() {
+				ui.Icon(c, icons.FileDiff).Size(14, 14).TextColor(t.Muted)
+				ui.Text(c, ch.path).Font(theme.MonoFont).FontSize(theme.Caption + 0.5).TextColor(t.Text).SingleLine().Ellipsis("…").Grow(1)
+				ui.Text(c, "+"+itoa(ch.add)).FontSize(theme.Caption).TextColor(t.Success).FontFeatures("tnum")
+				ui.Text(c, "−"+itoa(ch.del)).FontSize(theme.Caption).TextColor(t.Danger).FontFeatures("tnum")
+				ui.Icon(c, pickIcon(open, icons.ChevronDown, icons.ChevronRight)).Size(13, 13).TextColor(t.Faint)
+			})
+			if open {
+				ui.Column(c.Key(p+"/d")).FillWidth().Padding(0, 10, 10, 10).Gap(8).Children(func() {
+					for i, d := range ch.diffs {
+						diff(c.Key(i), t, d)
+					}
+				})
+			}
+		}
+	})
+}
+
 func header(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, s domain.Session, name string) {
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
-	ui.Row(c).Height(top + 44).FillWidth().Padding(top-12, theme.Gutter, 12, theme.Gutter).Gap(12).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c).Height(top+44).FillWidth().Padding(top-12, theme.Gutter, 12, theme.Gutter).Gap(12).AlignItems(ui.Center).DragWindow().Children(func() {
 		agent.Tile(c, t, s.AgentID, 32)
 		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Text(c, s.Title).FontSize(theme.Heading+1).FontWeight(600).TextColor(t.Text).SingleLine().Ellipsis("…")
+			ui.Text(c, s.Title).FontSize(theme.Heading + 1).FontWeight(600).TextColor(t.Text).SingleLine().Ellipsis("…")
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, name).FontSize(theme.Caption + 0.5).TextColor(t.Muted)
 				if s.Cwd != "" {
 					ui.Text(c, "·").FontSize(theme.Caption).TextColor(t.Faint)
-					ui.Text(c, s.Cwd).FontSize(theme.Caption+0.5).TextColor(t.Faint).Font(theme.MonoFont).SingleLine().Ellipsis("…")
+					ui.Text(c, s.Cwd).FontSize(theme.Caption + 0.5).TextColor(t.Faint).Font(theme.MonoFont).SingleLine().Ellipsis("…")
 				}
 			})
 		})
@@ -194,7 +333,7 @@ func entry(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 				})
 			}
 			ui.Column(c).MaxWidthPercent(82).Padding(10, 14).Radius(16).Background(t.FlatFace).Children(func() {
-				ui.Text(c, e.Text).FontSize(theme.Body+1).TextColor(t.Text).LineHeight(1.5).Selectable()
+				ui.Text(c, e.Text).FontSize(theme.Body + 1).TextColor(t.Text).LineHeight(1.5).Selectable()
 			})
 		})
 	case domain.EntryAgent:
@@ -221,7 +360,7 @@ func entry(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 		}
 	case domain.EntryPermission:
 		if e.Permission != nil {
-			permission(c, t, store, cat, s, e)
+			permission(c, t, store, cat, s, e, true)
 		}
 	case domain.EntryStatus:
 		label := statusLabel(cat, e.Text)
@@ -316,7 +455,7 @@ func tool(c *ui.Context, t theme.Tokens, cat copy.Catalog, call domain.ToolCall,
 				}
 				if call.Output != "" {
 					ui.Column(c).FillWidth().Padding(10, 12).Radius(theme.RadiusControl).Background(t.Subtle).Children(func() {
-						ui.Text(c, call.Output).Font(theme.MonoFont).FontSize(theme.Caption+0.5).TextColor(t.Text).LineHeight(1.5).Selectable().MaxLines(24).Ellipsis("…")
+						ui.Text(c, call.Output).Font(theme.MonoFont).FontSize(theme.Caption + 0.5).TextColor(t.Text).LineHeight(1.5).Selectable().MaxLines(24).Ellipsis("…")
 					})
 				}
 			})
@@ -362,7 +501,7 @@ func diff(c *ui.Context, t theme.Tokens, d domain.FileDiff) {
 		ui.Column(c).FillWidth().PaddingY(6).Children(func() {
 			row := func(prefix, text string, bg, fg ui.Color) {
 				ui.Row(c).FillWidth().PaddingX(12).Background(bg).Children(func() {
-					ui.Text(c, prefix+" "+text).Font(theme.MonoFont).FontSize(theme.Caption+0.5).TextColor(fg).LineHeight(1.6).PreserveSpaces()
+					ui.Text(c, prefix+" "+text).Font(theme.MonoFont).FontSize(theme.Caption + 0.5).TextColor(fg).LineHeight(1.6).PreserveSpaces()
 				})
 			}
 			for _, l := range lines(d.OldText) {
@@ -378,9 +517,9 @@ func diff(c *ui.Context, t theme.Tokens, d domain.FileDiff) {
 // permission is the agent asking before it acts: a raised panel, because it
 // floats above the timeline's flow until it is answered. Its allowing
 // option is this page's one yellow action.
-func permission(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, s domain.Session, e domain.Entry) {
+func permission(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, s domain.Session, e domain.Entry, compact bool) {
 	req := *e.Permission
-	answered := e.Answer != "" || s.Pending == nil || s.Pending.ID != req.ID
+	answered := compact || e.Answer != "" || s.Pending == nil || s.Pending.ID != req.ID
 	if answered {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingX(10).Transition(kit.Enter).Children(func() {
 			ui.Icon(c, icons.Hand).Size(14, 14).TextColor(t.Faint)

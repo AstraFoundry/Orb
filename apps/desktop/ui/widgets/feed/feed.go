@@ -7,6 +7,7 @@ package feed
 import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
+	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -26,7 +27,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props) ui
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
 	return ui.Column(c).Width(theme.FeedWidth).FillHeight().Children(func() {
-		ui.Row(c).Height(top+8).PaddingX(theme.Gutter).AlignItems(ui.End).DragWindow().Children(func() {
+		ui.Row(c).Height(top + 8).PaddingX(theme.Gutter).AlignItems(ui.End).DragWindow().Children(func() {
 			ui.Text(c, cat.Text(copy.FeedTitle)).FontSize(theme.Heading).FontWeight(600).TextColor(t.Text)
 			if len(items) > 0 {
 				ui.Text(c, itoa(len(items))).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum").MarginStart(8).MarginY(2)
@@ -84,7 +85,14 @@ func card(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 			if it.Kind == domain.FeedNeedsYou {
 				iconColor = t.Warning
 			}
-			ui.Icon(c, kindIcon(it.Kind)).Size(14, 14).TextColor(iconColor)
+			if ag, ok := agentOf(store, it.SessionID); ok {
+				agent.Mark(ag).Element(c, 15, t.Text)
+				if it.Kind == domain.FeedNeedsYou {
+					kit.Dot(c, t.Warning, 6)
+				}
+			} else {
+				ui.Icon(c, kindIcon(it.Kind)).Size(14, 14).TextColor(iconColor)
+			}
 			ui.Text(c, it.Source).FontSize(theme.Caption).TextColor(t.Muted).SingleLine().Ellipsis("…").Grow(1)
 			if box.Hovered() {
 				kit.Ghost(c, t, icons.X, cat.Text(copy.FeedDismiss)).Size(22, 22).OnClick(func() { store.Orb.Dismiss(it.ID) })
@@ -131,4 +139,16 @@ func action(c *ui.Context, t theme.Tokens, a domain.FeedAction, urgent bool) ui.
 	return e.Children(func() {
 		ui.Text(c, a.Label).FontSize(theme.Body).FontWeight(500).SingleLine()
 	})
+}
+
+func agentOf(store *runtime.Store, id domain.SessionID) (domain.AgentID, bool) {
+	if id == "" {
+		return "", false
+	}
+	for _, s := range store.State.Sessions {
+		if s.ID == id {
+			return s.AgentID, true
+		}
+	}
+	return "", false
 }

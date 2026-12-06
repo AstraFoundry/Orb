@@ -95,3 +95,28 @@ func Mark(c *ui.Context, t theme.Tokens, s domain.Session) ui.Element {
 		}
 	})
 }
+
+// Activity is one line on what a session is doing or did: the question it
+// waits on, its failure, the step it is on, or its outcome.
+func Activity(s domain.Session) string {
+	switch s.Status {
+	case domain.SessionWaiting:
+		if s.Pending != nil {
+			return s.Pending.Title
+		}
+	case domain.SessionFailed:
+		return s.Problem
+	case domain.SessionWorking, domain.SessionStarting:
+		for _, p := range s.Plan {
+			if p.Status == domain.PlanInProgress {
+				return p.Text
+			}
+		}
+		if s.Summary != "" {
+			return s.Summary
+		}
+	case domain.SessionIdle:
+		return s.Summary
+	}
+	return ""
+}

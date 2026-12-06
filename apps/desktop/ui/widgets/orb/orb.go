@@ -1,12 +1,14 @@
-// Package orb draws Orb itself: a solid ball that is paper while the
+// Package orb draws Orb itself: a ceramic ball that is paper while the
 // microphone is closed and yellow while Orb listens, whose surface answers
 // the sound of both voices, and the moons that circle it, one for each
 // session a mounted agent is working on.
 //
-// Motion follows Sunbeam's figure rules: nothing moves without input. The
-// surface moves only with real sound (rising within 40 ms, settling over
-// 240 ms); a moon circles only while its agent works, which is a real wait;
-// the thinking sweep runs only while Orb prepares a reply.
+// It answers the hand as a real object would: it turns toward the pointer,
+// rises a little under it, settles when pressed, and when it wakes the
+// yellow spreads from the point that was touched. Otherwise nothing moves
+// without input: the surface moves only with real sound (rising within
+// 40 ms, settling over 240 ms), a moon circles only while its agent works,
+// and the thinking sweep runs only while Orb prepares a reply.
 package orb
 
 import (
@@ -17,17 +19,18 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/theme"
 )
 
 // Moon is a session circling the Orb.
 type Moon struct {
-	Key     string  // the session's ID
-	Initial string  // the agent's initial, drawn on the moon
-	Label   string  // accessible name: agent and task
-	Working bool    // circles while true
-	Waiting bool    // a permission or question waits on the user
-	Done    bool    // finished and not yet looked at
+	Key     string     // the session's ID
+	Mark    icons.Mark // the agent's LobeHub mark, drawn on the moon
+	Label   string     // accessible name: agent and task
+	Working bool       // circles while true
+	Waiting bool       // a permission or question waits on the user
+	Done    bool       // finished and not yet looked at
 }
 
 // Props configure one figure.
@@ -40,7 +43,9 @@ type Props struct {
 	Label    string
 	OnToggle func()
 	OnMoon   func(key string)
-	// Compact draws no moons and no halo, for the voice bar.
+	// Hover, when set, receives the key of the moon under the pointer ("" for none).
+	Hover *string
+	// Compact draws no moons and no halo, for the voice bar and the pill.
 	Compact bool
 }
 
@@ -52,10 +57,19 @@ type moonState struct {
 type figureState struct {
 	energy  float32
 	bands   [6]float32
+	tilt    [2]float32
+	lift    float32
 	last    time.Time
 	moons   map[string]*moonState
 	hovered string
+	overOrb bool
 	start   time.Time
+
+	awake      bool
+	wakeStart  time.Time
+	wakeAt     [2]float32
+	pendingAt  [2]float32
+	hasPending bool
 }
 
 // tilt flattens the moons' orbit into an ellipse seen from slightly above.
@@ -70,22 +84,27 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 	}
 	box := ui.Box(c).Size(w, h)
 	st := *ui.Local(box, "figure", func() *figureState {
-		return &figureState{moons: map[string]*moonState{}, start: time.Now()}
+		return &figureState{moons: map[string]*moonState{}, start: time.Now(), wakeAt: [2]float32{-0.5, -0.6}}
 	})
-
-	awakeTarget := float32(1)
-	if props.Phase == domain.VoiceOff || props.Phase == "" {
-		awakeTarget = 0
-	}
-	awake := box.AnimateTo("awake", awakeTarget, ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond}})
-	thinkTarget := float32(0)
-	if props.Phase == domain.VoiceThinking {
-		thinkTarget = 1
-	}
-	think := box.AnimateTo("think", thinkTarget, ui.Animation{Duration: 420 * time.Millisecond, Ease: theme.EaseInOut})
 	reduce := c.Preferences().ReduceMotion
+	now := c.Now()
 
-	geometry := func(r ui.Rect, now time.Time) (cx, cy, radius float32, moons []placedMoon) {
+	awakeTarget := props.Phase != domain.VoiceOff && props.Phase != ""
+	if awakeTarget && !st.awake {
+		st.wakeStart = now
+		st.wakeAt = [2]float32{-0.5, -0.6}
+		if st.hasPending {
+			st.wakeAt = st.pendingAt
+		}
+	}
+	st.awake, st.hasPending = awakeTarget, false
+	awake := box.AnimateTo("awake", b2f(awakeTarget), ui.Animation{Duration: 520 * time.Millisecond, Ease: theme.EaseInOut})
+	if awakeTarget {
+		awake = 1
+	}
+	think := box.AnimateTo("think", b2f(props.Phase == domain.VoiceThinking), ui.Animation{Duration: 420 * time.Millisecond, Ease: theme.EaseInOut})
+
+	geometry := func(r ui.Rect, at time.Time, advance bool) (cx, cy, radius float32, moons []placedMoon) {
 		cx, cy = r.X+r.W/2, r.Y+r.H/2
 		radius = size / 2
 		if props.Compact {
@@ -96,24 +115,56 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 		for i, m := range props.Moons {
 			ms := st.moons[m.Key]
 			if ms == nil {
-				ms = &moonState{angle: math.Pi*0.15 + float64(i)*2*math.Pi/float64(max(len(props.Moons), 1)), last: now}
+				ms = &moonState{angle: math.Pi*0.15 + float64(i)*2*math.Pi/float64(max(len(props.Moons), 1)), last: at}
 				st.moons[m.Key] = ms
 			}
-			if m.Working && !reduce {
-				dt := now.Sub(ms.last).Seconds()
-				if dt > 0 && dt < 0.5 {
-					ms.angle += dt * 2 * math.Pi / 16
+			if advance {
+				if m.Working && !reduce {
+					dt := at.Sub(ms.last).Seconds()
+					if dt > 0 && dt < 0.5 {
+						ms.angle += dt * 2 * math.Pi / 16
+					}
 				}
+				ms.last = at
 			}
-			ms.last = now
 			depth := math.Sin(ms.angle)
 			mx := cx + float32(math.Cos(ms.angle)*orbitA)
 			my := cy + float32(math.Sin(ms.angle)*orbitA*tilt) - size*0.04
 			scale := float32(0.86 + 0.14*depth)
-			moons = append(moons, placedMoon{Moon: m, x: mx, y: my, r: size * 0.095 * scale, depth: depth})
+			moons = append(moons, placedMoon{Moon: m, x: mx, y: my, r: size * 0.1 * scale, depth: depth,
+				dx: float32(math.Cos(ms.angle)), dy: float32(math.Sin(ms.angle) * tilt)})
 		}
 		return
 	}
+
+	// The pointer, in the box's own coordinates: which moon it is on, and
+	// where it is relative to the ball.
+	px, py, over := box.PointerPosition()
+	cx, cy, radius, placed := geometry(ui.Rect{W: w, H: h}, now, false)
+	st.hovered, st.overOrb = "", false
+	var tiltTarget [2]float32
+	if over {
+		for i := len(placed) - 1; i >= 0; i-- {
+			m := placed[i]
+			if dx, dy := px-m.x, py-m.y; dx*dx+dy*dy <= (m.r+6)*(m.r+6) {
+				st.hovered = m.Key
+				break
+			}
+		}
+		nx, ny := (px-cx)/radius, (py-cy)/radius
+		if st.hovered == "" && nx*nx+ny*ny <= 1 {
+			st.overOrb = true
+		}
+		if l := float32(math.Hypot(float64(nx), float64(ny))); l > 0 {
+			k := min(l, 1.6) / 1.6 / l
+			tiltTarget = [2]float32{nx * k, ny * k}
+		}
+	}
+	if props.Hover != nil {
+		*props.Hover = st.hovered
+	}
+	press := box.AnimateTo("press", b2f(box.Pressed() && st.overOrb), ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.45}})
+	liftTarget := b2f(st.overOrb)
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		now := p.Now()
@@ -121,46 +172,59 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 		if props.Levels != nil {
 			lv = props.Levels()
 		}
-		st.follow(lv, props.Phase, now)
-		cx, cy, radius, moons := geometry(r, now)
+		dt := st.follow(lv, props.Phase, now)
+		ripple := float32(1)
+		if !reduce && awakeTarget {
+			ripple = float32(math.Min(1, now.Sub(st.wakeStart).Seconds()/0.75))
+		}
+		if reduce {
+			st.tilt, st.lift = [2]float32{}, 0
+		} else {
+			k := 1 - float32(math.Exp(float64(-dt/0.12)))
+			st.tilt[0] += (tiltTarget[0] - st.tilt[0]) * k
+			st.tilt[1] += (tiltTarget[1] - st.tilt[1]) * k
+			st.lift += (liftTarget - st.lift) * k
+		}
+		cx, cy, radius, moons := geometry(r, now, true)
 
 		if !props.Compact {
-			halo(p, t, cx, cy+radius*1.06, radius)
+			halo(p, t, cx, cy+radius*1.06, radius, st.lift)
 		}
 		for _, m := range moons {
 			if m.depth < 0 {
-				drawMoon(p, t, m, st.hovered == m.Key)
+				drawMoon(p, t, m, st.hovered == m.Key, awake)
 			}
 		}
 		span := radius * 1.12
 		values := sphere.NewValues()
 		values.Float(uTime, float32(now.Sub(st.start).Seconds())).
 			Float(uAwake, awake).
+			Float(uRipple, ripple).
+			Floats(uWakeAt, st.wakeAt[0], st.wakeAt[1]).
 			Float(uEnergy, st.energy).
 			Float(uThink, think).
 			Floats(uBands, st.bands[:]...).
-			Color(uPaper, t.OrbPaper).
-			Color(uPaperShade, t.OrbShade).
-			Color(uLit, t.OrbLit).
-			Color(uLitShade, t.OrbDeep)
-		sphere.Draw(p, ui.Rect{X: cx - span, Y: cy - span, W: span * 2, H: span * 2}, shader.Options{Values: values})
+			Floats(uTilt, st.tilt[0], st.tilt[1]).
+			Float(uPress, press).
+			Float(uLift, st.lift).
+			Float(uBounceAmt, 0)
+		palette(values, t)
+		sphere.Draw(p, ui.Rect{X: cx - span, Y: cy - span - st.lift*2, W: span * 2, H: span * 2}, shader.Options{Values: values})
 		for _, m := range moons {
 			if m.depth >= 0 {
-				drawMoon(p, t, m, st.hovered == m.Key)
+				drawMoon(p, t, m, st.hovered == m.Key, awake)
 			}
 		}
-		if st.moving(props, think) {
+		if st.moving(props, think, ripple, tiltTarget, liftTarget) {
 			p.AnimationFrame()
 		}
 	})
 
 	box.HitTest(func(x, y float32, r ui.Rect) bool {
-		cx, cy, radius, moons := geometry(r, time.Now())
-		st.hovered = ""
+		cx, cy, radius, moons := geometry(r, time.Now(), false)
 		for i := len(moons) - 1; i >= 0; i-- {
 			m := moons[i]
 			if dx, dy := x-m.x, y-m.y; dx*dx+dy*dy <= (m.r+6)*(m.r+6) {
-				st.hovered = m.Key
 				return true
 			}
 		}
@@ -175,6 +239,10 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 			}
 			return
 		}
+		if over {
+			st.pendingAt = [2]float32{(px - cx) / radius, (py - cy) / radius}
+			st.hasPending = true
+		}
 		if props.OnToggle != nil {
 			props.OnToggle()
 		}
@@ -182,15 +250,36 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 	return box
 }
 
+func b2f(b bool) float32 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// palette sets the ceramic's colors: paper and yellow, each with its
+// terminator and core, and the room's cream.
+func palette(v *shader.Values, t theme.Tokens) {
+	v.Color(uPaper, t.OrbPaper).
+		Color(uPaperMid, t.OrbPaperMid).
+		Color(uPaperCore, t.OrbShade).
+		Color(uLit, t.OrbLit).
+		Color(uLitMid, t.OrbAmber).
+		Color(uLitCore, t.OrbDeep).
+		Color(uCream, t.OrbCream)
+}
+
 type placedMoon struct {
 	Moon
 	x, y, r float32
 	depth   float64
+	dx, dy  float32 // the moon's direction from the Orb, for its warm side
 }
 
 // follow eases the drawn level toward the live one: up within ~40 ms, down
-// over ~240 ms, so speech reads and silence settles.
-func (st *figureState) follow(lv application.Levels, phase domain.VoicePhase, now time.Time) {
+// over ~240 ms, so speech reads and silence settles. It returns the frame's
+// time step.
+func (st *figureState) follow(lv application.Levels, phase domain.VoicePhase, now time.Time) float32 {
 	dt := float32(now.Sub(st.last).Seconds())
 	st.last = now
 	if dt <= 0 || dt > 0.25 {
@@ -220,11 +309,15 @@ func (st *figureState) follow(lv application.Levels, phase domain.VoicePhase, no
 		}
 		st.bands[i] = ease(st.bands[i], clamp01(sum/float32(per)*1.8))
 	}
+	return dt
 }
 
 // moving reports whether the figure needs another frame.
-func (st *figureState) moving(props Props, think float32) bool {
-	if st.energy > 0.002 || think > 0.001 {
+func (st *figureState) moving(props Props, think, ripple float32, tiltTarget [2]float32, liftTarget float32) bool {
+	if st.energy > 0.002 || think > 0.001 || (ripple < 1 && st.awake) {
+		return true
+	}
+	if abs32(st.tilt[0]-tiltTarget[0]) > 0.002 || abs32(st.tilt[1]-tiltTarget[1]) > 0.002 || abs32(st.lift-liftTarget) > 0.002 {
 		return true
 	}
 	for _, b := range st.bands {
@@ -245,13 +338,21 @@ func (st *figureState) moving(props Props, think float32) bool {
 	return false
 }
 
-// halo is the soft contact shadow under the ball: two faint rings of scrim.
-func halo(p *ui.Painter, t theme.Tokens, cx, cy, radius float32) {
-	strength := float32(0.10)
-	if t.Dark {
-		strength = 0.32
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
 	}
-	w, h := radius*1.5, radius*0.2
+	return v
+}
+
+// halo is the soft contact shadow under the ball: two faint rings of scrim,
+// which spread and fade a little as the ball rises.
+func halo(p *ui.Painter, t theme.Tokens, cx, cy, radius, lift float32) {
+	strength := float32(0.11) * (1 - 0.25*lift)
+	if t.Dark {
+		strength = 0.34 * (1 - 0.25*lift)
+	}
+	w, h := radius*(1.5+0.06*lift), radius*0.2
 	p.Transform(ui.Scaling(1, h/w), cx, cy, func() {
 		p.FillRadialGradient(ui.Rect{X: cx - w, Y: cy - w, W: w * 2, H: w * 2}, ui.RadialGradient{
 			Stops: []ui.GradientStop{
@@ -264,25 +365,23 @@ func halo(p *ui.Painter, t theme.Tokens, cx, cy, radius float32) {
 	})
 }
 
-func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool) {
+func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool, awake float32) {
 	r := m.r
 	if hovered {
-		r *= 1.12
+		r *= 1.14
 	}
 	span := r * 1.12
 	values := sphere.NewValues()
-	values.Float(uAwake, 0).
-		Color(uPaper, t.Card).
-		Color(uPaperShade, t.OrbShade).
-		Color(uLit, t.OrbLit).
-		Color(uLitShade, t.OrbDeep)
+	values.Float(uAwake, 0).Float(uRipple, 1).
+		Floats(uBounce, -m.dx, -m.dy).Float(uBounceAmt, awake)
+	palette(values, t)
+	values.Color(uPaper, t.MoonPaper)
 	sphere.Draw(p, ui.Rect{X: m.x - span, Y: m.y - span, W: span * 2, H: span * 2}, shader.Options{Values: values})
-	if m.Initial != "" {
-		span := ui.Span{Text: m.Initial, Size: r * 0.95, Weight: 600, Color: t.Text.Alpha(0.72)}
-		w, h := p.MeasureText(0, span)
-		p.RichText(m.x-w/2, m.y-h/2, 0, span)
+	if m.Mark.SVG != nil {
+		g := r * 1.02
+		m.Mark.Draw(p, ui.Rect{X: m.x - g/2, Y: m.y - g/2, W: g, H: g}, t.Text)
 	}
-	// One mark at most: a waiting dot in warning, or a done tick.
+	// One mark at most: a waiting dot in warning, or a done dot.
 	mark := r * 0.42
 	mx, my := m.x+r*0.72, m.y-r*0.72
 	switch {

@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/desktop/ui/shared/runtime"
-	"orb.local/desktop/ui/shared/typography"
 	"orb.local/desktop/ui/shared/runtime/preview"
+	"orb.local/desktop/ui/shared/typography"
 )
 
 func newApp(lang application.Language, path string) (*App, *preview.Orb) {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
@@ -28,7 +29,7 @@ func TestFigureSnapshots(t *testing.T) {
 	if dir == "" {
 		t.Skip("ORB_SNAPSHOT not set")
 	}
-	moons := []Moon{{Key: "a", Initial: "C", Working: true}, {Key: "b", Initial: "X", Waiting: true}, {Key: "c", Initial: "Cu", Done: true}}
+	moons := []Moon{{Key: "a", Working: true}, {Key: "b", Waiting: true}, {Key: "c", Done: true}}
 	for _, tc := range []struct {
 		name  string
 		phase domain.VoicePhase
@@ -43,6 +44,7 @@ func TestFigureSnapshots(t *testing.T) {
 		tt := ui.NewTesterWith(view, 480, 360, ui.TesterOptions{Dark: tc.dark})
 		tt.SetScale(2)
 		for i := 0; i < 30; i++ {
+			tt.Advance(50 * time.Millisecond)
 			tt.Frame()
 		}
 		f, err := os.Create(filepath.Join(dir, "orb-"+tc.name+".png"))

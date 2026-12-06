@@ -33,6 +33,13 @@ const (
 	GreetingDay     Key = "greet.day"
 	GreetingEvening Key = "greet.evening"
 	StageAsleep     Key = "stage.asleep"
+	SumWaiting      Key = "sum.waiting"
+	SumWorking      Key = "sum.working"
+	SumDone         Key = "sum.done"
+	SumFailed       Key = "sum.failed"
+	Suggest1        Key = "suggest.1"
+	Suggest2        Key = "suggest.2"
+	Suggest3        Key = "suggest.3"
 	StageAwake      Key = "stage.awake"
 
 	// Feed.
@@ -211,6 +218,8 @@ var en = map[Key]string{
 	Interrupted:     "interrupted",
 	GreetingMorning: "Good morning", GreetingDay: "Good afternoon", GreetingEvening: "Good evening",
 	StageAsleep: "Tap the orb and talk", StageAwake: "Go ahead, I'm listening",
+	SumWaiting: "%d needs you", SumWorking: "%d working", SumDone: "%d done", SumFailed: "%d failed",
+	Suggest1: "What are my agents working on?", Suggest2: "Ask Claude Code to find TODOs in this repo", Suggest3: "Tell me when the MyGo repo has a new release",
 
 	FeedTitle: "Feed", FeedEmpty: "Nothing needs you", FeedEmptyDetail: "Finished work, questions from your agents and anything you asked Orb to watch land here.",
 	FeedDismiss: "Dismiss", FeedAllow: "Allow", FeedDeny: "Deny",
@@ -220,7 +229,7 @@ var en = map[Key]string{
 	SessionCancel: "Stop", SessionClose: "Close", SessionMessage: "Message %s", SessionThought: "Thought",
 	SessionPlan: "Plan", SessionByOrb: "Orb", SessionYou: "You", SessionAnswered: "Answered: %s",
 	SessionEmpty: "No messages yet", SessionNotFound: "This session is gone",
-	SessionFiles: "%d files",
+	SessionFiles:    "%d files",
 	SessionNewTitle: "New task", SessionNewPrompt: "What should it do?", SessionNewStart: "Start",
 	SessionNewFolder: "Folder", SessionAgent: "Agent",
 
@@ -247,12 +256,12 @@ var en = map[Key]string{
 
 	SettingsTitle: "Settings", SettingsLanguage: "Language", SettingsProactivity: "Speaking up",
 	ProactivityQuiet: "Quiet", ProactivityBalanced: "Balanced", ProactivityEager: "Eager",
-	ProactivityQuietD:   "Orb only talks when you talk to it. Everything else waits in the feed.",
-	ProactivityBalD:     "Orb tells you when work finishes or an agent needs you.",
-	ProactivityEagerD:   "Orb also suggests things it could do and sets up triggers for you to approve.",
-	SettingsApproval:    "Agent permissions", ApprovalAsk: "Ask me every time", ApprovalReads: "Allow reading, ask for the rest",
-	SettingsWorkspace:   "Default folder", SettingsBrain: "Thinking", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI-compatible", BrainLocal: "On this Mac",
-	SettingsVoice:       "Voice", SettingsQuiet: "Quiet hours", SettingsHealth: "Status",
+	ProactivityQuietD: "Orb only talks when you talk to it. Everything else waits in the feed.",
+	ProactivityBalD:   "Orb tells you when work finishes or an agent needs you.",
+	ProactivityEagerD: "Orb also suggests things it could do and sets up triggers for you to approve.",
+	SettingsApproval:  "Agent permissions", ApprovalAsk: "Ask me every time", ApprovalReads: "Allow reading, ask for the rest",
+	SettingsWorkspace: "Default folder", SettingsBrain: "Thinking", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI-compatible", BrainLocal: "On this Mac",
+	SettingsVoice: "Voice", SettingsQuiet: "Quiet hours", SettingsHealth: "Status",
 	HealthMic: "Microphone", HealthHearing: "Hearing", HealthBrain: "Thinking", HealthVoice: "Voice",
 	HealthReady: "Ready", HealthPreparing: "Preparing", HealthNotReady: "Not ready", HealthUnavailable: "Unavailable",
 	SettingsAgents: "Hands", LangEnglish: "English", LangChinese: "简体中文",
@@ -299,6 +308,8 @@ var zh = map[Key]string{
 	Interrupted:     "已打断",
 	GreetingMorning: "早上好", GreetingDay: "下午好", GreetingEvening: "晚上好",
 	StageAsleep: "点一下 Orb，然后说话", StageAwake: "说吧，我在听",
+	SumWaiting: "%d 个等你", SumWorking: "%d 个进行中", SumDone: "%d 个已完成", SumFailed: "%d 个失败",
+	Suggest1: "我的助手们在忙什么？", Suggest2: "让 Claude Code 找出这个仓库里的 TODO", Suggest3: "MyGo 仓库发新版本时告诉我",
 
 	FeedTitle: "动态", FeedEmpty: "暂时没有需要你的事", FeedEmptyDetail: "完成的工作、助手的提问和你让 Orb 盯着的东西，都会出现在这里。",
 	FeedDismiss: "忽略", FeedAllow: "允许", FeedDeny: "拒绝",
@@ -308,7 +319,7 @@ var zh = map[Key]string{
 	SessionCancel: "停止", SessionClose: "关闭", SessionMessage: "给 %s 发消息", SessionThought: "思考",
 	SessionPlan: "计划", SessionByOrb: "Orb", SessionYou: "你", SessionAnswered: "已回复：%s",
 	SessionEmpty: "还没有消息", SessionNotFound: "这个会话已不存在",
-	SessionFiles: "%d 个文件",
+	SessionFiles:    "%d 个文件",
 	SessionNewTitle: "新任务", SessionNewPrompt: "要它做什么？", SessionNewStart: "开始",
 	SessionNewFolder: "文件夹", SessionAgent: "助手",
 
@@ -335,12 +346,12 @@ var zh = map[Key]string{
 
 	SettingsTitle: "设置", SettingsLanguage: "语言", SettingsProactivity: "主动程度",
 	ProactivityQuiet: "安静", ProactivityBalanced: "适中", ProactivityEager: "积极",
-	ProactivityQuietD:   "只在你对它说话时开口，其余的都放进动态。",
-	ProactivityBalD:     "工作完成或助手需要你时，Orb 会告诉你。",
-	ProactivityEagerD:   "Orb 还会提出它能做的事，并设置触发器等你确认。",
-	SettingsApproval:    "助手权限", ApprovalAsk: "每次都问我", ApprovalReads: "允许读取，其余问我",
-	SettingsWorkspace:   "默认文件夹", SettingsBrain: "思考", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI 兼容", BrainLocal: "本机",
-	SettingsVoice:       "声音", SettingsQuiet: "免打扰时段", SettingsHealth: "状态",
+	ProactivityQuietD: "只在你对它说话时开口，其余的都放进动态。",
+	ProactivityBalD:   "工作完成或助手需要你时，Orb 会告诉你。",
+	ProactivityEagerD: "Orb 还会提出它能做的事，并设置触发器等你确认。",
+	SettingsApproval:  "助手权限", ApprovalAsk: "每次都问我", ApprovalReads: "允许读取，其余问我",
+	SettingsWorkspace: "默认文件夹", SettingsBrain: "思考", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI 兼容", BrainLocal: "本机",
+	SettingsVoice: "声音", SettingsQuiet: "免打扰时段", SettingsHealth: "状态",
 	HealthMic: "麦克风", HealthHearing: "听写", HealthBrain: "思考", HealthVoice: "声音",
 	HealthReady: "就绪", HealthPreparing: "准备中", HealthNotReady: "未就绪", HealthUnavailable: "不可用",
 	SettingsAgents: "助手", LangEnglish: "English", LangChinese: "简体中文",

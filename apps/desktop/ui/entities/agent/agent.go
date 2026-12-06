@@ -3,33 +3,21 @@
 package agent
 
 import (
-	"strings"
-
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/theme"
 
 	"github.com/egoist/mygo/ui"
 )
 
-var marks = map[domain.AgentID]string{
-	"claude": "Cl", "codex": "Cx", "cursor": "Cu", "opencode": "Oc",
-	"agy": "Ag", "kimi": "Ki", "qwen": "Qw", "gemini": "Ge",
-}
-
-// Mark is an agent's two-letter mark, drawn on its moon and its tile.
-func Mark(id domain.AgentID) string {
-	if m, ok := marks[id]; ok {
+// Mark is the agent's LobeHub mark; agents LobeHub has no mark for get
+// the terminal icon.
+func Mark(id domain.AgentID) icons.Mark {
+	if m, ok := icons.For(string(id)); ok {
 		return m
 	}
-	s := []rune(strings.ToUpper(string(id)))
-	if len(s) > 2 {
-		s = s[:2]
-	}
-	if len(s) == 2 {
-		s[1] = []rune(strings.ToLower(string(s[1])))[0]
-	}
-	return string(s)
+	return icons.Mark{SVG: icons.Terminal}
 }
 
 // Find returns the agent with id from the list.
@@ -69,7 +57,7 @@ func Availability(t theme.Tokens, a domain.AgentAvailability) (copy.Key, ui.Colo
 
 // Tile is the agent's mark on a small paper tile, for rows and headers.
 func Tile(c *ui.Context, t theme.Tokens, id domain.AgentID, size float32) ui.Element {
-	return ui.Box(c).Size(size, size).Radius(size*0.3).Center().Background(t.Card).Border(1, t.Border).Children(func() {
-		ui.Text(c, Mark(id)).FontSize(size*0.42).FontWeight(600).TextColor(t.Text).AccessHidden(true)
+	return ui.Box(c).Size(size, size).Radius(size*0.28).Center().Background(t.Card).Border(1, t.Border).Children(func() {
+		Mark(id).Element(c, size*0.62, t.Text).AccessHidden(true)
 	})
 }

@@ -59,7 +59,9 @@ func (a *App) View(c *ui.Context) {
 	t := theme.Apply(c)
 	store := a.Store
 	cat := store.Copy()
-	ui.Row(c).Lang(langTag(cat)).Fill().AlignItems(ui.Stretch).Background(t.Canvas).TextColor(t.Text).Children(func() {
+	root := ui.Row(c).Lang(langTag(cat)).Fill().AlignItems(ui.Stretch).Background(t.Canvas).TextColor(t.Text)
+	a.shortcuts(root)
+	root.Children(func() {
 		sidebar.Render(c, t, store, &a.sidebar, sidebar.Props{
 			Path:     a.Router.Path(),
 			Navigate: a.Navigate,
@@ -101,6 +103,31 @@ func (a *App) View(c *ui.Context) {
 	})
 	newtask.Render(c, t, store, &a.newTask, a.OpenSession)
 	sunbeam.Toasts(c, cat.Text(copy.Close))
+}
+
+// shortcuts: ⌘N starts a task, ⌘1–⌘5 go to the pages, ⌘, opens settings,
+// and Escape stops Orb speaking.
+func (a *App) shortcuts(root ui.Element) {
+	store := a.Store
+	if root.Shortcut(ui.Cmd, ui.KeyN) {
+		for _, ag := range store.State.Agents {
+			if ag.Availability == domain.AgentReady && ag.Enabled {
+				a.newTask.Show(store, ag.ID)
+				break
+			}
+		}
+	}
+	for i, p := range []string{"/", "/skills", "/triggers", "/memory", "/settings"} {
+		if root.Shortcut(ui.Cmd, ui.Key1+ui.Key(i)) {
+			a.Navigate(p)
+		}
+	}
+	if root.Shortcut(ui.Cmd, ui.KeyComma) {
+		a.Navigate("/settings")
+	}
+	if store.State.Voice.Phase == domain.VoiceSpeaking && root.Shortcut(0, ui.KeyEscape) {
+		store.Orb.Interrupt()
+	}
 }
 
 func sessionTitle(store *runtime.Store, id domain.SessionID) string {

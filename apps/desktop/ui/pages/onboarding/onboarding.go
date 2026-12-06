@@ -196,7 +196,7 @@ func (p *Page) art(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy
 	if p.step >= Hands {
 		for _, a := range s.Agents {
 			if a.Availability == domain.AgentReady && a.Enabled {
-				moons = append(moons, orb.Moon{Key: string(a.ID), Initial: agent.Mark(a.ID), Label: a.Name})
+				moons = append(moons, orb.Moon{Key: string(a.ID), Mark: agent.Mark(a.ID), Label: a.Name})
 			}
 		}
 	}
