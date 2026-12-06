@@ -18,10 +18,10 @@ fresh: ## Run the preview from first-run onboarding
 	cd $(DESKTOP) && ORB_PREVIEW=1 ORB_FRESH=1 go run .
 
 app: ## Build and open the development .app (needed for microphone permission)
-	cd $(DESKTOP) && go tool mygo dev
+	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo dev
 
 build: ## Build the production .app and .dmg
-	cd $(DESKTOP) && go tool mygo build
+	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo build -skip-dmg -platform darwin/arm64
 
 vet: ## Vet both modules
 	cd $(CORE) && go vet ./...

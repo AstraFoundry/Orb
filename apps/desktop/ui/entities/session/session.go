@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/theme"
 )
 
@@ -96,9 +97,11 @@ func Mark(c *ui.Context, t theme.Tokens, s domain.Session) ui.Element {
 	})
 }
 
-// Activity is one line on what a session is doing or did: the question it
-// waits on, its failure, the step it is on, or its outcome.
-func Activity(s domain.Session) string {
+// Activity is one plain line on what a session is doing or did: the
+// question it waits on, its failure, the step it is on, or its outcome.
+func Activity(s domain.Session) string { return kit.Plain(activity(s)) }
+
+func activity(s domain.Session) string {
 	switch s.Status {
 	case domain.SessionWaiting:
 		if s.Pending != nil {

@@ -53,7 +53,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, onSt
 		st.agent = names[0]
 	}
 	sunbeam.Dialog(c, &st.Open, cat.Text(copy.SessionNewTitle), func() {
-		ui.Column(c).Width(440).Gap(14).Children(func() {
+		ui.Column(c).FillWidth().Gap(14).Children(func() {
 			field(c, t, cat.Text(copy.SessionAgent), func() {
 				sunbeam.Select(c, &st.sel, &st.agent, names).FillWidth()
 			})
@@ -78,7 +78,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, onSt
 }
 
 func field(c *ui.Context, t theme.Tokens, label string, build func()) {
-	ui.Column(c).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Text(c, label).FontSize(theme.Caption + 0.5).FontWeight(500).TextColor(t.Muted)
 		build()
 	})

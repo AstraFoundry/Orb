@@ -57,6 +57,7 @@ func TestSnapshots(t *testing.T) {
 		{"triggers", "/triggers", application.English, false},
 		{"memory", "/memory", application.SimplifiedChinese, false},
 		{"settings", "/settings", application.English, false},
+		{"newtask", "/", application.English, true},
 	}
 	only := os.Getenv("ORB_SNAPSHOT_ONLY")
 	for _, p := range pages {
@@ -64,6 +65,9 @@ func TestSnapshots(t *testing.T) {
 			continue
 		}
 		a, _ := newApp(p.lang, p.path)
+		if p.name == "newtask" {
+			a.newTask.Show(a.Store, "cursor")
+		}
 		tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{Dark: p.dark})
 		tt.SetScale(1)
 		for i := 0; i < 8; i++ {

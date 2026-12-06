@@ -5,6 +5,7 @@
 package kit
 
 import (
+	"strings"
 	"time"
 
 	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
@@ -172,4 +173,25 @@ func Group(c *ui.Context, t theme.Tokens, title string, build func()) ui.Element
 		}
 		build()
 	})
+}
+
+// Plain turns short Markdown into one plain line for places that show text
+// as a single line: code and emphasis marks go, links keep their label,
+// whitespace collapses.
+func Plain(s string) string {
+	r := strings.NewReplacer("`", "", "**", "", "__", "", "*", "", "# ", "")
+	s = r.Replace(s)
+	for {
+		i := strings.Index(s, "](")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(s[i:], ")")
+		k := strings.LastIndex(s[:i], "[")
+		if j < 0 || k < 0 {
+			break
+		}
+		s = s[:k] + s[k+1:i] + s[i+j+1:]
+	}
+	return strings.Join(strings.Fields(s), " ")
 }
