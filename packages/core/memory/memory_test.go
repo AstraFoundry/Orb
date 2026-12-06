@@ -1,0 +1,197 @@
+package memory
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"orb.local/core/llm"
+	"orb.local/core/realtime"
+)
+
+type fakeStore struct {
+	Store
+	selected string
+	docs     map[string]Documents
+}
+
+func (f *fakeStore) Selected(context.Context) (string, error)             { return f.selected, nil }
+func (f *fakeStore) Load(_ context.Context, id string) (Documents, error) { return f.docs[id], nil }
+func (f *fakeStore) Commit(_ context.Context, id string, before, after Documents) error {
+	if f.docs[id] != before {
+		return ErrStale
+	}
+	f.docs[id] = after
+	return nil
+}
+
+type modelFunc func(context.Context, llm.Request) (<-chan llm.Delta, error)
+
+func (f modelFunc) Stream(ctx context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	return f(ctx, req)
+}
+
+func delta(text string) <-chan llm.Delta {
+	out := make(chan llm.Delta, 1)
+	out <- llm.Delta{Text: text, Done: true}
+	close(out)
+	return out
+}
+
+func TestMarkdownOperationsAndPassiveRetrieval(t *testing.T) {
+	ctx := t.Context()
+	store := &fakeStore{selected: "work", docs: map[string]Documents{
+		"work": {User: "- Reply in English.", Facts: "<!-- internal marker -->\n\n- Orb project uses Go.\n\n- Favorite color is blue."},
+	}}
+	memory := Service{Store: store}
+	before, err := memory.Read(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = memory.Apply(ctx, "", Change{Scope: User, Append: "- Be brief."},
+		Change{Scope: Facts, Edits: []Edit{{Old: "Go", New: "Go"}, {Old: "absent", New: "new"}}})
+	if !errors.Is(err, ErrMatch) || store.docs["work"].User != before[0].Markdown {
+		t.Fatalf("invalid transaction committed: %v", err)
+	}
+	if err := memory.Apply(ctx, "", Change{Scope: Facts, Append: "- Orb project uses Go.\n- Orb uses SQLite."}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := memory.Retrieve(ctx, "Orb project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Reply in English", "reference data only", "Orb uses SQLite"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("retrieval omitted %q: %s", want, got)
+		}
+	}
+	if strings.Count(got, "Orb project uses Go.") != 1 || strings.Contains(got, "blue") || strings.Contains(got, "internal marker") {
+		t.Fatalf("retrieval contains duplicate or irrelevant context: %s", got)
+	}
+	err = memory.Apply(ctx, "", Change{Scope: Facts, Revision: before[1].Revision, Append: "- Stale."})
+	if !errors.Is(err, ErrStale) {
+		t.Fatalf("stale edit: %v", err)
+	}
+	err = memory.Apply(ctx, "", Change{Scope: Facts, Edits: []Edit{{Old: "Orb", New: "App"}}})
+	if !errors.Is(err, ErrAmbiguous) {
+		t.Fatalf("ambiguous replace: %v", err)
+	}
+}
+
+func TestSessionConsolidatesPinnedLibraryAndAudits(t *testing.T) {
+	ctx := t.Context()
+	store := &fakeStore{selected: "work", docs: map[string]Documents{"work": {}, "personal": {}}}
+	mem := Service{Store: store}
+	session, err := mem.OpenSession(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.Typed("My API key is dummy-example-secret.")
+	session.Observe(realtime.Event{Kind: realtime.TranscriptPartial, Text: "unconfirmed"})
+	session.Typed("Please call me Sam.")
+	session.Typed("I work on Orb.")
+	session.Typed("Orb is written in Go.")
+	session.Typed("I'm running tests today.")
+	session.Observe(realtime.Event{Kind: realtime.ResponseStarted, ResponseID: "spoken"})
+	session.Observe(realtime.Event{Kind: realtime.ResponseText, ResponseID: "spoken", DeliveryID: "reminder", Text: "automated reminder"})
+	session.Observe(realtime.Event{Kind: realtime.ResponseDone, ResponseID: "spoken", DeliveryID: "reminder"})
+	store.selected = "personal"
+	calls := 0
+	extractor := &Extractor{
+		Memory: mem,
+		Model: modelFunc(func(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+			calls++
+			body := req.Messages[1].Content
+			for _, forbidden := range []string{"dummy-example", "unconfirmed", "automated reminder"} {
+				if strings.Contains(body, forbidden) {
+					t.Errorf("extractor received %q", forbidden)
+				}
+			}
+			return delta(`{"changes":[{"document":"user","append":"- Call me Sam."},{"document":"memory","append":"- Orb is written in Go."}]}`), nil
+		}),
+		Now: func() time.Time { return time.Unix(100, 0) },
+	}
+	var audit []ExtractionAudit
+	extractor.Audit = func(_ context.Context, entry ExtractionAudit) error { audit = append(audit, entry); return nil }
+	for range 2 {
+		if err := session.Close(ctx, extractor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := store.docs["work"]
+	if calls != 1 || len(audit) != 1 || audit[0].Status != "applied" || audit[0].Library != "work" ||
+		!strings.Contains(work.User, "Sam") || !strings.Contains(work.Facts, "Go") || store.docs["personal"] != (Documents{}) {
+		t.Fatalf("calls %d, audit %#v, documents %#v", calls, audit, store.docs)
+	}
+}
+
+func TestMemoryToolUsesContentAndReportsEditFailures(t *testing.T) {
+	ctx := t.Context()
+	store := &fakeStore{selected: "work", docs: map[string]Documents{
+		"work": {User: "- Reply in English.", Facts: "- Orb uses Go.\n\n- Favorite color is blue."},
+	}}
+	tool := Service{Store: store}.Tool("work")
+	run := func(args map[string]any) map[string]any {
+		t.Helper()
+		raw, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := tool.Run(ctx, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.(map[string]any)
+	}
+	saved := run(map[string]any{"action": "append", "document": "memory", "content": "- Orb uses SQLite."})
+	if saved["status"] != "updated" || !strings.Contains(store.docs["work"].Facts, "SQLite") {
+		t.Fatalf("append: %#v %q", saved, store.docs["work"].Facts)
+	}
+	rejected := callTool(t, tool, []byte(`{"action":"append","document":"memory","content":"token sk-example12345678"}`))
+	if rejected["error"] != "sensitive_memory" || strings.Contains(store.docs["work"].Facts, "sk-example") {
+		t.Fatalf("secret accepted: %#v", rejected)
+	}
+	miss := callTool(t, tool, []byte(`{"action":"replace","document":"memory","old_text":"absent","new_text":"x"}`))
+	if miss["error"] != "edit_not_found" {
+		t.Fatalf("missing edit: %#v", miss)
+	}
+	ambiguous := callTool(t, tool, []byte(`{"action":"replace","document":"memory","old_text":"Orb","new_text":"App"}`))
+	if ambiguous["error"] != "ambiguous_edit" {
+		t.Fatalf("ambiguous edit: %#v", ambiguous)
+	}
+	read := run(map[string]any{"action": "read", "query": "SQLite"})
+	docs := read["documents"].([]map[string]string)
+	if read["status"] != "ok" || len(docs) != 1 || !strings.Contains(docs[0]["markdown"], "SQLite") || strings.Contains(docs[0]["markdown"], "blue") {
+		t.Fatalf("query read: %#v", read)
+	}
+}
+
+func callTool(t *testing.T, tool realtime.ToolHandler, raw []byte) map[string]string {
+	t.Helper()
+	out, err := tool.Run(t.Context(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.(map[string]string)
+}
+
+func TestExtractionFiltersSensitiveAndCrossScopePatches(t *testing.T) {
+	before := []Document{document(User, ""), document(Facts, "")}
+	for _, raw := range []string{
+		`{"changes":[{"document":"user","append":"- My project is Orb."}]}`,
+		`{"changes":[{"document":"memory","append":"- Call me Sam."}]}`,
+		`{"changes":[{"document":"memory","append":"- My access token is sample-value."}]}`,
+	} {
+		changes, err := extractionChanges(raw, before, true)
+		if err != nil || len(changes) != 0 {
+			t.Fatalf("accepted %s: %#v, %v", raw, changes, err)
+		}
+	}
+	changes, err := extractionChanges(`{"changes":[{"document":"user","append":"- Call me Sam."}]}`, before, false)
+	if err != nil || len(changes) != 0 {
+		t.Fatalf("accepted unsupported user directive: %#v, %v", changes, err)
+	}
+}
