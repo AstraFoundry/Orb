@@ -20,5 +20,7 @@ Write an ADR when a decision:
 | [`004-operational-feed-and-attention-policy.md`](004-operational-feed-and-attention-policy.md) | Operational feed and attention policy | Accepted |
 | [`005-sunbeam-design-system-and-bundled-faces.md`](005-sunbeam-design-system-and-bundled-faces.md) | Sunbeam design system and bundled faces | Accepted |
 | [`006-docs-and-delegation-workflow.md`](006-docs-and-delegation-workflow.md) | Documentation and multi-agent delegation workflow | Accepted |
+| [`007-voice-first-superagent-harness.md`](007-voice-first-superagent-harness.md) | Voice-first SuperAgent harness | Accepted |
+| [`008-agpl-license.md`](008-agpl-license.md) | AGPL-3.0 license | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

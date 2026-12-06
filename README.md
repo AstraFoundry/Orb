@@ -9,7 +9,7 @@ One voice for all your agents. A full-duplex, local-first voice super agent for 
 <p align="center">
   <a href="go.work"><img src="https://img.shields.io/badge/Go-1.27.3-00ADD8?logo=go&logoColor=white" alt="Go 1.27.3" /></a>
   <a href="apps/desktop/go.mod"><img src="https://img.shields.io/badge/MyGo-v0.8.3-4B5563" alt="MyGo v0.8.3" /></a>
-  <img src="https://img.shields.io/badge/License-TBD-6B7280" alt="License: TBD" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-6B7280" alt="License: AGPL-3.0" /></a>
 </p>
 
 </div>
@@ -104,4 +104,6 @@ See [Local development](docs/operations/local-dev.md) for environment variables,
 
 ## License
 
-TBD.
+Orb is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](LICENSE) and [ADR 008](docs/decisions/008-agpl-license.md).
+
+Bundled third-party components keep their own licenses: Lucide icons (ISC), LobeHub Icons (MIT), and the bundled faces (SIL Open Font License).
