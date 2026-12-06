@@ -79,21 +79,41 @@ func (r *Registry) Agents() []Descriptor {
 	return agents
 }
 
-func (r *Registry) Probe(ctx context.Context) []Descriptor {
+// probeConcurrency bounds how many agents boot for a probe at once.
+const probeConcurrency = 3
+
+// Probe checks every mounted agent and returns the results once all are in.
+func (r *Registry) Probe(ctx context.Context) []Descriptor { return r.ProbeEach(ctx, nil) }
+
+// ProbeEach is Probe that also reports each agent as its probe settles, so
+// a slow or hung agent does not hold back the others.
+func (r *Registry) ProbeEach(ctx context.Context, each func(Descriptor)) []Descriptor {
 	r.mu.Lock()
 	var probes sync.WaitGroup
+	// Agents start Node runtimes and load their configuration on boot; a few at a
+	// time keeps every probe inside its budget on a busy machine.
+	slots := make(chan struct{}, probeConcurrency)
 	for id, entry := range r.entries {
 		if entry.desc.Availability == Probing {
 			continue
 		}
 		entry.desc.Availability = Probing
 		probes.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			desc := entry.port.Health(ctx)
+			if desc.Availability == Broken && ctx.Err() == nil {
+				// A cold first boot can miss its deadline; try once more.
+				desc = entry.port.Health(ctx)
+			}
 			desc.ID = id
 			desc.ProbedAt = time.Now()
 			r.mu.Lock()
 			entry.desc = copyDescriptor(desc)
 			r.mu.Unlock()
+			if each != nil {
+				each(copyDescriptor(desc))
+			}
 		})
 	}
 	r.mu.Unlock()

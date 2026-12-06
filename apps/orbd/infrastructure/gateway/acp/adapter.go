@@ -25,6 +25,10 @@ import (
 
 const controlTimeout = 15 * time.Second
 
+// probeTimeout bounds one health probe: boot, initialize and a disposable
+// session/new (research measured up to ~25s for Node-based adapters).
+const probeTimeout = 45 * time.Second
+
 type Config struct {
 	Command
 	DefaultCwd, Home string
@@ -100,7 +104,7 @@ func (a *Adapter) Start(ctx context.Context) error {
 }
 
 func (a *Adapter) Health(ctx context.Context) gateway.Descriptor {
-	ctx, cancel := context.WithTimeout(ctx, controlTimeout)
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	// Probe on a disposable process and directory. Catalog refresh never
 	// interrupts or creates a session in the live ACP process.
@@ -138,6 +142,7 @@ func (a *Adapter) setHealth(p *peer, session *sdk.NewSessionResponse, err error)
 	case errors.As(err, &rpcErr) && rpcErr.Code == sdk.NewAuthRequired(nil).Code:
 		a.desc.Availability, a.desc.Problem = gateway.NeedsAuth, "Sign in to this agent before using it."
 	case err != nil:
+		slog.Warn("acp probe failed", "agent", a.desc.ID, "err", err)
 		a.desc.Availability, a.desc.Problem = gateway.Broken, "The ACP agent could not start a session."
 	default:
 		a.desc.Availability, a.desc.Problem = gateway.Ready, ""

@@ -156,12 +156,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	)
 	var workers sync.WaitGroup
 	workers.Go(func() { scheduler.Run(ctx) })
-	workers.Go(func() {
-		for _, desc := range catalog.Probe(ctx) {
-			e.log.Info("agent probe", "id", desc.ID, "availability", desc.Availability)
-		}
-		e.changed()
-	})
+	workers.Go(func() { e.probe(ctx) })
 	workers.Go(func() { e.voiceLoop(host, model) })
 	*release = append(*release, workers.Wait)
 	return e, nil
@@ -312,12 +307,15 @@ func (e *engine) changed() {
 }
 
 func (e *engine) ProbeAgents() {
-	go func() {
-		for _, desc := range e.catalog.Probe(e.ctx) {
-			e.log.Info("agent probe", "id", desc.ID, "availability", desc.Availability)
-		}
+	go e.probe(e.ctx)
+}
+
+// probe publishes each agent as soon as its probe settles.
+func (e *engine) probe(ctx context.Context) {
+	e.catalog.ProbeEach(ctx, func(desc gateway.Descriptor) {
+		e.log.Info("agent probe", "id", desc.ID, "availability", desc.Availability, "problem", desc.Problem)
 		e.changed()
-	}()
+	})
 }
 
 func (e *engine) RequestMicrophone(ctx context.Context) error {

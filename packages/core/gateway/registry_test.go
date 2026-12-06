@@ -117,3 +117,41 @@ func TestRegistryRejectsDuplicateMounts(t *testing.T) {
 	wg.Wait()
 	_ = registry.Close()
 }
+
+func TestRegistryProbeEachReportsBeforeSlowAgents(t *testing.T) {
+	ready := &fakePort{desc: Descriptor{ID: "codex", Availability: Ready}}
+	hold := make(chan struct{})
+	var calls sync.WaitGroup
+	calls.Add(2) // the first probe and its retry
+	slow := &fakePort{desc: Descriptor{ID: "qwen"}}
+	slow.health = func(context.Context) Descriptor {
+		calls.Done()
+		<-hold
+		return Descriptor{Availability: Broken}
+	}
+	registry, err := NewRegistry(ready, slow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reported := make(chan Descriptor, 2)
+	done := make(chan struct{})
+	go func() {
+		registry.ProbeEach(context.Background(), func(d Descriptor) { reported <- d })
+		close(done)
+	}()
+	select {
+	case d := <-reported:
+		if d.ID != "codex" || d.Availability != Ready {
+			t.Fatalf("first report = %+v", d)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the ready agent waited for the slow one")
+	}
+	hold <- struct{}{}
+	hold <- struct{}{}
+	calls.Wait()
+	<-done
+	if d := <-reported; d.ID != "qwen" || d.Availability != Broken {
+		t.Fatalf("slow report = %+v", d)
+	}
+}
