@@ -5,6 +5,7 @@ package bootstrap
 
 import (
 	"bytes"
+	"time"
 	"image"
 	"image/color"
 	"image/png"
@@ -17,6 +18,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	uiapp "orb.local/desktop/ui/app"
+	"orb.local/desktop/ui/pages/hud"
 	"orb.local/desktop/ui/pages/onboarding"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
@@ -43,6 +45,8 @@ type App struct {
 	main  *mygo.Window
 	onb   *mygo.Window
 	tray  *mygo.Tray
+	hud   *mygo.Window
+	hudAt time.Time
 	ui    *uiapp.App
 	stop  func()
 }
@@ -77,6 +81,10 @@ func (a *App) Run() error {
 			a.showOnboarding()
 		}
 		a.menuBar()
+		a.floatingPill()
+		if say := os.Getenv("ORB_DEMO_SAY"); say != "" {
+			time.AfterFunc(3*time.Second, func() { a.orb.Say(say) })
+		}
 		if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleListening); err != nil {
 			a.opts.Log.Warn("global shortcut unavailable", "err", err)
 		}
@@ -132,6 +140,63 @@ func (a *App) showOnboarding() {
 		Content:           ui.View(page.View),
 	})
 	a.store.Watch(a.onb.Invalidate)
+}
+
+// floatingPill shows the voice pill near the bottom of the screen while Orb
+// hears or speaks and its windows are not in front, and hides it a moment
+// after the exchange settles.
+func (a *App) floatingPill() {
+	page := &hud.Page{Store: a.store, Open: func() { a.showMain() }}
+	area := mygo.Screen.PrimaryDisplay().WorkArea
+	a.hud = mygo.NewWindow(mygo.WindowOptions{
+		Title:         "Orb",
+		Width:         hud.Width,
+		Height:        hud.Height,
+		X:             area.X + (area.Width-hud.Width)/2,
+		Y:             area.Y + area.Height - hud.Height - 18,
+		Frameless:     true,
+		Transparent:   true,
+		AlwaysOnTop:   true,
+		SkipTaskbar:   true,
+		Panel:         true,
+		DisableShadow: true,
+		DisableResize: true,
+		Hidden:        true,
+		Content:       ui.View(page.View),
+	})
+	a.store.Watch(a.updatePill)
+}
+
+func (a *App) updatePill() {
+	if a.hud == nil {
+		return
+	}
+	a.hud.Invalidate()
+	phase := a.store.State.Voice.Phase
+	active := phase == domain.VoiceHearing || phase == domain.VoiceThinking || phase == domain.VoiceSpeaking
+	front := (a.main != nil && a.main.IsVisible() && a.main.IsFocused()) || (a.onb != nil && a.onb.IsFocused())
+	switch {
+	case active && !front:
+		a.hudAt = time.Now()
+		if !a.hud.IsVisible() {
+			a.hud.ShowInactive()
+		}
+	case a.hud.IsVisible() && (front || !active):
+		at := a.hudAt
+		delay := 2500 * time.Millisecond
+		if front {
+			delay = 0
+		}
+		time.AfterFunc(delay, func() {
+			mygo.RunOnMain(func() {
+				p := a.store.State.Voice.Phase
+				still := p == domain.VoiceHearing || p == domain.VoiceThinking || p == domain.VoiceSpeaking
+				if a.hudAt.Equal(at) && (!still || (a.main != nil && a.main.IsFocused())) {
+					a.hud.Hide()
+				}
+			})
+		})
+	}
 }
 
 func (a *App) toggleListening() {
