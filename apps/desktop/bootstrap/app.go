@@ -1,0 +1,219 @@
+// Package bootstrap is Orb's composition root: it builds the core with its
+// infrastructure (or the preview Orb), then the windows, the menu bar item
+// and the global shortcut.
+package bootstrap
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"log/slog"
+	"math"
+	"os"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"orb.local/core/application"
+	"orb.local/core/domain"
+	uiapp "orb.local/desktop/ui/app"
+	"orb.local/desktop/ui/pages/onboarding"
+	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/runtime"
+	"orb.local/desktop/ui/shared/runtime/preview"
+	"orb.local/desktop/ui/shared/typography"
+)
+
+// Options select how Orb starts.
+type Options struct {
+	// Preview runs the interface on the scripted preview Orb.
+	Preview bool
+	// Fresh starts the preview as on first run.
+	Fresh bool
+	// Path is the first page of the main window.
+	Path string
+	Log  *slog.Logger
+}
+
+// App is the running application.
+type App struct {
+	opts  Options
+	orb   application.Orb
+	store *runtime.Store
+	main  *mygo.Window
+	onb   *mygo.Window
+	tray  *mygo.Tray
+	ui    *uiapp.App
+	stop  func()
+}
+
+// New builds the core and the UI state; windows open in Run.
+func New(opts Options) (*App, error) {
+	if opts.Log == nil {
+		opts.Log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	}
+	a := &App{opts: opts}
+	if opts.Preview {
+		a.orb = preview.New(systemLanguage(), opts.Fresh)
+	} else {
+		orb, stop, err := buildCore(opts.Log)
+		if err != nil {
+			return nil, err
+		}
+		a.orb, a.stop = orb, stop
+	}
+	a.store = runtime.New(a.orb)
+	a.ui = uiapp.New(a.store, opts.Path)
+	return a, nil
+}
+
+// Run shows the windows and runs the app loop until quit.
+func (a *App) Run() error {
+	typography.Register()
+	mygo.App.WhenReady(func() {
+		if a.store.State.Onboarded {
+			a.showMain()
+		} else {
+			a.showOnboarding()
+		}
+		a.menuBar()
+		if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleListening); err != nil {
+			a.opts.Log.Warn("global shortcut unavailable", "err", err)
+		}
+	})
+	mygo.App.OnActivate(func(bool) {
+		if a.main != nil {
+			a.main.Show()
+			a.main.Focus()
+		}
+	})
+	err := mygo.App.Run()
+	if a.stop != nil {
+		a.stop()
+	}
+	return err
+}
+
+func (a *App) showMain() {
+	if a.main != nil {
+		a.main.Show()
+		a.main.Focus()
+		return
+	}
+	a.main = mygo.NewWindow(mygo.WindowOptions{
+		Title:         "Orb",
+		Width:         1240,
+		Height:        800,
+		MinWidth:      960,
+		MinHeight:     620,
+		StateKey:      "main",
+		TitleBarStyle: mygo.TitleBarHidden,
+		Content:       ui.View(a.ui.View),
+	})
+	a.store.Watch(a.main.Invalidate)
+}
+
+func (a *App) showOnboarding() {
+	page := onboarding.New(a.store, func() {
+		a.showMain()
+		if a.onb != nil {
+			a.onb.Close()
+			a.onb = nil
+		}
+	})
+	a.onb = mygo.NewWindow(mygo.WindowOptions{
+		Title:             "Orb",
+		Width:             onboarding.Width,
+		Height:            onboarding.Height,
+		TitleBarStyle:     mygo.TitleBarHidden,
+		DisableResize:     true,
+		DisableMaximize:   true,
+		DisableFullScreen: true,
+		Content:           ui.View(page.View),
+	})
+	a.store.Watch(a.onb.Invalidate)
+}
+
+func (a *App) toggleListening() {
+	phase := a.store.State.Voice.Phase
+	a.orb.Listen(phase == domain.VoiceOff || phase == "")
+}
+
+// menuBar adds Orb's item to the menu bar: a ring that fills while Orb
+// listens, and a menu to open the window, switch listening and quit.
+func (a *App) menuBar() {
+	cat := a.store.Copy()
+	listening := func() bool {
+		p := a.store.State.Voice.Phase
+		return p != domain.VoiceOff && p != ""
+	}
+	menu := func() *mygo.Menu {
+		label := cat.Text(copy.MenuListen)
+		if listening() {
+			label = cat.Text(copy.MenuMute)
+		}
+		return mygo.NewMenu([]*mygo.MenuItem{
+			{Label: cat.Text(copy.MenuOpen), Click: func(*mygo.MenuItem, *mygo.Window) {
+				if a.store.State.Onboarded {
+					a.showMain()
+				} else if a.onb != nil {
+					a.onb.Show()
+					a.onb.Focus()
+				}
+			}},
+			{Label: label, Accelerator: "Alt+Space", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleListening() }},
+			{Type: mygo.MenuItemSeparator},
+			{Label: cat.Text(copy.MenuQuit), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		})
+	}
+	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "orb", Icon: trayIcon(listening()), IconIsTemplate: true, ToolTip: "Orb", Menu: menu()})
+	if err != nil {
+		a.opts.Log.Warn("menu bar item unavailable", "err", err)
+		return
+	}
+	a.tray = tray
+	was := listening()
+	a.store.Watch(func() {
+		cat = a.store.Copy()
+		if now := listening(); now != was {
+			was = now
+			_ = tray.SetIcon(trayIcon(now), true)
+		}
+		tray.SetMenu(menu())
+	})
+}
+
+// trayIcon draws Orb's menu bar mark at 32×32 pixels: a ring, filled while
+// listening, as a template image the menu bar tints.
+func trayIcon(filled bool) []byte {
+	const size = 32
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	c := float64(size) / 2
+	outer, inner := 11.5, 9.0
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			d := math.Hypot(float64(x)+0.5-c, float64(y)+0.5-c)
+			var a float64
+			if filled {
+				a = clamp(outer + 0.5 - d)
+			} else {
+				a = math.Min(clamp(outer+0.5-d), clamp(d-inner+0.5))
+			}
+			img.Set(x, y, color.NRGBA{A: uint8(a * 255)})
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}
+
+func clamp(v float64) float64 { return math.Max(0, math.Min(1, v)) }
+
+func systemLanguage() application.Language {
+	for _, k := range []string{"ORB_LANG", "LC_ALL", "LANG"} {
+		if v := os.Getenv(k); len(v) >= 2 && v[:2] == "zh" {
+			return application.SimplifiedChinese
+		}
+	}
+	return application.English
+}

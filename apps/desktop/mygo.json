@@ -1,0 +1,17 @@
+{
+  "name": "Orb",
+  "slug": "orb",
+  "identifier": "si.astrafoundry.orb",
+  "version": "0.1.0",
+  "copyright": "© 2026 AstraFoundry",
+  "out": "build",
+  "macos": {
+    "minimumSystemVersion": "14.0",
+    "infoPlist": {
+      "NSMicrophoneUsageDescription": "Orb listens so you can talk to it. Speech is recognized on this Mac.",
+      "LSApplicationCategoryType": "public.app-category.developer-tools",
+      "CFBundleDevelopmentRegion": "en",
+      "CFBundleLocalizations": ["en", "zh-Hans"]
+    }
+  }
+}

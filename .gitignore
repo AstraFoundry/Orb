@@ -14,3 +14,5 @@ out/
 *.swp
 *.swo
 *~
+build/
+.mygo/
