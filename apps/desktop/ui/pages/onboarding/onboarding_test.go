@@ -28,6 +28,9 @@ func TestFlow(t *testing.T) {
 		done := false
 		p := New(store, func() { done = true })
 		tt := ui.NewTester(p.View, Width, Height)
+		if os.Getenv("ORB_SNAPSHOT_2X") == "1" {
+			tt.SetScale(2)
+		}
 		for s := Welcome; s < steps; s++ {
 			p.step = s
 			if s == Microphone {

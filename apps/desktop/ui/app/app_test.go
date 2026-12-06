@@ -69,7 +69,9 @@ func TestSnapshots(t *testing.T) {
 			a.newTask.Show(a.Store, "cursor")
 		}
 		tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{Dark: p.dark})
-		tt.SetScale(1)
+		if os.Getenv("ORB_SNAPSHOT_2X") == "1" {
+			tt.SetScale(2)
+		}
 		for i := 0; i < 8; i++ {
 			tt.Advance(200 * time.Millisecond)
 			tt.Frame()

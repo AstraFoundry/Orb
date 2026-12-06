@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/icon.png" alt="Orb" width="128" />
+
 # Orb
 
 One voice for all your agents. A full-duplex, local-first voice super agent for macOS, built with [MyGo](https://github.com/egoist/mygo) native Go UI.
@@ -27,11 +29,13 @@ Phase 1 runs locally on a single Mac for one user. Cross-device access through a
 
 ## Screenshots
 
-![Orb home stage and feed](docs/images/home-light.png)
+![The stage: the Orb with the sessions it drives as moons, the present exchange, and the feed](docs/images/home-light.jpg)
 
-![Mounted agent session timeline](docs/images/session.png)
+![The same in dark](docs/images/home-dark.jpg)
 
-![First-run onboarding](docs/images/onboarding.png)
+![A session opens on its present: the question it waits on, its plan, its last word and the files it changed](docs/images/session.jpg)
+
+![Onboarding: a moon rises for each agent found on the Mac](docs/images/onboarding.jpg)
 
 ## Platform support
 
