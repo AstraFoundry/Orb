@@ -47,27 +47,24 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 					})
 				}
 			})
-			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					label(c, t, cat.Text(copy.SettingsProactivity))
-					v := string(s.Proactivity)
-					opts := []kit.Option{
-						{Value: string(application.Quiet), Label: cat.Text(copy.ProactivityQuiet)},
-						{Value: string(application.Balanced), Label: cat.Text(copy.ProactivityBalanced)},
-						{Value: string(application.Eager), Label: cat.Text(copy.ProactivityEager)},
-					}
-					if kit.Select(c, t, &st.proSel, &v, opts).Label(cat.Text(copy.SettingsProactivity)).Changed() {
-						set(func(x *application.Settings) { x.Proactivity = application.Proactivity(v) })
-					}
-				})
+			kit.Row(c).Children(func() {
 				desc := map[application.Proactivity]copy.Key{application.Quiet: copy.ProactivityQuietD, application.Balanced: copy.ProactivityBalD, application.Eager: copy.ProactivityEagerD}[s.Proactivity]
 				if desc == "" {
 					desc = copy.ProactivityBalD
 				}
-				ui.Text(c.Key(desc), cat.Text(desc)).FontSize(theme.Body).TextColor(t.Muted).LineHeight(1.45).Transition(ui.ElementTransition{Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
+				kit.Label(c, t, cat.Text(copy.SettingsProactivity), cat.Text(desc))
+				v := string(s.Proactivity)
+				opts := []kit.Option{
+					{Value: string(application.Quiet), Label: cat.Text(copy.ProactivityQuiet)},
+					{Value: string(application.Balanced), Label: cat.Text(copy.ProactivityBalanced)},
+					{Value: string(application.Eager), Label: cat.Text(copy.ProactivityEager)},
+				}
+				if kit.Select(c, t, &st.proSel, &v, opts).Label(cat.Text(copy.SettingsProactivity)).Changed() {
+					set(func(x *application.Settings) { x.Proactivity = application.Proactivity(v) })
+				}
 			})
 			kit.Row(c).Children(func() {
-				label(c, t, cat.Text(copy.SettingsApproval))
+				kit.Label(c, t, cat.Text(copy.SettingsApproval), cat.Text(copy.ApprovalD))
 				policies := []application.ApprovalPolicy{application.AskAlways, application.AllowReads}
 				i := index(policies, s.Approval, 1)
 				if kit.Segmented(c, &i, cat.Text(copy.ApprovalAsk), cat.Text(copy.ApprovalReads)).Label(cat.Text(copy.SettingsApproval)).Changed() {
@@ -118,28 +115,23 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 					}
 				})
 			}
-			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					label(c, t, cat.Text(copy.SettingsVisual))
-					v := s.Visual
-					if v == "" {
-						v = "on-demand"
-					}
-					opts := []kit.Option{
-						{Value: "off", Label: cat.Text(copy.VisualOff), Mark: icons.Mark{SVG: icons.Eye}},
-						{Value: "on-demand", Label: cat.Text(copy.VisualOnDemand), Mark: icons.Mark{SVG: icons.Eye}},
-						{Value: "live", Label: cat.Text(copy.VisualLive), Mark: icons.Mark{SVG: icons.Radio}},
-					}
-					if kit.Select(c, t, &st.visSel, &v, opts).Label(cat.Text(copy.SettingsVisual)).Changed() {
-						set(func(x *application.Settings) { x.Visual = v })
-					}
-				})
-				switch s.Visual {
-				case "live":
-					ui.Text(c.Key("vl"), cat.Text(copy.VisualLiveD)).FontSize(theme.Body).TextColor(t.Muted)
-				case "off":
-				default:
-					ui.Text(c.Key("vd"), cat.Text(copy.VisualOnDemandD)).FontSize(theme.Body).TextColor(t.Muted)
+			kit.Row(c).Children(func() {
+				hint := cat.Text(copy.VisualOnDemandD)
+				if s.Visual == "live" {
+					hint = cat.Text(copy.VisualLiveD)
+				}
+				kit.Label(c, t, cat.Text(copy.SettingsVisual), hint)
+				v := s.Visual
+				if v == "" {
+					v = "on-demand"
+				}
+				opts := []kit.Option{
+					{Value: "off", Label: cat.Text(copy.VisualOff), Mark: icons.Mark{SVG: icons.Eye}},
+					{Value: "on-demand", Label: cat.Text(copy.VisualOnDemand), Mark: icons.Mark{SVG: icons.Eye}},
+					{Value: "live", Label: cat.Text(copy.VisualLive), Mark: icons.Mark{SVG: icons.Radio}},
+				}
+				if kit.Select(c, t, &st.visSel, &v, opts).Label(cat.Text(copy.SettingsVisual)).Changed() {
+					set(func(x *application.Settings) { x.Visual = v })
 				}
 			})
 			if libs := store.State.Libraries; len(libs) > 1 {

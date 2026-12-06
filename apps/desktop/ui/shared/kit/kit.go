@@ -11,6 +11,7 @@ import (
 	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
 	"github.com/egoist/mygo/ui"
 	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/theme"
 )
 
@@ -26,10 +27,10 @@ var Enter = ui.ElementTransition{
 // PageTitle is a page's one display line, in Fraunces, with an optional
 // lead under it that adds what the title cannot say.
 func PageTitle(c *ui.Context, t theme.Tokens, title, lead string) {
-	ui.Column(c).Gap(6).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).Font(theme.DisplayFont).FontSize(theme.Display).FontWeight(400).TextColor(t.Text).LetterSpacing(-0.02)
 		if lead != "" {
-			ui.Text(c, lead).FontSize(theme.Body + 1).TextColor(t.Muted).LineHeight(1.5)
+			Hint(c, t, lead).Margin(4, 0, 0, 0)
 		}
 	})
 }
@@ -93,7 +94,7 @@ func Chip(c *ui.Context, t theme.Tokens, icon *ui.SVG, label string, onClick fun
 		if icon != nil {
 			ui.Icon(c, icon).Size(13, 13).TextColor(t.Muted)
 		}
-		ui.Text(c, label).FontSize(theme.Caption + 0.5).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(280)
+		ui.Text(c, label).FontSize(theme.Caption + 0.5).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(180)
 	})
 }
 
@@ -194,4 +195,26 @@ func Plain(s string) string {
 		s = s[:k] + s[k+1:i] + s[i+j+1:]
 	}
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// Hint is a small info glyph carrying a description in its tooltip, set
+// after a label: the description is there when wanted and out of the way
+// otherwise.
+func Hint(c *ui.Context, t theme.Tokens, text string) ui.Element {
+	e := ui.Box(c).Size(18, 18).Center().Focusable().Tooltip(text).Description(text).Cursor(ui.CursorDefault)
+	color := t.Faint
+	if e.Hovered() || e.Focused() {
+		color = t.Muted
+	}
+	return e.Children(func() { ui.Icon(c, icons.Info).Size(13, 13).TextColor(color) })
+}
+
+// Label is a row's label, with its description as a Hint when it has one.
+func Label(c *ui.Context, t theme.Tokens, text, hint string) ui.Element {
+	return ui.Row(c).Grow(1).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, text).FontSize(theme.Body + 1).TextColor(t.Text)
+		if hint != "" {
+			Hint(c, t, hint)
+		}
+	})
 }

@@ -58,6 +58,7 @@ func TestSnapshots(t *testing.T) {
 		{"memory", "/memory", application.SimplifiedChinese, false},
 		{"settings", "/settings", application.English, false},
 		{"newtask", "/", application.English, true},
+		{"home-empty", "/", application.English, false},
 	}
 	only := os.Getenv("ORB_SNAPSHOT_ONLY")
 	for _, p := range pages {
@@ -65,6 +66,9 @@ func TestSnapshots(t *testing.T) {
 			continue
 		}
 		a, _ := newApp(p.lang, p.path)
+		if p.name == "home-empty" {
+			_ = a.Store.Orb.UpdateSettings(func(*application.Settings) {})
+		}
 		if p.name == "newtask" {
 			a.newTask.Show(a.Store, "cursor")
 		}

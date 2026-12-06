@@ -143,6 +143,7 @@ const (
 	SettingsApproval    Key = "settings.approval"
 	ApprovalAsk         Key = "approval.ask"
 	ApprovalReads       Key = "approval.reads"
+	ApprovalD           Key = "approval.d"
 	SettingsWorkspace   Key = "settings.workspace"
 	SettingsBrain       Key = "settings.brain"
 	BrainDeepSeek       Key = "brain.deepseek"
@@ -272,7 +273,8 @@ var en = map[Key]string{
 	ProactivityQuietD: "Orb only talks when you talk to it. Everything else waits in the feed.",
 	ProactivityBalD:   "Orb tells you when work finishes or an agent needs you.",
 	ProactivityEagerD: "Orb also suggests things it could do and sets up triggers for you to approve.",
-	SettingsApproval:  "Agent permissions", ApprovalAsk: "Ask me every time", ApprovalReads: "Allow reading, ask for the rest",
+	SettingsApproval:  "Agent permissions", ApprovalAsk: "Always ask", ApprovalReads: "Allow reads",
+	ApprovalD:         "Allow reads lets agents read, search and fetch on their own; Orb asks you before anything else.",
 	SettingsWorkspace: "Default folder", SettingsBrain: "Thinking", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI-compatible", BrainLocal: "On this Mac",
 	SettingsVoice: "Voice", SettingsQuiet: "Quiet hours", SettingsHealth: "Status",
 	HealthMic: "Microphone", HealthHearing: "Hearing", HealthBrain: "Thinking", HealthVoice: "Voice",
@@ -368,7 +370,8 @@ var zh = map[Key]string{
 	ProactivityQuietD: "只在你对它说话时开口，其余的都放进动态。",
 	ProactivityBalD:   "工作完成或助手需要你时，Orb 会告诉你。",
 	ProactivityEagerD: "Orb 还会提出它能做的事，并设置触发器等你确认。",
-	SettingsApproval:  "助手权限", ApprovalAsk: "每次都问我", ApprovalReads: "允许读取，其余问我",
+	SettingsApproval:  "助手权限", ApprovalAsk: "每次询问", ApprovalReads: "允许读取",
+	ApprovalD:         "允许读取：助手可以自行读取、搜索和抓取；其他操作 Orb 都会先问你。",
 	SettingsWorkspace: "默认文件夹", SettingsBrain: "思考", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI 兼容", BrainLocal: "本机",
 	SettingsVoice: "声音", SettingsQuiet: "免打扰时段", SettingsHealth: "状态",
 	HealthMic: "麦克风", HealthHearing: "听写", HealthBrain: "思考", HealthVoice: "声音",

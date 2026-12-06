@@ -251,20 +251,22 @@ type runtimeState = application.State
 // suggestions offer three first things to say while the conversation is
 // empty; choosing one says it.
 func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(36, theme.Gutter, 0, theme.Gutter).Children(func() {
+	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(2).Padding(36, theme.Gutter, 0, theme.Gutter).Children(func() {
 		for i, k := range []copy.Key{copy.Suggest1, copy.Suggest2, copy.Suggest3} {
 			text := cat.Text(k)
-			e := ui.ButtonBase(c.Key(k)).Height(36).PaddingX(16).Radius(18).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-				Background(t.FlatFace).OnClick(func() { store.Orb.Say(text) })
+			e := ui.ButtonBase(c.Key(k)).Height(28).PaddingX(4).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+				OnClick(func() { store.Orb.Say(text) })
+			color := t.Muted
 			if e.Hovered() {
-				e.Background(t.FlatHover)
+				color = t.Text
 			}
+			e.TextColor(color)
 			if e.Pressed() {
 				e.Scale(0.98, 0.98)
 			}
 			e.Transition(ui.ElementTransition{Animation: &ui.Animation{Duration: 380 * time.Millisecond, Ease: theme.EaseSpring, Delay: time.Duration(120+i*70) * time.Millisecond},
 				Enter: &ui.Motion{Y: 6, Opacity: 0}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
-			e.Children(func() { ui.Text(c, text).FontSize(theme.Body + 1).TextColor(t.Text) })
+			e.Children(func() { ui.Text(c, "“"+text+"”").FontSize(theme.Body + 1) })
 		}
 	})
 }

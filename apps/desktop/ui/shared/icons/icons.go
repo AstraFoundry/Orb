@@ -49,6 +49,7 @@ var (
 	Globe         = load("globe")
 	Hand          = load("hand")
 	House         = load("house")
+	Info          = load("info")
 	Keyboard      = load("keyboard")
 	ListChecks    = load("list-checks")
 	Lock          = load("lock")

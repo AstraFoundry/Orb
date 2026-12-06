@@ -241,7 +241,7 @@ func chip(c *ui.Context, t theme.Tokens, a domain.TurnAction, props Props, on fu
 		default:
 			ui.Icon(c, actionIcon(a)).Size(14, 14).TextColor(t.Muted)
 		}
-		ui.Text(c, a.Label).FontSize(theme.Caption + 0.5).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(300)
+		ui.Text(c, a.Label).FontSize(theme.Caption + 0.5).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(180)
 	})
 }
 
