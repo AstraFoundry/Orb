@@ -7,6 +7,7 @@ import (
 
 	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
 	"github.com/egoist/mygo/ui"
+	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/features/newtask"
 	"orb.local/desktop/ui/pages/home"
@@ -16,6 +17,7 @@ import (
 	"orb.local/desktop/ui/pages/skills"
 	"orb.local/desktop/ui/pages/triggers"
 	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
 	"orb.local/desktop/ui/widgets/sidebar"
@@ -102,6 +104,16 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
+	// When the host loses the runtime, say so quietly at the top; it reconnects on its own.
+	if d := store.State.Daemon; d.State == application.NotReady || d.State == application.Unavailable {
+		ui.Row(c.Key("daemon")).Absolute().Top(10).Left(theme.SidebarWidth).Right(0).Justify(ui.Center).
+			Transition(kit.Enter).Children(func() {
+			ui.Row(c).Height(30).PaddingX(14).Gap(8).Radius(15).AlignItems(ui.Center).Background(t.Card).Border(1, t.Border).Children(func() {
+				kit.Dot(c, t.Warning, 6)
+				ui.Text(c, cat.Text(copy.DaemonDown)).FontSize(theme.Body).TextColor(t.Text)
+			})
+		})
+	}
 	// Away from the stage, the conversation rides along in the capsule.
 	if path := a.Router.Path(); path != "/" && voicepill.Active(store.State.Voice.Phase) {
 		ui.Column(c.Key("voice")).Absolute().Left(theme.SidebarWidth).Right(0).Bottom(84).AlignItems(ui.Center).

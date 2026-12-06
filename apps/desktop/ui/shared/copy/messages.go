@@ -160,6 +160,19 @@ const (
 	HealthNotReady      Key = "health.not-ready"
 	HealthUnavailable   Key = "health.unavailable"
 	SettingsAgents      Key = "settings.agents"
+	SettingsRealtime    Key = "settings.realtime"
+	RealtimeCascade     Key = "realtime.cascade"
+	RealtimeOpenAI      Key = "realtime.openai"
+	RealtimeQwen        Key = "realtime.qwen"
+	RealtimeGemini      Key = "realtime.gemini"
+	SettingsVisual      Key = "settings.visual"
+	VisualOff           Key = "visual.off"
+	VisualOnDemand      Key = "visual.on-demand"
+	VisualLive          Key = "visual.live"
+	VisualOnDemandD     Key = "visual.on-demand.d"
+	VisualLiveD         Key = "visual.live.d"
+	SettingsLibrary     Key = "settings.library"
+	DaemonDown          Key = "daemon.down"
 	LangEnglish         Key = "lang.en"
 	LangChinese         Key = "lang.zh"
 
@@ -265,6 +278,12 @@ var en = map[Key]string{
 	HealthMic: "Microphone", HealthHearing: "Hearing", HealthBrain: "Thinking", HealthVoice: "Voice",
 	HealthReady: "Ready", HealthPreparing: "Preparing", HealthNotReady: "Not ready", HealthUnavailable: "Unavailable",
 	SettingsAgents: "Hands", LangEnglish: "English", LangChinese: "简体中文",
+	SettingsRealtime: "Voice engine", RealtimeCascade: "On this Mac", RealtimeOpenAI: "OpenAI", RealtimeQwen: "Qwen", RealtimeGemini: "Gemini",
+	SettingsVisual: "Seeing the screen", VisualOff: "Off", VisualOnDemand: "When asked", VisualLive: "Always",
+	VisualOnDemandD: "Orb looks at the screen only when you ask about it.",
+	VisualLiveD:     "Orb keeps a low-rate view of the screen while you talk.",
+	SettingsLibrary: "Memory library",
+	DaemonDown:      "Orb's runtime isn't running. Reconnecting…",
 
 	OnbContinue: "Continue", OnbBack: "Back", OnbSkip: "Skip", OnbFinish: "Say hello",
 	OnbWelcomeTitle:   "One voice for all your agents",
@@ -355,6 +374,12 @@ var zh = map[Key]string{
 	HealthMic: "麦克风", HealthHearing: "听写", HealthBrain: "思考", HealthVoice: "声音",
 	HealthReady: "就绪", HealthPreparing: "准备中", HealthNotReady: "未就绪", HealthUnavailable: "不可用",
 	SettingsAgents: "助手", LangEnglish: "English", LangChinese: "简体中文",
+	SettingsRealtime: "语音引擎", RealtimeCascade: "本机", RealtimeOpenAI: "OpenAI", RealtimeQwen: "通义", RealtimeGemini: "Gemini",
+	SettingsVisual: "看屏幕", VisualOff: "关闭", VisualOnDemand: "问到时", VisualLive: "持续",
+	VisualOnDemandD: "只在你问到屏幕时才看一眼。",
+	VisualLiveD:     "通话时以低帧率持续看着屏幕。",
+	SettingsLibrary: "记忆库",
+	DaemonDown:      "Orb 的后台运行时没有在运行，正在重连…",
 
 	OnbContinue: "继续", OnbBack: "返回", OnbSkip: "跳过", OnbFinish: "打个招呼",
 	OnbWelcomeTitle:   "一个声音，指挥你所有的助手",

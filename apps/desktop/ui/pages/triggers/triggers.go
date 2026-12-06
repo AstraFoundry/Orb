@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
 	"github.com/egoist/mygo/ui"
@@ -47,6 +48,12 @@ func kindIcon(k domain.TriggerKind) *ui.SVG {
 		return icons.Globe
 	case domain.TriggerWatchPath:
 		return icons.Folder
+	case domain.TriggerMonitorScreen:
+		return icons.Eye
+	case domain.TriggerMonitorAudio:
+		return icons.AudioLines
+	case domain.TriggerReminder:
+		return icons.Bell
 	}
 	return icons.Zap
 }
@@ -108,6 +115,13 @@ func When(cat copy.Catalog, tr domain.Trigger) string {
 			return cat.Text(copy.TriggerWhenFailed)
 		}
 		return cat.Text(copy.TriggerWhenFinished)
+	case domain.TriggerReminder:
+		if at, err := time.Parse(time.RFC3339, tr.Spec); err == nil {
+			return kit.Until(cat, at)
+		}
+		return tr.Spec
+	case domain.TriggerMonitorScreen, domain.TriggerMonitorAudio:
+		return tr.Spec
 	case domain.TriggerWatchURL, domain.TriggerWatchPath:
 		target := strings.TrimPrefix(strings.TrimPrefix(tr.Spec, "https://"), "http://")
 		return cat.Format(copy.TriggerWatching, target)

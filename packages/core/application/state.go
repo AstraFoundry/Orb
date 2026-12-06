@@ -31,6 +31,8 @@ type State struct {
 	Tasks []task.Task
 	// Libraries are the memory libraries; Settings.MemoryLibrary is the active one.
 	Libraries []string
+	// BrainProfiles are the configured model profiles (BYOK) the Main Agent can run on.
+	BrainProfiles []string
 	// Daemon is the always-on runtime's connection state, seen from the host.
 	Daemon   Dependency
 	Settings Settings

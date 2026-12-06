@@ -45,7 +45,11 @@ func New(lang application.Language, fresh bool) *Orb {
 		Settings: application.Settings{
 			Language: lang, Proactivity: application.Balanced, Approval: application.AllowReads,
 			Workspace: "~/code", Brain: application.BrainDeepSeek, BrainModel: "deepseek-flash", Voice: "af_sarah",
+			Realtime: "cascade", BrainProfile: "deepseek-flash", Visual: "on-demand", MemoryLibrary: "Personal",
 		},
+		BrainProfiles: []string{"deepseek-flash", "qwen3.6-plus", "claude-sonnet-5.5", "ollama · qwen3.5-14b"},
+		Libraries:     []string{"Personal", "Work"},
+		Daemon:        application.Dependency{State: application.Ready, Progress: -1},
 		Health: application.Health{
 			Microphone: application.Dependency{State: application.Ready, Detail: "MacBook Pro Microphone", Progress: -1},
 			Hearing:    application.Dependency{State: application.Ready, Detail: "Paraformer zh-en · on device", Progress: -1},

@@ -20,6 +20,8 @@ import (
 type State struct {
 	workspace string
 	editing   bool
+	brainSel  sunbeam.SelectState
+	libSel    sunbeam.SelectState
 }
 
 // Render draws the page.
@@ -73,13 +75,54 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				sunbeam.Field(c, in)
 			})
 			kit.Row(c).Children(func() {
-				label(c, t, cat.Text(copy.SettingsBrain))
-				brains := []application.BrainProvider{application.BrainDeepSeek, application.BrainOpenAICompatible, application.BrainLocal}
-				i := index(brains, s.Brain, 0)
-				if kit.Segmented(c, &i, cat.Text(copy.BrainDeepSeek), cat.Text(copy.BrainCompatible), cat.Text(copy.BrainLocal)).Label(cat.Text(copy.SettingsBrain)).Changed() {
-					set(func(x *application.Settings) { x.Brain = brains[i] })
+				label(c, t, cat.Text(copy.SettingsRealtime))
+				engines := []string{"cascade", "openai", "dashscope", "gemini"}
+				i := index(engines, s.Realtime, 0)
+				if kit.Segmented(c, &i, cat.Text(copy.RealtimeCascade), cat.Text(copy.RealtimeOpenAI), cat.Text(copy.RealtimeQwen), cat.Text(copy.RealtimeGemini)).Label(cat.Text(copy.SettingsRealtime)).Changed() {
+					set(func(x *application.Settings) { x.Realtime = engines[i] })
 				}
 			})
+			if profiles := store.State.BrainProfiles; len(profiles) > 0 {
+				kit.Row(c).Children(func() {
+					label(c, t, cat.Text(copy.SettingsBrain))
+					chosen := s.BrainProfile
+					if chosen == "" {
+						chosen = profiles[0]
+					}
+					if sunbeam.Select(c, &st.brainSel, &chosen, profiles).Width(240).Changed() {
+						set(func(x *application.Settings) { x.BrainProfile = chosen })
+					}
+				})
+			}
+			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+					label(c, t, cat.Text(copy.SettingsVisual))
+					modes := []string{"off", "on-demand", "live"}
+					i := index(modes, s.Visual, 1)
+					if kit.Segmented(c, &i, cat.Text(copy.VisualOff), cat.Text(copy.VisualOnDemand), cat.Text(copy.VisualLive)).Label(cat.Text(copy.SettingsVisual)).Changed() {
+						set(func(x *application.Settings) { x.Visual = modes[i] })
+					}
+				})
+				switch s.Visual {
+				case "live":
+					ui.Text(c.Key("vl"), cat.Text(copy.VisualLiveD)).FontSize(theme.Body).TextColor(t.Muted)
+				case "off":
+				default:
+					ui.Text(c.Key("vd"), cat.Text(copy.VisualOnDemandD)).FontSize(theme.Body).TextColor(t.Muted)
+				}
+			})
+			if libs := store.State.Libraries; len(libs) > 1 {
+				kit.Row(c).Children(func() {
+					label(c, t, cat.Text(copy.SettingsLibrary))
+					chosen := s.MemoryLibrary
+					if chosen == "" {
+						chosen = libs[0]
+					}
+					if sunbeam.Select(c, &st.libSel, &chosen, libs).Width(240).Changed() {
+						set(func(x *application.Settings) { x.MemoryLibrary = chosen })
+					}
+				})
+			}
 		})
 
 		kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
