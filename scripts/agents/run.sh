@@ -19,7 +19,7 @@ attempt() {
 cd "$root"
 attempt "$engine"
 code=$?
-if [ $code -ne 0 ] || tail -20 "$log" | grep -qiE "usage limit|rate limit|quota|out of credits|insufficient"; then
+if [ $code -ne 0 ]; then
   other=cursor; [ "$engine" = cursor ] && other=codex
   echo "=== [$name] falling back to $other" >>"$log"
   attempt "$other"
