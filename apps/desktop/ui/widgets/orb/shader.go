@@ -33,7 +33,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		k := float(i) + 2.0
 		wave += Bands[i] * sin(ang*k + Time*(0.5+0.23*float(i)) + float(i)*1.9) / k
 	}
-	r := base * (1.0 + 0.04*Energy + 0.09*wave)
+	r := base * (1.0 + 0.03*Energy + 0.045*wave)
 
 	aa := 1.0 / pixelScale()
 	cover := 1.0 - smoothstep(r-aa, r+aa, dist)
@@ -52,8 +52,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	col := mix(shade, face, 0.28+0.72*smoothstep(0.0, 0.85, diffuse))
 
 	h := normalize(l + vec3(0, 0, 1))
-	spec := pow(clamp(dot(n, h), 0.0, 1.0), 40.0)
-	col += vec3(1) * spec * (0.18 + 0.1*Awake)
+	spec := pow(clamp(dot(n, h), 0.0, 1.0), 56.0)
+	col = mix(col, vec3(1.0, 0.985, 0.94), spec*(0.34-0.18*Awake))
 
 	sweep := smoothstep(0.82, 1.0, sin(n.x*2.6 - n.y*1.2 + Time*1.8))
 	col = mix(col, face+vec3(0.06), sweep*Think*0.35)

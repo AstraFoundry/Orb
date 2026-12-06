@@ -23,7 +23,7 @@ import (
 // Moon is a session circling the Orb.
 type Moon struct {
 	Key     string  // the session's ID
-	Glyph   *ui.SVG // the agent's mark
+	Initial string  // the agent's initial, drawn on the moon
 	Label   string  // accessible name: agent and task
 	Working bool    // circles while true
 	Waiting bool    // a permission or question waits on the user
@@ -110,7 +110,7 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 			mx := cx + float32(math.Cos(ms.angle)*orbitA)
 			my := cy + float32(math.Sin(ms.angle)*orbitA*tilt) - size*0.04
 			scale := float32(0.86 + 0.14*depth)
-			moons = append(moons, placedMoon{Moon: m, x: mx, y: my, r: size * 0.085 * scale, depth: depth})
+			moons = append(moons, placedMoon{Moon: m, x: mx, y: my, r: size * 0.095 * scale, depth: depth})
 		}
 		return
 	}
@@ -277,9 +277,10 @@ func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool) {
 		Color(uLit, t.OrbLit).
 		Color(uLitShade, t.OrbDeep)
 	sphere.Draw(p, ui.Rect{X: m.x - span, Y: m.y - span, W: span * 2, H: span * 2}, shader.Options{Values: values})
-	if m.Glyph != nil {
-		g := r * 1.05
-		p.Icon(m.Glyph, ui.Rect{X: m.x - g/2, Y: m.y - g/2, W: g, H: g}, t.Text.Alpha(0.78))
+	if m.Initial != "" {
+		span := ui.Span{Text: m.Initial, Size: r * 0.95, Weight: 600, Color: t.Text.Alpha(0.72)}
+		w, h := p.MeasureText(0, span)
+		p.RichText(m.x-w/2, m.y-h/2, 0, span)
 	}
 	// One mark at most: a waiting dot in warning, or a done tick.
 	mark := r * 0.42

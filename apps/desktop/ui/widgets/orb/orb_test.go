@@ -28,7 +28,7 @@ func TestFigureSnapshots(t *testing.T) {
 	if dir == "" {
 		t.Skip("ORB_SNAPSHOT not set")
 	}
-	moons := []Moon{{Key: "a", Working: true}, {Key: "b", Waiting: true}, {Key: "c", Done: true}}
+	moons := []Moon{{Key: "a", Initial: "C", Working: true}, {Key: "b", Initial: "X", Waiting: true}, {Key: "c", Initial: "Cu", Done: true}}
 	for _, tc := range []struct {
 		name  string
 		phase domain.VoicePhase

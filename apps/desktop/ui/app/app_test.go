@@ -1,0 +1,77 @@
+package app
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"orb.local/core/application"
+	"orb.local/desktop/ui/shared/runtime"
+	"orb.local/desktop/ui/shared/runtime/preview"
+)
+
+func newApp(lang application.Language, path string) (*App, *preview.Orb) {
+	orb := preview.New(lang, false)
+	orb.Static = true
+	return New(runtime.New(orb), path), orb
+}
+
+// TestPagesBuild walks every page in both languages and both appearances.
+func TestPagesBuild(t *testing.T) {
+	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
+		a, _ := newApp(lang, "/")
+		tt := ui.NewTester(a.View, 1280, 800)
+		for _, p := range []string{"/", "/session/s-codex", "/session/s-cursor", "/session/missing", "/skills", "/triggers", "/memory", "/settings"} {
+			a.Navigate(p)
+			tt.Advance(time.Second)
+			tt.Frame()
+		}
+	}
+}
+
+// TestSnapshots writes the main window's pages to ORB_SNAPSHOT when set.
+func TestSnapshots(t *testing.T) {
+	dir := os.Getenv("ORB_SNAPSHOT")
+	if dir == "" {
+		t.Skip("ORB_SNAPSHOT not set")
+	}
+	pages := []struct {
+		name, path string
+		lang       application.Language
+		dark       bool
+	}{
+		{"home", "/", application.English, false},
+		{"home-dark", "/", application.English, true},
+		{"home-zh", "/", application.SimplifiedChinese, false},
+		{"session", "/session/s-codex", application.English, false},
+		{"session-review", "/session/s-cursor", application.English, false},
+		{"skills", "/skills", application.English, false},
+		{"triggers", "/triggers", application.English, false},
+		{"memory", "/memory", application.SimplifiedChinese, false},
+		{"settings", "/settings", application.English, false},
+	}
+	only := os.Getenv("ORB_SNAPSHOT_ONLY")
+	for _, p := range pages {
+		if only != "" && only != p.name {
+			continue
+		}
+		a, _ := newApp(p.lang, p.path)
+		tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{Dark: p.dark})
+		tt.SetScale(1)
+		for i := 0; i < 8; i++ {
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+		}
+		f, err := os.Create(filepath.Join(dir, "app-"+p.name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+}

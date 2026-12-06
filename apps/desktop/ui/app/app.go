@@ -1,0 +1,120 @@
+// Package app is the root of Orb's main window: the sidebar beside the page
+// the router shows.
+package app
+
+import (
+	"strings"
+
+	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
+	"github.com/egoist/mygo/ui"
+	"orb.local/core/domain"
+	"orb.local/desktop/ui/features/newtask"
+	"orb.local/desktop/ui/pages/home"
+	"orb.local/desktop/ui/pages/memory"
+	"orb.local/desktop/ui/pages/session"
+	"orb.local/desktop/ui/pages/settings"
+	"orb.local/desktop/ui/pages/skills"
+	"orb.local/desktop/ui/pages/triggers"
+	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/runtime"
+	"orb.local/desktop/ui/shared/theme"
+	"orb.local/desktop/ui/widgets/sidebar"
+)
+
+// App is the main window's state.
+type App struct {
+	Store    *runtime.Store
+	Router   *ui.Router
+	sidebar  sidebar.State
+	home     home.State
+	sessions map[domain.SessionID]*session.State
+	skills   skills.State
+	settings settings.State
+	newTask  newtask.State
+}
+
+// New makes the main window's state, showing path first.
+func New(store *runtime.Store, path string) *App {
+	if path == "" {
+		path = "/"
+	}
+	r := ui.NewRouter(path)
+	r.Animation = &theme.Page
+	return &App{Store: store, Router: r, sessions: map[domain.SessionID]*session.State{}}
+}
+
+// Navigate shows a page.
+func (a *App) Navigate(path string) {
+	if a.Router.Path() == path {
+		return
+	}
+	a.Router.Push(path)
+}
+
+// OpenSession shows a session's page.
+func (a *App) OpenSession(id domain.SessionID) { a.Navigate("/session/" + string(id)) }
+
+// View builds the window.
+func (a *App) View(c *ui.Context) {
+	t := theme.Apply(c)
+	store := a.Store
+	cat := store.Copy()
+	ui.Row(c).Lang(langTag(cat)).Fill().AlignItems(ui.Stretch).Background(t.Canvas).TextColor(t.Text).Children(func() {
+		sidebar.Render(c, t, store, &a.sidebar, sidebar.Props{
+			Path:     a.Router.Path(),
+			Navigate: a.Navigate,
+			NewTask:  func(id domain.AgentID) { a.newTask.Show(store, id) },
+		})
+		ui.Box(c).Width(1).FillHeight().Background(t.Border)
+		ui.Column(c).Grow(1).FillHeight().Children(func() {
+			a.Router.View(c, func(r *ui.Route) {
+				switch {
+				case r.Match("/"):
+					r.Title(cat.Text(copy.AppName))
+					home.Render(c, t, store, &a.home, home.Props{OpenSession: a.OpenSession, Navigate: a.Navigate})
+				case r.Match("/session/{id}"):
+					id := domain.SessionID(r.Param("id"))
+					st := a.sessions[id]
+					if st == nil {
+						st = &session.State{}
+						a.sessions[id] = st
+					}
+					r.Title(sessionTitle(store, id))
+					session.Render(c, t, store, id, st)
+				case r.Match("/skills"):
+					r.Title(cat.Text(copy.SkillsTitle))
+					skills.Render(c, t, store, &a.skills)
+				case r.Match("/triggers"):
+					r.Title(cat.Text(copy.TriggersTitle))
+					triggers.Render(c, t, store)
+				case r.Match("/memory"):
+					r.Title(cat.Text(copy.MemoryTitle))
+					memory.Render(c, t, store)
+				case r.Match("/settings"):
+					r.Title(cat.Text(copy.SettingsTitle))
+					settings.Render(c, t, store, &a.settings)
+				default:
+					home.Render(c, t, store, &a.home, home.Props{OpenSession: a.OpenSession, Navigate: a.Navigate})
+				}
+			})
+		})
+	})
+	newtask.Render(c, t, store, &a.newTask, a.OpenSession)
+	sunbeam.Toasts(c, cat.Text(copy.Close))
+}
+
+func sessionTitle(store *runtime.Store, id domain.SessionID) string {
+	for _, s := range store.State.Sessions {
+		if s.ID == id {
+			return s.Title
+		}
+	}
+	return ""
+}
+
+func langTag(cat copy.Catalog) string {
+	if strings.HasPrefix(string(cat.Lang), "zh") {
+		return "zh-Hans"
+	}
+	return "en"
+}
