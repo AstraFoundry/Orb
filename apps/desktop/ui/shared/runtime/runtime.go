@@ -18,6 +18,10 @@ type Store struct {
 	Orb   application.Orb
 	State application.State
 
+	// Dispatch runs a function on the main thread without waiting for it;
+	// tests replace it to run without an app loop.
+	Dispatch func(func())
+
 	mu      sync.Mutex
 	windows []func()
 	pending bool
@@ -25,7 +29,7 @@ type Store struct {
 
 // New wraps a facade and takes its first snapshot.
 func New(orb application.Orb) *Store {
-	s := &Store{Orb: orb, State: orb.Snapshot()}
+	s := &Store{Orb: orb, State: orb.Snapshot(), Dispatch: func(fn func()) { go mygo.RunOnMain(fn) }}
 	orb.Subscribe(s.changed)
 	return s
 }
@@ -46,7 +50,7 @@ func (s *Store) changed() {
 	}
 	s.pending = true
 	s.mu.Unlock()
-	mygo.RunOnMain(s.refresh)
+	s.Dispatch(s.refresh)
 }
 
 func (s *Store) refresh() {

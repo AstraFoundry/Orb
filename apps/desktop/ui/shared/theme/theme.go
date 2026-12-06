@@ -29,6 +29,7 @@ const (
 // the system face stands in where they are not installed.
 const (
 	DisplayFont = "Fraunces"
+	TextFont    = "IBM Plex Sans"
 	MonoFont    = "JetBrains Mono"
 )
 
@@ -141,10 +142,12 @@ func Resolve(c *ui.Context) Tokens {
 	return t
 }
 
-// Apply themes the window with Sunbeam and returns the tokens. Call it first
-// in every root view.
+// Apply themes the window with Sunbeam in IBM Plex Sans and returns the
+// tokens. Call it first in every root view.
 func Apply(c *ui.Context) Tokens {
-	sunbeam.Use(c)
+	th := sunbeam.Theme(c.Theme().Dark)
+	th.Font = TextFont
+	c.SetTheme(th)
 	return Resolve(c)
 }
 

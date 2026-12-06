@@ -10,16 +10,21 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/desktop/ui/shared/runtime"
+	"orb.local/desktop/ui/shared/typography"
 	"orb.local/desktop/ui/shared/runtime/preview"
 )
 
 func newApp(lang application.Language, path string) (*App, *preview.Orb) {
 	orb := preview.New(lang, false)
 	orb.Static = true
-	return New(runtime.New(orb), path), orb
+	store := runtime.New(orb)
+	store.Dispatch = func(fn func()) {}
+	return New(store, path), orb
 }
 
 // TestPagesBuild walks every page in both languages and both appearances.
+func init() { typography.Register() }
+
 func TestPagesBuild(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		a, _ := newApp(lang, "/")
