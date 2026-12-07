@@ -31,11 +31,8 @@ func TestFeedOf(t *testing.T) {
 	if lead.ID != "p-upload-race" || lead.Rank != "blocking" || lead.GoalTitle == "" || lead.Branch == "" || lead.Why == "" {
 		t.Errorf("lead post %+v", lead)
 	}
-	if len(lead.Agents) == 0 {
-		t.Error("lead post has no agents")
-	}
 	g := f.Goals[0]
-	if g.ID != "g-upload-race" || len(g.Sessions) == 0 || g.Progress == "" || g.Derived {
+	if g.ID != "g-upload-race" || len(g.Tasks) < 2 || g.Progress == "" || g.Now == "" || len(g.Requests) == 0 {
 		t.Errorf("lead goal %+v", g)
 	}
 	data, err := json.Marshal(f)
@@ -49,16 +46,15 @@ func TestFeedOf(t *testing.T) {
 
 func TestContextOf(t *testing.T) {
 	ctx := ContextOf(previewStore(t))
-	if len(ctx.Mentions) != len(mentionable) || len(ctx.Sessions) == 0 {
+	b, ok := ctx.Branches["s-codex"]
+	if !ok || b.GoalID != "g-upload-race" || b.Task == "" {
 		t.Fatalf("context %+v", ctx)
 	}
-	for _, id := range []string{"claude", "codex", "cursor"} {
-		m, ok := ctx.Marks[id]
-		if !ok || !strings.HasPrefix(m.Src, "data:image/svg+xml;base64,") {
-			t.Errorf("mark %s: %+v", id, m)
-		}
+	data, err := json.Marshal(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !ctx.Marks["claude"].Color || ctx.Marks["cursor"].Color {
-		t.Error("claude's mark keeps its colors; cursor's takes the ink")
+	if strings.Contains(string(data), "agent") {
+		t.Errorf("the shell context names an agent: %s", data)
 	}
 }

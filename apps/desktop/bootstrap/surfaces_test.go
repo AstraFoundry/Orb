@@ -35,16 +35,22 @@ func liveFixture(t *testing.T) (*liveSurfaces, *orbd.Store, func() []string) {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
-	var mentions []string
+	var replies []string
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	server := httptest.NewServer(&orbd.Server{Store: store, Token: testToken, Context: ctx,
-		OnReply: func(_ context.Context, _ orbd.Target, text, agent string) error {
+		// Every reply reaches Orb; record which were review requests, and
+		// fail one that asks for it, as an unreachable runtime would.
+		OnReply: func(ctx context.Context, _ orbd.Target, text, _ string) error {
 			mu.Lock()
 			defer mu.Unlock()
-			mentions = append(mentions, agent)
-			if agent == "gemini" {
-				return errors.New("gemini is signed out")
+			kind := "reply"
+			if info, ok := orbd.ReplyInfoFromContext(ctx); ok && info.Review {
+				kind = "review"
+			}
+			replies = append(replies, kind)
+			if strings.Contains(text, "unreachable") {
+				return errors.New("orb is unreachable")
 			}
 			return nil
 		}})
@@ -61,12 +67,12 @@ func liveFixture(t *testing.T) (*liveSurfaces, *orbd.Store, func() []string) {
 	return client, store, func() []string {
 		mu.Lock()
 		defer mu.Unlock()
-		return append([]string(nil), mentions...)
+		return append([]string(nil), replies...)
 	}
 }
 
 func TestLiveSurfacesReadAndWrite(t *testing.T) {
-	client, _, mentions := liveFixture(t)
+	client, _, replies := liveFixture(t)
 	snap, err := runtime.LoadSurfaces(client)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +87,7 @@ func TestLiveSurfacesReadAndWrite(t *testing.T) {
 	if err := client.PostComment(surface.Post, "p-1", "@codex please rerun", "", "headline", "Checks"); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.AskReview(surface.Post, "p-1", "", "@gemini review this"); !errors.Is(err, runtime.ErrNotDelivered) {
+	if err := client.AskReview(surface.Post, "p-1", "", "review this while Orb is unreachable"); !errors.Is(err, runtime.ErrNotDelivered) {
 		t.Fatalf("undelivered review: %v", err)
 	}
 	if err := client.PostAnswer(surface.Post, "p-1", "next", "review"); err != nil {
@@ -100,8 +106,8 @@ func TestLiveSurfacesReadAndWrite(t *testing.T) {
 	if a := d.Answers["next"]; a.Value != "review" {
 		t.Errorf("answer %+v", a)
 	}
-	if got := mentions(); len(got) != 3 || got[0] != "codex" || got[1] != "gemini" || got[2] != "" {
-		t.Errorf("dispatched to %q", got)
+	if got := replies(); len(got) != 3 || got[0] != "reply" || got[1] != "review" || got[2] != "reply" {
+		t.Errorf("handed to Orb as %q", got)
 	}
 
 	if err := client.SetDelivery("p-1", true, false); err != nil {

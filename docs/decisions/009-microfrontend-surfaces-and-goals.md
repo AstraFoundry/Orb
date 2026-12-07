@@ -10,6 +10,7 @@ Accepted
 
 - Partially amends [ADR 001](001-native-mygo-app.md) (permitting MyGo's native `*mygo.WebView` exclusively for Goal and Feed canvases instead of banning all webviews).
 - Extends [ADR 004](004-operational-feed-and-attention-policy.md) and [ADR 007](007-voice-first-superagent-harness.md).
+- Amended by [ADR 010](010-superagent-owned-goals.md): only the superagent opens and dispatches goals, goals hold branch tasks, and human replies route to Orb rather than to an `@Agent`.
 - Implementation status: `*mygo.WebView`, `ui.WebView`, and `mygo.NewEvent` are already present in `apps/desktop`'s `github.com/egoist/mygo` (`v0.8.3`) dependency, and `apps/orbd` already serves loopback HTTP/WebSocket control (`apps/orbd/internal/server`). The `Goal` hierarchy, `WorktreeManager`, `packages/core/surface`, `orb-check`, local Surface HTTP/WS + MCP server, and desktop micro-frontend integration are **planned for M1–M2**.
 
 ## Context

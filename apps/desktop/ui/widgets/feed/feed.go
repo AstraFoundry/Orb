@@ -1,5 +1,5 @@
 // Package feed is Home's column of what came up while the user was
-// elsewhere: posts from the agents and Orb, blocking first, and the feed
+// elsewhere: Orb's posts, blocking first, and the feed
 // items no post covers yet. Each card is a headline and why it matters,
 // with the decisions it waits on; the feed page has the rest.
 package feed
@@ -7,7 +7,7 @@ package feed
 import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
-	"orb.local/desktop/ui/entities/agent"
+	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/entities/post"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -18,8 +18,7 @@ import (
 
 // Props wire the feed to navigation.
 type Props struct {
-	OpenSession func(id domain.SessionID)
-	Navigate    func(path string)
+	Navigate func(path string)
 }
 
 // Render draws the feed column.
@@ -83,7 +82,6 @@ func kindIcon(k domain.FeedKind) *ui.SVG {
 // view is what a card shows, from a post or a bare feed item.
 type view struct {
 	headline, why, source string
-	agents                []domain.AgentID
 	icon                  *ui.SVG
 	comments              int
 	open                  func()
@@ -93,7 +91,7 @@ type view struct {
 func cardView(store *runtime.Store, cat copy.Catalog, fc runtime.FeedCard, props Props) view {
 	if fc.IsPost() {
 		p := fc.Post
-		v := view{headline: p.Headline, agents: store.PostAgents(p), open: func() { props.Navigate("/feed/" + p.ID) }}
+		v := view{headline: p.Headline, open: func() { props.Navigate("/feed/" + p.ID) }}
 		key, icon := post.Kind(p.PostKind)
 		v.source, v.icon = cat.Text(key), icon
 		if d, ok := store.Detail(p.SurfaceTarget); ok {
@@ -107,9 +105,13 @@ func cardView(store *runtime.Store, cat copy.Catalog, fc runtime.FeedCard, props
 	it := fc.Item
 	v := view{headline: it.Title, why: kit.Plain(it.Body), source: it.Source, icon: kindIcon(it.Kind),
 		dismiss: func() { store.Orb.Dismiss(it.ID) }}
-	if ag, ok := agentOf(store, it.SessionID); ok {
-		v.agents = []domain.AgentID{ag}
-		v.open = func() { props.OpenSession(it.SessionID) }
+	if it.SessionID != "" {
+		// Work Orb handed off: name the goal it serves, never the agent.
+		v.source = cat.Text(copy.AppName)
+		if g, _, ok := store.GoalOfSession(it.SessionID); ok {
+			v.source, v.icon = g.Title, icons.Target
+			v.open = func() { props.Navigate(goal.Path(g)) }
+		}
 	}
 	return v
 }
@@ -129,11 +131,7 @@ func card(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 			if fc.Rank == domain.FeedBlocking {
 				kit.Dot(c, rank, 6)
 			}
-			if len(v.agents) > 0 {
-				agent.Mark(v.agents[0]).Element(c, 14, t.Text)
-			} else {
-				ui.Icon(c, v.icon).Size(14, 14).TextColor(t.Muted)
-			}
+			ui.Icon(c, v.icon).Size(14, 14).TextColor(t.Muted)
 			ui.Text(c, v.source).FontSize(theme.Caption).TextColor(t.Muted).SingleLine().Ellipsis("…").Grow(1)
 			if v.dismiss != nil && box.Hovered() {
 				kit.Ghost(c, t, icons.X, cat.Text(copy.FeedDismiss)).Size(22, 22).OnClick(v.dismiss)
@@ -151,7 +149,12 @@ func card(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 		ui.Row(c).Gap(6).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 			for _, a := range fc.Actions {
 				a := a
-				action(c.Key(string(a.Item)+"/"+a.Action.ID), t, a).OnClick(func() { _ = store.Orb.Act(a.Item, a.Action.ID) })
+				action(c.Key(string(a.Item)+"/"+a.Action.ID), t, a).OnClick(func() {
+					_ = store.Orb.Act(a.Item, a.Action.ID)
+					if a.Action.Kind == domain.FeedOpenSession && v.open != nil {
+						v.open()
+					}
+				})
 			}
 			ui.Box(c).Grow(1)
 			if v.comments > 0 {
@@ -196,16 +199,4 @@ func action(c *ui.Context, t theme.Tokens, a runtime.FeedCardAction) ui.Element 
 	return e.Children(func() {
 		ui.Text(c, a.Action.Label).FontSize(theme.Body).FontWeight(500).SingleLine()
 	})
-}
-
-func agentOf(store *runtime.Store, id domain.SessionID) (domain.AgentID, bool) {
-	if id == "" {
-		return "", false
-	}
-	for _, s := range store.State.Sessions {
-		if s.ID == id {
-			return s.AgentID, true
-		}
-	}
-	return "", false
 }

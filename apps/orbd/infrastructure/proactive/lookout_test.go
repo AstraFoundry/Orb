@@ -60,7 +60,18 @@ func TestDaemonLookoutSourceUsesPersistedEvidence(t *testing.T) {
 	if err := os.WriteFile(mutedPath, []byte(`<goal status="needs-you" muted="true"><headline>Release checks</headline></goal>`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, session := range []domain.SessionID{"build", "review", "done", "archived", "muted", "standalone"} {
+	book := surface.NewGoalBook(surfaces, nil)
+	opened, err := book.Open(t.Context(), "local", "Branch blocked", "A branch is waiting on you.", "need a decision")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(t.Context(), "local", domain.GoalTask{
+		ID: "branch-wait", GoalID: opened.ID, Title: "Decide the release", Status: domain.GoalTaskNeedsYou,
+		SessionID: "branch-sess", Activity: "Which release?",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range []domain.SessionID{"build", "review", "done", "archived", "muted", "standalone", "branch-sess"} {
 		if err := timeline.Legacy().SaveSession(domain.Session{ID: session, Status: domain.SessionFailed}); err != nil {
 			t.Fatal(err)
 		}
@@ -103,10 +114,11 @@ func TestDaemonLookoutSourceUsesPersistedEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]domain.EvidenceRef{
-		"lookout:goal:review":  {GoalID: "review", SessionID: "review", EntryStart: 9, EntryEnd: 9},
-		"lookout:task:failed":  {GoalID: "release", SessionID: "build", EntryStart: 9, EntryEnd: 9},
-		"lookout:task:blocked": {SessionID: "standalone", EntryStart: 9, EntryEnd: 9},
-		"lookout:trigger:ci":   {GoalID: "release", SessionID: "build", EntryStart: 9, EntryEnd: 9},
+		"lookout:goal:review":               {GoalID: "review", SessionID: "review", EntryStart: 9, EntryEnd: 9},
+		"lookout:goal:" + string(opened.ID): {GoalID: opened.ID, SessionID: "branch-sess", EntryStart: 9, EntryEnd: 9},
+		"lookout:task:failed":               {GoalID: "release", SessionID: "build", EntryStart: 9, EntryEnd: 9},
+		"lookout:task:blocked":              {SessionID: "standalone", EntryStart: 9, EntryEnd: 9},
+		"lookout:trigger:ci":                {GoalID: "release", SessionID: "build", EntryStart: 9, EntryEnd: 9},
 	}
 	for _, observation := range got {
 		ref, exists := want[observation.TopicKey]

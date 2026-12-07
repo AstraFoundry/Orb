@@ -30,6 +30,7 @@ type entry struct {
 	comments surface.CommentState
 	answers  surface.Answers
 	sessions *runtime.GoalSessionsState
+	tasks    *runtime.GoalTasksState
 	worktree *runtime.GoalWorktreeState
 	delivery *runtime.PostDeliveryState
 }
@@ -49,13 +50,54 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 	}
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 
+	// Orb opened each goal, folded the user's requests in and split the
+	// work into branches; the agents behind them stay out of sight.
 	s.add(pick(goalUploadEN, goalUploadZH), ago(40*time.Second), func(e *entry) {
-		e.sessions = &runtime.GoalSessionsState{SessionIDs: []domain.SessionID{"s-codex", "s-cursor"}}
+		const g = "g-upload-race"
+		e.sessions = &runtime.GoalSessionsState{SessionIDs: []domain.SessionID{"s-codex"}}
 		e.worktree = &runtime.GoalWorktreeState{Path: "~/code/orb/.worktrees/upload-race-a1b2", Branch: "orb/upload-race-a1b2"}
+		e.tasks = &runtime.GoalTasksState{
+			Tasks: []domain.GoalTask{
+				{ID: "t-repro", GoalID: g, Title: pick("Reproduce the failure", "复现失败"), Status: domain.GoalTaskDone,
+					Outcome:   pick("Fails 11 of 200 runs locally with -count=200.", "本地用 -count=200 跑 200 次，失败 11 次。"),
+					CreatedAt: ago(6 * time.Minute), UpdatedAt: ago(5 * time.Minute)},
+				{ID: "t-fix", GoalID: g, Title: pick("Guard the double close in the retry loop", "修复重试循环里的重复关闭"), Status: domain.GoalTaskNeedsYou,
+					Activity: pick("Wants to run the upload tests", "想运行上传测试"),
+					AgentID:  "codex", SessionID: "s-codex", Branch: "orb/upload-race-a1b2",
+					CreatedAt: ago(5 * time.Minute), UpdatedAt: ago(40 * time.Second)},
+				{ID: "t-regress", GoalID: g, ParentID: "t-fix", Title: pick("Add a regression test for the double close", "为重复关闭加回归测试"),
+					Status: domain.GoalTaskQueued, DependsOn: []domain.GoalTaskID{"t-fix"},
+					CreatedAt: ago(2 * time.Minute), UpdatedAt: ago(2 * time.Minute)},
+				{ID: "t-review", GoalID: g, Title: pick("Review the fix", "评审修复"), Status: domain.GoalTaskDone,
+					Outcome:   pick("The guard is right; errgroup would work too, but this is the smaller change.", "这个保护是对的；errgroup 也行，但这个改动更小。"),
+					CreatedAt: ago(3 * time.Minute), UpdatedAt: ago(80 * time.Second)},
+			},
+			Requests: []domain.GoalRequest{
+				{Text: pick("The upload test fails about one run in five on CI. Find out why and fix it.", "上传测试在 CI 上大概五次失败一次。找出原因并修好。"), At: ago(6 * time.Minute)},
+				{Text: pick("Can we also add a regression test for the double close?", "能不能顺便加一个重复关闭的回归测试？"), At: ago(2 * time.Minute)},
+			},
+		}
 	})
 	s.add(pick(goalDarkEN, goalDarkZH), ago(5*time.Second), func(e *entry) {
+		const g = "g-dark-mode"
 		e.sessions = &runtime.GoalSessionsState{SessionIDs: []domain.SessionID{"s-claude"}}
 		e.worktree = &runtime.GoalWorktreeState{Path: "~/code/arion", Branch: "arion/dark-mode"}
+		e.tasks = &runtime.GoalTasksState{
+			Tasks: []domain.GoalTask{
+				{ID: "t-tokens", GoalID: g, Title: pick("Map the settings colors to Sunbeam tokens", "把设置页颜色换成 Sunbeam token"), Status: domain.GoalTaskDone,
+					Outcome:   pick("No new colors; every view reads semantic tokens.", "没有新颜色，所有视图都读语义 token。"),
+					CreatedAt: ago(3 * time.Minute), UpdatedAt: ago(2 * time.Minute)},
+				{ID: "t-switch", GoalID: g, Title: pick("Add the appearance switch", "加上外观开关"), Status: domain.GoalTaskRunning,
+					Activity: pick("Editing ui/pages/settings/general.go", "正在编辑 ui/pages/settings/general.go"),
+					AgentID:  "claude", SessionID: "s-claude", Branch: "arion/dark-mode",
+					CreatedAt: ago(2 * time.Minute), UpdatedAt: ago(5 * time.Second)},
+				{ID: "t-shots", GoalID: g, Title: pick("Check light and dark snapshots", "检查浅色和深色截图"), Status: domain.GoalTaskQueued,
+					DependsOn: []domain.GoalTaskID{"t-switch"}, CreatedAt: ago(2 * time.Minute), UpdatedAt: ago(2 * time.Minute)},
+			},
+			Requests: []domain.GoalRequest{
+				{Text: pick("Add a dark mode switch to the settings window, following Sunbeam.", "在设置窗口加一个深色模式开关，遵循 Sunbeam。"), At: ago(3 * time.Minute)},
+			},
+		}
 	})
 
 	s.add(pick(postUploadEN, postUploadZH), ago(3*time.Minute), func(e *entry) {
@@ -153,7 +195,7 @@ func (s *Surfaces) list(kind surface.Kind) []runtime.SurfaceSummary {
 // the mutable state. Callers hold s.mu.
 func (e *entry) detail() runtime.SurfaceDetail {
 	d := runtime.SurfaceDetail{SurfaceSummary: e.summary, Document: e.doc, Answers: maps.Clone(e.answers),
-		Sessions: e.sessions, Worktree: e.worktree, Delivery: e.delivery}
+		Sessions: e.sessions, Tasks: e.tasks, Worktree: e.worktree, Delivery: e.delivery}
 	d.Comments = e.comments.ReadComments(0)
 	for _, t := range d.Comments.Threads {
 		for _, c := range t.Comments {

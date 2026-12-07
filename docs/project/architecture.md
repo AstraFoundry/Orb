@@ -56,7 +56,7 @@ The Go workspace (`go.work`) contains three modules:
      - `bootstrap`: connects to `orbd` (auto-launching it when absent) via `infrastructure/orbclient`, handles host actions (`screen.snapshot`, `notification.show`), installs the menu bar item, and registers `Alt+Space`.
      - `infrastructure/audio`: macOS `VoiceProcessingIO` capture/playback with OS-level acoustic echo cancellation.
      - `infrastructure/orbclient`: implements `application.Orb` over `packages/core/protocol`.
-     - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a goal-first sidebar, a `340px` feed rail, linear session turns, and the `/feed` master-detail page. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
+     - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a goal-first sidebar whose goals unfold into branch tasks, a `340px` feed rail, and the `/feed` master-detail page. There is no session page: the user talks to Orb, never to a sub-agent. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
      - Feed web shell: the `/feed` page hosts one `*mygo.WebView` showing the embedded shell (`ui/pages/feed/shell`, served by `mygo.SetFrontend`). The shell reaches Orb only through the bound `FeedBridge` (`bootstrap/feed.go`). That bridge calls orbd's `/surface` routes from Go (`bootstrap/surfaces.go`: loopback `net/http` with the daemon token as a Bearer header, `coder/websocket` on `/surface/ws`) and pushes `theme:sync`, `feed:focus`, `surface:update` and `context:sync` events. Native MyGo keeps audio, the GPU Orb, moons, the sidebar and overlays. Under `ORB_PREVIEW=1` the bridge uses the preview's in-memory goals and posts.
 
 ## Realtime voice policy and turn arbitration
@@ -125,7 +125,7 @@ apps/orbd (infrastructure/surface)
 ```
 
 1. **MyGo `*mygo.WebView` + `orbd` local Surface HTTP/WS:**
-   - The Orb-maintained Shell renders the `Action Dock`, Bloomberg Master-Detail / 2-column Gallery layouts, Post Detail & Comments (`depth=1` hard cap; agent comments never auto-trigger another agent), `@Agent` autocomplete, and Sunbeam light/dark tokens.
+   - The Orb-maintained Shell renders the `Action Dock`, Bloomberg Master-Detail / 2-column Gallery layouts, Post Detail & Comments (`depth=1` hard cap; agent comments never auto-trigger another agent), goal branches, and Sunbeam light/dark tokens. Replies go to Orb only; there is no `@Agent` routing ([ADR 010](../decisions/010-superagent-owned-goals.md)).
    - Custom interactive tools (for example, benchmark tuners or interactive visual inspections) live as single-file HTML assets in `assets/` and mount via `<dynamic src="assets/...">` inside `<iframe sandbox="allow-scripts">` receiving `window.orbProps`, with cookies, storage, external scripts, and arbitrary network access disabled and interactive state preserved across hot updates.
 2. **Contract-first LiteXML + `orb-check` + server-owned `.state/`:**
    - `packages/core/surface` (stdlib-only) defines the declarative LiteXML schema (`<post>`, `<goal>`, `<headline>`, `<why>`, `<takeaways>`, `<diff>`, `<chart>`, `<section>`, `<evidence>`, `<ask>`, `<dynamic>`) and `orb-check`.
@@ -162,7 +162,7 @@ Default location: `~/Library/Application Support/Orb` (overridden by `ORB_DATA_D
 ├── skills/               # Orb-authored skills (<id>/skill.json and runnable scripts)
 ├── models/               # On-device speech models (dev falls back to workspace/sibling model paths)
 ├── surfaces/
-│   ├── goals/<goal-id>/  # goal.xml, assets/, server-owned .state/{sessions,worktree,comments,answers}.json
+│   ├── goals/<goal-id>/  # goal.xml, assets/, server-owned .state/{tasks,sessions,worktree,comments,answers}.json
 │   └── feed/<post-id>/   # post.xml, assets/, server-owned .state/{comments,answers,delivery}.json
 └── orbd.log              # Daemon log plus local endpoint discovery/lock files (orbd.json, 0600)
 ```

@@ -1,7 +1,6 @@
 // Package sidebar is the window's flat left column: Orb itself and its feed,
-// the goals the agents work toward with their sessions folded under them,
-// the sessions that belong to no goal, and the pages for skills, triggers,
-// memory and settings.
+// the goals Orb works toward with their branch tasks folded under them, and
+// the pages for skills, triggers, memory and settings.
 package sidebar
 
 import (
@@ -9,9 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
-	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
-	"orb.local/desktop/ui/entities/session"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -19,12 +16,12 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
-// perGroup is how many goals or loose sessions show before "Show more".
+// perGroup is how many goals show before "Show more".
 const perGroup = 6
 
 // State is the sidebar's own state, kept by the app.
 type State struct {
-	// open holds the goals whose sessions are unfolded.
+	// open holds the goals whose branches are unfolded by choice.
 	open map[string]bool
 	more map[string]bool
 }
@@ -33,7 +30,6 @@ type State struct {
 type Props struct {
 	Path     string
 	Navigate func(path string)
-	NewTask  func(agent domain.AgentID)
 }
 
 // Render draws the sidebar.
@@ -45,7 +41,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 	state := store.State
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
-	goals, orphans := store.GoalGroups()
+	goals := store.Goals()
 
 	return ui.Column(c).Width(theme.SidebarWidth).FillHeight().Background(t.Sidebar).Children(func() {
 		ui.Box(c).Height(top).FillWidth().DragWindow()
@@ -54,10 +50,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			feedNav(c, t, cat, store.FeedBadge(), props)
 		})
 		ui.Scroll(c).Grow(1).PaddingX(10).PaddingY(14).Gap(14).Children(func() {
-			goalList(c, t, state.Agents, goals, cat, st, props)
-			if len(orphans) > 0 {
-				loose(c, t, orphans, cat, st, props)
-			}
+			goalList(c, t, goals, cat, st, props)
 		})
 		ui.Column(c).PaddingX(10).PaddingY(10).Gap(2).Children(func() {
 			nav(c, t, icons.WandSparkles, cat.Text(copy.NavSkills), "/skills", props, count(len(state.Skills)))
@@ -164,31 +157,13 @@ func pick[T any](cond bool, a, b T) T {
 	return b
 }
 
-// goalList is the goals, most urgent first, under a heading that carries
-// the ready agents' marks, each one click from a new task.
-func goalList(c *ui.Context, t theme.Tokens, agents []domain.Agent, goals []runtime.GoalSummary, cat copy.Catalog, st *State, props Props) {
-	ui.Row(c).Height(28).PaddingX(8).Gap(2).AlignItems(ui.Center).Children(func() {
-		kit.SectionTitle(c, t, cat.Text(copy.NavGoals)).Grow(1)
-		for _, a := range agents {
-			if a.Availability != domain.AgentReady || !a.Enabled {
-				continue
-			}
-			a := a
-			label := cat.Text(copy.NavNewTask) + " · " + a.Name
-			e := ui.ButtonBase(c.Key(a.ID)).Size(24, 24).Radius(7).Center().Cursor(ui.CursorPointer).Label(label).Tooltip(label).
-				OnClick(func() { props.NewTask(a.ID) }).Transition(kit.Enter)
-			if e.Hovered() {
-				e.Background(t.FlatFace)
-			}
-			if e.Pressed() {
-				e.Scale(0.94, 0.94)
-			}
-			ink := pick(e.Hovered(), t.Text, t.Muted)
-			e.Children(func() { agent.Mark(a.ID).Element(c, 14, ink) })
-		}
+// goalList is the goals, most urgent first.
+func goalList(c *ui.Context, t theme.Tokens, goals []runtime.GoalSummary, cat copy.Catalog, st *State, props Props) {
+	ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
+		kit.SectionTitle(c, t, cat.Text(copy.NavGoals))
 	})
 	if len(goals) == 0 {
-		ui.Text(c, cat.Text(copy.OnbHandsNone)).FontSize(theme.Caption).TextColor(t.Faint).PaddingX(8).LineHeight(1.5)
+		ui.Text(c, cat.Text(copy.GoalNone)).FontSize(theme.Caption).TextColor(t.Faint).PaddingX(8).LineHeight(1.5)
 		return
 	}
 	ui.Column(c).Gap(1).Children(func() {
@@ -197,7 +172,7 @@ func goalList(c *ui.Context, t theme.Tokens, agents []domain.Agent, goals []runt
 			limit = perGroup
 		}
 		for _, g := range goals[:limit] {
-			goalRow(c.Key(g.Key), t, agents, cat, g, st, props)
+			goalRow(c.Key(g.Key), t, cat, g, st, props)
 		}
 		if len(goals) > perGroup {
 			more(c, t, cat, st, "goals")
@@ -205,62 +180,44 @@ func goalList(c *ui.Context, t theme.Tokens, agents []domain.Agent, goals []runt
 	})
 }
 
-// goalRow is a goal's status mark, title and agents' marks; who works on it
-// and on which branch is in its tooltip. Clicking opens the goal and unfolds
-// its sessions; clicking it again while shown folds them.
-func goalRow(c *ui.Context, t theme.Tokens, agents []domain.Agent, cat copy.Catalog, g runtime.GoalSummary, st *State, props Props) {
+// goalRow is a goal's status mark, title and how many branches are done.
+// Clicking opens the goal and unfolds its branches; clicking it again while
+// shown folds them.
+func goalRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSummary, st *State, props Props) {
 	path := goal.Path(g)
-	selected := props.Path == path || strings.HasPrefix(props.Path, "/feed/goal/"+string(g.ID)) && g.ID != ""
-	foldable := len(g.Sessions) > 1 || len(g.Sessions) == 1 && path != "/session/"+string(g.Sessions[0].ID)
-	// Unfolded by choice, or by default while one of its sessions is shown.
+	selected := strings.HasPrefix(props.Path, path)
+	foldable := len(g.Tasks) > 0
+	// Unfolded by choice, or by default while the goal is shown.
 	open, chosen := st.open[g.Key]
 	if !chosen {
-		for _, s := range g.Sessions {
-			open = open || strings.HasPrefix(props.Path, "/session/"+string(s.ID))
-		}
+		open = selected
 	}
 	open = open && foldable
 	ui.Column(c).Gap(1).Transition(kit.Enter).Children(func() {
 		e := row(c, t, selected).Label(g.Title).OnClick(func() {
 			if foldable {
-				st.open[g.Key] = !open || props.Path != path
+				st.open[g.Key] = !open || !selected
 			}
 			props.Navigate(path)
 		})
-		if tip := goal.Tooltip(agents, g); tip != "" {
-			e.Tooltip(tip)
+		if now := goal.Now(cat, g); now != "" {
+			e.Tooltip(now)
 		}
 		e.Children(func() {
 			goal.Mark(c, t, g)
 			strong := g.Waiting() || g.Unread() > 0 || selected
 			ui.Text(c, g.Title).FontSize(theme.Body).FontWeight(pick(strong, 500, 400)).TextColor(pick(strong, t.Text, t.Muted)).
 				Grow(1).SingleLine().Ellipsis("…")
-			goal.Agents(c, t, g.Agents, 13)
+			if n := len(g.Tasks); n > 0 {
+				ui.Text(c, itoa(g.Done())+"/"+itoa(n)).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum").
+					Label(goal.Progress(cat, g))
+			}
 		})
 		if !open {
 			return
 		}
-		for _, s := range g.Sessions {
-			sessionRow(c.Key(s.ID), t, cat, s, 30, props)
-		}
-	})
-}
-
-// loose is the open sessions no goal claims.
-func loose(c *ui.Context, t theme.Tokens, sessions []domain.Session, cat copy.Catalog, st *State, props Props) {
-	ui.Column(c).Gap(1).Children(func() {
-		ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
-			kit.SectionTitle(c, t, cat.Text(copy.NavOther))
-		})
-		limit := len(sessions)
-		if !st.more["loose"] && limit > perGroup {
-			limit = perGroup
-		}
-		for _, s := range sessions[:limit] {
-			sessionRow(c.Key(s.ID), t, cat, s, 15, props)
-		}
-		if len(sessions) > perGroup {
-			more(c, t, cat, st, "loose")
+		for _, r := range g.TaskRows() {
+			taskRow(c.Key(r.Task.ID), t, cat, g, r, props)
 		}
 	})
 }
@@ -274,30 +231,35 @@ func more(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, key string
 	})
 }
 
-// sessionRow is a session's agent and title over what it is doing or did,
-// with how long ago it last moved.
-func sessionRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, s domain.Session, inset float32, props Props) {
-	path := "/session/" + string(s.ID)
-	selected := strings.HasPrefix(props.Path, path)
-	activity := session.Activity(s)
-	e := row(c, t, selected).Height(pick(activity != "", float32(46), 32)).PaddingStart(inset).AlignItems(ui.Start).Label(s.Title).
-		OnClick(func() { props.Navigate(path) }).Transition(kit.Enter)
+// taskRow is a branch of a goal: its mark and title over what it is doing,
+// or what it came to; branches of branches sit further in.
+func taskRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSummary, r runtime.TaskRow, props Props) {
+	task := r.Task
+	line := task.Activity
+	if task.Status == domain.GoalTaskNeedsYou || task.Status == domain.GoalTaskFailed {
+		line = cat.Text(goal.TaskWord(task.Status))
+		if task.Activity != "" {
+			line += " · " + task.Activity
+		}
+	}
+	if task.Status.Settled() {
+		line = ""
+	}
+	inset := float32(30 + 14*min(r.Depth, 3))
+	e := row(c, t, false).Height(pick(line != "", float32(44), 30)).PaddingStart(inset).AlignItems(ui.Start).Label(task.Title).
+		OnClick(func() { props.Navigate(goal.Path(g)) }).Transition(kit.Enter)
+	if task.Outcome != "" {
+		e.Tooltip(task.Outcome)
+	}
 	e.Children(func() {
-		ui.Box(c).Margin(pick(activity != "", float32(8), 9), 0, 0, 0).Children(func() { session.Mark(c, t, s) })
+		ui.Box(c).Margin(pick(line != "", float32(7), 8), 0, 0, 0).Children(func() { goal.TaskMark(c, t, task.Status) })
 		ui.Column(c).Grow(1).Gap(1).Justify(ui.Center).FillHeight().Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				strong := s.Unread > 0 || s.Status == domain.SessionWaiting || selected
-				agent.Mark(s.AgentID).Element(c, 12, pick(strong, t.Text, t.Muted)).AccessHidden(true)
-				ui.Text(c, s.Title).FontSize(theme.Body).FontWeight(pick(strong, 500, 400)).TextColor(pick(strong, t.Text, t.Muted)).
-					Grow(1).SingleLine().Ellipsis("…")
-				ui.Text(c, kit.Since(cat, s.UpdatedAt)).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum")
-			})
-			if activity != "" {
-				color := t.Faint
-				if s.Status == domain.SessionWaiting {
-					color = t.Muted
-				}
-				ui.Text(c, activity).FontSize(theme.Caption).TextColor(color).SingleLine().Ellipsis("…")
+			strong := task.Status == domain.GoalTaskNeedsYou || task.Status == domain.GoalTaskFailed
+			muted := task.Status.Settled()
+			ui.Text(c, task.Title).FontSize(theme.Body - 0.5).FontWeight(pick(strong, 500, 400)).
+				TextColor(pick(strong, t.Text, pick(muted, t.Faint, t.Muted))).SingleLine().Ellipsis("…")
+			if line != "" {
+				ui.Text(c, line).FontSize(theme.Caption).TextColor(pick(strong, t.Muted, t.Faint)).SingleLine().Ellipsis("…")
 			}
 		})
 	})

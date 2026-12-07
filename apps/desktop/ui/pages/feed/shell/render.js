@@ -36,7 +36,7 @@ function icon(name) {
 const INLINE = new Set(["b", "i", "u", "s", "code", "a", "br", "evidence"]);
 
 // Doc renders one detail. env carries what the document reaches outside
-// itself: copy, sessions, marks, and the bridge's actions.
+// itself: copy, evidence pills, and the bridge's actions.
 class Doc {
   constructor(detail, env) {
     this.d = detail;

@@ -14,6 +14,7 @@ Rules and component anatomies for `apps/desktop/ui`.
 State is communicated in words first, paired with a small colored mark. Never color a sentence red or orange to convey status.
 
 - **Agents (`entities/agent.Availability`):** `kit.Dot` in `Success` (ready), `Warning` (needs auth), `Danger` (broken), or `Faint` (probing/missing/unknown), next to the status word or `Problem` in `t.Muted`.
+- **Goals and branch tasks (`entities/goal.Mark` and `TaskMark`):** the same vocabulary, plus a dashed ring in `t.Muted` for a queued branch and a short `t.Faint` bar for a cancelled one. Words come from `goal.Status` and `goal.TaskWord`. No agent mark appears beside a goal or branch ([ADR 010](../decisions/010-superagent-owned-goals.md)).
 - **Sessions (`entities/session.Mark` and `Status`):**
   - Working / starting: animated turning ring in `t.Text` over `t.Border` track.
   - Waiting (permission): 8 DIP dot in `t.Warning`.
@@ -41,47 +42,39 @@ Each card is a flat `kit.Card` (14 DIP padding, `kit.Enter` transition):
 2. **Headline:** `Heading` weight 500, max 2 lines.
 3. **Why:** the post's `<why>` (or first takeaway), one line in `t.Muted`.
 4. **Actions and comments (optional):** pill buttons 28 DIP tall. A decision that waits on the user is in ink, since yellow is reserved for the Orb on Home: the primary action filled (`t.Text` on `t.Canvas`), the others outlined. Other actions use `t.FlatFace`. A comment count pill sits at the end, its tooltip the full count.
-5. **Click:** a post opens `/feed/{post}`; an item with a session opens `/session/{id}`.
+5. **Click:** a post opens `/feed/{post}`; an item about work Orb handed off opens the goal its branch serves, and names that goal as its source instead of the agent.
 
 ## Feed page anatomy (`ui/pages/feed`)
 
 A master-detail reader under the `Feed` title bar (blocking count with a `Warning` dot, ghost Refresh).
 
-- **Master list (340 DIP, `t.Sidebar`):** a Posts/Goals segmented switch; for posts, filter chips All / Blocking / Deliverables / Watch / Ideas. Rows carry a 3 DIP rank bar (`Warning` blocking, `t.Text` worth a look, `t.Border` quiet; for goals, the status color), the kind icon and word, a tabular time (full date in the tooltip), a 2-line headline, a 1-line why (goals: each agent's progress), agent marks with names in the tooltip, a comment count, and on hover ghost pin/mute buttons. Muted posts sink to the end and fade.
-- **Stage (640 DIP reading width):** kind, rank and goal pills (the goal pill opens the goal; its tooltip is the branch), pin/mute ghosts, the headline in Fraunces, agents and time, then the LiteXML document:
+- **Master list (340 DIP, `t.Sidebar`):** a Posts/Goals segmented switch; for posts, filter chips All / Blocking / Deliverables / Watch / Ideas. Rows carry a 3 DIP rank bar (`Warning` blocking, `t.Text` worth a look, `t.Border` quiet; for goals, the status color), the kind icon and word, a tabular time (full date in the tooltip), a 2-line headline, a 1-line why (goals: the branch that needs the user, or "2 of 5 done"), the post's goal, a comment count, and on hover ghost pin/mute buttons. Muted posts sink to the end and fade.
+- **Stage (640 DIP reading width):** kind, rank and goal pills (the goal pill opens the goal; its tooltip is the branch), pin/mute ghosts, the headline in Fraunces, progress (goals) and time, then the LiteXML document:
   - `why` as a bar-led strip, `takeaways` as a flat list, `section` with a `SectionTitle`, `p`/`ul`/`ol`, bordered `table`.
   - `codeblock` in a flat mono card with a copy ghost; `diff` as a stat pill (`+N`/`−N`, files, branch).
   - `chart` drawn from ChartSpec v1 (bar, line, area, pie, scatter) in ink and semantic colors, with values in the tooltip.
   - `mermaid` as a card with its source.
   - `details` as a disclosure; `steps` as a numbered list.
   - `ask` as option chips. The recommended option has a dot, with "Recommended" in its tooltip. Once answered, the chosen chip stays marked and the others stop taking clicks.
-  - `evidence` as pills, "session title · #entries", that open the session; the touched files are in the tooltip.
-- **Comments:** threads one level deep (Xiaohongshu style). A root comment shows avatar, author, role pill, time, the quoted passage (click to scroll to it), text, evidence and Reply; replies sit in a flat box indented under it. Agents comment as executor, reviewer or watcher.
-- **Composer:** reply/quote context, the field ("Comment, or @mention an agent"; typing `@` opens the agent picker for `@claude`, `@codex`, `@cursor`, `@gemini`), an ink send button once there is text, and an outlined **Ask review** pill. Its tooltip says agents only review when asked. Without a mention, Orb names a ready agent not already behind the post (`Store.ReviewRequest`).
-- **Failures:** a change that fails shows a toast: "That didn't go through", or "Saved, but the agent didn't get it" when orbd saved the comment but could not hand it to the agent.
+  - `evidence` as pills, "branch title · #entries", that open the goal the branch serves; the touched files are in the tooltip.
+  - A goal then lists its **Branches** (status mark, title, what it is doing or what it came to, its git branch; a branch's own branches indented under it, status word at the right) and **You asked** (the requests Orb folded into the goal, quoted, with when).
+- **Comments:** threads one level deep (Xiaohongshu style). A root comment shows avatar, author, role pill, time, the quoted passage (click to scroll to it), text, evidence and Reply; replies sit in a flat box indented under it. Work Orb handed off comments as executor, reviewer or watcher, authored "Orb · <branch title>" with Orb's own avatar; the agent behind it is never named.
+- **Composer:** reply/quote context, the field ("Reply to Orb"), an ink send button once there is text, and an outlined **Ask review** pill. Its tooltip says reviews only run when asked. Every reply and review request goes to Orb, which picks any reviewer; there is no `@mention` picker.
+- **Failures:** a change that fails shows a toast: "That didn't go through", or "Saved, but Orb didn't get it" when orbd saved the comment but could not hand it to Orb.
 
 ## Feed web shell (`ui/pages/feed/shell`)
 
 In the window, the feed page hosts one `*mygo.WebView` (`store.SurfaceView`) showing the embedded shell: plain HTML, CSS and JavaScript (`index.html`, `style.css`, `icons.js`, `i18n.js`, `render.js`, `app.js`) served by `mygo.SetFrontend(shell.Frontend())` at `mygo://localhost/`, with Orb's fonts under `fonts/`. It mirrors the native page above with richer interaction: selecting a passage offers "Comment" to quote it; `j`/`k` move through the list; `r` focuses the composer; the mermaid card draws flowcharts offline with a source toggle and copy.
 
-- **Transport:** every read and change is `mygo.call("FeedBridge.<Method>")` — `Feed`, `GetDetail`, `PostComment`, `PostAnswer`, `AskReview`, `SetDelivery`, `OpenSession`, `SelectGoal`, `CopyText`, `OpenURL`, `GetThemeLang`, `GetContext`, `GetFocus`, `Asset`. The page never fetches orbd itself: its CSP sets `connect-src 'none'`, and orbd's `sameOrigin` check would refuse its POSTs.
-- **Events from Go:** `theme:sync` (dark flag, language, and `theme.Tokens.CSS()` custom properties), `feed:focus` (the route's post or goal), `surface:update` (after a reload), `context:sync` (sessions or agents changed).
+- **Transport:** every read and change is `mygo.call("FeedBridge.<Method>")` — `Feed`, `GetDetail`, `PostComment`, `PostAnswer`, `AskReview`, `SetDelivery`, `SelectGoal`, `CopyText`, `OpenURL`, `GetThemeLang`, `GetContext`, `GetFocus`, `Asset`. The page never fetches orbd itself: its CSP sets `connect-src 'none'`, and orbd's `sameOrigin` check would refuse its POSTs.
+- **Events from Go:** `theme:sync` (dark flag, language, and `theme.Tokens.CSS()` custom properties), `feed:focus` (the route's post or goal), `surface:update` (after a reload), `context:sync` (a goal's branches changed). `GetContext` maps each session carrying a branch to its goal and branch title, so evidence and comments can be named without naming agents.
 - **Errors:** the bridge returns only `not-delivered` or `failed`; the shell shows its own localized toast. Causes go to the log.
 - **Assets:** images arrive as data URLs; dynamic HTML assets load in an `<iframe sandbox="allow-scripts">` from orbd's sandbox route, whose URL carries the token in its query. The token never appears as text.
 - **Copy:** the shell's `I18N` dictionary mirrors the `Feed*` keys in `ui/shared/copy` in `en` and `zh-Hans`; `shell_test.go` checks both languages have the same keys.
 
-## Session timeline anatomy (`ui/pages/session`)
+## Sidebar goals (`ui/widgets/sidebar`)
 
-1. **Header:** Draggable title bar with the agent's `Tile` (32 DIP), session title, agent name + mono `Cwd`, status mark + word, a ghost stop (`Square`) button while working or waiting, and a compact 28 DIP Orb toggle.
-2. **Plan card (optional):** Flat `kit.Card` at the top of the scroll area with a `done/total` tabular counter and checkboxes (`completed` filled ink with check, `in_progress` ringed dot, `pending` border ring).
-3. **Timeline entries (max width 760 DIP, auto-follows bottom unless scrolled up):**
-   - `user`: Right-aligned flat bubble (`t.FlatFace`, radius 16). When `By == "orb"`, a small yellow dot and "Sent by Orb" caption sit above it.
-   - `agent`: Left-aligned Markdown (`kit.Markdown`), streaming indicator on the last entry while working.
-   - `thought`: Collapsible toggle with brain icon and chevron; shows 2 lines with ellipsis when collapsed.
-   - `tool`: Single-line button row with kind icon, title, diff stats (`+N` green / `−N` red, or file count), and status icon (spinner, danger alert, or check). Expands inline to show file diffs (removed lines over added lines in `JetBrains Mono`) and mono output (max 24 lines).
-   - `permission`: Raised `sunbeam.Panel` while pending (`Warning` hand icon, title, mono detail, `PrimaryButton` for first `allow_once`, `GhostButton` for reject, `Button` for others). Collapses to a quiet flat row once answered.
-   - `status`: Centered `Caption` label between two 1 DIP `t.Border` lines.
-4. **Direct composer:** `widgets/composer` with `NoMic: true`, sending prompts directly to `store.Orb.Prompt(id, text)`.
+The **Goals** section lists the goals Orb's superagent opened, most urgent first (`Store.Goals()`), at most six before "Show more". A row is the goal's status mark, its title, and a tabular `done/total`; the tooltip says what matters now (`goal.Now`). Clicking opens `/feed/goal/{id}` and unfolds the goal's branches: status mark, title, and under it what the branch is doing (or, when it needs the user or failed, that word first); settled branches drop the second line and fade. Branches of branches sit 14 DIP further in. There is no per-agent "new task" button and no list of loose sessions; ⌘N focuses Orb's composer on Home. Sessions are not pages: a link to `/session/{id}` resolves to the goal its branch serves.
 
 ## Onboarding anatomy (`ui/pages/onboarding`)
 

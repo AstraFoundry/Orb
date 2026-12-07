@@ -190,10 +190,19 @@ func (s *liveSurfaces) PostAnswer(kind surface.Kind, id, askID, value string) er
 	return s.do(http.MethodPost, p, body, nil)
 }
 
-// AskReview posts the request as a comment: orbd hands it to the agent it
-// @mentions (see runtime.Store.ReviewRequest).
+// AskReview posts the user's review request to orbd's reviews route: it
+// saves the request as the user's comment and asks Orb's superagent to have
+// the work reviewed; Orb picks the reviewer.
 func (s *liveSurfaces) AskReview(kind surface.Kind, id, parentID, text string) error {
-	return s.PostComment(kind, id, text, parentID, "", "")
+	p, err := surfacePath(kind, id, "reviews")
+	if err != nil {
+		return err
+	}
+	body := struct {
+		Text     string `json:"text"`
+		ParentID string `json:"parentId"`
+	}{text, parentID}
+	return s.do(http.MethodPost, p, body, nil)
 }
 
 func (s *liveSurfaces) SetDelivery(id string, pinned, muted bool) error {

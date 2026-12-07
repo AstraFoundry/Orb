@@ -39,6 +39,9 @@ type ReplyInfo struct {
 	ParentID  string
 	Snapshot  uint64
 	AskID     string
+	// Review is a request for Orb to have the goal's deliverables reviewed.
+	// The mention, if any, is not an address: Orb chooses the reviewer.
+	Review bool
 }
 
 type replyContextKey struct{}
@@ -143,6 +146,12 @@ func (s *Server) serveCollection(w http.ResponseWriter, req *http.Request, route
 		} else if req.Method == http.MethodPost {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 		}
+	case len(route) == 3 && route[2] == "reviews":
+		if allowMethod(w, req, http.MethodPost) && sameOrigin(req) {
+			s.postReview(w, req, target)
+		} else if req.Method == http.MethodPost {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		}
 	case len(route) == 4 && route[2] == "answers":
 		if allowMethod(w, req, http.MethodPost) && sameOrigin(req) {
 			s.postAnswer(w, req, target, route[3])
@@ -174,6 +183,7 @@ func (s *Server) postComment(w http.ResponseWriter, req *http.Request, target Ta
 		ParentID string `json:"parentId"`
 		BlockID  string `json:"blockId"`
 		Quote    string `json:"quote"`
+		Review   bool   `json:"review"`
 	}
 	if err := decodeRequest(w, req, &input, true); err != nil {
 		writeResult(w, 0, nil, err)
@@ -186,11 +196,49 @@ func (s *Server) postComment(w http.ResponseWriter, req *http.Request, target Ta
 		writeResult(w, 0, nil, err)
 		return
 	}
+	// @mentions are recorded for the caller and are not a routing address.
+	// surfaceReplyHandler sends every human reply to the superagent.
 	agent := ""
 	if match := mention.FindStringSubmatch(input.Text); len(match) != 0 {
 		agent = match[1]
 	}
+	if input.Review {
+		s.dispatchReview(w, req, http.StatusCreated, target, input.Text, comment)
+		return
+	}
 	s.dispatch(w, req, http.StatusCreated, target, input.Text, agent, comment)
+}
+
+func (s *Server) postReview(w http.ResponseWriter, req *http.Request, target Target) {
+	var input struct {
+		Text     string `json:"text"`
+		ParentID string `json:"parentId"`
+	}
+	if err := decodeRequest(w, req, &input, true); err != nil {
+		writeResult(w, 0, nil, err)
+		return
+	}
+	comment, err := s.Store.AddComment(target, domain.FeedComment{
+		Role: domain.CommentHuman, Text: input.Text, ParentID: input.ParentID,
+	}, contract.AddCommentOptions{})
+	if err != nil {
+		writeResult(w, 0, nil, err)
+		return
+	}
+	s.dispatchReview(w, req, http.StatusCreated, target, input.Text, comment)
+}
+
+func (s *Server) dispatchReview(w http.ResponseWriter, req *http.Request, status int, target Target, text string, comment contract.Comment) {
+	if s.OnReply != nil {
+		info := ReplyInfo{CommentID: comment.ID, ParentID: comment.ParentID, Snapshot: comment.Sequence, Review: true}
+		ctx := context.WithValue(req.Context(), replyContextKey{}, info)
+		// Mentions in a review request are ignored. Orb picks the reviewer.
+		if err := s.OnReply(ctx, target, text, ""); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"saved": comment, "error": "Saved, but dispatch failed."})
+			return
+		}
+	}
+	writeJSON(w, status, comment)
 }
 
 func (s *Server) postAnswer(w http.ResponseWriter, req *http.Request, target Target, askID string) {

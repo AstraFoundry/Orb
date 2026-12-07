@@ -104,16 +104,32 @@ func indexLookoutGoal[K comparable](index map[K]surface.Detail, keys []K, goal s
 }
 
 func lookoutGoalVisible(goal surface.Detail) bool {
-	return goal.Status != domain.GoalCompleted && goal.Status != domain.GoalArchived &&
-		!strings.EqualFold(strings.TrimSpace(goal.Document.Attrs["muted"]), "true")
+	if strings.EqualFold(strings.TrimSpace(goal.Document.Attrs["muted"]), "true") {
+		return false
+	}
+	status := lookoutGoalStatus(goal)
+	return status != domain.GoalCompleted && status != domain.GoalArchived
+}
+
+// lookoutGoalStatus prefers branch tasks. A goal with no task file keeps the
+// status written on its document.
+func lookoutGoalStatus(goal surface.Detail) domain.GoalStatus {
+	if goal.Status == domain.GoalArchived || strings.EqualFold(strings.TrimSpace(goal.Document.Attrs["muted"]), "true") {
+		return goal.Status
+	}
+	if goal.Tasks != nil {
+		return domain.GoalStatusOf(goal.Tasks.Tasks)
+	}
+	return goal.Status
 }
 
 func lookoutStalledGoal(goal surface.Detail) (lookoutCandidate, bool) {
 	if !lookoutGoalVisible(goal) {
 		return lookoutCandidate{}, false
 	}
+	status := lookoutGoalStatus(goal)
 	var why string
-	switch goal.Status {
+	switch status {
 	case domain.GoalNeedsYou:
 		why = "The goal is waiting for your input."
 	case domain.GoalWaitingExternal:
@@ -121,15 +137,55 @@ func lookoutStalledGoal(goal surface.Detail) (lookoutCandidate, bool) {
 	default:
 		return lookoutCandidate{}, false
 	}
-	summary := lookoutText(goal.Document.Attrs["status-detail"], why)
+	summary := lookoutText(branchActivity(goal, status), lookoutText(goal.Document.Attrs["status-detail"], why))
 	return lookoutCandidate{
 		observation: proactive.LookoutObservation{
 			TopicKey: "lookout:goal:" + goal.ID, GoalID: domain.GoalID(goal.ID),
 			Title: goal.Headline, Summary: summary, Why: why,
-			Fingerprint: fmt.Sprintf("%q:%q:%q", goal.Status, goal.Headline, summary),
+			Fingerprint: fmt.Sprintf("%q:%q:%q", status, goal.Headline, summary),
 		},
-		sessions: goal.Sessions.SessionIDs,
+		sessions: branchSessions(goal),
 	}, true
+}
+
+func branchSessions(goal surface.Detail) []domain.SessionID {
+	if goal.Tasks != nil {
+		var ids []domain.SessionID
+		seen := map[domain.SessionID]bool{}
+		for _, branch := range goal.Tasks.Tasks {
+			if branch.SessionID == "" || seen[branch.SessionID] {
+				continue
+			}
+			seen[branch.SessionID] = true
+			ids = append(ids, branch.SessionID)
+		}
+		if len(ids) != 0 {
+			return ids
+		}
+	}
+	if goal.Sessions == nil {
+		return nil
+	}
+	return goal.Sessions.SessionIDs
+}
+
+func branchActivity(goal surface.Detail, status domain.GoalStatus) string {
+	if goal.Tasks == nil {
+		return ""
+	}
+	for _, branch := range goal.Tasks.Tasks {
+		switch status {
+		case domain.GoalNeedsYou:
+			if branch.Status == domain.GoalTaskNeedsYou || branch.Status == domain.GoalTaskFailed {
+				return lookoutText(branch.Activity, branch.Outcome)
+			}
+		case domain.GoalWaitingExternal:
+			if branch.Status == domain.GoalTaskWaitingExternal {
+				return branch.Activity
+			}
+		}
+	}
+	return ""
 }
 
 func lookoutTask(record task.Task) (lookoutCandidate, bool) {

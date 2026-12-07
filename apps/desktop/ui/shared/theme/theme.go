@@ -58,6 +58,10 @@ const (
 	SidebarWidth = 248
 	FeedWidth    = 340
 	TitleBar     = 44 // the hidden title bar's height, where the traffic lights sit
+	// DockOrb is the Orb's size resting at the top right, away from Home;
+	// DockReserve is the room a title bar leaves for it at its end.
+	DockOrb     = 26
+	DockReserve = 14 + DockOrb + 14
 )
 
 var (

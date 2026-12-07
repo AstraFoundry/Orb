@@ -1,15 +1,13 @@
-// Package goal presents goals, the unit of work the user asked for: their
-// status words and marks, the agents working toward them, and one line on
-// how each agent stands.
+// Package goal presents goals, the outcomes Orb's superagent works toward
+// for the user, and their branch tasks: status words and marks, and one line
+// on how far a goal has come. Who carries a branch out is Orb's business and
+// is never shown here.
 package goal
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/shared/copy"
-	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
 )
@@ -29,19 +27,89 @@ func Status(t theme.Tokens, s domain.GoalStatus) (copy.Key, ui.Color) {
 	return copy.GoalActive, t.Text
 }
 
-// Mark draws a goal's status as session marks do: a turning ring while an
-// agent works, a warning dot while it waits on the user, a filled dot when
-// done and unread, a quiet ring otherwise.
+// TaskWord is the word for a branch's status.
+func TaskWord(s domain.GoalTaskStatus) copy.Key {
+	switch s {
+	case domain.GoalTaskQueued:
+		return copy.TaskQueued
+	case domain.GoalTaskNeedsYou:
+		return copy.TaskNeedsYou
+	case domain.GoalTaskWaitingExternal:
+		return copy.TaskWaiting
+	case domain.GoalTaskDone:
+		return copy.TaskDone
+	case domain.GoalTaskFailed:
+		return copy.TaskFailed
+	case domain.GoalTaskCancelled:
+		return copy.TaskCancelled
+	}
+	return copy.TaskRunning
+}
+
+type look int
+
+const (
+	lookIdle look = iota
+	lookWorking
+	lookWaiting
+	lookFailed
+	lookExternal
+	lookDone
+	lookQueued
+	lookCancelled
+)
+
+// Mark draws a goal's status: a turning ring while a branch runs, a warning
+// dot while it waits on the user, a filled dot when done, a quiet ring
+// otherwise.
 func Mark(c *ui.Context, t theme.Tokens, g runtime.GoalSummary) ui.Element {
-	working := g.Working()
-	waiting := g.Waiting()
-	unread := g.Unread() > 0
-	return ui.Box(c).Size(14, 14).Draw(func(p *ui.Painter, r ui.Rect) {
+	l := lookIdle
+	switch {
+	case g.Waiting():
+		l = lookWaiting
+	case g.Attention() == 1:
+		l = lookFailed
+	case g.Working():
+		l = lookWorking
+	case g.Status == domain.GoalWaitingExternal:
+		l = lookExternal
+	case g.Unread() > 0 || g.Status == domain.GoalCompleted:
+		l = lookDone
+	}
+	return draw(c, t, l, 14)
+}
+
+// TaskMark draws a branch's status in the same marks as goals.
+func TaskMark(c *ui.Context, t theme.Tokens, s domain.GoalTaskStatus) ui.Element {
+	l := lookIdle
+	switch s {
+	case domain.GoalTaskNeedsYou:
+		l = lookWaiting
+	case domain.GoalTaskFailed:
+		l = lookFailed
+	case domain.GoalTaskRunning:
+		l = lookWorking
+	case domain.GoalTaskQueued:
+		l = lookQueued
+	case domain.GoalTaskWaitingExternal:
+		l = lookExternal
+	case domain.GoalTaskDone:
+		l = lookDone
+	case domain.GoalTaskCancelled:
+		l = lookCancelled
+	}
+	return draw(c, t, l, 14)
+}
+
+func draw(c *ui.Context, t theme.Tokens, l look, size float32) ui.Element {
+	return ui.Box(c).Size(size, size).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
-		switch {
-		case waiting:
+		switch l {
+		case lookWaiting:
 			p.Fill(ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}, t.Warning, 4)
-		case working:
+		case lookFailed:
+			p.Fill(ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}, t.Danger, 3.5)
+		case lookWorking:
 			p.AnimationFrameRate(30)
 			turn := float32(p.Now().UnixMilli()%1200) / 1200
 			if c.Preferences().ReduceMotion {
@@ -55,12 +123,18 @@ func Mark(c *ui.Context, t theme.Tokens, g runtime.GoalSummary) ui.Element {
 			p.Transform(ui.Rotation(turn*360), cx, cy, func() {
 				p.StrokePath(arc.Trim(0, 0.3), 1.5, t.Text)
 			})
-		case g.Status == domain.GoalWaitingExternal:
+		case lookExternal:
 			var ring ui.Path
 			ring.Circle(cx, cy, 4)
 			p.StrokePath(&ring, 1.5, t.Info)
-		case unread || g.Status == domain.GoalCompleted:
+		case lookDone:
 			p.Fill(ui.Rect{X: cx - 3.5, Y: cy - 3.5, W: 7, H: 7}, t.Success, 3.5)
+		case lookQueued:
+			var ring ui.Path
+			ring.Circle(cx, cy, 3.5)
+			p.StrokePath(ring.Dash(0, 1.6, 1.6), 1.2, t.Muted)
+		case lookCancelled:
+			p.Fill(ui.Rect{X: cx - 3.5, Y: cy - 0.75, W: 7, H: 1.5}, t.Faint, 0.75)
 		default:
 			var ring ui.Path
 			ring.Circle(cx, cy, 3.5)
@@ -69,103 +143,32 @@ func Mark(c *ui.Context, t theme.Tokens, g runtime.GoalSummary) ui.Element {
 	})
 }
 
-// Agents draws the marks of the agents working toward a goal side by side,
-// at most three.
-func Agents(c *ui.Context, t theme.Tokens, ids []domain.AgentID, size float32) ui.Element {
-	return ui.Row(c).Gap(3).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-		for i, id := range ids {
-			if i == 3 {
-				break
-			}
-			mark(id).Element(c, size, t.Muted)
+// Progress is how far a goal has come: "2 of 5 done"; empty before Orb has
+// split it into branches.
+func Progress(cat copy.Catalog, g runtime.GoalSummary) string {
+	if len(g.Tasks) == 0 {
+		return ""
+	}
+	return cat.Format(copy.GoalProgress, g.Done(), len(g.Tasks))
+}
+
+// Now is one line on what matters in a goal right now: the branch that most
+// needs the user, with what it is doing; or how far the goal has come.
+func Now(cat copy.Catalog, g runtime.GoalSummary) string {
+	lead, ok := g.Lead()
+	if !ok {
+		if g.Working() {
+			return cat.Text(copy.GoalPlanning)
 		}
-	})
+		return ""
+	}
+	if runtime.TaskAttention(lead.Status) <= 1 {
+		return cat.Text(TaskWord(lead.Status)) + " · " + lead.Title
+	}
+	return Progress(cat, g)
 }
 
-func mark(id domain.AgentID) icons.Mark {
-	if m, ok := icons.For(string(id)); ok {
-		return m
-	}
-	return icons.Mark{SVG: icons.Terminal}
-}
-
-// Tooltip names the agents working toward a goal and the branch they share.
-func Tooltip(agents []domain.Agent, g runtime.GoalSummary) string {
-	parts := []string{}
-	if names := Names(agents, g.Agents); names != "" {
-		parts = append(parts, names)
-	}
-	if g.Branch != "" {
-		parts = append(parts, g.Branch)
-	}
-	return strings.Join(parts, " · ")
-}
-
-// Names joins the agents' product names.
-func Names(agents []domain.Agent, ids []domain.AgentID) string {
-	names := make([]string, 0, len(ids))
-	for _, id := range ids {
-		names = append(names, name(agents, id))
-	}
-	return strings.Join(names, ", ")
-}
-
-// Progress is one line on how each agent stands, most urgent first:
-// "Codex Needs you · Cursor Done".
-func Progress(cat copy.Catalog, agents []domain.Agent, g runtime.GoalSummary) string {
-	parts := make([]string, 0, len(g.Sessions))
-	seen := map[domain.AgentID]bool{}
-	for _, s := range g.Sessions {
-		if seen[s.AgentID] {
-			continue
-		}
-		seen[s.AgentID] = true
-		parts = append(parts, name(agents, s.AgentID)+" "+cat.Text(sessionWord(s.Status)))
-	}
-	return strings.Join(parts, " · ")
-}
-
-func name(agents []domain.Agent, id domain.AgentID) string {
-	for _, a := range agents {
-		if a.ID == id && a.Name != "" {
-			return a.Name
-		}
-	}
-	return string(id)
-}
-
-func sessionWord(s domain.SessionStatus) copy.Key {
-	switch s {
-	case domain.SessionStarting:
-		return copy.SessionStarting
-	case domain.SessionWorking:
-		return copy.SessionWorking
-	case domain.SessionWaiting:
-		return copy.SessionWaiting
-	case domain.SessionWaitingExternal:
-		return copy.GoalWaitingExternal
-	case domain.SessionIdle:
-		return copy.SessionIdle
-	case domain.SessionFailed:
-		return copy.SessionFailed
-	}
-	return copy.SessionClosed
-}
-
-// Path is where a goal opens: its lead post in the feed, else the session
-// that most needs the user.
+// Path is where a goal opens: its page in the feed, with the branches.
 func Path(g runtime.GoalSummary) string {
-	if lead, ok := g.Lead(); ok && lead.Status == domain.SessionWaiting && len(g.Posts) == 0 {
-		return "/session/" + string(lead.ID)
-	}
-	if len(g.Posts) > 0 {
-		return "/feed/" + g.Posts[0].ID
-	}
-	if g.ID != "" {
-		return "/feed/goal/" + string(g.ID)
-	}
-	if lead, ok := g.Lead(); ok {
-		return "/session/" + string(lead.ID)
-	}
-	return "/feed"
+	return "/feed/goal/" + string(g.ID)
 }

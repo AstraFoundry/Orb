@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"regexp"
 	"slices"
 	"time"
 
@@ -9,10 +8,11 @@ import (
 	"orb.local/core/surface"
 )
 
-// GoalSummary is a goal as the sidebar, the stage and the feed show it: what
-// the user asked for, with the sessions of every agent working toward it.
+// GoalSummary is a goal as the sidebar, the stage and the feed show it: an
+// outcome Orb's superagent opened, with the branch tasks it split the work
+// into. The user follows the goal and its branches and talks to Orb about
+// them; the agents behind the branches stay Orb's business.
 type GoalSummary struct {
-	// ID is the orbd goal; empty for a goal derived from sessions alone.
 	ID domain.GoalID
 	// Key is unique among the goals shown.
 	Key      string
@@ -20,42 +20,78 @@ type GoalSummary struct {
 	Status   domain.GoalStatus
 	Branch   string
 	Worktree string
-	// Sessions are sorted by attention: the lead session first.
+	// Tasks are the goal's branch tasks in plan order, each branch's own
+	// branches right under it.
+	Tasks []domain.GoalTask
+	// Requests are the user's requests Orb folded into the goal, oldest first.
+	Requests []domain.GoalRequest
+	// Sessions carry the branches out; they only feed unread state.
 	Sessions []domain.Session
-	// Agents are distinct, the lead session's agent first.
-	Agents []domain.AgentID
 	// Posts are this goal's posts by priority.
 	Posts     []SurfaceSummary
 	UpdatedAt time.Time
 }
 
-// Lead is the session that most needs the user.
-func (g GoalSummary) Lead() (domain.Session, bool) {
-	if len(g.Sessions) == 0 {
-		return domain.Session{}, false
+// TaskAttention orders branch tasks by how much they need the user: waiting
+// on the user, failed, running, queued, waiting externally, done, cancelled.
+func TaskAttention(s domain.GoalTaskStatus) int {
+	switch s {
+	case domain.GoalTaskNeedsYou:
+		return 0
+	case domain.GoalTaskFailed:
+		return 1
+	case domain.GoalTaskRunning:
+		return 2
+	case domain.GoalTaskQueued:
+		return 3
+	case domain.GoalTaskWaitingExternal:
+		return 4
+	case domain.GoalTaskDone:
+		return 5
 	}
-	return g.Sessions[0], true
+	return 6
 }
 
-// Attention orders goals as sessions are: 0 waits on the user, then failed,
-// working, unread, settled.
+// Lead is the branch that most needs the user.
+func (g GoalSummary) Lead() (domain.GoalTask, bool) {
+	var lead domain.GoalTask
+	found := false
+	for _, t := range g.Tasks {
+		if !found || TaskAttention(t.Status) < TaskAttention(lead.Status) ||
+			TaskAttention(t.Status) == TaskAttention(lead.Status) && t.UpdatedAt.After(lead.UpdatedAt) {
+			lead, found = t, true
+		}
+	}
+	return lead, found
+}
+
+// Attention orders goals: 0 waits on the user, then failed, working, unread,
+// settled, archived.
 func (g GoalSummary) Attention() int {
-	a := 4
-	switch g.Status {
-	case domain.GoalNeedsYou:
-		a = 0
-	case domain.GoalActive, domain.GoalWaitingExternal:
-		a = 2
-	case domain.GoalArchived:
-		a = 5
+	if g.Status == domain.GoalArchived {
+		return 5
 	}
 	if lead, ok := g.Lead(); ok {
-		a = min(a, Attention(lead))
+		switch TaskAttention(lead.Status) {
+		case 0:
+			return 0
+		case 1:
+			return 1
+		case 2, 3, 4:
+			return 2
+		}
+	} else if g.Status == domain.GoalNeedsYou {
+		return 0
+	} else if g.Status == domain.GoalActive || g.Status == domain.GoalWaitingExternal {
+		return 2
 	}
-	return a
+	if g.Unread() > 0 {
+		return 3
+	}
+	return 4
 }
 
-// Unread counts unread entries across the goal's sessions.
+// Unread counts results of the goal's branches the user has not seen.
 func (g GoalSummary) Unread() int {
 	n := 0
 	for _, s := range g.Sessions {
@@ -67,14 +103,76 @@ func (g GoalSummary) Unread() int {
 // Waiting reports whether the goal waits on the user.
 func (g GoalSummary) Waiting() bool { return g.Attention() == 0 }
 
-// Working reports whether an agent works toward the goal right now.
+// Working reports whether a branch of the goal runs right now.
 func (g GoalSummary) Working() bool {
-	for _, s := range g.Sessions {
-		if s.Status == domain.SessionWorking || s.Status == domain.SessionStarting {
+	for _, t := range g.Tasks {
+		if t.Status == domain.GoalTaskRunning || t.Status == domain.GoalTaskQueued {
 			return true
 		}
 	}
-	return false
+	return len(g.Tasks) == 0 && g.Status == domain.GoalActive
+}
+
+// Done counts the goal's settled-done branches.
+func (g GoalSummary) Done() int {
+	n := 0
+	for _, t := range g.Tasks {
+		if t.Status == domain.GoalTaskDone {
+			n++
+		}
+	}
+	return n
+}
+
+// TaskRow is a branch task with how deep it branches off the goal.
+type TaskRow struct {
+	Task  domain.GoalTask
+	Depth int
+}
+
+// TaskRows lists the goal's branches as a tree: each branch, then its own
+// branches indented under it.
+func (g GoalSummary) TaskRows() []TaskRow {
+	known := map[domain.GoalTaskID]bool{}
+	for _, t := range g.Tasks {
+		known[t.ID] = true
+	}
+	children := map[domain.GoalTaskID][]domain.GoalTask{}
+	var roots []domain.GoalTask
+	for _, t := range g.Tasks {
+		if t.ParentID != "" && known[t.ParentID] && t.ParentID != t.ID {
+			children[t.ParentID] = append(children[t.ParentID], t)
+		} else {
+			roots = append(roots, t)
+		}
+	}
+	var rows []TaskRow
+	seen := map[domain.GoalTaskID]bool{}
+	var walk func(t domain.GoalTask, depth int)
+	walk = func(t domain.GoalTask, depth int) {
+		if seen[t.ID] {
+			return
+		}
+		seen[t.ID] = true
+		rows = append(rows, TaskRow{Task: t, Depth: depth})
+		for _, child := range children[t.ID] {
+			walk(child, depth+1)
+		}
+	}
+	for _, t := range roots {
+		walk(t, 0)
+	}
+	return rows
+}
+
+// Task finds a branch of the goal.
+func (g GoalSummary) Task(id domain.GoalTaskID) (domain.GoalTask, bool) {
+	for _, t := range g.Tasks {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return domain.GoalTask{}, false
 }
 
 // Attention orders a session by how much it needs the user: waiting first,
@@ -95,49 +193,14 @@ func Attention(s domain.Session) int {
 	return 4
 }
 
-func byAttention(in []domain.Session) []domain.Session {
-	out := slices.Clone(in)
-	slices.SortStableFunc(out, func(a, b domain.Session) int {
-		if ra, rb := Attention(a), Attention(b); ra != rb {
-			return ra - rb
-		}
-		return b.UpdatedAt.Compare(a.UpdatedAt)
-	})
-	return out
-}
-
-// GoalGroups returns the goals to show, most urgent first, and the open
-// sessions that belong to none. Without orbd goals yet, sessions that share
-// a worktree form one goal and the others a goal each.
-func (s *Store) GoalGroups() (goals []GoalSummary, orphans []domain.Session) {
-	var open []domain.Session
+// Goals returns the goals Orb's superagent opened, most urgent first.
+// Sessions no goal claims are Orb's own work in progress and are not shown.
+func (s *Store) Goals() []GoalSummary {
+	sessions := map[domain.SessionID]domain.Session{}
 	for _, ss := range s.State.Sessions {
-		if ss.Status != domain.SessionClosed {
-			open = append(open, ss)
-		}
-	}
-	open = byAttention(open)
-	if len(s.Surface.Goals) == 0 {
-		goals = deriveGoals(open)
-	} else {
-		goals, orphans = s.surfaceGoals(open)
-	}
-	slices.SortStableFunc(goals, func(a, b GoalSummary) int {
-		if ra, rb := a.Attention(), b.Attention(); ra != rb {
-			return ra - rb
-		}
-		return b.UpdatedAt.Compare(a.UpdatedAt)
-	})
-	return goals, orphans
-}
-
-func (s *Store) surfaceGoals(open []domain.Session) ([]GoalSummary, []domain.Session) {
-	byID := map[domain.SessionID]domain.Session{}
-	for _, ss := range open {
-		byID[ss.ID] = ss
+		sessions[ss.ID] = ss
 	}
 	posts := s.PrioritizedPosts()
-	used := map[domain.SessionID]bool{}
 	var goals []GoalSummary
 	for _, sum := range s.Surface.Goals {
 		if sum.Status == domain.GoalArchived {
@@ -147,17 +210,39 @@ func (s *Store) surfaceGoals(open []domain.Session) ([]GoalSummary, []domain.Ses
 		if g.Title == "" {
 			g.Title = sum.ID
 		}
+		var ids []domain.SessionID
 		if d, ok := s.Surface.Details[sum.SurfaceTarget]; ok {
 			if d.Worktree != nil {
 				g.Branch, g.Worktree = d.Worktree.Branch, d.Worktree.Path
 			}
+			if d.Tasks != nil {
+				g.Tasks = slices.Clone(d.Tasks.Tasks)
+				g.Requests = slices.Clone(d.Tasks.Requests)
+			}
 			if d.Sessions != nil {
-				for _, id := range d.Sessions.SessionIDs {
-					if ss, ok := byID[id]; ok && !used[id] {
-						used[id] = true
-						g.Sessions = append(g.Sessions, ss)
-					}
-				}
+				ids = d.Sessions.SessionIDs
+			}
+		}
+		for _, t := range g.Tasks {
+			if t.SessionID != "" && !slices.Contains(ids, t.SessionID) {
+				ids = append(ids, t.SessionID)
+			}
+		}
+		for _, id := range ids {
+			if ss, ok := sessions[id]; ok {
+				g.Sessions = append(g.Sessions, ss)
+			}
+		}
+		if g.Tasks == nil {
+			// An orbd without branch tasks: each session stands for one.
+			g.Tasks = tasksFromSessions(g.ID, g.Sessions)
+		}
+		if len(g.Tasks) > 0 && g.Status != domain.GoalArchived {
+			g.Status = domain.GoalStatusOf(g.Tasks)
+		}
+		for _, t := range g.Tasks {
+			if t.UpdatedAt.After(g.UpdatedAt) {
+				g.UpdatedAt = t.UpdatedAt
 			}
 		}
 		for _, p := range posts {
@@ -165,65 +250,71 @@ func (s *Store) surfaceGoals(open []domain.Session) ([]GoalSummary, []domain.Ses
 				g.Posts = append(g.Posts, p)
 			}
 		}
-		goals = append(goals, finish(g))
+		goals = append(goals, g)
 	}
-	var orphans []domain.Session
-	for _, ss := range open {
-		if !used[ss.ID] {
-			orphans = append(orphans, ss)
+	slices.SortStableFunc(goals, func(a, b GoalSummary) int {
+		if ra, rb := a.Attention(), b.Attention(); ra != rb {
+			return ra - rb
 		}
-	}
-	return goals, orphans
-}
-
-func deriveGoals(open []domain.Session) []GoalSummary {
-	var goals []GoalSummary
-	index := map[string]int{}
-	for _, ss := range open {
-		key := "session:" + string(ss.ID)
-		if ss.WorktreePath != "" {
-			key = "worktree:" + ss.WorktreePath
-		}
-		i, ok := index[key]
-		if !ok {
-			i = len(goals)
-			index[key] = i
-			goals = append(goals, GoalSummary{Key: key, Title: ss.Title, Branch: ss.WorktreeBranch, Worktree: ss.WorktreePath})
-		}
-		goals[i].Sessions = append(goals[i].Sessions, ss)
-	}
-	for i := range goals {
-		goals[i] = finish(goals[i])
-		goals[i].Status = derivedStatus(goals[i])
-	}
+		return b.UpdatedAt.Compare(a.UpdatedAt)
+	})
 	return goals
 }
 
-// finish sorts a goal's sessions and fills in its agents and activity.
-func finish(g GoalSummary) GoalSummary {
-	g.Sessions = byAttention(g.Sessions)
-	for _, ss := range g.Sessions {
-		if !slices.Contains(g.Agents, ss.AgentID) {
-			g.Agents = append(g.Agents, ss.AgentID)
-		}
-		if ss.UpdatedAt.After(g.UpdatedAt) {
-			g.UpdatedAt = ss.UpdatedAt
+// Goal finds a shown goal by ID.
+func (s *Store) Goal(id domain.GoalID) (GoalSummary, bool) {
+	for _, g := range s.Goals() {
+		if g.ID == id {
+			return g, true
 		}
 	}
-	return g
+	return GoalSummary{}, false
 }
 
-func derivedStatus(g GoalSummary) domain.GoalStatus {
-	lead, _ := g.Lead()
-	switch {
-	case lead.Status == domain.SessionWaiting || lead.Status == domain.SessionFailed:
-		return domain.GoalNeedsYou
-	case lead.Status == domain.SessionWaitingExternal:
-		return domain.GoalWaitingExternal
-	case g.Working():
-		return domain.GoalActive
+// GoalOfSession finds the goal whose branch a session carries out.
+func (s *Store) GoalOfSession(id domain.SessionID) (GoalSummary, domain.GoalTask, bool) {
+	for _, g := range s.Goals() {
+		for _, t := range g.Tasks {
+			if t.SessionID == id {
+				return g, t, true
+			}
+		}
+		for _, ss := range g.Sessions {
+			if ss.ID == id {
+				return g, domain.GoalTask{}, true
+			}
+		}
 	}
-	return domain.GoalCompleted
+	return GoalSummary{}, domain.GoalTask{}, false
+}
+
+func tasksFromSessions(goal domain.GoalID, sessions []domain.Session) []domain.GoalTask {
+	var tasks []domain.GoalTask
+	for _, ss := range sessions {
+		tasks = append(tasks, domain.GoalTask{
+			ID: domain.GoalTaskID(ss.ID), GoalID: goal, Title: ss.Title, Status: taskStatus(ss.Status),
+			Activity: ss.Activity, AgentID: ss.AgentID, SessionID: ss.ID, Branch: ss.WorktreeBranch,
+			CreatedAt: ss.CreatedAt, UpdatedAt: ss.UpdatedAt,
+		})
+	}
+	slices.SortStableFunc(tasks, func(a, b domain.GoalTask) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return tasks
+}
+
+func taskStatus(s domain.SessionStatus) domain.GoalTaskStatus {
+	switch s {
+	case domain.SessionStarting:
+		return domain.GoalTaskQueued
+	case domain.SessionWorking:
+		return domain.GoalTaskRunning
+	case domain.SessionWaiting:
+		return domain.GoalTaskNeedsYou
+	case domain.SessionWaitingExternal:
+		return domain.GoalTaskWaitingExternal
+	case domain.SessionFailed:
+		return domain.GoalTaskFailed
+	}
+	return domain.GoalTaskDone
 }
 
 // FeedCard is one card of the feed preview: a post, with the actions of the
@@ -251,9 +342,9 @@ type FeedCardAction struct {
 func (s *Store) FeedCards() []FeedCard {
 	posts := s.PrioritizedPosts()
 	goalSessions := map[domain.GoalID][]domain.SessionID{}
-	for _, g := range s.Surface.Goals {
-		if d, ok := s.Surface.Details[g.SurfaceTarget]; ok && d.Sessions != nil {
-			goalSessions[domain.GoalID(g.ID)] = d.Sessions.SessionIDs
+	for _, g := range s.Goals() {
+		for _, ss := range g.Sessions {
+			goalSessions[g.ID] = append(goalSessions[g.ID], ss.ID)
 		}
 	}
 	var cards []FeedCard
@@ -331,82 +422,6 @@ func (s *Store) FeedBadge() int {
 	}
 	return n
 }
-
-// PostAgents are the agents behind a post: those working toward its goal,
-// then those who commented.
-func (s *Store) PostAgents(p SurfaceSummary) []domain.AgentID {
-	var out []domain.AgentID
-	add := func(id domain.AgentID) {
-		if id != "" && !slices.Contains(out, id) {
-			out = append(out, id)
-		}
-	}
-	if g, ok := s.Surface.Details[GoalTarget(p.GoalID)]; ok && p.GoalID != "" && g.Sessions != nil {
-		for _, id := range g.Sessions.SessionIDs {
-			for _, ss := range s.State.Sessions {
-				if ss.ID == id {
-					add(ss.AgentID)
-				}
-			}
-		}
-	}
-	if d, ok := s.Surface.Details[p.SurfaceTarget]; ok {
-		for _, id := range d.Agents() {
-			add(id)
-		}
-	}
-	return out
-}
-
-// ReviewRequest is the user's review request with a reviewer @mentioned,
-// since orbd hands a comment only to the agent it mentions. A request that
-// names an agent is kept; otherwise the first ready agent not behind the
-// post reviews it, or any ready agent when all are.
-func (s *Store) ReviewRequest(t SurfaceTarget, text string) string {
-	if Mention(text) != "" {
-		return text
-	}
-	var behind []domain.AgentID
-	if t.Kind == surface.Post {
-		for _, p := range s.Surface.Posts {
-			if p.SurfaceTarget == t {
-				behind = s.PostAgents(p)
-			}
-		}
-	} else if d, ok := s.Surface.Details[t]; ok && d.Sessions != nil {
-		for _, ss := range s.State.Sessions {
-			if slices.Contains(d.Sessions.SessionIDs, ss.ID) {
-				behind = append(behind, ss.AgentID)
-			}
-		}
-	}
-	var fallback domain.AgentID
-	for _, a := range s.State.Agents {
-		if a.Availability != domain.AgentReady || !a.Enabled {
-			continue
-		}
-		if !slices.Contains(behind, a.ID) {
-			return "@" + string(a.ID) + " " + text
-		}
-		if fallback == "" {
-			fallback = a.ID
-		}
-	}
-	if fallback == "" {
-		return text
-	}
-	return "@" + string(fallback) + " " + text
-}
-
-// Mention returns the first agent text @mentions, as orbd reads it.
-func Mention(text string) domain.AgentID {
-	if m := mentionPattern.FindStringSubmatch(text); m != nil {
-		return domain.AgentID(m[1])
-	}
-	return ""
-}
-
-var mentionPattern = regexp.MustCompile(`(?:^|[[:space:]])@([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})\b`)
 
 // IsPost reports whether the card is a post.
 func (c FeedCard) IsPost() bool { return c.Post.ID != "" && c.Post.Kind == surface.Post }

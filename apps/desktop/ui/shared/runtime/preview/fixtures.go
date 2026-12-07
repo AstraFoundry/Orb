@@ -1,30 +1,30 @@
 package preview
 
 // LiteXML documents of the preview's goals and posts, in English and
-// Simplified Chinese. They follow the preview's sessions: Codex fixing the
-// upload race with Cursor reviewing it on one worktree, Claude adding dark
+// Simplified Chinese. They follow the preview's goals: the upload race fixed
+// and reviewed on one worktree, dark mode being added to settings, and
 // mode, a MyGo release Orb watches, and a suggested morning CI check.
 
 const goalUploadEN = `<goal version="1" id="g-upload-race" status="needs-you" status-detail="Waiting for permission to run the upload tests">
 <headline>Fix the flaky upload test</headline>
 <why>CI fails the upload suite about one run in five.</why>
 <steps>
-<step title="Reproduce the failure">Codex reproduced it locally with <code>-count=200</code>.</step>
+<step title="Reproduce the failure">Reproduced locally with <code>-count=200</code>.</step>
 <step title="Find the race">The retry loop closes <code>done</code> twice.</step>
 <step title="Fix and confirm">Guarded with <code>sync.Once</code>; the tests wait on you.</step>
 </steps>
-<evidence><ref session="s-codex" seq="1-5" files="upload/retry.go"/><ref session="s-cursor" seq="2"/></evidence>
+<evidence><ref session="s-codex" seq="1-5" files="upload/retry.go"/></evidence>
 </goal>`
 
 const goalUploadZH = `<goal version="1" id="g-upload-race" status="needs-you" status-detail="等待许可运行上传测试">
 <headline>修复不稳定的上传测试</headline>
 <why>CI 上的上传测试大约五次失败一次。</why>
 <steps>
-<step title="复现失败">Codex 用 <code>-count=200</code> 在本地复现了。</step>
+<step title="复现失败">用 <code>-count=200</code> 在本地复现了。</step>
 <step title="找到竞态">重试循环把 <code>done</code> 关闭了两次。</step>
 <step title="修复并确认">用 <code>sync.Once</code> 做了保护，测试在等你。</step>
 </steps>
-<evidence><ref session="s-codex" seq="1-5" files="upload/retry.go"/><ref session="s-cursor" seq="2"/></evidence>
+<evidence><ref session="s-codex" seq="1-5" files="upload/retry.go"/></evidence>
 </goal>`
 
 const goalDarkEN = `<goal version="1" id="g-dark-mode" status="active">
@@ -41,7 +41,7 @@ const goalDarkZH = `<goal version="1" id="g-dark-mode" status="active">
 
 const postUploadEN = `<post version="1" id="p-upload-race" topic="goal:g-upload-race" goal="g-upload-race" kind="deliverable" rank="blocking">
 <headline>Upload race fixed; the tests wait on you</headline>
-<why>Codex can't confirm the fix until you let it run <code>pnpm test --filter upload</code>.</why>
+<why>The fix is confirmed once you let Orb run <code>pnpm test --filter upload</code>.</why>
 <takeaways>
 <li>The retry loop closed <code>done</code> on both the timeout and the error path.</li>
 <li>A <code>sync.Once</code> guard closes it exactly once. One line changed.</li>
@@ -74,7 +74,7 @@ D -->|no| E[Next chunk]</mermaid>
 
 const postUploadZH = `<post version="1" id="p-upload-race" topic="goal:g-upload-race" goal="g-upload-race" kind="deliverable" rank="blocking">
 <headline>上传竞态已修好，测试在等你</headline>
-<why>你允许运行 <code>pnpm test --filter upload</code> 之后，Codex 才能确认修复。</why>
+<why>你允许 Orb 运行 <code>pnpm test --filter upload</code> 之后，才能确认修复。</why>
 <takeaways>
 <li>重试循环在超时和出错两条路径上都关闭了 <code>done</code>。</li>
 <li>用 <code>sync.Once</code> 保证只关闭一次，只改了一行。</li>
@@ -151,7 +151,7 @@ const postReviewZH = `<post version="1" id="p-pr-142" topic="review:pr-142" goal
 
 const postDarkEN = `<post version="1" id="p-dark-mode" topic="goal:g-dark-mode" goal="g-dark-mode" kind="brief" rank="quiet">
 <headline>Dark mode switch is halfway in</headline>
-<why>Claude is wiring the switch into Settings. Nothing needs you yet.</why>
+<why>The switch is being wired into Settings. Nothing needs you yet.</why>
 <takeaways>
 <li>Settings and the sidebar follow Sunbeam's dark palette.</li>
 <li>Session and onboarding screens are next.</li>
@@ -162,7 +162,7 @@ const postDarkEN = `<post version="1" id="p-dark-mode" topic="goal:g-dark-mode" 
 
 const postDarkZH = `<post version="1" id="p-dark-mode" topic="goal:g-dark-mode" goal="g-dark-mode" kind="brief" rank="quiet">
 <headline>深色模式开关做了一半</headline>
-<why>Claude 正在把开关接进设置页，暂时不需要你。</why>
+<why>开关正在接进设置页，暂时不需要你。</why>
 <takeaways>
 <li>设置页和侧栏已经跟随 Sunbeam 的深色色板。</li>
 <li>接下来是会话页和引导页。</li>

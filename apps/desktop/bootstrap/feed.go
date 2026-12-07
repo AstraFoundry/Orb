@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"orb.local/core/domain"
 	"orb.local/core/surface"
-	"orb.local/desktop/ui/entities/session"
 	"orb.local/desktop/ui/pages/feed"
 	"orb.local/desktop/ui/pages/feed/shell"
 	"orb.local/desktop/ui/shared/runtime"
@@ -123,17 +122,14 @@ func (b *FeedBridge) PostAnswer(kind surface.Kind, id, askID, value string) erro
 	return b.shellError("answer", err)
 }
 
-// AskReview asks an agent to review the post or goal against its evidence;
-// without an @mention, Orb picks a reviewer.
+// AskReview asks Orb to have the post or goal reviewed against its
+// evidence; Orb picks the reviewer.
 func (b *FeedBridge) AskReview(kind surface.Kind, id, parentID, text string) error {
 	p, err := b.provider()
 	if err != nil {
 		return err
 	}
-	b.onMain(func(store *runtime.Store) {
-		text = store.ReviewRequest(runtime.SurfaceTarget{Kind: kind, ID: id}, strings.TrimSpace(text))
-	})
-	err = p.AskReview(kind, id, parentID, text)
+	err = p.AskReview(kind, id, parentID, strings.TrimSpace(text))
 	b.changed()
 	return b.shellError("review", err)
 }
@@ -147,14 +143,6 @@ func (b *FeedBridge) SetDelivery(id string, pinned, muted bool) error {
 	err = p.SetDelivery(id, pinned, muted)
 	b.changed()
 	return b.shellError("delivery", err)
-}
-
-// OpenSession shows a session in the main window.
-func (b *FeedBridge) OpenSession(id string) {
-	mygo.RunOnMain(func() {
-		b.app.ui.OpenSession(domain.SessionID(id))
-		b.app.invalidateMain()
-	})
 }
 
 // SelectGoal shows a goal in the feed.
@@ -253,14 +241,14 @@ func (a *App) invalidateMain() {
 }
 
 // contextSignature changes when what GetContext and the goal rows show
-// changes: sessions and agents.
+// changes: the goals' branches and the unread work behind them.
 func contextSignature(store *runtime.Store) string {
 	var sb strings.Builder
-	for _, s := range store.State.Sessions {
-		fmt.Fprintf(&sb, "%s|%s|%s|%s|%d|%s\n", s.ID, s.AgentID, s.Title, s.Status, s.Unread, session.Activity(s))
-	}
-	for _, ag := range store.State.Agents {
-		fmt.Fprintf(&sb, "%s|%s|%s|%t\n", ag.ID, ag.Name, ag.Availability, ag.Enabled)
+	for _, g := range store.Goals() {
+		fmt.Fprintf(&sb, "%s|%s|%s|%d\n", g.ID, g.Title, g.Status, g.Unread())
+		for _, t := range g.Tasks {
+			fmt.Fprintf(&sb, " %s|%s|%s|%s|%s\n", t.ID, t.SessionID, t.Title, t.Status, t.Activity)
+		}
 	}
 	return sb.String()
 }

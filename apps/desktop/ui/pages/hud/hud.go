@@ -28,6 +28,6 @@ func (p *Page) View(c *ui.Context) {
 	theme.Apply(c)
 	c.Root().Background(ui.Transparent)
 	ui.Column(c).Fill().Background(ui.Transparent).AlignItems(ui.Center).Justify(ui.End).Padding(0, 0, 14, 0).Children(func() {
-		voicepill.Render(c, p.Store, Width-24, p.Open)
+		voicepill.Render(c, p.Store, Width-24, true, p.Open)
 	})
 }

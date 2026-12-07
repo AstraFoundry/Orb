@@ -1,6 +1,7 @@
 // Package voicepill is the dark capsule that carries the conversation where
 // the stage is not in view: the Orb, small, and the line being said. The
-// floating pill window and the main window's other pages both show it.
+// floating pill window shows the Orb in it; the main window's other pages
+// leave it out, as their Orb rests at the top right.
 package voicepill
 
 import (
@@ -20,13 +21,14 @@ func Active(p domain.VoicePhase) bool {
 }
 
 // Render draws the capsule, at most maxWidth wide; onClick opens the stage.
-func Render(c *ui.Context, store *runtime.Store, maxWidth float32, onClick func()) ui.Element {
+// withOrb puts the small Orb at its start.
+func Render(c *ui.Context, store *runtime.Store, maxWidth float32, withOrb bool, onClick func()) ui.Element {
 	s := store.State
 	cat := store.Copy()
 	text, muted := Line(cat, s.Voice, s.Conversation)
 	return sunbeam.Scheme(c, true, func() {
 		t := theme.Resolve(c)
-		pill := ui.ButtonBase(c).Height(56).MaxWidth(maxWidth).Radius(28).Padding(0, 22, 0, 12).Gap(12).AlignItems(ui.Center).
+		pill := ui.ButtonBase(c).Height(56).MaxWidth(maxWidth).Radius(28).Padding(0, 22, 0, pick(withOrb, float32(12), 22)).Gap(12).AlignItems(ui.Center).
 			Background(sunbeam.SubstrateSurface).Border(1, sunbeam.SubstrateLine).Cursor(ui.CursorPointer).Label(cat.Text(copy.MenuOpen))
 		pill.Shadow(0, 10, 30, -6, ui.RGBA(0, 0, 0, 0.45))
 		if onClick != nil {
@@ -40,7 +42,9 @@ func Render(c *ui.Context, store *runtime.Store, maxWidth float32, onClick func(
 		}
 		pill.AnimatePose(pose, ui.Snappy)
 		pill.Children(func() {
-			orb.Figure(c, t, orb.Props{Size: 32, Compact: true, Phase: s.Voice.Phase, Levels: store.Orb.Levels, Label: cat.Text(copy.AppName)})
+			if withOrb {
+				orb.Figure(c, t, orb.Props{Size: 32, Compact: true, Phase: s.Voice.Phase, Levels: store.Orb.Levels, Label: cat.Text(copy.AppName)})
+			}
 			color := sunbeam.SubstrateHi
 			if muted {
 				color = sunbeam.SubstrateMuted
@@ -75,4 +79,11 @@ func tail(s string, n int) string {
 		return s
 	}
 	return "…" + string(r[len(r)-n:])
+}
+
+func pick[T any](cond bool, a, b T) T {
+	if cond {
+		return a
+	}
+	return b
 }

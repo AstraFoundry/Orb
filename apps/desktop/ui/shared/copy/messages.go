@@ -10,13 +10,10 @@ const (
 	NavTriggers Key = "nav.triggers"
 	NavMemory   Key = "nav.memory"
 	NavSettings Key = "nav.settings"
-	NavHands    Key = "nav.hands"
-	NavNewTask  Key = "nav.new-task"
 	NavMore     Key = "nav.more"
 	NavLess     Key = "nav.less"
 	NavFeed     Key = "nav.feed"
 	NavGoals    Key = "nav.goals"
-	NavOther    Key = "nav.other"
 
 	// Goals.
 	GoalActive          Key = "goal.active"
@@ -24,6 +21,18 @@ const (
 	GoalWaitingExternal Key = "goal.waiting-external"
 	GoalCompleted       Key = "goal.completed"
 	GoalArchived        Key = "goal.archived"
+	GoalProgress        Key = "goal.progress"
+	GoalBranches        Key = "goal.branches"
+	GoalRequests        Key = "goal.requests"
+	GoalNone            Key = "goal.none"
+	GoalPlanning        Key = "goal.planning"
+	TaskQueued          Key = "task.queued"
+	TaskRunning         Key = "task.running"
+	TaskNeedsYou        Key = "task.needs-you"
+	TaskWaiting         Key = "task.waiting-external"
+	TaskDone            Key = "task.done"
+	TaskFailed          Key = "task.failed"
+	TaskCancelled       Key = "task.cancelled"
 
 	// The Orb and the voice loop.
 	OrbToggleListen Key = "orb.toggle"
@@ -90,7 +99,6 @@ const (
 	FeedFile         Key = "feed.file"
 	FeedFilesN       Key = "feed.files-n"
 	FeedBlockingN    Key = "feed.blocking-n"
-	FeedOpenSession  Key = "feed.open-session"
 	FeedCopied       Key = "feed.copied"
 	KindDeliverable  Key = "kind.deliverable"
 	KindBrief        Key = "kind.brief"
@@ -106,28 +114,12 @@ const (
 	RoleHuman        Key = "role.human"
 
 	// Sessions.
-	SessionWorking   Key = "session.working"
-	SessionWaiting   Key = "session.waiting"
-	SessionIdle      Key = "session.idle"
-	SessionFailed    Key = "session.failed"
-	SessionClosed    Key = "session.closed"
-	SessionStarting  Key = "session.starting"
-	SessionCancel    Key = "session.cancel"
-	SessionClose     Key = "session.close"
-	SessionMessage   Key = "session.message"
-	SessionThought   Key = "session.thought"
-	SessionPlan      Key = "session.plan"
-	SessionByOrb     Key = "session.by-orb"
-	SessionYou       Key = "session.you"
-	SessionAnswered  Key = "session.answered"
-	SessionEmpty     Key = "session.empty"
-	SessionNotFound  Key = "session.not-found"
-	SessionFiles     Key = "session.files"
-	SessionNewTitle  Key = "session.new-title"
-	SessionNewPrompt Key = "session.new-prompt"
-	SessionNewStart  Key = "session.new-start"
-	SessionNewFolder Key = "session.new-folder"
-	SessionAgent     Key = "session.agent"
+	SessionWorking  Key = "session.working"
+	SessionWaiting  Key = "session.waiting"
+	SessionIdle     Key = "session.idle"
+	SessionFailed   Key = "session.failed"
+	SessionClosed   Key = "session.closed"
+	SessionStarting Key = "session.starting"
 
 	// Agents.
 	AgentReady     Key = "agent.ready"
@@ -277,11 +269,15 @@ var en = map[Key]string{
 	AppName: "Orb",
 
 	NavHome: "Orb", NavSkills: "Skills", NavTriggers: "Triggers", NavMemory: "Memory", NavSettings: "Settings",
-	NavHands: "Hands", NavNewTask: "New task", NavMore: "Show more", NavLess: "Show less",
-	NavFeed: "Feed", NavGoals: "Goals", NavOther: "Other sessions",
+	NavMore: "Show more", NavLess: "Show less",
+	NavFeed: "Feed", NavGoals: "Goals",
 
 	GoalActive: "In progress", GoalNeedsYou: "Needs you", GoalWaitingExternal: "Waiting on others",
 	GoalCompleted: "Done", GoalArchived: "Archived",
+	GoalProgress: "%d of %d done", GoalBranches: "Branches", GoalRequests: "You asked",
+	GoalNone: "Tell Orb what you want done. It opens a goal and splits the work.", GoalPlanning: "Orb is planning the branches",
+	TaskQueued: "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
+	TaskDone: "Done", TaskFailed: "Failed", TaskCancelled: "Cancelled",
 
 	OrbToggleListen: "Orb — click to start or stop listening",
 	OrbMicOn:        "Listening", OrbMicOff: "Not listening",
@@ -292,36 +288,30 @@ var en = map[Key]string{
 	GreetingMorning: "Good morning", GreetingDay: "Good afternoon", GreetingEvening: "Good evening",
 	StageAsleep: "Tap the orb and talk", StageAwake: "Go ahead, I'm listening",
 	SumWaiting: "%d needs you", SumWorking: "%d working", SumDone: "%d done", SumFailed: "%d failed",
-	Suggest1: "What are my agents working on?", Suggest2: "Ask Claude Code to find TODOs in this repo", Suggest3: "Tell me when the MyGo repo has a new release",
+	Suggest1: "Where are things?", Suggest2: "Find the TODOs in this repo", Suggest3: "Tell me when the MyGo repo has a new release",
 
-	FeedTitle: "Feed", FeedEmpty: "Nothing needs you", FeedEmptyDetail: "Finished work, questions from your agents and anything you asked Orb to watch land here.",
+	FeedTitle: "Feed", FeedEmpty: "Nothing needs you", FeedEmptyDetail: "Finished work, Orb's questions and anything you asked it to watch land here.",
 	FeedDismiss: "Dismiss", FeedAllow: "Allow", FeedDeny: "Deny",
 	FeedOpen: "Open Feed", FeedRefresh: "Refresh", FeedPosts: "Posts", FeedGoals: "Goals",
 	FeedAll: "All", FeedBlocking: "Blocking", FeedDelivered: "Deliverables", FeedWatching: "Watch", FeedIdeas: "Ideas",
 	FeedNoneHere: "Nothing in this view", FeedPick: "Pick a post to read it here",
 	FeedComments: "Comments", FeedCommentsN: "%d comments", FeedNoComments: "No comments yet",
-	FeedCommentHint: "Comment, or @mention an agent", FeedReply: "Reply",
+	FeedCommentHint: "Reply to Orb", FeedReply: "Reply",
 	FeedAskReview:  "Ask review",
-	FeedAskReviewD: "Ask an agent to check this against its evidence. Agents only review when you ask.",
+	FeedAskReviewD: "Orb has this checked against its evidence. Reviews only run when you ask.",
 	FeedReviewAsk:  "Please review this against its evidence.",
 	FeedAnswered:   "Answered", FeedRecommended: "Recommended", FeedCopy: "Copy",
 	FeedFailed:       "That didn't go through. Try again.",
-	FeedNotDelivered: "Saved, but the agent didn't get it. Try again.",
+	FeedNotDelivered: "Saved, but Orb didn't get it. Try again.",
 	FeedPin:          "Pin", FeedUnpin: "Unpin", FeedMute: "Mute", FeedUnmute: "Unmute",
 	FeedFile: "1 file", FeedFilesN: "%d files", FeedBlockingN: "%d waiting on you",
-	FeedOpenSession: "Open session", FeedCopied: "Copied",
+	FeedCopied:      "Copied",
 	KindDeliverable: "Deliverable", KindBrief: "Brief", KindWatch: "Watch", KindIdea: "Idea", KindGoal: "Goal",
 	RankBlocking: "Blocking", RankSpeak: "Worth a look", RankQuiet: "Quiet",
 	RoleExecutor: "Executor", RoleReviewer: "Reviewer", RoleWatcher: "Watcher", RoleHuman: "You",
 
 	SessionWorking: "Working", SessionWaiting: "Needs you", SessionIdle: "Done", SessionFailed: "Failed",
 	SessionClosed: "Closed", SessionStarting: "Starting",
-	SessionCancel: "Stop", SessionClose: "Close", SessionMessage: "Message %s", SessionThought: "Thought",
-	SessionPlan: "Plan", SessionByOrb: "Orb", SessionYou: "You", SessionAnswered: "Answered: %s",
-	SessionEmpty: "No messages yet", SessionNotFound: "This session is gone",
-	SessionFiles:    "%d files",
-	SessionNewTitle: "New task", SessionNewPrompt: "What should it do?", SessionNewStart: "Start",
-	SessionNewFolder: "Folder", SessionAgent: "Agent",
 
 	AgentReady: "Ready", AgentProbing: "Checking…", AgentNeedsAuth: "Needs sign-in", AgentMissing: "Not installed",
 	AgentBroken: "Not working", AgentUnknown: "Not checked", AgentRescan: "Check again",
@@ -335,7 +325,7 @@ var en = map[Key]string{
 	TriggersTitle: "Triggers", TriggersLead: "What Orb does on its own, and when.",
 	TriggersEmpty: "No triggers yet", TriggersEmptyDetail: "Ask Orb to check something every morning, or to tell you when a task finishes.",
 	TriggerByOrb: "Set up by Orb", TriggerNext: "Next %s", TriggerLast: "Last %s", TriggerDelete: "Remove",
-	TriggerWhenFinished: "When a task finishes", TriggerWhenWaiting: "When an agent needs you", TriggerWhenFailed: "When a task fails",
+	TriggerWhenFinished: "When a task finishes", TriggerWhenWaiting: "When a goal needs you", TriggerWhenFailed: "When a task fails",
 	TriggerWatching: "Watching %s", TriggerOff: "Off",
 
 	MemoryTitle: "Memory", MemoryFacts: "What Orb remembers", MemoryFactsEmpty: "Tell Orb something worth remembering and it shows up here.",
@@ -347,7 +337,7 @@ var en = map[Key]string{
 	SettingsTitle: "Settings", SettingsLanguage: "Language", SettingsProactivity: "Speaking up",
 	ProactivityQuiet: "Quiet", ProactivityBalanced: "Balanced", ProactivityEager: "Eager",
 	ProactivityQuietD: "Orb only talks when you talk to it. Everything else waits in the feed.",
-	ProactivityBalD:   "Orb tells you when work finishes or an agent needs you.",
+	ProactivityBalD:   "Orb tells you when work finishes or a goal needs you.",
 	ProactivityEagerD: "Orb also suggests things it could do and sets up triggers for you to approve.",
 	SettingsApproval:  "Agent permissions", ApprovalAsk: "Always ask", ApprovalReads: "Allow reads",
 	ApprovalD:         "Allow reads lets agents read, search and fetch on their own; Orb asks you before anything else.",
@@ -365,7 +355,7 @@ var en = map[Key]string{
 
 	OnbContinue: "Continue", OnbBack: "Back", OnbSkip: "Skip", OnbFinish: "Say hello",
 	OnbWelcomeTitle:   "One voice for all your agents",
-	OnbWelcomeLead:    "Talk to Orb, and it drives the coding agents already on your Mac — and tells you when they're done.",
+	OnbWelcomeLead:    "Talk to Orb. It turns what you ask into goals, hands the work to the coding agents on your Mac, and tells you when it's done.",
 	OnbMicTitle:       "Let Orb hear you",
 	OnbMicLead:        "Speech is recognized on this Mac. You can talk over Orb at any time.",
 	OnbMicAllow:       "Allow microphone",
@@ -373,7 +363,7 @@ var en = map[Key]string{
 	OnbMicDenied:      "Orb can't hear you. Allow the microphone in System Settings, then come back.",
 	OnbMicTry:         "Open System Settings",
 	OnbHandsTitle:     "Your agents become Orb's hands",
-	OnbHandsLead:      "Orb opens sessions on these agents and keeps track of them for you.",
+	OnbHandsLead:      "Orb hands work to these agents and follows it up for you.",
 	OnbHandsNone:      "No coding agents found yet. Orb can still talk, watch and remember.",
 	OnbBorrowTitle:    "Borrow what you've already set up",
 	OnbBorrowLead:     "Tool servers and skills from your agents, ready for Orb to use. Secrets stay in your keychain.",
@@ -384,7 +374,7 @@ var en = map[Key]string{
 	OnbProactiveTitle: "How often should Orb speak up?",
 	OnbProactiveLead:  "You can change this any time, or just tell Orb.",
 	OnbHelloTitle:     "Orb is ready",
-	OnbHelloLead:      "Say hello. Ask it to start a task on one of your agents, or to keep an eye on something.",
+	OnbHelloLead:      "Say hello. Tell it what you want done, or ask it to keep an eye on something.",
 
 	TimeNow: "now", TimeMinutes: "%dm", TimeHours: "%dh", TimeDays: "%dd",
 
@@ -395,11 +385,15 @@ var zh = map[Key]string{
 	AppName: "Orb",
 
 	NavHome: "Orb", NavSkills: "技能", NavTriggers: "触发器", NavMemory: "记忆", NavSettings: "设置",
-	NavHands: "助手", NavNewTask: "新任务", NavMore: "显示更多", NavLess: "收起",
-	NavFeed: "动态", NavGoals: "目标", NavOther: "其他会话",
+	NavMore: "显示更多", NavLess: "收起",
+	NavFeed: "动态", NavGoals: "目标",
 
 	GoalActive: "进行中", GoalNeedsYou: "等你处理", GoalWaitingExternal: "等待外部",
 	GoalCompleted: "已完成", GoalArchived: "已归档",
+	GoalProgress: "已完成 %d/%d", GoalBranches: "分支任务", GoalRequests: "你的请求",
+	GoalNone: "告诉 Orb 你想完成什么，它会建立目标并拆分任务。", GoalPlanning: "Orb 正在拆分任务",
+	TaskQueued: "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
+	TaskDone: "已完成", TaskFailed: "失败", TaskCancelled: "已取消",
 
 	OrbToggleListen: "Orb — 点击开始或停止聆听",
 	OrbMicOn:        "正在聆听", OrbMicOff: "未在聆听",
@@ -410,36 +404,30 @@ var zh = map[Key]string{
 	GreetingMorning: "早上好", GreetingDay: "下午好", GreetingEvening: "晚上好",
 	StageAsleep: "点一下 Orb，然后说话", StageAwake: "说吧，我在听",
 	SumWaiting: "%d 个等你", SumWorking: "%d 个进行中", SumDone: "%d 个已完成", SumFailed: "%d 个失败",
-	Suggest1: "我的助手们在忙什么？", Suggest2: "让 Claude Code 找出这个仓库里的 TODO", Suggest3: "MyGo 仓库发新版本时告诉我",
+	Suggest1: "现在进展怎么样？", Suggest2: "找出这个仓库里的 TODO", Suggest3: "MyGo 仓库发新版本时告诉我",
 
-	FeedTitle: "动态", FeedEmpty: "暂时没有需要你的事", FeedEmptyDetail: "完成的工作、助手的提问和你让 Orb 盯着的东西，都会出现在这里。",
+	FeedTitle: "动态", FeedEmpty: "暂时没有需要你的事", FeedEmptyDetail: "完成的工作、Orb 的提问和你让它盯着的东西，都会出现在这里。",
 	FeedDismiss: "忽略", FeedAllow: "允许", FeedDeny: "拒绝",
 	FeedOpen: "打开动态详情", FeedRefresh: "刷新", FeedPosts: "帖子", FeedGoals: "目标",
 	FeedAll: "全部", FeedBlocking: "阻塞", FeedDelivered: "交付", FeedWatching: "关注", FeedIdeas: "想法",
 	FeedNoneHere: "这个视图里没有内容", FeedPick: "选一条帖子在这里阅读",
 	FeedComments: "评论", FeedCommentsN: "%d 条评论", FeedNoComments: "还没有评论",
-	FeedCommentHint: "写评论，或 @ 一个助手", FeedReply: "回复",
+	FeedCommentHint: "回复 Orb", FeedReply: "回复",
 	FeedAskReview:  "请求评审",
-	FeedAskReviewD: "请一个助手对照证据检查这条内容。只有你请求时，助手才会评审。",
+	FeedAskReviewD: "Orb 会对照证据检查这条内容。只有你请求时才会评审。",
 	FeedReviewAsk:  "请对照证据评审这条内容。",
 	FeedAnswered:   "已回答", FeedRecommended: "推荐", FeedCopy: "复制",
 	FeedFailed:       "没有发送成功，请再试一次。",
-	FeedNotDelivered: "已保存，但助手没有收到，请再试一次。",
+	FeedNotDelivered: "已保存，但 Orb 没有收到，请再试一次。",
 	FeedPin:          "置顶", FeedUnpin: "取消置顶", FeedMute: "静音", FeedUnmute: "取消静音",
 	FeedFile: "1 个文件", FeedFilesN: "%d 个文件", FeedBlockingN: "%d 件等你处理",
-	FeedOpenSession: "打开会话", FeedCopied: "已复制",
+	FeedCopied:      "已复制",
 	KindDeliverable: "交付", KindBrief: "简报", KindWatch: "关注", KindIdea: "想法", KindGoal: "目标",
 	RankBlocking: "阻塞", RankSpeak: "值得一看", RankQuiet: "安静",
 	RoleExecutor: "执行", RoleReviewer: "评审", RoleWatcher: "观察", RoleHuman: "你",
 
 	SessionWorking: "进行中", SessionWaiting: "等你回复", SessionIdle: "已完成", SessionFailed: "失败",
 	SessionClosed: "已关闭", SessionStarting: "启动中",
-	SessionCancel: "停止", SessionClose: "关闭", SessionMessage: "给 %s 发消息", SessionThought: "思考",
-	SessionPlan: "计划", SessionByOrb: "Orb", SessionYou: "你", SessionAnswered: "已回复：%s",
-	SessionEmpty: "还没有消息", SessionNotFound: "这个会话已不存在",
-	SessionFiles:    "%d 个文件",
-	SessionNewTitle: "新任务", SessionNewPrompt: "要它做什么？", SessionNewStart: "开始",
-	SessionNewFolder: "文件夹", SessionAgent: "助手",
 
 	AgentReady: "可用", AgentProbing: "检查中…", AgentNeedsAuth: "需要登录", AgentMissing: "未安装",
 	AgentBroken: "无法使用", AgentUnknown: "未检查", AgentRescan: "重新检查",
@@ -453,7 +441,7 @@ var zh = map[Key]string{
 	TriggersTitle: "触发器", TriggersLead: "Orb 会自己做的事，以及什么时候做。",
 	TriggersEmpty: "还没有触发器", TriggersEmptyDetail: "让 Orb 每天早上检查点什么，或者在任务完成时告诉你。",
 	TriggerByOrb: "Orb 设置的", TriggerNext: "下次 %s", TriggerLast: "上次 %s", TriggerDelete: "移除",
-	TriggerWhenFinished: "任务完成时", TriggerWhenWaiting: "助手需要你时", TriggerWhenFailed: "任务失败时",
+	TriggerWhenFinished: "任务完成时", TriggerWhenWaiting: "目标需要你时", TriggerWhenFailed: "任务失败时",
 	TriggerWatching: "关注 %s", TriggerOff: "已关闭",
 
 	MemoryTitle: "记忆", MemoryFacts: "Orb 记得的事", MemoryFactsEmpty: "告诉 Orb 值得记住的事，就会出现在这里。",
@@ -465,7 +453,7 @@ var zh = map[Key]string{
 	SettingsTitle: "设置", SettingsLanguage: "语言", SettingsProactivity: "主动程度",
 	ProactivityQuiet: "安静", ProactivityBalanced: "适中", ProactivityEager: "积极",
 	ProactivityQuietD: "只在你对它说话时开口，其余的都放进动态。",
-	ProactivityBalD:   "工作完成或助手需要你时，Orb 会告诉你。",
+	ProactivityBalD:   "工作完成或目标需要你时，Orb 会告诉你。",
 	ProactivityEagerD: "Orb 还会提出它能做的事，并设置触发器等你确认。",
 	SettingsApproval:  "助手权限", ApprovalAsk: "每次询问", ApprovalReads: "允许读取",
 	ApprovalD:         "允许读取：助手可以自行读取、搜索和抓取；其他操作 Orb 都会先问你。",
@@ -483,7 +471,7 @@ var zh = map[Key]string{
 
 	OnbContinue: "继续", OnbBack: "返回", OnbSkip: "跳过", OnbFinish: "打个招呼",
 	OnbWelcomeTitle:   "一个声音，指挥你所有的助手",
-	OnbWelcomeLead:    "和 Orb 说话，它会驱动你 Mac 上已有的编程助手，并在它们完成时告诉你。",
+	OnbWelcomeLead:    "和 Orb 说话。它把你的请求变成目标，把工作交给你 Mac 上的编程助手，完成后告诉你。",
 	OnbMicTitle:       "让 Orb 听见你",
 	OnbMicLead:        "语音在这台 Mac 上识别。你随时可以打断 Orb。",
 	OnbMicAllow:       "允许使用麦克风",
@@ -491,7 +479,7 @@ var zh = map[Key]string{
 	OnbMicDenied:      "Orb 听不到你。请在系统设置里允许麦克风，然后回来。",
 	OnbMicTry:         "打开系统设置",
 	OnbHandsTitle:     "你的助手，就是 Orb 的手",
-	OnbHandsLead:      "Orb 会在这些助手上开启会话，并替你记着每一个。",
+	OnbHandsLead:      "Orb 会把工作交给这些助手，并替你跟进。",
 	OnbHandsNone:      "还没找到编程助手。Orb 依然可以对话、关注和记忆。",
 	OnbBorrowTitle:    "借用你已经配置好的",
 	OnbBorrowLead:     "来自你助手的工具服务和技能，Orb 可以直接用。密钥留在钥匙串里。",
@@ -502,7 +490,7 @@ var zh = map[Key]string{
 	OnbProactiveTitle: "Orb 应该多主动？",
 	OnbProactiveLead:  "随时可以改，或者直接告诉 Orb。",
 	OnbHelloTitle:     "Orb 准备好了",
-	OnbHelloLead:      "打个招呼吧。让它在某个助手上开始一个任务，或者帮你盯着点什么。",
+	OnbHelloLead:      "打个招呼吧。告诉它你想完成什么，或者让它帮你盯着点什么。",
 
 	TimeNow: "刚刚", TimeMinutes: "%d 分钟", TimeHours: "%d 小时", TimeDays: "%d 天",
 

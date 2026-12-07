@@ -7,10 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/core/surface"
-	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/entities/post"
-	"orb.local/desktop/ui/entities/session"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -28,12 +26,7 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 	d, ok := store.Detail(target)
 	var g runtime.GoalSummary
 	if target.Kind == surface.Goal {
-		goals, _ := store.GoalGroups()
-		for _, gg := range goals {
-			if string(gg.ID) == target.ID && gg.ID != "" || gg.Key == target.ID {
-				g = gg
-			}
-		}
+		g, _ = store.Goal(domain.GoalID(target.ID))
 	}
 	ui.Column(c).Grow(1).FillHeight().Children(func() {
 		if !ok && g.Key == "" {
@@ -52,8 +45,9 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 					} else {
 						r.derived(g)
 					}
-					if g.Key != "" && len(g.Sessions) > 0 {
-						r.sessions(g)
+					if g.Key != "" {
+						r.branches(g)
+						r.requests(g)
 					}
 					if ok {
 						r.comments()
@@ -71,19 +65,16 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 // nothing in it is selected.
 func selection(store *runtime.Store, st *State) runtime.SurfaceTarget {
 	if st.Mode == 1 {
-		goals, _ := store.GoalGroups()
+		goals := store.Goals()
 		for _, g := range goals {
-			if st.Selected.Kind == surface.Goal && (string(g.ID) == st.Selected.ID && g.ID != "" || g.Key == st.Selected.ID) {
+			if st.Selected.Kind == surface.Goal && string(g.ID) == st.Selected.ID {
 				return st.Selected
 			}
 		}
 		if len(goals) == 0 {
 			return runtime.SurfaceTarget{}
 		}
-		if goals[0].ID != "" {
-			return runtime.GoalTarget(goals[0].ID)
-		}
-		return runtime.SurfaceTarget{Kind: surface.Goal, ID: goals[0].Key}
+		return runtime.GoalTarget(goals[0].ID)
 	}
 	list := posts(store, st.Filter)
 	for _, p := range list {
@@ -143,15 +134,8 @@ func (r *doc) header(g runtime.GoalSummary) {
 	})
 	ui.Text(c, d.Headline).Font(theme.DisplayFont).FontSize(theme.Display).FontWeight(400).LetterSpacing(-0.015).LineHeight(1.2).TextColor(t.Text)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(-6, 0, 0, 0).Children(func() {
-		agents := g.Agents
-		if d.Kind == surface.Post {
-			agents = r.store.PostAgents(d.SurfaceSummary)
-		}
-		for _, id := range agents {
-			agent.Mark(id).Element(c, 13, t.Muted)
-		}
-		if len(agents) > 0 {
-			ui.Text(c, goal.Names(r.store.State.Agents, agents)).FontSize(theme.Caption + 0.5).TextColor(t.Muted).SingleLine()
+		if p := goal.Progress(cat, g); p != "" && d.Kind == surface.Goal {
+			ui.Text(c, p).FontSize(theme.Caption + 0.5).TextColor(t.Muted).SingleLine()
 			ui.Text(c, "·").FontSize(theme.Caption).TextColor(t.Faint)
 		}
 		ui.Text(c, kit.Since(cat, d.UpdatedAt)).Font(theme.MonoFont).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum")
@@ -188,7 +172,7 @@ func (r *doc) body() {
 	}
 }
 
-// derived shows a goal that only exists as its sessions.
+// derived shows a goal orbd has no document for yet.
 func (r *doc) derived(g runtime.GoalSummary) {
 	c, t, cat := r.c, r.t, r.cat
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -196,38 +180,83 @@ func (r *doc) derived(g runtime.GoalSummary) {
 		pill(c, t, func() { kit.Dot(c, color, 6) }, cat.Text(key), "", nil)
 	})
 	ui.Text(c, g.Title).Font(theme.DisplayFont).FontSize(theme.Display).FontWeight(400).LetterSpacing(-0.015).LineHeight(1.2).TextColor(t.Text)
-	if p := goal.Progress(cat, r.store.State.Agents, g); p != "" {
+	if p := goal.Progress(cat, g); p != "" {
 		ui.Text(c, p).FontSize(theme.Body).TextColor(t.Muted)
 	}
 }
 
-// sessions lists the goal's sessions, each one click from its page.
-func (r *doc) sessions(g runtime.GoalSummary) {
+// branches lists the goal's branch tasks as Orb split them: each with what
+// it is doing, or what it came to, and its own branches under it.
+func (r *doc) branches(g runtime.GoalSummary) {
 	c, t, cat := r.c, r.t, r.cat
 	ui.Column(c).FillWidth().Gap(8).Margin(8, 0, 0, 0).Children(func() {
-		kit.SectionTitle(c, t, cat.Text(copy.NavHands))
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			kit.SectionTitle(c, t, cat.Text(copy.GoalBranches))
+			if p := goal.Progress(cat, g); p != "" {
+				ui.Text(c, p).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum")
+			}
+			ui.Box(c).Grow(1).Height(1).Background(t.Hairline)
+		})
+		rows := g.TaskRows()
+		if len(rows) == 0 {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				goal.TaskMark(c, t, domain.GoalTaskRunning)
+				ui.Text(c, cat.Text(copy.GoalPlanning)).FontSize(theme.Body).TextColor(t.Muted)
+			})
+			return
+		}
 		kit.Rows(c, t, func() {
-			for _, s := range g.Sessions {
-				s := s
-				e := ui.ButtonBase(c.Key(s.ID)).FillWidth().Padding(10, 14).Gap(10).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-					Tooltip(string(s.ID)).OnClick(func() { r.props.OpenSession(s.ID) })
-				if e.Hovered() {
-					e.Background(t.FlatFace)
-				}
-				e.Children(func() {
-					session.Mark(c, t, s)
-					agent.Mark(s.AgentID).Element(c, 14, t.Text)
-					ui.Column(c).Grow(1).Gap(2).Children(func() {
-						ui.Text(c, s.Title).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine().Ellipsis("…")
-						if a := session.Activity(s); a != "" {
-							ui.Text(c, a).FontSize(theme.Caption).TextColor(t.Muted).SingleLine().Ellipsis("…")
-						}
-					})
-					key, _ := session.Status(t, s.Status)
-					ui.Text(c, cat.Text(key)).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
+			for _, row := range rows {
+				r.branch(c.Key(row.Task.ID), row)
+			}
+		})
+	})
+}
+
+func (r *doc) branch(c *ui.Context, row runtime.TaskRow) {
+	t, cat, task := r.t, r.cat, row.Task
+	ui.Row(c).FillWidth().Padding(10, 14, 10, 14+float32(18*min(row.Depth, 3))).Gap(10).AlignItems(ui.Start).Children(func() {
+		ui.Box(c).Margin(2, 0, 0, 0).Children(func() { goal.TaskMark(c, t, task.Status) })
+		ui.Column(c).Grow(1).Gap(3).Children(func() {
+			ui.Text(c, task.Title).FontSize(theme.Body).FontWeight(500).TextColor(pick(task.Status == domain.GoalTaskCancelled, t.Faint, t.Text)).
+				LineHeight(1.4).MaxLines(2).Ellipsis("…")
+			line := task.Activity
+			if task.Status.Settled() && task.Outcome != "" {
+				line = task.Outcome
+			}
+			if line != "" {
+				ui.Text(c, line).FontSize(theme.Caption + 0.5).TextColor(t.Muted).LineHeight(1.45).MaxLines(3).Ellipsis("…")
+			}
+			if task.Branch != "" {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, icons.GitBranch).Size(11, 11).TextColor(t.Faint)
+					ui.Text(c, task.Branch).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).SingleLine().Ellipsis("…")
 				})
 			}
 		})
+		ui.Text(c, cat.Text(goal.TaskWord(task.Status))).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
+	})
+}
+
+// requests are what the user asked that Orb folded into the goal.
+func (r *doc) requests(g runtime.GoalSummary) {
+	if len(g.Requests) == 0 {
+		return
+	}
+	c, t, cat := r.c, r.t, r.cat
+	ui.Column(c).FillWidth().Gap(8).Margin(8, 0, 0, 0).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			kit.SectionTitle(c, t, cat.Text(copy.GoalRequests))
+			ui.Box(c).Grow(1).Height(1).Background(t.Hairline)
+		})
+		for i, q := range g.Requests {
+			ui.Row(c.Key(i)).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
+				ui.Text(c, "“"+q.Text+"”").FontSize(theme.Body).TextColor(t.Text).LineHeight(1.5).Grow(1).MaxLines(3).Ellipsis("…")
+				if !q.At.IsZero() {
+					ui.Text(c, kit.Since(cat, q.At)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).FontFeatures("tnum")
+				}
+			})
+		}
 	})
 }
 
@@ -621,40 +650,39 @@ func evidenceRefs(b surface.Block) []domain.EvidenceRef {
 	return out
 }
 
-// evidence is a row of pills, "session · #span", each opening its session;
-// the files it touched are in its tooltip.
+// evidence is a row of pills, "branch · #span", each opening the goal the
+// branch serves; the files it touched are in its tooltip.
 func (r *doc) evidence(c *ui.Context, refs []domain.EvidenceRef) {
 	ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
 		for i, ref := range refs {
-			evidencePill(c.Key(i), r.t, r.store, r.cat, ref, r.props.OpenSession)
+			evidencePill(c.Key(i), r.t, r.store, r.cat, ref, r.props.Navigate)
 		}
 	})
 }
 
-func evidencePill(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, ref domain.EvidenceRef, open func(domain.SessionID)) {
-	title, agentID := string(ref.SessionID), domain.AgentID("")
-	for _, s := range store.State.Sessions {
-		if s.ID == ref.SessionID {
-			title, agentID = s.Title, s.AgentID
+func evidencePill(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, ref domain.EvidenceRef, navigate func(string)) {
+	title, path := cat.Text(copy.AppName), ""
+	if g, task, ok := store.GoalOfSession(ref.SessionID); ok {
+		title, path = g.Title, goal.Path(g)
+		if task.Title != "" {
+			title = task.Title
 		}
 	}
 	span := "#" + strconv.Itoa(ref.EntryStart)
 	if ref.EntryEnd > ref.EntryStart {
 		span += "–" + strconv.Itoa(ref.EntryEnd)
 	}
-	tip := cat.Text(copy.FeedOpenSession)
+	e := ui.ButtonBase(c).Height(24).PaddingX(9).Gap(6).Radius(12).AlignItems(ui.Center).Border(1, t.Border).Label(title + " " + span)
 	if len(ref.FilePaths) > 0 {
-		tip = strings.Join(ref.FilePaths, "\n")
+		e.Tooltip(strings.Join(ref.FilePaths, "\n"))
 	}
-	e := ui.ButtonBase(c).Height(24).PaddingX(9).Gap(6).Radius(12).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-		Border(1, t.Border).Tooltip(tip).Label(title + " " + span).OnClick(func() { open(ref.SessionID) })
-	if e.Hovered() {
-		e.Background(t.FlatFace)
+	if path != "" {
+		e.Cursor(ui.CursorPointer).OnClick(func() { navigate(path) })
+		if e.Hovered() {
+			e.Background(t.FlatFace)
+		}
 	}
 	e.Children(func() {
-		if agentID != "" {
-			agent.Mark(agentID).Element(c, 11, t.Muted)
-		}
 		ui.Text(c, title).FontSize(theme.Caption).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(180)
 		ui.Text(c, "·").FontSize(theme.Caption).TextColor(t.Faint)
 		ui.Text(c, span).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Muted)
@@ -667,7 +695,6 @@ func (r *doc) askReview() {
 	if text == "" {
 		text = r.cat.Text(copy.FeedReviewAsk)
 	}
-	text = r.store.ReviewRequest(r.target, text)
 	r.st.Draft, r.st.ReplyTo = "", ""
 	do(r.store, r.st, func(p runtime.SurfaceProvider) error { return p.AskReview(kind, id, parent, text) })
 }

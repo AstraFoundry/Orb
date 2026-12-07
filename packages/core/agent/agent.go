@@ -9,6 +9,7 @@ import (
 
 	"orb.local/core/contextindex"
 	"orb.local/core/gateway"
+	"orb.local/core/goal"
 	"orb.local/core/llm"
 	"orb.local/core/task"
 )
@@ -33,6 +34,9 @@ type Config struct {
 	// ContextIndex recalls Orb's own turns, entries, tools, diffs, goals, and feed posts.
 	// A nil index leaves the Main Agent without search_context and read_evidence.
 	ContextIndex contextindex.Index
+	// Goals is the book of outcomes the superagent owns. A nil book leaves
+	// dispatch_agent without goal tools, for callers that do not keep goals.
+	Goals goal.Book
 	// Perception supplies observations for the given owner and conversation.
 	Perception func(owner, conversationID string) string
 }
@@ -51,7 +55,7 @@ var _ task.Worker = (*Agent)(nil).Run
 // Run is the task.Config.Worker for unpinned tasks admitted by spawn_thinking.
 func (a *Agent) Run(ctx context.Context, execution *task.Execution) (task.Result, error) {
 	run := a.prepare(ctx, execution)
-	request := llm.Request{Messages: run.messages, Tools: agentTools(run.agents, run.index), MaxTokens: 4096}
+	request := llm.Request{Messages: run.messages, Tools: agentTools(run.agents, run.index, run.goals != nil), MaxTokens: 4096}
 	for round := range maxRounds + 1 {
 		if round == maxRounds {
 			execution.Finalize()
@@ -120,10 +124,13 @@ func complete(ctx context.Context, model llm.Model, request llm.Request) (llm.Me
 	}
 }
 
-func agentTools(agents map[string]bool, index contextindex.Index) []llm.Tool {
+func agentTools(agents map[string]bool, index contextindex.Index, goals bool) []llm.Tool {
 	var tools []llm.Tool
+	if goals {
+		tools = append(tools, openGoalTool, attachGoalTool, mergeGoalsTool)
+	}
 	if len(agents) > 0 {
-		tools = append(tools, dispatchTool)
+		tools = append(tools, dispatchSchema(goals))
 	}
 	if index != nil {
 		tools = append(tools, searchContextTool, readEvidenceTool)

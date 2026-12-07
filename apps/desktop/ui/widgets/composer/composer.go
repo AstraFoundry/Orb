@@ -16,7 +16,12 @@ import (
 // State is the draft being typed.
 type State struct {
 	Draft string
+	// focused is true while the field has, or is asked to take, the focus.
+	focused bool
 }
+
+// Focus puts the cursor in the field.
+func (st *State) Focus() { st.focused = true }
 
 // Props wire the composer.
 type Props struct {
@@ -25,7 +30,7 @@ type Props struct {
 	OnSend      func(text string)
 	OnListen    func(on bool)
 	OnStop      func()
-	// NoMic hides the microphone switch (a session's own composer).
+	// NoMic hides the microphone switch.
 	NoMic bool
 }
 
@@ -50,7 +55,7 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 		}
 		in := ui.TextInput(c, &st.Draft).Placeholder(props.Placeholder).Grow(1).Height(36).
 			Background(ui.Transparent).Border(0, ui.Transparent).FontSize(theme.Heading).PlaceholderColor(t.Faint).TextColor(t.Text).
-			FocusRing(false)
+			FocusRing(false).FocusBind(&st.focused, true)
 		in.OnSubmit(send)
 		switch {
 		case props.Phase == domain.VoiceSpeaking && strings.TrimSpace(st.Draft) == "" && props.OnStop != nil:

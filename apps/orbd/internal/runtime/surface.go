@@ -142,6 +142,39 @@ func indexSurfaceDetail(ctx context.Context, idx contextindex.Index, detail surf
 			}
 		}
 	}
+	if err := indexGoalTasks(ctx, idx, detail); err != nil {
+		return err
+	}
+	return nil
+}
+
+func indexGoalTasks(ctx context.Context, idx contextindex.Index, detail surface.Detail) error {
+	if detail.Kind != contract.Goal || detail.Tasks == nil {
+		return nil
+	}
+	goalID := detail.ID
+	for _, branch := range detail.Tasks.Tasks {
+		if branch.ID == "" {
+			continue
+		}
+		var files []string
+		for _, ref := range branch.Artifacts {
+			if ref != "" && !strings.Contains(ref, "://") && !slices.Contains(files, ref) {
+				files = append(files, ref)
+			}
+		}
+		if err := idx.Upsert(ctx, contextindex.Record{
+			ID:        "goal-task:" + goalID + ":" + string(branch.ID),
+			Kind:      contextindex.KindGoal,
+			Title:     branch.Title,
+			Body:      branch.Outcome,
+			Files:     files,
+			Evidence:  contextindex.EvidenceRef{GoalID: goalID, SessionID: string(branch.SessionID), FilePaths: files},
+			UpdatedAt: branch.UpdatedAt,
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -235,37 +268,80 @@ func startSurfaceMCP(surfaceStore *surface.Store, agentIDs []string) (map[string
 	return servers, func() { _ = srv.Close() }, nil
 }
 
-func surfaceReplyHandler(manager *task.Runtime, sessions *gateway.SessionRegistry) func(context.Context, surface.Target, string, string) error {
+type taskSubmitter interface {
+	Submit(ctx context.Context, objective string, origin task.Origin, opts task.SubmitOptions) (task.Task, error)
+}
+
+// surfaceReplyHandler sends every human comment, answer, and review request
+// to the superagent as an unpinned task. @mentions are not routing addresses.
+func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store) func(context.Context, surface.Target, string, string) error {
 	return func(ctx context.Context, target surface.Target, text, mentionAgent string) error {
 		if manager == nil {
 			return nil
 		}
-		var meta string
-		if info, ok := surface.ReplyInfoFromContext(ctx); ok {
-			switch {
-			case info.AskID != "":
-				meta = fmt.Sprintf("ask=%s", info.AskID)
-			case info.CommentID != "":
-				meta = fmt.Sprintf("comment=%s snapshot=%d", info.CommentID, info.Snapshot)
-			}
-		}
-		objective := fmt.Sprintf("Surface %s %s reply", target.Kind, target.ID)
-		if meta != "" {
-			objective += " (" + meta + ")"
-		}
-		objective += ": " + strings.TrimSpace(text)
-
-		opts := task.SubmitOptions{
+		_ = mentionAgent
+		info, _ := surface.ReplyInfoFromContext(ctx)
+		goalID, postID := replyGoal(surfaces, target)
+		objective := replyObjective(goalID, postID, info, text)
+		_, err := manager.Submit(ctx, objective, task.FromClient, task.SubmitOptions{
 			Owner:          owner,
 			ConversationID: string(target.Kind) + ":" + target.ID,
-			Agent:          strings.ToLower(strings.TrimSpace(mentionAgent)),
-		}
-		if opts.Agent != "" && sessions != nil {
-			if binding, ok := sessions.Coordinator(opts.Agent, owner); ok {
-				opts.Cwd = binding.Cwd
-			}
-		}
-		_, err := manager.Submit(ctx, objective, task.FromClient, opts)
+		})
 		return err
 	}
+}
+
+func replyGoal(surfaces *surface.Store, target surface.Target) (goalID, postID string) {
+	if target.Kind == contract.Goal {
+		return target.ID, ""
+	}
+	postID = target.ID
+	if surfaces == nil {
+		return "", postID
+	}
+	detail, err := surfaces.Detail(target)
+	if err != nil {
+		return "", postID
+	}
+	return string(detail.GoalID), postID
+}
+
+func replyObjective(goalID, postID string, info surface.ReplyInfo, text string) string {
+	text = strings.TrimSpace(text)
+	ref := replyRefs(goalID, postID, info)
+	switch {
+	case info.Review:
+		return "Have the deliverables of goal " + goalOrPost(goalID, postID) + " reviewed. You choose the reviewer. The review is read-only and stops at depth 1: report verifiable issues, or a clean check, and do not reply to another agent. " + ref + "\n" + text
+	case info.AskID != "":
+		return "The user answered on goal " + goalOrPost(goalID, postID) + ". Reply as Orb. " + ref + "\n" + text
+	default:
+		return "The user wrote on goal " + goalOrPost(goalID, postID) + ". Reply as Orb. The user is not addressing a sub-agent. " + ref + "\n" + text
+	}
+}
+
+func goalOrPost(goalID, postID string) string {
+	if goalID != "" {
+		return goalID
+	}
+	if postID != "" {
+		return postID
+	}
+	return "this goal"
+}
+
+func replyRefs(goalID, postID string, info surface.ReplyInfo) string {
+	var parts []string
+	if goalID != "" {
+		parts = append(parts, "goal="+goalID)
+	}
+	if postID != "" {
+		parts = append(parts, "post="+postID)
+	}
+	if info.CommentID != "" {
+		parts = append(parts, "comment="+info.CommentID)
+	}
+	if info.AskID != "" {
+		parts = append(parts, "ask="+info.AskID)
+	}
+	return strings.Join(parts, " ")
 }

@@ -16,6 +16,23 @@ type GoalSessions struct {
 	TriggerIDs []domain.TriggerID `json:"triggerIds,omitempty"`
 }
 
+// GoalTasksState is the goal detail's tasks field: branch tasks and the
+// requests the superagent folded into the goal.
+type GoalTasksState struct {
+	Tasks    []domain.GoalTask    `json:"tasks"`
+	Requests []domain.GoalRequest `json:"requests"`
+}
+
+// goalTasksFile is the on-disk .state/tasks.json. Owner, archive, and mute
+// are server bookkeeping and are not part of the detail's tasks object.
+type goalTasksFile struct {
+	GoalTasksState
+	Owner      string             `json:"owner,omitempty"`
+	Archived   bool               `json:"archived,omitempty"`
+	Muted      bool               `json:"muted,omitempty"`
+	TriggerIDs []domain.TriggerID `json:"triggerIds,omitempty"`
+}
+
 type GoalWorktree struct {
 	Path   string `json:"path"`
 	Branch string `json:"branch"`
@@ -34,12 +51,46 @@ type diskComments struct {
 
 func loadRuntimeState(root *os.Root, detail *Detail) error {
 	if detail.Kind == contract.Goal {
+		var file goalTasksFile
+		present, err := readStatePresent(root, "tasks.json", &file)
+		if err != nil {
+			return err
+		}
+		if present {
+			if file.Tasks == nil {
+				file.Tasks = []domain.GoalTask{}
+			}
+			if file.Requests == nil {
+				file.Requests = []domain.GoalRequest{}
+			}
+			state := file.GoalTasksState
+			detail.Tasks = &state
+			detail.goalOwner = file.Owner
+			detail.goalArchived = file.Archived
+			detail.goalMuted = file.Muted
+			applyGoalStatus(detail, file)
+		}
 		if err := readState(root, "sessions.json", &detail.Sessions); err != nil {
 			return err
 		}
 		return readState(root, "worktree.json", &detail.Worktree)
 	}
 	return readState(root, "delivery.json", &detail.Delivery)
+}
+
+// applyGoalStatus sets the summary status from branch tasks. A goal the user
+// archived, or muted, keeps that choice instead of a derived status.
+func applyGoalStatus(detail *Detail, file goalTasksFile) {
+	muted := file.Muted || strings.EqualFold(strings.TrimSpace(detail.Document.Attrs["muted"]), "true")
+	if file.Archived || (detail.Status == domain.GoalArchived && len(file.Tasks) == 0) {
+		detail.Status = domain.GoalArchived
+		detail.goalArchived = true
+		return
+	}
+	if muted {
+		return
+	}
+	detail.Status = domain.GoalStatusOf(file.Tasks)
 }
 
 func (s *Store) SetGoalSessions(id domain.GoalID, state GoalSessions) error {

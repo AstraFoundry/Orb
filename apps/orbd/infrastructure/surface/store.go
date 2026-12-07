@@ -44,8 +44,13 @@ type Detail struct {
 	Comments contract.CommentState `json:"comments"`
 	Answers  contract.Answers      `json:"answers"`
 	Sessions *GoalSessions         `json:"sessions,omitempty"`
+	Tasks    *GoalTasksState       `json:"tasks,omitempty"`
 	Worktree *GoalWorktree         `json:"worktree,omitempty"`
 	Delivery *PostDelivery         `json:"delivery,omitempty"`
+
+	goalOwner    string
+	goalArchived bool
+	goalMuted    bool
 }
 
 type Update struct {
@@ -571,17 +576,22 @@ func (s *Store) publish(update Update) {
 }
 
 func readState(root *os.Root, name string, value any) error {
+	_, err := readStatePresent(root, name, value)
+	return err
+}
+
+func readStatePresent(root *os.Root, name string, value any) (bool, error) {
 	data, _, err := readFile(root, ".state/"+name, maxAssetBytes)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := json.Unmarshal(data, value); err != nil {
-		return fmt.Errorf("decode surface state: %w", err)
+		return false, fmt.Errorf("decode surface state: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 func writeState(root *os.Root, name string, value any) error {

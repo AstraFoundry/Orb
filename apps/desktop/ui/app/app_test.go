@@ -9,8 +9,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
+	"orb.local/desktop/ui/pages/home"
+	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/runtime/preview"
+	"orb.local/desktop/ui/shared/theme"
 	"orb.local/desktop/ui/shared/typography"
 )
 
@@ -33,7 +36,7 @@ func TestPagesBuild(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		a, _ := newApp(lang, "/")
 		tt := ui.NewTester(a.View, 1280, 800)
-		for _, p := range []string{"/", "/session/s-codex", "/session/s-cursor", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/feed/goal/g-upload-race", "/feed/missing", "/skills", "/triggers", "/memory", "/settings"} {
+		for _, p := range []string{"/", "/session/s-codex", "/feed/goal/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/feed/goal/g-upload-race", "/feed/missing", "/skills", "/triggers", "/memory", "/settings"} {
 			a.Navigate(p)
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -58,13 +61,12 @@ func TestSnapshots(t *testing.T) {
 		{"feed", "/feed/p-upload-race", application.English, false},
 		{"feed-dark", "/feed/p-upload-race", application.English, true},
 		{"feed-zh", "/feed/p-upload-race", application.SimplifiedChinese, false},
-		{"session", "/session/s-codex", application.English, false},
-		{"session-review", "/session/s-cursor", application.English, false},
+		{"goal", "/feed/goal/g-upload-race", application.English, false},
+		{"goal-zh-dark", "/feed/goal/g-dark-mode", application.SimplifiedChinese, true},
 		{"skills", "/skills", application.English, false},
 		{"triggers", "/triggers", application.English, false},
 		{"memory", "/memory", application.SimplifiedChinese, false},
 		{"settings", "/settings", application.English, false},
-		{"newtask", "/", application.English, true},
 		{"home-empty", "/", application.English, false},
 	}
 	only := os.Getenv("ORB_SNAPSHOT_ONLY")
@@ -75,9 +77,6 @@ func TestSnapshots(t *testing.T) {
 		a, _ := newApp(p.lang, p.path)
 		if p.name == "home-empty" {
 			_ = a.Store.Orb.UpdateSettings(func(*application.Settings) {})
-		}
-		if p.name == "newtask" {
-			a.newTask.Show(a.Store, "cursor")
 		}
 		tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{Dark: p.dark})
 		if os.Getenv("ORB_SNAPSHOT_2X") == "1" {
@@ -95,5 +94,73 @@ func TestSnapshots(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.Close()
+	}
+}
+
+// TestOrbFlight writes the Orb leaving Home for the feed and coming back, a
+// frame every 60 ms, to ORB_SNAPSHOT when set.
+func TestOrbFlight(t *testing.T) {
+	dir := os.Getenv("ORB_SNAPSHOT")
+	if dir == "" {
+		t.Skip("ORB_SNAPSHOT not set")
+	}
+	a, _ := newApp(application.English, "/")
+	tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{})
+	for range 6 {
+		tt.Advance(200 * time.Millisecond)
+		tt.Frame()
+	}
+	shot := func(name string) {
+		f, err := os.Create(filepath.Join(dir, "flight-"+name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, leg := range []struct{ name, path string }{{"out", "/skills"}, {"back", "/"}} {
+		a.Navigate(leg.path)
+		for i := range 8 {
+			tt.Advance(60 * time.Millisecond)
+			tt.Frame()
+			if i%2 == 1 {
+				shot(leg.name + "-" + string(rune('0'+i/2)))
+			}
+		}
+	}
+}
+
+// TestOrbDocksAwayFromHome checks where the Orb rests, large on the stage
+// at Home and small at the top right elsewhere, and that a click on it
+// there toggles the conversation.
+func TestOrbDocksAwayFromHome(t *testing.T) {
+	a, _ := newApp(application.English, "/")
+	tt := ui.NewTester(a.View, 1280, 800)
+	settle := func() {
+		for range 10 {
+			tt.Advance(100 * time.Millisecond)
+			tt.Frame()
+		}
+	}
+	label := a.Store.Copy().Text(copy.OrbToggleListen)
+	settle()
+	r, ok := tt.Find(label)
+	if !ok || r.W < home.OrbSize || r.X < theme.SidebarWidth || r.X+r.W > 1280-theme.FeedWidth {
+		t.Fatalf("Orb on Home at %+v (found %t)", r, ok)
+	}
+	a.Navigate("/settings")
+	settle()
+	r, ok = tt.Find(label)
+	cx, cy := r.X+r.W/2, r.Y+r.H*0.46
+	if !ok || r.W > theme.DockOrb*2 || cx < 1280-theme.DockReserve || cy > theme.TitleBar {
+		t.Fatalf("Orb docked at %+v (found %t)", r, ok)
+	}
+	before := a.Store.Orb.Snapshot().Voice.Phase
+	tt.ClickAt(cx, cy)
+	settle()
+	if a.Store.Orb.Snapshot().Voice.Phase == before {
+		t.Fatalf("clicking the docked Orb left the voice %q", before)
 	}
 }

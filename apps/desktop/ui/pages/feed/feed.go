@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/core/surface"
-	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/entities/post"
 	"orb.local/desktop/ui/shared/copy"
@@ -48,9 +47,8 @@ type State struct {
 
 // Props wire the page to navigation and to the post or goal the route names.
 type Props struct {
-	OpenSession func(id domain.SessionID)
-	Navigate    func(path string)
-	Focus       runtime.SurfaceTarget
+	Navigate func(path string)
+	Focus    runtime.SurfaceTarget
 }
 
 // Render draws the page.
@@ -71,7 +69,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
 	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Height(top).FillWidth().PaddingStart(theme.Gutter).PaddingEnd(14).AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
+		ui.Row(c).Height(top).FillWidth().PaddingStart(theme.Gutter).PaddingEnd(theme.DockReserve).AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
 			ui.Text(c, cat.Text(copy.FeedTitle)).FontSize(theme.Heading).FontWeight(600).TextColor(t.Text)
 			if n := store.FeedBadge(); n > 0 {
 				label := cat.Format(copy.FeedBlockingN, n)
@@ -156,7 +154,7 @@ func master(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalo
 		})
 		ui.Scroll(c).Grow(1).FillWidth().Dividers(1, t.Hairline).Children(func() {
 			if st.Mode == 1 {
-				goals, _ := store.GoalGroups()
+				goals := store.Goals()
 				if len(goals) == 0 {
 					kit.EmptyNote(c, t, cat.Text(copy.FeedNoneHere), "")
 				}
@@ -229,15 +227,10 @@ func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 			ui.Text(c, why).FontSize(theme.Caption + 0.5).TextColor(pick(muted, t.Faint, t.Muted)).SingleLine().Ellipsis("…")
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Height(20).Children(func() {
-			agents := store.PostAgents(p)
-			if len(agents) > 0 {
-				ui.Row(c).Gap(3).AlignItems(ui.Center).Tooltip(goal.Names(store.State.Agents, agents)).Children(func() {
-					for i, id := range agents {
-						if i == 4 {
-							break
-						}
-						agent.Mark(id).Element(c, 12, t.Muted)
-					}
+			if g, ok := store.Goal(p.GoalID); ok && p.GoalID != "" {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, icons.Target).Size(11, 11).TextColor(t.Faint)
+					ui.Text(c, g.Title).FontSize(theme.Caption - 0.5).TextColor(t.Faint).SingleLine().Ellipsis("…").MaxWidth(180)
 				})
 			}
 			if n := d.CommentCount(); n > 0 {
@@ -261,9 +254,6 @@ func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 
 func goalRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, g runtime.GoalSummary, st *State) {
 	target := runtime.GoalTarget(g.ID)
-	if g.ID == "" {
-		target = runtime.SurfaceTarget{Kind: surface.Goal, ID: g.Key}
-	}
 	statusKey, statusColor := goal.Status(t, g.Status)
 	selected := st.Selected == target
 	listRow(c, t, selected, statusColor, func() { st.Selected, st.ReplyTo = target, "" }, func(bool) {
@@ -274,11 +264,13 @@ func goalRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 			ui.Text(c, kit.Since(cat, g.UpdatedAt)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).FontFeatures("tnum")
 		})
 		ui.Text(c, g.Title).FontSize(theme.Body + 0.5).FontWeight(pick(selected, 600, 500)).TextColor(t.Text).LineHeight(1.35).MaxLines(2).Ellipsis("…")
-		if p := goal.Progress(cat, store.State.Agents, g); p != "" {
+		if p := goal.Now(cat, g); p != "" {
 			ui.Text(c, p).FontSize(theme.Caption + 0.5).TextColor(t.Muted).SingleLine().Ellipsis("…")
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Height(20).Children(func() {
-			goal.Agents(c, t, g.Agents, 12)
+			if p := goal.Progress(cat, g); p != "" {
+				ui.Text(c, p).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
+			}
 			if g.Branch != "" {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, icons.GitBranch).Size(11, 11).TextColor(t.Faint)

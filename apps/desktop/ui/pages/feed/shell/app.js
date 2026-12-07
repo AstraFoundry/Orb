@@ -8,7 +8,7 @@ const call = (method, ...args) => window.mygo.call("FeedBridge." + method, ...ar
 
 const S = {
   lang: "en",
-  ctx: { sessions: [], agents: [], marks: {}, mentions: [] },
+  ctx: { branches: {} },
   mode: "posts",
   filter: "all",
   feed: { posts: [], goals: [] },
@@ -17,7 +17,6 @@ const S = {
   detailJSON: "",
   replyTo: "",
   quote: null,
-  mention: null,
   draft: "",
 };
 
@@ -106,33 +105,17 @@ function failed(err) {
   toast(String(err?.message || err).includes("not-delivered") ? T("notDelivered") : T("failed"), "error");
 }
 
-// ---- Agents and sessions ----
+// ---- Evidence ----
 
-function mark(id) {
-  const m = S.ctx.marks?.[id];
-  if (m?.color) return h("img", { class: "mark", src: m.src, alt: "" });
-  if (m) return h("span", { class: "mark", style: { "--src": `url("${m.src}")` } });
-  return h("span", { class: "mark letter", text: (id || "?").slice(0, 1) });
-}
-
-const agentName = (id) => S.ctx.agents.find((a) => a.id === id)?.name || id;
-const sessionOf = (id) => S.ctx.sessions.find((s) => s.id === id);
-
-function marks(ids, max = 4) {
-  if (!ids?.length) return null;
-  return h("span", { class: "marks", tip: ids.map(agentName).join(", ") }, ids.slice(0, max).map(mark));
-}
-
-// refs is a row of evidence pills, "session · #span", each opening its
-// session; the files it touched are in its tooltip.
+// refs is a row of evidence pills, "branch · #span", each opening the goal
+// the branch serves; the files it touched are in its tooltip.
 function refs(list) {
   return h("span", { class: "refs" }, list.map((ref) => {
-    const s = sessionOf(ref.sessionId);
+    const b = S.ctx.branches?.[ref.sessionId];
     const span = "#" + ref.entryStart + (ref.entryEnd > ref.entryStart ? "–" + ref.entryEnd : "");
-    const tip = ref.filePaths?.length ? ref.filePaths.join("\n") : T("openSession");
-    return h("button", { class: "ref", tip, onclick: () => call("OpenSession", ref.sessionId).catch(failed) },
-      s ? mark(s.agent) : null,
-      h("span", { class: "title", text: s?.title || ref.sessionId }),
+    const tip = ref.filePaths?.length ? ref.filePaths.join("\n") : null;
+    return h("button", { class: "ref", tip, disabled: !b, onclick: () => b && call("SelectGoal", b.goalId).catch(failed) },
+      h("span", { class: "title", text: b?.task || b?.goal || T("orb") }),
       h("span", { class: "sep", text: "·" }),
       h("span", { class: "span", text: span }));
   }));
@@ -261,7 +244,8 @@ function postRow(r) {
       h("span", { class: "time", tip: stamp(r.updatedAt), text: since(r.updatedAt) })),
     h("h3", { text: r.headline }),
     r.why ? h("div", { class: "why", text: r.why }) : null,
-    h("div", { class: "foot" }, marks(r.agents),
+    h("div", { class: "foot" },
+      r.goalTitle ? h("span", { class: "goal" }, icon("target"), h("span", { text: r.goalTitle })) : null,
       r.comments ? h("span", { class: "count", tip: T("commentsN", r.comments) }, icon("message-circle"), String(r.comments)) : null,
       tools),
   ]);
@@ -272,8 +256,9 @@ function goalRow(r) {
     h("div", { class: "top" }, h("i", { class: "dot " + statusTone(r.status) }), T("goal." + (r.status || "active")),
       h("span", { class: "time", tip: stamp(r.updatedAt), text: since(r.updatedAt) })),
     h("h3", { text: r.headline }),
-    r.progress ? h("div", { class: "why", text: r.progress }) : null,
-    h("div", { class: "foot" }, marks(r.agents),
+    r.now ? h("div", { class: "why", text: r.now }) : null,
+    h("div", { class: "foot" },
+      r.progress ? h("span", { class: "count", text: r.progress }) : null,
       r.branch ? h("span", { class: "branch", tip: r.worktree || null }, icon("git-branch"), h("span", { text: r.branch })) : null),
   ]);
 }
@@ -317,7 +302,8 @@ function renderStage(keepScroll) {
   doc.append(h("h1", { class: "headline", text: d.headline || row.headline || "" }));
   doc.append(meta(d, row));
   if (!d.derived) new Doc(d, env()).blocks(d.document?.blocks, doc);
-  if (row.sessions?.length) doc.append(sessions(row.sessions));
+  if (d.kind === "goal") doc.append(branches(row));
+  if (row.requests?.length) doc.append(requests(row.requests));
   const sheet = h("div", { class: "sheet" }, doc);
   if (!d.derived) sheet.append(comments(d));
   const scroll = h("div", { class: "stage-scroll scroll" }, sheet);
@@ -357,19 +343,35 @@ function header(d, row) {
 }
 
 function meta(d, row) {
-  const agents = row.agents || [];
   return h("div", { class: "meta" },
-    agents.length ? [h("span", { class: "marks" }, agents.map(mark)), h("span", { text: agents.map(agentName).join(", ") }), h("span", { class: "sep", text: "·" })] : null,
+    d.kind === "goal" && row.progress ? [h("span", { text: row.progress }), h("span", { class: "sep", text: "·" })] : null,
     h("span", { class: "time", tip: stamp(d.updatedAt || row.updatedAt), text: since(d.updatedAt || row.updatedAt) }));
 }
 
-function sessions(list) {
-  return h("div", { class: "sessions" }, h("h4", { text: T("hands") }), h("div", { class: "session-list" }, list.map((s) =>
-    h("button", { class: "session", tip: s.id, onclick: () => call("OpenSession", s.id).catch(failed) },
-      h("i", { class: "status " + s.status + (s.unread ? " unread" : "") }),
-      mark(s.agent),
-      h("span", null, h("div", { class: "t", text: s.title }), s.activity ? h("div", { class: "a", text: s.activity }) : null),
-      h("span", { class: "s", text: T("session." + s.status) })))));
+// branches lists a goal's branch tasks as Orb split them: what each is doing
+// or came to, its own branches indented under it.
+function branches(row) {
+  const list = row.tasks || [];
+  const box = h("div", { class: "branches" }, h("h4", null, T("branches"), row.progress ? h("span", { class: "n", text: row.progress }) : null));
+  if (!list.length) {
+    box.append(h("div", { class: "planning" }, h("i", { class: "status running" }), h("span", { text: T("planning") })));
+    return box;
+  }
+  box.append(h("div", { class: "branch-list" }, list.map((t) => {
+    const line = (t.status === "done" || t.status === "failed" || t.status === "cancelled") && t.outcome ? t.outcome : t.activity;
+    return h("div", { class: "branch " + t.status, style: { "--depth": String(Math.min(t.depth || 0, 3)) }, tip: t.branch || null },
+      h("i", { class: "status " + t.status }),
+      h("span", null, h("div", { class: "t", text: t.title }), line ? h("div", { class: "a", text: line }) : null),
+      h("span", { class: "s", text: T("task." + t.status) }));
+  })));
+  return box;
+}
+
+// requests are what the user asked that Orb folded into the goal.
+function requests(list) {
+  return h("div", { class: "requests" }, h("h4", { text: T("requests") }), list.map((q) =>
+    h("div", { class: "request" }, h("span", { class: "q", text: "“" + q.text + "”" }),
+      q.at ? h("span", { class: "time", tip: stamp(q.at), text: since(q.at) }) : null)));
 }
 
 // ---- Comments ----
@@ -390,24 +392,24 @@ function comments(d) {
   return box;
 }
 
+// author names who wrote a comment: the user, or Orb. Work Orb handed off
+// speaks as Orb, under the name of the branch it came from.
 function author(c) {
-  if (c.agentId) return agentName(c.agentId);
-  return c.role === "human" ? T("you") : T("orb");
+  if (c.role === "human") return T("you");
+  for (const ref of c.evidenceRefs || []) {
+    const b = S.ctx.branches?.[ref.sessionId];
+    if (b?.task) return T("orb") + " · " + b.task;
+  }
+  return T("orb");
 }
 
 function avatar(c) {
-  if (c.agentId) return h("span", { class: "avatar" }, mark(c.agentId));
   if (c.role === "human") return h("span", { class: "avatar human", text: T("you").slice(0, 1) });
   return h("span", { class: "avatar orb" });
 }
 
-// body shows a comment's text with its @mentions set in weight.
 function body(text) {
-  const el = h("div", { class: "body" });
-  for (const part of String(text || "").split(/(@[a-zA-Z0-9][\w-]{0,63})/)) {
-    el.append(part.startsWith("@") ? h("span", { class: "at", text: part }) : part);
-  }
-  return el;
+  return h("div", { class: "body", text: String(text || "") });
 }
 
 function comment(c, t, root) {
@@ -444,7 +446,7 @@ function renderComposer() {
   const d = S.detail;
   const input = h("input", {
     type: "text", placeholder: T("commentHint"), "aria-label": T("commentHint"), value: S.draft, spellcheck: "false",
-    oninput: (e) => { S.draft = e.target.value; updateMention(e.target); syncSend(); },
+    oninput: (e) => { S.draft = e.target.value; syncSend(); },
     onkeydown: (e) => onKey(e),
   });
   const send = h("button", { class: "send", "aria-label": T("send"), tip: T("send"), onclick: () => submit() }, icon("arrow-up"));
@@ -462,55 +464,13 @@ function renderComposer() {
   }
   const review = h("button", { class: "review", tip: T("askReviewD"), onclick: () => askReview() }, icon("user-check"), T("askReview"));
   composerEl.replaceChildren(h("div", { class: "inner" }, context, h("div", { class: "compose" }, field, review)));
-  if (S.mention) composerEl.append(mentionList());
 }
 
 function focusInput() {
   composerEl?.querySelector("input")?.focus();
 }
 
-function updateMention(input) {
-  const upto = input.value.slice(0, input.selectionStart ?? input.value.length);
-  const m = /(?:^|\s)@([\w-]*)$/.exec(upto);
-  const prev = S.mention;
-  if (m) {
-    const options = (S.ctx.mentions || []).filter((a) => a.id.startsWith(m[1].toLowerCase()));
-    S.mention = options.length ? { query: m[1], options, index: Math.min(prev?.index || 0, options.length - 1) } : null;
-  } else S.mention = null;
-  composerEl.querySelector(".mentions")?.remove();
-  if (S.mention) composerEl.append(mentionList());
-}
-
-function mentionList() {
-  return h("div", { class: "mentions", role: "listbox" }, S.mention.options.map((a, i) =>
-    h("button", { role: "option", "aria-selected": i === S.mention.index, onmousedown: (e) => { e.preventDefault(); pickMention(a.id); } },
-      mark(a.id), h("span", { class: "id", text: "@" + a.id }), h("span", { class: "name", text: a.name }))));
-}
-
-function pickMention(id) {
-  const input = composerEl.querySelector("input");
-  const at = input.selectionStart ?? input.value.length;
-  const before = input.value.slice(0, at).replace(/@([\w-]*)$/, "@" + id + " ");
-  S.draft = before + input.value.slice(at);
-  S.mention = null;
-  renderComposer();
-  const next = composerEl.querySelector("input");
-  next.focus();
-  next.setSelectionRange(before.length, before.length);
-}
-
 function onKey(e) {
-  if (S.mention) {
-    const n = S.mention.options.length;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      S.mention.index = (S.mention.index + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-      composerEl.querySelector(".mentions")?.replaceWith(mentionList());
-      return;
-    }
-    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pickMention(S.mention.options[S.mention.index].id); return; }
-    if (e.key === "Escape") { S.mention = null; composerEl.querySelector(".mentions")?.remove(); return; }
-  }
   if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); submit(); }
   if (e.key === "Escape") { S.replyTo = ""; S.quote = null; renderComposer(); }
 }
@@ -533,7 +493,7 @@ async function submit() {
   if (!text || !d) return;
   const parent = S.replyTo, quote = S.quote;
   optimistic(text);
-  S.draft = ""; S.replyTo = ""; S.quote = null; S.mention = null;
+  S.draft = ""; S.replyTo = ""; S.quote = null;
   renderStage(true);
   try {
     await call("PostComment", d.kind, d.id, text, parent, quote?.blockId || "", quote?.quote || "");
@@ -550,7 +510,7 @@ async function askReview() {
   const text = S.draft.trim() || T("reviewAsk");
   const parent = S.replyTo;
   optimistic(text);
-  S.draft = ""; S.replyTo = ""; S.quote = null; S.mention = null;
+  S.draft = ""; S.replyTo = ""; S.quote = null;
   renderStage(true);
   try { await call("AskReview", d.kind, d.id, parent, text); } catch (err) { failed(err); }
   loadDetail();

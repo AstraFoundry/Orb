@@ -44,6 +44,7 @@ type SurfaceDetail struct {
 	Comments surface.CommentState `json:"comments"`
 	Answers  surface.Answers      `json:"answers"`
 	Sessions *GoalSessionsState   `json:"sessions,omitempty"`
+	Tasks    *GoalTasksState      `json:"tasks,omitempty"`
 	Worktree *GoalWorktreeState   `json:"worktree,omitempty"`
 	Delivery *PostDeliveryState   `json:"delivery,omitempty"`
 }
@@ -52,6 +53,13 @@ type SurfaceDetail struct {
 type GoalSessionsState struct {
 	SessionIDs []domain.SessionID `json:"sessionIds"`
 	TriggerIDs []domain.TriggerID `json:"triggerIds,omitempty"`
+}
+
+// GoalTasksState is a goal's plan as Orb's superagent keeps it: the branch
+// tasks it split the work into and the user's requests it folded in.
+type GoalTasksState struct {
+	Tasks    []domain.GoalTask    `json:"tasks"`
+	Requests []domain.GoalRequest `json:"requests,omitempty"`
 }
 
 // GoalWorktreeState is the git worktree a goal's agents share.
@@ -68,7 +76,7 @@ type PostDeliveryState struct {
 }
 
 // ErrNotDelivered reports a comment or answer orbd saved but could not hand
-// to the agent it was for.
+// to Orb.
 var ErrNotDelivered = errors.New("saved, but not delivered")
 
 // SurfaceProvider reaches Orb's goals and posts: orbd over local HTTP when
@@ -80,8 +88,8 @@ type SurfaceProvider interface {
 	GetDetail(kind surface.Kind, id string) (SurfaceDetail, error)
 	PostComment(kind surface.Kind, id, text, parentID, blockID, quote string) error
 	PostAnswer(kind surface.Kind, id, askID, value string) error
-	// AskReview posts the user's explicit request for a review, threaded
-	// under parentID when set.
+	// AskReview asks Orb to have the post or goal reviewed against its
+	// evidence, threaded under parentID when set; Orb picks the reviewer.
 	AskReview(kind surface.Kind, id, parentID, text string) error
 	// SetDelivery pins or mutes a post.
 	SetDelivery(id string, pinned, muted bool) error

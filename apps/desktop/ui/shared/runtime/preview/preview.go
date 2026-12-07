@@ -128,7 +128,7 @@ func New(lang application.Language, fresh bool) *Orb {
 	}
 
 	o.st.Feed = []domain.FeedItem{
-		{ID: "f-perm", Kind: domain.FeedNeedsYou, Title: perm.Title, Body: pick("Codex wants to run the upload tests to confirm its fix.", "Codex 想运行上传测试来确认修复。"),
+		{ID: "f-perm", Kind: domain.FeedNeedsYou, Title: perm.Title, Body: pick("Running the upload tests confirms the fix.", "运行上传测试可以确认修复。"),
 			Source: "Codex", SessionID: "s-codex", Urgent: true, CreatedAt: now.Add(-40 * time.Second),
 			Actions: []domain.FeedAction{
 				{ID: "allow", Label: pick("Allow", "允许"), Kind: domain.FeedApprove, Ref: "s-codex", Option: "allow", Primary: true},
@@ -168,10 +168,10 @@ func New(lang application.Language, fresh bool) *Orb {
 	o.st.Borrowables[0].Borrowed = true
 	o.st.Borrowables[1].Borrowed = true
 	o.st.Conversation = []domain.Turn{
-		{ID: "u1", Speaker: domain.SpeakerUser, Text: pick("What are my agents up to?", "我的助手们在忙什么？"), Done: true, At: now.Add(-50 * time.Second)},
-		{ID: "o1", Speaker: domain.SpeakerOrb, Text: pick("Claude is adding dark mode. Codex fixed the upload race and wants to run the tests — should I let it?", "Claude 在加深色模式。Codex 修好了上传的竞态，想跑一下测试——要允许吗？"),
+		{ID: "u1", Speaker: domain.SpeakerUser, Text: pick("Where are things?", "现在进展怎么样？"), Done: true, At: now.Add(-50 * time.Second)},
+		{ID: "o1", Speaker: domain.SpeakerOrb, Text: pick("Dark mode is halfway in. The upload race is fixed, and I need your OK to run the tests — go ahead?", "深色模式做了一半。上传的竞态修好了，跑测试需要你同意——要跑吗？"),
 			Done: true, At: now.Add(-48 * time.Second),
-			Actions: []domain.TurnAction{{Kind: domain.ActionLookedUp, Label: pick("Checked 3 sessions", "查看了 3 个会话")}}},
+			Actions: []domain.TurnAction{{Kind: domain.ActionLookedUp, Label: pick("Checked 2 goals", "查看了 2 个目标")}}},
 	}
 	o.st.Conversation[1].Spoken = len(o.st.Conversation[1].Text)
 	o.surfaces = newSurfaces(o, zh, now)
@@ -310,9 +310,9 @@ func (o *Orb) Say(text string) {
 	}
 	id := fmt.Sprintf("t%d", time.Now().UnixNano())
 	zh := o.Snapshot().Settings.Language == application.SimplifiedChinese
-	reply := "On it. I've asked Claude Code to take this, and I'll tell you when it's done."
+	reply := "On it. I've opened a goal for this and split the work; I'll tell you when it's done."
 	if zh {
-		reply = "好的。我让 Claude Code 去做了，完成后告诉你。"
+		reply = "好的。我为这件事建了一个目标并拆好了任务，完成后告诉你。"
 	}
 	o.update(func(st *application.State) {
 		st.Conversation = append(st.Conversation, domain.Turn{ID: domain.TurnID("u" + id), Speaker: domain.SpeakerUser, Text: text, Done: true, Typed: true, At: time.Now()})
@@ -325,7 +325,7 @@ func (o *Orb) Say(text string) {
 		time.Sleep(600 * time.Millisecond)
 		o.update(func(st *application.State) {
 			st.Conversation = append(st.Conversation, domain.Turn{ID: domain.TurnID("o" + id), Speaker: domain.SpeakerOrb, At: time.Now(),
-				Actions: []domain.TurnAction{{Kind: domain.ActionOpenedSession, Label: "Claude Code · " + shorten(text, 32), Ref: "s-claude", Pending: true}}})
+				Actions: []domain.TurnAction{{Kind: domain.ActionOpenedSession, Label: shorten(text, 32), Ref: "s-claude", Pending: true}}})
 			st.Voice.Phase = domain.VoiceSpeaking
 		})
 		words := strings.SplitAfter(reply, " ")

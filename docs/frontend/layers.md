@@ -14,7 +14,7 @@ Full screens composed from widgets, features, entities, and shared primitives. P
 
 | Package | Route / window | Role |
 | --- | --- | --- |
-| `ui/pages/home` | `/` | Orb stage with one moon per goal (`GoalMoon`), live captions, composer, and the feed rail |
+| `ui/pages/home` | `/` | Orb stage (a slot the window's one Orb sits over) with one moon per goal (`GoalMoon`), live captions, composer, and the feed rail |
 | `ui/pages/feed` | `/feed`, `/feed/{post}`, `/feed/goal/{goal}` | Master list of posts and goals beside the one being read. In the window it hosts the embedded web shell (`pages/feed/shell`) in `store.SurfaceView`; without a web view (tests, snapshots) it draws the same surfaces natively. `FeedOf` and `ContextOf` build what the shell's bridge returns |
 | `ui/pages/session` | `/session/{id}` | Session header, plan card, streaming timeline, permission panel, and direct composer |
 | `ui/pages/skills` | `/skills` | Learn target field and list of web, app, CLI, and borrowed skills |
@@ -29,7 +29,7 @@ Self-contained composite UI blocks reused by pages or the app shell. Widgets may
 
 | Package | Role |
 | --- | --- |
-| `ui/widgets/orb` | GPU shader sphere (`shader.go`), orbiting session moons, level smoothing, and hit testing |
+| `ui/widgets/orb` | GPU shader sphere (`shader.go`), fixed goal moons, level smoothing, and hit testing |
 | `ui/widgets/captions` | Live conversation transcript with spoken/unspoken split, partial text, and action chips |
 | `ui/widgets/composer` | Flat pill input with optional mic toggle, send button, and stop-speaking button |
 | `ui/widgets/feed` | Home's feed rail: compact cards from `store.FeedCards()` (posts with the decisions of the feed items they cover, then uncovered items) and an Open Feed icon button |

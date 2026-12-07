@@ -36,43 +36,82 @@ func TestSurfacesInBothLanguages(t *testing.T) {
 	}
 }
 
-func TestGoalGroups(t *testing.T) {
+func TestGoals(t *testing.T) {
 	store, _ := newStore(t, application.English)
-	goals, orphans := store.GoalGroups()
+	goals := store.Goals()
 	if len(goals) != 2 || goals[0].ID != "g-upload-race" {
 		t.Fatalf("goals = %+v", goals)
 	}
 	upload := goals[0]
-	if len(upload.Sessions) != 2 || upload.Sessions[0].ID != "s-codex" || upload.Branch != "orb/upload-race-a1b2" {
+	if len(upload.Tasks) != 4 || len(upload.Requests) != 2 || upload.Branch != "orb/upload-race-a1b2" {
 		t.Fatalf("upload goal = %+v", upload)
 	}
-	if len(upload.Agents) != 2 || upload.Agents[0] != "codex" || upload.Agents[1] != "cursor" {
-		t.Fatalf("agents = %v", upload.Agents)
+	if !upload.Waiting() || upload.Status != domain.GoalNeedsYou || upload.Done() != 2 {
+		t.Fatalf("upload goal status = %s, waiting %t, done %d", upload.Status, upload.Waiting(), upload.Done())
 	}
-	if !upload.Waiting() || len(upload.Posts) != 2 || upload.Posts[0].ID != "p-upload-race" {
+	if lead, _ := upload.Lead(); lead.ID != "t-fix" {
+		t.Fatalf("lead branch = %+v", lead)
+	}
+	rows := upload.TaskRows()
+	if len(rows) != 4 || rows[1].Task.ID != "t-fix" || rows[2].Task.ID != "t-regress" || rows[2].Depth != 1 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if len(upload.Posts) != 2 || upload.Posts[0].ID != "p-upload-race" {
 		t.Fatalf("upload goal posts = %+v", upload.Posts)
 	}
-	if len(orphans) != 1 || orphans[0].ID != "s-opencode" {
-		t.Fatalf("orphans = %+v", orphans)
+	if g, task, ok := store.GoalOfSession("s-codex"); !ok || g.ID != "g-upload-race" || task.ID != "t-fix" {
+		t.Fatalf("goal of s-codex = %v %v %v", g.ID, task.ID, ok)
+	}
+	if _, _, ok := store.GoalOfSession("s-opencode"); ok {
+		t.Fatal("a session no branch claims belongs to a goal")
 	}
 }
 
-func TestDerivedGoalsWithoutSurfaces(t *testing.T) {
+func TestNoGoalsWithoutSurfaces(t *testing.T) {
 	store, _ := newStore(t, application.English)
 	store.Surface = runtime.SurfaceSnapshot{}
-	goals, orphans := store.GoalGroups()
-	if len(goals) != 4 || len(orphans) != 0 {
-		t.Fatalf("goals = %d, orphans = %d", len(goals), len(orphans))
+	if goals := store.Goals(); len(goals) != 0 {
+		t.Fatalf("sessions alone made goals: %+v", goals)
 	}
-	if goals[0].Status != domain.GoalNeedsYou || goals[0].Title != "Fix the flaky upload test" {
-		t.Fatalf("lead goal = %+v", goals[0])
+}
+
+func TestBranchesFromSessionsForOlderDaemons(t *testing.T) {
+	store, _ := newStore(t, application.English)
+	for target, d := range store.Surface.Details {
+		d.Tasks = nil
+		store.Surface.Details[target] = d
+	}
+	g, ok := store.Goal("g-upload-race")
+	if !ok || len(g.Tasks) != 1 || g.Tasks[0].SessionID != "s-codex" || g.Status != domain.GoalNeedsYou {
+		t.Fatalf("goal = %+v", g)
+	}
+}
+
+func TestGoalStatusOf(t *testing.T) {
+	task := func(s domain.GoalTaskStatus) domain.GoalTask { return domain.GoalTask{Status: s} }
+	cases := []struct {
+		tasks []domain.GoalTask
+		want  domain.GoalStatus
+	}{
+		{nil, domain.GoalActive},
+		{[]domain.GoalTask{task(domain.GoalTaskDone), task(domain.GoalTaskRunning)}, domain.GoalActive},
+		{[]domain.GoalTask{task(domain.GoalTaskRunning), task(domain.GoalTaskNeedsYou)}, domain.GoalNeedsYou},
+		{[]domain.GoalTask{task(domain.GoalTaskDone), task(domain.GoalTaskFailed)}, domain.GoalNeedsYou},
+		{[]domain.GoalTask{task(domain.GoalTaskDone), task(domain.GoalTaskWaitingExternal)}, domain.GoalWaitingExternal},
+		{[]domain.GoalTask{task(domain.GoalTaskDone), task(domain.GoalTaskCancelled)}, domain.GoalCompleted},
+		{[]domain.GoalTask{task(domain.GoalTaskCancelled)}, domain.GoalArchived},
+	}
+	for i, c := range cases {
+		if got := domain.GoalStatusOf(c.tasks); got != c.want {
+			t.Errorf("case %d: %s, want %s", i, got, c.want)
+		}
 	}
 }
 
 func TestFeedCardsFoldItemsIntoPosts(t *testing.T) {
 	store, _ := newStore(t, application.English)
 	cards := store.FeedCards()
-	if len(cards) != 5 {
+	if len(cards) != 6 {
 		for _, c := range cards {
 			t.Logf("card post=%q item=%q", c.Post.ID, c.Item.ID)
 		}
@@ -123,19 +162,5 @@ func TestCommentsAnswersAndReviews(t *testing.T) {
 	d, _ := store.Detail(runtime.PostTarget("p-upload-race"))
 	if d.Answers["run-tests"].Value != "allow" || d.CommentCount() != 8 {
 		t.Fatalf("answers = %v, comments = %d", d.Answers, d.CommentCount())
-	}
-}
-
-func TestReviewRequestMentionsAFreshReviewer(t *testing.T) {
-	store, _ := newStore(t, application.English)
-	upload := runtime.PostTarget("p-upload-race")
-	if got := store.ReviewRequest(upload, "Please review."); got != "@claude Please review." {
-		t.Errorf("upload review %q", got)
-	}
-	if got := store.ReviewRequest(upload, "@codex look again"); got != "@codex look again" {
-		t.Errorf("named review %q", got)
-	}
-	if got := runtime.Mention("mail me@example.com"); got != "" {
-		t.Errorf("an address is no mention: %q", got)
 	}
 }

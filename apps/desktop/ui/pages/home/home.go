@@ -1,6 +1,7 @@
-// Package home is Orb's main page: the Orb with the moons of the goals its
-// agents work toward, the conversation as captions under it, the composer, and the feed
-// beside them.
+// Package home is Orb's main page: the stage, where the Orb rests large with
+// the moons of the goals it works toward, the conversation as captions under
+// it, the composer, and the feed beside them. The window draws the Orb itself
+// (it flies to the top right on other pages); the page keeps its place.
 package home
 
 import (
@@ -9,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/core/domain"
-	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -22,17 +22,47 @@ import (
 	"orb.local/desktop/ui/widgets/orb"
 )
 
+// OrbSize is the Orb's size on the stage.
+const OrbSize = 176
+
 // State is the page's own state.
 type State struct {
 	Captions captions.State
 	Composer composer.State
-	hover    string
+	// Slot is where the stage kept room for the Orb in the last frame, in
+	// window coordinates; empty until Home has been laid out.
+	Slot  ui.Rect
+	hover string
+}
+
+// OrbProps are the Orb's props as the stage shows it: its moons, the moon
+// under the pointer, and listening on a click. The window sets its size.
+func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
+	s := store.State
+	goals := store.Goals()
+	return orb.Props{
+		Size:   OrbSize,
+		Phase:  s.Voice.Phase,
+		Levels: store.Orb.Levels,
+		Moons:  Moons(goals),
+		Hover:  &st.hover,
+		Label:  store.Copy().Text(copy.OrbToggleListen),
+		OnToggle: func() {
+			store.Orb.Listen(s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "")
+		},
+		OnMoon: func(key string) {
+			for _, g := range goals {
+				if g.Key == key {
+					props.Navigate(goal.Path(g))
+				}
+			}
+		},
+	}
 }
 
 // Props wire the page to navigation.
 type Props struct {
-	OpenSession func(id domain.SessionID)
-	Navigate    func(path string)
+	Navigate func(path string)
 }
 
 // Render draws the page.
@@ -49,18 +79,14 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			}
 			captions.Render(c, t, cat, &st.Captions, captions.Props{
 				Turns: s.Conversation, Partial: s.Voice.Partial, MaxWidth: 680,
-				Mark: func(ref string) (icons.Mark, bool) {
-					for _, ss := range s.Sessions {
-						if string(ss.ID) == ref {
-							return agent.Mark(ss.AgentID), true
-						}
-					}
-					return icons.Mark{}, false
-				},
+				Mark: func(string) (icons.Mark, bool) { return icons.Mark{}, false },
 				OnRef: func(kind domain.ActionKind, ref string) {
 					switch kind {
 					case domain.ActionOpenedSession, domain.ActionPromptedSession, domain.ActionCancelledSession, domain.ActionAnsweredPermission:
-						props.OpenSession(domain.SessionID(ref))
+						// Orb's work on a branch: show the goal it serves.
+						if g, _, ok := store.GoalOfSession(domain.SessionID(ref)); ok {
+							props.Navigate(goal.Path(g))
+						}
 					case domain.ActionCreatedTrigger:
 						props.Navigate("/triggers")
 					case domain.ActionRanSkill, domain.ActionLearnedSkill:
@@ -83,7 +109,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			})
 		})
 		ui.Box(c).Width(1).FillHeight().Background(t.Border)
-		feed.Render(c, t, store, feed.Props{OpenSession: props.OpenSession, Navigate: props.Navigate})
+		feed.Render(c, t, store, feed.Props{Navigate: props.Navigate})
 	})
 }
 
@@ -91,26 +117,11 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 // moon under the pointer, what Orb is doing, or how the goals stand.
 func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, st *State, props Props) {
 	s := store.State
-	goals, _ := store.GoalGroups()
+	goals := store.Goals()
 	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
-		orb.Figure(c, t, orb.Props{
-			Size:   176,
-			Phase:  s.Voice.Phase,
-			Levels: store.Orb.Levels,
-			Moons:  Moons(s.Agents, goals),
-			Hover:  &st.hover,
-			Label:  cat.Text(copy.OrbToggleListen),
-			OnToggle: func() {
-				store.Orb.Listen(s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "")
-			},
-			OnMoon: func(key string) {
-				for _, g := range goals {
-					if g.Key == key {
-						props.Navigate(goal.Path(g))
-					}
-				}
-			},
-		})
+		// The window draws the Orb over this slot (see OrbProps).
+		slot := ui.Box(c).Size(OrbSize*1.9, OrbSize*1.32).AccessHidden(true)
+		st.Slot = slot.LayoutBounds()
 		ui.Row(c).Height(24).AlignItems(ui.Center).Children(func() {
 			statusLine(c, t, cat, s, goals, st.hover, props)
 		})
@@ -126,9 +137,9 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 				continue
 			}
 			ui.Row(c.Key("hover" + hover)).Gap(8).AlignItems(ui.Center).Transition(fade).Children(func() {
-				goal.Agents(c, t, g.Agents, 15)
+				goal.Mark(c, t, g)
 				ui.Text(c, g.Title).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine().MaxWidth(320).Ellipsis("…")
-				if p := goal.Progress(cat, s.Agents, g); p != "" {
+				if p := goal.Now(cat, g); p != "" {
 					ui.Text(c, p).FontSize(theme.Body).TextColor(t.Muted).SingleLine().MaxWidth(320).Ellipsis("…")
 				}
 			})
@@ -220,10 +231,10 @@ func greeting(cat copy.Catalog) string {
 }
 
 // Moons are the goals that are live or unread, one moon each, at most seven.
-func Moons(agents []domain.Agent, goals []runtime.GoalSummary) []orb.Moon {
+func Moons(goals []runtime.GoalSummary) []orb.Moon {
 	var moons []orb.Moon
 	for _, g := range goals {
-		if m, ok := GoalMoon(agents, g); ok {
+		if m, ok := GoalMoon(g); ok {
 			moons = append(moons, m)
 		}
 		if len(moons) == 7 {
@@ -233,27 +244,15 @@ func Moons(agents []domain.Agent, goals []runtime.GoalSummary) []orb.Moon {
 	return moons
 }
 
-// GoalMoon is a goal's moon, carrying the mark of the agent that most needs
-// the user; false for a goal that is settled and read.
-func GoalMoon(agents []domain.Agent, g runtime.GoalSummary) (orb.Moon, bool) {
-	lead, ok := g.Lead()
-	if !ok {
-		return orb.Moon{}, false
-	}
-	waiting := g.Waiting() || lead.Status == domain.SessionFailed
+// GoalMoon is a goal's moon; false for a goal that is settled and read.
+func GoalMoon(g runtime.GoalSummary) (orb.Moon, bool) {
+	waiting := g.Attention() <= 1
 	working := g.Working()
 	done := !waiting && !working && g.Unread() > 0
 	if !waiting && !working && !done {
 		return orb.Moon{}, false
 	}
-	return orb.Moon{
-		Key:     g.Key,
-		Mark:    agent.Mark(lead.AgentID),
-		Label:   goal.Names(agents, g.Agents) + " · " + g.Title,
-		Working: working && !waiting,
-		Waiting: waiting,
-		Done:    done,
-	}, true
+	return orb.Moon{Key: g.Key, Label: g.Title, Working: working && !waiting, Waiting: waiting, Done: done}, true
 }
 
 type runtimeState = application.State

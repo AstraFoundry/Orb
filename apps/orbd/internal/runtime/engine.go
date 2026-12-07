@@ -145,10 +145,33 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	}
 	observations := &perception.Context{}
 	enabled := enabledCatalog{Registry: catalog, prefs: st.AgentPrefs}
+	goalBook := surface.NewGoalBook(surfaceStore, st.ContextIndex())
+	goalBook.Session = func(id domain.SessionID) (domain.Session, bool) {
+		rows, err := st.Sessions()
+		if err != nil {
+			return domain.Session{}, false
+		}
+		for _, row := range rows {
+			if row.ID == id {
+				return row, true
+			}
+		}
+		return domain.Session{}, false
+	}
+	goalBook.Agent = func(sessionID string) string {
+		for _, desc := range catalog.Agents() {
+			for _, binding := range sessions.Sessions(desc.ID) {
+				if binding.ID == sessionID {
+					return desc.ID
+				}
+			}
+		}
+		return ""
+	}
 	main, err := agent.New(agent.Config{
 		Model: model, Gateway: enabled, Sessions: sessions, Memory: memory.Service{Store: libraries},
-		ContextIndex: st.ContextIndex(),
-		Perception:   func(_, _ string) string { return observations.Render(time.Now()) },
+		ContextIndex: st.ContextIndex(), Goals: goalBook,
+		Perception: func(_, _ string) string { return observations.Render(time.Now()) },
 	})
 	if err != nil {
 		return nil, err
@@ -165,7 +188,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			Store:   surfaceStore,
 			Token:   host.Token,
 			Context: ctx,
-			OnReply: surfaceReplyHandler(manager, sessions),
+			OnReply: surfaceReplyHandler(manager, surfaceStore),
 		}
 	}
 	scheduler, err := proactive.New(ctx, proactive.Config{
@@ -226,6 +249,9 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	*release = append(*release, base.Subscribe(e.changed), catalog.Subscribe(observations.ObserveAgent),
 		manager.Subscribe(func(ev task.Event) {
 			e.changed()
+			if err := goalBook.ObserveTask(ctx, owner, ev); err != nil && ctx.Err() == nil {
+				log.Warn("sync goal branch", "err", err)
+			}
 			if err := scheduler.ObserveTask(ctx, ev); err != nil && ctx.Err() == nil {
 				log.Warn("observe proactive task", "err", err)
 			}

@@ -23,12 +23,12 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
-// Moon is a session circling the Orb.
+// Moon is a goal circling the Orb.
 type Moon struct {
-	Key     string     // the session's ID
-	Mark    icons.Mark // the agent's LobeHub mark, drawn on the moon
-	Label   string     // accessible name: agent and task
-	Working bool       // circles while true
+	Key     string     // the goal's key
+	Mark    icons.Mark // drawn on the moon when set
+	Label   string     // accessible name: the goal
+	Working bool       // a ring turns around it while true; the moon stays put
 	Waiting bool       // a permission or question waits on the user
 	Done    bool       // finished and not yet looked at
 }
@@ -47,11 +47,9 @@ type Props struct {
 	Hover *string
 	// Compact draws no moons and no halo, for the voice bar and the pill.
 	Compact bool
-}
-
-type moonState struct {
-	angle float64
-	last  time.Time
+	// HideMoons shrinks the moons away, 0 showing them and 1 hiding them,
+	// as the Orb flies from the stage to its dock.
+	HideMoons float32
 }
 
 type figureState struct {
@@ -60,7 +58,6 @@ type figureState struct {
 	tilt    [2]float32
 	lift    float32
 	last    time.Time
-	moons   map[string]*moonState
 	hovered string
 	overOrb bool
 	start   time.Time
@@ -84,7 +81,7 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 	}
 	box := ui.Box(c).Size(w, h)
 	st := *ui.Local(box, "figure", func() *figureState {
-		return &figureState{moons: map[string]*moonState{}, start: time.Now(), wakeAt: [2]float32{-0.5, -0.6}}
+		return &figureState{start: time.Now(), wakeAt: [2]float32{-0.5, -0.6}}
 	})
 	reduce := c.Preferences().ReduceMotion
 	now := c.Now()
@@ -104,35 +101,26 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 	}
 	think := box.AnimateTo("think", b2f(props.Phase == domain.VoiceThinking), ui.Animation{Duration: 420 * time.Millisecond, Ease: theme.EaseInOut})
 
-	geometry := func(r ui.Rect, at time.Time, advance bool) (cx, cy, radius float32, moons []placedMoon) {
+	geometry := func(r ui.Rect) (cx, cy, radius float32, moons []placedMoon) {
 		cx, cy = r.X+r.W/2, r.Y+r.H/2
 		radius = size / 2
 		if props.Compact {
 			return
 		}
 		cy = r.Y + r.H*0.46
+		show := 1 - clamp01(props.HideMoons)
+		if show <= 0 {
+			return
+		}
 		orbitA := float64(size) * 0.82
 		for i, m := range props.Moons {
-			ms := st.moons[m.Key]
-			if ms == nil {
-				ms = &moonState{angle: math.Pi*0.15 + float64(i)*2*math.Pi/float64(max(len(props.Moons), 1)), last: at}
-				st.moons[m.Key] = ms
-			}
-			if advance {
-				if m.Working && !reduce {
-					dt := at.Sub(ms.last).Seconds()
-					if dt > 0 && dt < 0.5 {
-						ms.angle += dt * 2 * math.Pi / 16
-					}
-				}
-				ms.last = at
-			}
-			depth := math.Sin(ms.angle)
-			mx := cx + float32(math.Cos(ms.angle)*orbitA)
-			my := cy + float32(math.Sin(ms.angle)*orbitA*tilt) - size*0.04
+			angle := moonAngle(i, len(props.Moons))
+			depth := math.Sin(angle)
+			mx := cx + float32(math.Cos(angle)*orbitA)
+			my := cy + float32(math.Sin(angle)*orbitA*tilt) - size*0.04
 			scale := float32(0.86 + 0.14*depth)
-			moons = append(moons, placedMoon{Moon: m, x: mx, y: my, r: size * 0.1 * scale, depth: depth,
-				dx: float32(math.Cos(ms.angle)), dy: float32(math.Sin(ms.angle) * tilt)})
+			moons = append(moons, placedMoon{Moon: m, x: mx, y: my, r: size * 0.1 * scale * show, depth: depth,
+				dx: float32(math.Cos(angle)), dy: float32(math.Sin(angle) * tilt)})
 		}
 		return
 	}
@@ -140,7 +128,7 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 	// The pointer, in the box's own coordinates: which moon it is on, and
 	// where it is relative to the ball.
 	px, py, over := box.PointerPosition()
-	cx, cy, radius, placed := geometry(ui.Rect{W: w, H: h}, now, false)
+	cx, cy, radius, placed := geometry(ui.Rect{W: w, H: h})
 	st.hovered, st.overOrb = "", false
 	var tiltTarget [2]float32
 	if over {
@@ -185,14 +173,14 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 			st.tilt[1] += (tiltTarget[1] - st.tilt[1]) * k
 			st.lift += (liftTarget - st.lift) * k
 		}
-		cx, cy, radius, moons := geometry(r, now, true)
+		cx, cy, radius, moons := geometry(r)
 
 		if !props.Compact {
 			halo(p, t, cx, cy+radius*1.06, radius, st.lift)
 		}
 		for _, m := range moons {
 			if m.depth < 0 {
-				drawMoon(p, t, m, st.hovered == m.Key, awake)
+				drawMoon(p, t, m, st.hovered == m.Key, awake, turn(now, reduce))
 			}
 		}
 		span := radius * 1.12
@@ -212,7 +200,7 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 		sphere.Draw(p, ui.Rect{X: cx - span, Y: cy - span - st.lift*2, W: span * 2, H: span * 2}, shader.Options{Values: values})
 		for _, m := range moons {
 			if m.depth >= 0 {
-				drawMoon(p, t, m, st.hovered == m.Key, awake)
+				drawMoon(p, t, m, st.hovered == m.Key, awake, turn(now, reduce))
 			}
 		}
 		if st.moving(props, think, ripple, tiltTarget, liftTarget) {
@@ -221,7 +209,7 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 	})
 
 	box.HitTest(func(x, y float32, r ui.Rect) bool {
-		cx, cy, radius, moons := geometry(r, time.Now(), false)
+		cx, cy, radius, moons := geometry(r)
 		for i := len(moons) - 1; i >= 0; i-- {
 			m := moons[i]
 			if dx, dy := x-m.x, y-m.y; dx*dx+dy*dy <= (m.r+6)*(m.r+6) {
@@ -248,6 +236,25 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 		}
 	})
 	return box
+}
+
+// moonAngle places moon i of n on the orbit, where it stays: moons never
+// circle, so each is where the pointer left it. They spread over the arc in
+// front of the ball and beside it, from the right, a little behind, round to
+// the left; none sits fully behind the ball.
+func moonAngle(i, n int) float64 {
+	if n <= 1 {
+		return 0
+	}
+	return -0.25*math.Pi + 1.5*math.Pi*float64(i)/float64(n-1)
+}
+
+// turn is how far round a working moon's ring is, 0 to 1 every 1.2 s.
+func turn(now time.Time, reduce bool) float32 {
+	if reduce {
+		return 0
+	}
+	return float32(now.UnixMilli()%1200) / 1200
 }
 
 func b2f(b bool) float32 {
@@ -365,7 +372,7 @@ func halo(p *ui.Painter, t theme.Tokens, cx, cy, radius, lift float32) {
 	})
 }
 
-func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool, awake float32) {
+func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool, awake, turning float32) {
 	r := m.r
 	if hovered {
 		r *= 1.14
@@ -380,6 +387,18 @@ func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool, awake f
 	if m.Mark.SVG != nil {
 		g := r * 1.02
 		m.Mark.Draw(p, ui.Rect{X: m.x - g/2, Y: m.y - g/2, W: g, H: g}, t.Text)
+	}
+	// A working moon stays put; a short arc turns round it, as on the
+	// goal's mark in the sidebar.
+	if m.Working && !m.Waiting && r > 3 {
+		ring := r + max(2, r*0.22)
+		var track, arc ui.Path
+		track.Circle(m.x, m.y, ring)
+		p.StrokePath(&track, max(1, r*0.09), t.Border.Alpha(0.6))
+		arc.Circle(m.x, m.y, ring)
+		p.Transform(ui.Rotation(turning*360), m.x, m.y, func() {
+			p.StrokePath(arc.Trim(0, 0.3), max(1.2, r*0.11), t.Text)
+		})
 	}
 	// One mark at most: a waiting dot in warning, or a done dot.
 	mark := r * 0.42
