@@ -21,6 +21,7 @@ import (
 
 	sdk "github.com/coder/acp-go-sdk"
 	"orb.local/core/gateway"
+	"orb.local/orbd/infrastructure/gateway/worktree"
 )
 
 const controlTimeout = 15 * time.Second
@@ -34,23 +35,26 @@ type Config struct {
 	DefaultCwd, Home string
 	Env              []string
 	Sessions         *gateway.SessionRegistry
+	Worktree         *worktree.Manager
+	ExtraMCP         []sdk.McpServer
 }
 
 type Adapter struct {
-	cfg      Config
-	sessions *gateway.SessionRegistry
-	events   gateway.Events
-	startMu  sync.Mutex
-	openMu   sync.Mutex
-	mu       sync.Mutex
-	desc     gateway.Descriptor
-	peer     *peer
-	closed   bool
-	loaded   map[string]*peer
-	active   map[string]*prompt
-	queues   map[string]*fifo
-	tools    *sessionTools
-	spawn    func(context.Context, []string, string, []string) (process, error)
+	cfg       Config
+	sessions  *gateway.SessionRegistry
+	worktrees *worktree.Manager
+	events    gateway.Events
+	startMu   sync.Mutex
+	openMu    sync.Mutex
+	mu        sync.Mutex
+	desc      gateway.Descriptor
+	peer      *peer
+	closed    bool
+	loaded    map[string]*peer
+	active    map[string]*prompt
+	queues    map[string]*fifo
+	tools     *sessionTools
+	spawn     func(context.Context, []string, string, []string) (process, error)
 }
 
 type peer struct {
@@ -84,7 +88,10 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Sessions == nil {
 		cfg.Sessions, _ = gateway.NewSessionRegistry(context.Background(), nil)
 	}
-	return &Adapter{cfg: cfg, sessions: cfg.Sessions, loaded: make(map[string]*peer), active: make(map[string]*prompt),
+	if cfg.Worktree == nil {
+		cfg.Worktree = &worktree.Manager{}
+	}
+	return &Adapter{cfg: cfg, sessions: cfg.Sessions, worktrees: cfg.Worktree, loaded: make(map[string]*peer), active: make(map[string]*prompt),
 		queues: make(map[string]*fifo), spawn: startChild,
 		desc: gateway.Descriptor{ID: cfg.ID, Name: cfg.Name, Protocol: gateway.ACP}}, nil
 }
@@ -253,9 +260,12 @@ func (a *Adapter) Submit(ctx context.Context, work gateway.Work) (gateway.Outcom
 	return a.coordinate(ctx, work, cwd)
 }
 
-func (a *Adapter) bind(ctx context.Context, work gateway.Work, binding gateway.SessionBinding) (*peer, gateway.SessionBinding, error) {
+func (a *Adapter) bind(ctx context.Context, binding gateway.SessionBinding) (*peer, gateway.SessionBinding, error) {
 	a.openMu.Lock()
 	defer a.openMu.Unlock()
+	if a.isArchived(binding) {
+		return nil, binding, gateway.ErrSession
+	}
 	p, err := a.connect(ctx)
 	if err != nil {
 		return nil, binding, err
@@ -263,12 +273,15 @@ func (a *Adapter) bind(ctx context.Context, work gateway.Work, binding gateway.S
 	ctx, cancel := context.WithTimeout(ctx, controlTimeout)
 	defer cancel()
 	servers := []sdk.McpServer{}
-	if binding.Role == gateway.Coordinator && p.init.AgentCapabilities.McpCapabilities.Http {
-		server, err := a.toolServer()
-		if err != nil {
-			return nil, binding, err
+	if p.init.AgentCapabilities.McpCapabilities.Http {
+		if binding.Role == gateway.Coordinator {
+			server, err := a.toolServer()
+			if err != nil {
+				return nil, binding, err
+			}
+			servers = append(servers, server.registration(binding.ID))
 		}
-		servers = append(servers, server.registration(binding.ID))
+		servers = append(servers, a.cfg.ExtraMCP...)
 	}
 	a.mu.Lock()
 	loaded := a.loaded[binding.ID] == p
@@ -306,7 +319,69 @@ func (a *Adapter) newBinding(work gateway.Work, cwd, title string, role gateway.
 }
 
 func (a *Adapter) newProject(ctx context.Context, work gateway.Work, cwd, title string) (gateway.Outcome, error) {
-	return a.run(ctx, work, a.newBinding(work, cwd, title, gateway.Project), false)
+	binding, err := a.openProject(ctx, work, cwd, title)
+	if err != nil {
+		return gateway.Outcome{}, err
+	}
+	return a.run(ctx, work, binding, false)
+}
+
+func (a *Adapter) openProject(ctx context.Context, work gateway.Work, cwd, title string) (gateway.SessionBinding, error) {
+	binding := a.newBinding(work, cwd, title, gateway.Project)
+	var alloc worktree.Allocation
+	if !work.ReadOnly {
+		slug := title
+		if slug == "" {
+			slug = filepath.Base(cwd)
+		}
+		var err error
+		alloc, err = a.worktrees.Ensure(ctx, cwd, slug, binding.ID)
+		if err != nil {
+			return gateway.SessionBinding{}, fmt.Errorf("isolate ACP project: %w", err)
+		}
+		binding.Cwd = alloc.Path
+		if alloc.Isolated {
+			binding.WorktreePath, binding.WorktreeBranch = alloc.Path, alloc.Branch
+		}
+	}
+	_, binding, err := a.bind(ctx, binding)
+	if err != nil && alloc.Isolated {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), controlTimeout)
+		defer cancel()
+		err = errors.Join(err, a.worktrees.Remove(cleanup, alloc))
+	}
+	return binding, err
+}
+
+func (a *Adapter) isArchived(binding gateway.SessionBinding) bool {
+	current, ok := a.sessions.Get(binding.AgentID, binding.Owner, binding.ID)
+	return ok && current.Archived
+}
+
+// ArchiveSession closes an idle project for further prompts and removes its
+// checkout. The archived binding is kept so cleanup can be retried.
+func (a *Adapter) ArchiveSession(ctx context.Context, owner, sessionID string) error {
+	a.openMu.Lock()
+	defer a.openMu.Unlock()
+	binding, ok := a.sessions.Get(a.cfg.ID, owner, sessionID)
+	if !ok || binding.Role != gateway.Project {
+		return gateway.ErrSession
+	}
+	if a.running(sessionID) != nil {
+		return gateway.ErrBusy
+	}
+	if !binding.Archived {
+		binding.Archived, binding.UpdatedAt = true, time.Now()
+		if err := a.sessions.Save(ctx, binding); err != nil {
+			return err
+		}
+	}
+	a.mu.Lock()
+	delete(a.loaded, sessionID)
+	a.mu.Unlock()
+	return a.worktrees.Remove(ctx, worktree.Allocation{
+		Path: binding.WorktreePath, Branch: binding.WorktreeBranch, Isolated: binding.WorktreePath != "",
+	})
 }
 
 func (a *Adapter) Sessions(ctx context.Context) ([]gateway.SessionInfo, error) {

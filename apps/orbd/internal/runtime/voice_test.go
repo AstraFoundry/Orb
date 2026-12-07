@@ -1,0 +1,242 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"orb.local/core/application"
+	"orb.local/core/contextindex"
+	"orb.local/core/domain"
+	"orb.local/core/llm"
+	"orb.local/core/memory"
+	"orb.local/core/realtime"
+	"orb.local/core/task"
+	memoryDisk "orb.local/orbd/infrastructure/memory"
+	"orb.local/orbd/infrastructure/realtime/cascade"
+	"orb.local/orbd/infrastructure/realtime/dashscope"
+	"orb.local/orbd/infrastructure/store"
+)
+
+func TestOpenVoiceNativeOpenFallsBackToCascade(t *testing.T) {
+	const apiKey = "voice-factory-test-key"
+	t.Setenv("DASHSCOPE_API_KEY", apiKey)
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "")
+
+	var logs bytes.Buffer
+	libraries, err := memoryDisk.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &engine{
+		Orb: settingsOrb{settings: application.Settings{
+			Realtime: "dashscope", RealtimeModel: "not-a-real-model",
+			Visual: "on-demand", MemoryLibrary: memory.DefaultLibrary, Workspace: t.TempDir(),
+		}},
+		ctx:    context.Background(),
+		log:    slog.New(slog.NewTextHandler(&logs, nil)),
+		memory: libraries,
+	}
+
+	var opened []string
+	var tools map[string]realtime.ToolHandler
+	var instructions string
+	previous := openVoiceRuntime
+	t.Cleanup(func() { openVoiceRuntime = previous })
+	openVoiceRuntime = func(ctx context.Context, provider realtime.Provider, cfg realtime.Config, tasks task.Manager, opts realtime.RuntimeOptions) (*realtime.Runtime, error) {
+		opened = append(opened, provider.ID())
+		if provider.ID() == "cascade" {
+			if _, ok := provider.(*cascade.Provider); !ok {
+				t.Fatalf("fallback provider %T", provider)
+			}
+			return nil, errCascadeStopped
+		}
+		if _, ok := provider.(dashscope.Provider); !ok {
+			t.Fatalf("native provider %T", provider)
+		}
+		tools = opts.OptionalTools
+		instructions = cfg.Instructions
+		_, err := realtime.OpenRuntime(ctx, provider, cfg, tasks, opts)
+		if err == nil {
+			t.Fatal("unsupported DashScope model opened a session")
+		}
+		if strings.Contains(err.Error(), "invalid optional voice tool") {
+			t.Fatal(err)
+		}
+		return nil, err
+	}
+
+	_, err = e.openVoice(nil, idleModel{}, false)
+	if err == nil || !strings.Contains(err.Error(), errCascadeStopped.Error()) {
+		t.Fatalf("openVoice err = %v", err)
+	}
+	if len(opened) != 2 || opened[0] != "dashscope" || opened[1] != "cascade" {
+		t.Fatalf("opened %v", opened)
+	}
+	text := logs.String()
+	if !strings.Contains(text, "realtime provider unavailable; falling back to cascade") || !strings.Contains(text, "provider=dashscope") {
+		t.Fatalf("log = %s", text)
+	}
+	if strings.Contains(text, apiKey) {
+		t.Fatal("warning logged an API key")
+	}
+	if strings.Contains(instructions, memory.ToolName) || strings.Contains(instructions, "look_at_screen") {
+		t.Fatalf("optional tools were copied into instructions %q", instructions)
+	}
+	assertMemoryTool(t, tools)
+	screen, ok := tools["look_at_screen"]
+	if !ok || screen.Tool.Name != "look_at_screen" || screen.Run == nil {
+		t.Fatalf("look_at_screen = %+v", screen.Tool)
+	}
+}
+
+func TestOpenVoiceDoesNotRetryCascade(t *testing.T) {
+	t.Setenv("DASHSCOPE_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "")
+	e := &engine{
+		Orb: settingsOrb{settings: application.Settings{Realtime: "cascade", Visual: "live"}},
+		ctx: context.Background(),
+		log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}
+	var opened []realtime.Provider
+	previous := openVoiceRuntime
+	t.Cleanup(func() { openVoiceRuntime = previous })
+	openVoiceRuntime = func(_ context.Context, provider realtime.Provider, _ realtime.Config, _ task.Manager, opts realtime.RuntimeOptions) (*realtime.Runtime, error) {
+		opened = append(opened, provider)
+		if _, ok := opts.OptionalTools[memory.ToolName]; ok {
+			t.Fatal("memory tool was registered without a store")
+		}
+		if _, ok := opts.OptionalTools["look_at_screen"]; !ok {
+			t.Fatal("live vision did not register look_at_screen")
+		}
+		if !opts.Arbitration.Enabled() {
+			t.Fatal("openVoice did not enable full-duplex turn arbitration")
+		}
+		return nil, errCascadeStopped
+	}
+	_, err := e.openVoice(nil, idleModel{}, false)
+	if err == nil || !strings.Contains(err.Error(), errCascadeStopped.Error()) {
+		t.Fatalf("openVoice err = %v", err)
+	}
+	if len(opened) != 1 {
+		t.Fatalf("opened %d providers", len(opened))
+	}
+	if _, ok := opened[0].(*cascade.Provider); !ok || opened[0].ID() != "cascade" {
+		t.Fatalf("provider %T %s", opened[0], opened[0].ID())
+	}
+}
+
+func TestOpenVoiceRecallToolAndSaveTurnIndexes(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	e := &engine{
+		Orb:   settingsOrb{settings: application.Settings{Realtime: "cascade"}},
+		ctx:   ctx,
+		log:   slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		store: st,
+	}
+	turn := domain.Turn{
+		ID:      "turn-idx-1",
+		Speaker: domain.SpeakerUser,
+		Text:    "Remember our checkout latency budget.",
+		Done:    true,
+	}
+	e.saveTurn(turn)
+
+	tools := e.optionalVoiceTools(nil, idleModel{}, application.Settings{})
+	recall, ok := tools[contextindex.ToolName]
+	if !ok || recall.Run == nil {
+		t.Fatalf("expected %s in optionalVoiceTools", contextindex.ToolName)
+	}
+	res, err := recall.Run(ctx, json.RawMessage(`{"query":"latency budget"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := res.(map[string]any)
+	if found, _ := payload["found"].(bool); !found {
+		t.Fatalf("recall_evidence miss after saveTurn: %#v", res)
+	}
+}
+
+func assertMemoryTool(t *testing.T, tools map[string]realtime.ToolHandler) {
+	t.Helper()
+	handler, ok := tools[memory.ToolName]
+	if !ok || handler.Tool.Name != memory.ToolName || handler.Run == nil || handler.Tool.Description == "" {
+		t.Fatalf("memory tool = %+v", handler.Tool)
+	}
+	ctx := context.Background()
+	wrote, err := handler.Run(ctx, json.RawMessage(`{"action":"append","document":"memory","content":"User likes tea."}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, _ := wrote.(map[string]any)
+	if updated["status"] != "updated" {
+		t.Fatalf("append = %#v", wrote)
+	}
+	read, err := handler.Run(ctx, json.RawMessage(`{"action":"read","document":"memory"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := read.(map[string]any)
+	if got["status"] != "ok" {
+		t.Fatalf("read = %#v", read)
+	}
+}
+
+var errCascadeStopped = errString("cascade stopped in test")
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
+
+type idleModel struct{}
+
+func (idleModel) Stream(context.Context, llm.Request) (<-chan llm.Delta, error) {
+	out := make(chan llm.Delta)
+	close(out)
+	return out, nil
+}
+
+type settingsOrb struct{ settings application.Settings }
+
+var _ application.Orb = settingsOrb{}
+
+func (o settingsOrb) Snapshot() application.State { return application.State{Settings: o.settings} }
+func (settingsOrb) Subscribe(func()) func()       { return func() {} }
+func (settingsOrb) Levels() application.Levels    { return application.Levels{} }
+func (settingsOrb) Listen(bool)                   {}
+func (settingsOrb) Interrupt()                    {}
+func (settingsOrb) Say(string)                    {}
+func (settingsOrb) OpenSession(application.OpenSession) (domain.SessionID, error) {
+	return "", nil
+}
+func (settingsOrb) Prompt(domain.SessionID, string) error            { return nil }
+func (settingsOrb) Cancel(domain.SessionID) error                    { return nil }
+func (settingsOrb) Close(domain.SessionID) error                     { return nil }
+func (settingsOrb) Answer(domain.SessionID, string, string) error    { return nil }
+func (settingsOrb) Timeline(domain.SessionID) []domain.Entry         { return nil }
+func (settingsOrb) MarkRead(domain.SessionID)                        {}
+func (settingsOrb) Act(domain.FeedID, string) error                  { return nil }
+func (settingsOrb) Dismiss(domain.FeedID)                            {}
+func (settingsOrb) EnableTrigger(domain.TriggerID, bool) error       { return nil }
+func (settingsOrb) DeleteTrigger(domain.TriggerID) error             { return nil }
+func (settingsOrb) Learn(string) error                               { return nil }
+func (settingsOrb) DeleteSkill(domain.SkillID) error                 { return nil }
+func (settingsOrb) Forget(domain.FactID) error                       { return nil }
+func (settingsOrb) ProbeAgents()                                     {}
+func (settingsOrb) EnableAgent(domain.AgentID, bool) error           { return nil }
+func (settingsOrb) ScanBorrowables()                                 {}
+func (settingsOrb) Borrow([]string) error                            { return nil }
+func (settingsOrb) UpdateSettings(func(*application.Settings)) error { return nil }
+func (settingsOrb) CompleteOnboarding()                              {}
+func (settingsOrb) RequestMicrophone(context.Context) error          { return nil }

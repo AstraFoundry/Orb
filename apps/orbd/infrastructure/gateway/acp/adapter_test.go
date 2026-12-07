@@ -33,6 +33,7 @@ type transcript struct {
 	prompts  []string
 	sessions int
 	mcp      []string
+	cwds     map[string]string
 }
 
 func (t *transcript) addPrompt(text string) {
@@ -48,10 +49,11 @@ func (t *transcript) snapshot() []string {
 }
 
 type scripted struct {
-	rec      *transcript
-	conn     *sdk.AgentSideConnection
-	delegate bool
-	version  string
+	rec          *transcript
+	conn         *sdk.AgentSideConnection
+	delegate     bool
+	version      string
+	projectTools func(context.Context, string, string) error
 }
 
 func (s *scripted) Authenticate(context.Context, sdk.AuthenticateRequest) (sdk.AuthenticateResponse, error) {
@@ -95,12 +97,16 @@ func (s *scripted) Initialize(context.Context, sdk.InitializeRequest) (sdk.Initi
 func (s *scripted) NewSession(_ context.Context, req sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
 	s.rec.mu.Lock()
 	s.rec.sessions++
-	id := s.rec.sessions
+	id := "sess-" + itoa(s.rec.sessions)
+	if s.rec.cwds == nil {
+		s.rec.cwds = make(map[string]string)
+	}
+	s.rec.cwds[id] = req.Cwd
 	if len(req.McpServers) > 0 && req.McpServers[0].Http != nil {
 		s.rec.mcp = append(s.rec.mcp, req.McpServers[0].Http.Url)
 	}
 	s.rec.mu.Unlock()
-	return sdk.NewSessionResponse{SessionId: sdk.SessionId("sess-" + itoa(id))}, nil
+	return sdk.NewSessionResponse{SessionId: sdk.SessionId(id)}, nil
 }
 
 func (s *scripted) Prompt(ctx context.Context, req sdk.PromptRequest) (sdk.PromptResponse, error) {
@@ -112,6 +118,10 @@ func (s *scripted) Prompt(ctx context.Context, req sdk.PromptRequest) (sdk.Promp
 		_ = s.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: req.SessionId, Update: sdk.UpdateAgentMessageText("summary")})
 	case s.delegate && strings.Contains(text, "project-body"):
 		_ = s.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: req.SessionId, Update: sdk.UpdateAgentMessageText("project done")})
+	case s.projectTools != nil && len(s.mcpURL()) > 0:
+		if err := s.projectTools(ctx, s.mcpURL(), text); err != nil {
+			return sdk.PromptResponse{}, err
+		}
 	case s.delegate && len(s.mcpURL()) > 0:
 		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"session_start","arguments":{"prompt":"project-body","title":"Demo"}}}`
 		resp, err := http.Post(s.mcpURL(), "application/json", strings.NewReader(body))

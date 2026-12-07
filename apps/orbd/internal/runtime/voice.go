@@ -8,16 +8,26 @@ import (
 	"strings"
 	"time"
 
+	"fmt"
+
 	"orb.local/core/application"
+	"orb.local/core/contextindex"
 	"orb.local/core/domain"
 	"orb.local/core/llm"
 	"orb.local/core/memory"
 	"orb.local/core/perception"
 	"orb.local/core/protocol"
 	"orb.local/core/realtime"
+	"orb.local/orbd/infrastructure/keychain"
 	screen "orb.local/orbd/infrastructure/perception"
+	"orb.local/orbd/infrastructure/realtime/cascade"
+	"orb.local/orbd/infrastructure/realtime/factory"
 	"orb.local/orbd/internal/server"
 )
+
+// openVoiceRuntime opens one realtime session. Tests replace it so a fallback
+// provider does not load on-device speech models.
+var openVoiceRuntime = realtime.OpenRuntime
 
 func (e *engine) Listen(on bool) {
 	e.mu.Lock()
@@ -82,12 +92,26 @@ type voiceRun struct {
 	*realtime.Runtime
 	ctx      context.Context
 	cancel   context.CancelFunc
+	cleanup  func()
 	audio    bool
 	reply    domain.Turn
 	response string
 	playing  bool
 	playDone chan playbackResult
 	dialogue []llm.Message
+}
+
+func (c *voiceRun) Close() error {
+	err := c.Runtime.Close()
+	c.release()
+	return err
+}
+
+func (c *voiceRun) release() {
+	if c.cleanup != nil {
+		c.cleanup()
+		c.cleanup = nil
+	}
 }
 
 type playbackResult struct {
@@ -194,23 +218,52 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*voiceRun, error) {
 	settings := e.Orb.Snapshot().Settings
 	ctx, cancel := context.WithCancel(e.ctx)
-	opts := realtime.RuntimeOptions{Owner: owner, Cwd: settings.Workspace}
-	if settings.Visual == "on-demand" || settings.Visual == "live" {
-		opts.OptionalTools = screenTools(screen.Screen{Host: host}, model)
+	// Optional tools stay out of the fixed voice prompt (qwen-audio-agent deep-dive §3).
+	quietFrom, quietUntil := settings.QuietFrom, settings.QuietUntil
+	opts := realtime.RuntimeOptions{
+		Owner:         owner,
+		Cwd:           settings.Workspace,
+		OptionalTools: e.optionalVoiceTools(host, model, settings),
+		Arbitration:   realtime.DefaultArbitrationPolicy(),
+		QuietHours:    inQuietHours(quietFrom, quietUntil, time.Now()),
+		ShouldYield: func() bool {
+			return inQuietHours(quietFrom, quietUntil, time.Now())
+		},
+		OnBargeIn: func(m realtime.BargeInMetric) {
+			if e.log != nil {
+				e.log.Debug("voice barge-in", "outcome", m.Outcome, "overlap_ms", m.Overlap.Milliseconds(), "interrupted", m.Interrupted, "backchannel", m.Backchannel)
+			}
+		},
 	}
-	r, err := realtime.OpenRuntime(ctx, e.provider, realtime.Config{Language: string(settings.Language), Voice: settings.Voice}, e.tasks, opts)
+	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice}
+	provider, id, cleanup := factory.Select(ctx, settings, model, &keychain.Store{}, e.log)
+	r, err := openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
+	if err != nil && id != "cascade" {
+		if e.log != nil {
+			e.log.Warn("realtime provider unavailable; falling back to cascade", "provider", id, "err", err)
+		}
+		if cleanup != nil {
+			cleanup()
+		}
+		fallback := cascade.New(model)
+		provider, cleanup = fallback, fallback.Close
+		r, err = openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
+	}
 	if err != nil {
+		if cleanup != nil {
+			cleanup()
+		}
 		cancel()
-		return nil, err
+		return nil, fmt.Errorf("open voice session: %w", err)
 	}
-	call := &voiceRun{Runtime: r, ctx: ctx, cancel: cancel, audio: audio, playDone: make(chan playbackResult, 2)}
+	call := &voiceRun{Runtime: r, ctx: ctx, cancel: cancel, cleanup: cleanup, audio: audio, playDone: make(chan playbackResult, 2)}
 	if audio {
 		err := e.audio.Start(ctx, func(pcm []float32) {
 			_ = r.SendAudio(protocol.PCMFrame(protocol.AudioIn, pcm)[1:])
 		})
 		if err != nil {
 			cancel()
-			_ = r.Close()
+			_ = call.Close()
 			return nil, err
 		}
 		e.mu.Lock()
@@ -218,6 +271,26 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		e.mu.Unlock()
 	}
 	return call, nil
+}
+
+func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settings application.Settings) map[string]realtime.ToolHandler {
+	var tools map[string]realtime.ToolHandler
+	if settings.Visual == "on-demand" || settings.Visual == "live" {
+		tools = screenTools(screen.Screen{Host: host}, model)
+	}
+	if e.memory != nil {
+		if tools == nil {
+			tools = map[string]realtime.ToolHandler{}
+		}
+		tools[memory.ToolName] = memory.Service{Store: e.memory}.Tool(settings.MemoryLibrary)
+	}
+	if e.store != nil {
+		if tools == nil {
+			tools = map[string]realtime.ToolHandler{}
+		}
+		tools[contextindex.ToolName] = contextindex.RecallTool(e.store.ContextIndex())
+	}
+	return tools
 }
 
 func screenTools(capture screen.Screen, model llm.Model) map[string]realtime.ToolHandler {
@@ -392,8 +465,23 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 }
 
 func (e *engine) saveTurn(turn domain.Turn) {
+	if e.store == nil {
+		return
+	}
 	if err := e.store.SaveTurn(turn); err != nil {
 		e.log.Warn("save conversation turn", "err", err)
+	}
+	if strings.TrimSpace(turn.Text) != "" {
+		err := e.store.ContextIndex().Upsert(e.ctx, contextindex.Record{
+			ID:        string(turn.ID),
+			Kind:      contextindex.KindTurn,
+			Title:     string(turn.Speaker),
+			Body:      turn.Text,
+			UpdatedAt: turn.At,
+		})
+		if err != nil && e.ctx.Err() == nil {
+			e.log.Warn("index conversation turn", "err", err)
+		}
 	}
 }
 
@@ -414,4 +502,34 @@ func (e *engine) consolidate(call *voiceRun, model llm.Model) {
 	if err := extractor.Consolidate(ctx, "", call.dialogue); err != nil && e.ctx.Err() == nil {
 		e.log.Warn("consolidate conversation memory", "err", err)
 	}
+}
+
+func inQuietHours(fromStr, untilStr string, now time.Time) bool {
+	if fromStr == "" || untilStr == "" {
+		return false
+	}
+	from, ok1 := parseHM(fromStr)
+	until, ok2 := parseHM(untilStr)
+	if !ok1 || !ok2 {
+		return false
+	}
+	mins := now.Hour()*60 + now.Minute()
+	if from == until {
+		return true
+	}
+	if from < until {
+		return mins >= from && mins < until
+	}
+	return mins >= from || mins < until
+}
+
+func parseHM(s string) (int, bool) {
+	var h, m int
+	if _, err := fmt.Sscanf(s, "%d:%d", &h, &m); err != nil {
+		return 0, false
+	}
+	if h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, false
+	}
+	return h*60 + m, true
 }

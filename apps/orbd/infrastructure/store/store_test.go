@@ -23,17 +23,22 @@ func TestRoundTrip(t *testing.T) {
 	}
 
 	wantSettings := application.Settings{
-		Language:     application.SimplifiedChinese,
-		Proactivity:  application.Balanced,
-		Approval:     application.AllowReads,
-		Workspace:    "/work",
-		Brain:        application.BrainDeepSeek,
-		BrainModel:   "deepseek-flash",
-		BrainBaseURL: "https://api.deepseek.com",
-		Voice:        "af_sarah",
-		HoldToTalk:   "fn",
-		QuietFrom:    "22:00",
-		QuietUntil:   "08:00",
+		Language:      application.SimplifiedChinese,
+		Proactivity:   application.Balanced,
+		Approval:      application.AllowReads,
+		Workspace:     "/work",
+		Brain:         application.BrainDeepSeek,
+		BrainModel:    "deepseek-flash",
+		BrainBaseURL:  "https://api.deepseek.com",
+		Voice:         "af_sarah",
+		HoldToTalk:    "fn",
+		QuietFrom:     "22:00",
+		QuietUntil:    "08:00",
+		Realtime:      "openai",
+		RealtimeModel: "gpt-realtime",
+		BrainProfile:  "work",
+		Visual:        "on-demand",
+		MemoryLibrary: "research",
 	}
 	if err := s.SaveSettings(wantSettings); err != nil {
 		t.Fatal(err)
@@ -63,7 +68,11 @@ func TestRoundTrip(t *testing.T) {
 	older.Pending = nil
 	older.Plan = nil
 	sess.Activity = "Edit main.go"
-	if err := s.SaveSession(older); err != nil || s.SaveSession(sess) != nil {
+	legacy := s.Legacy()
+	if err := legacy.SaveSession(older); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.SaveSession(sess); err != nil {
 		t.Fatal(err)
 	}
 	entry := domain.Entry{
@@ -227,7 +236,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("foreign_keys = %d", fk)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 2 {
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 4 {
 		t.Fatalf("migrations = %d err=%v", n, err)
 	}
 	info, err := os.Stat(filepath.Join(dir, "orb.db"))

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	sdk "github.com/coder/acp-go-sdk"
 	"orb.local/core/agent"
 	"orb.local/core/application"
 	"orb.local/core/domain"
@@ -24,8 +25,8 @@ import (
 	"orb.local/orbd/infrastructure/keychain"
 	memoryDisk "orb.local/orbd/infrastructure/memory"
 	proactiveDisk "orb.local/orbd/infrastructure/proactive"
-	"orb.local/orbd/infrastructure/realtime/cascade"
 	"orb.local/orbd/infrastructure/store"
+	"orb.local/orbd/infrastructure/surface"
 	"orb.local/orbd/internal/server"
 )
 
@@ -33,17 +34,21 @@ const owner = "local"
 
 type engine struct {
 	application.Orb
-	ctx       context.Context
-	log       *slog.Logger
-	store     *store.Store
-	tasks     *task.Runtime
-	catalog   *gateway.Registry
-	models    llm.Registry
-	memory    *memoryDisk.Markdown
-	observe   *perception.Context
-	scheduler *proactive.Scheduler
-	provider  *cascade.Provider
-	audio     application.AudioDuplex
+	ctx          context.Context
+	log          *slog.Logger
+	store        *store.Store
+	tasks        *task.Runtime
+	catalog      *gateway.Registry
+	sessions     *gateway.SessionRegistry
+	keys         *keychain.Store
+	models       llm.Registry
+	memory       *memoryDisk.Markdown
+	observe      *perception.Context
+	scheduler    *proactive.Scheduler
+	lookout      *proactive.Lookout
+	consolidator *memory.Consolidator
+	surfaces     *surface.Store
+	audio        application.AudioDuplex
 
 	mu        sync.Mutex
 	voice     domain.Voice
@@ -83,24 +88,48 @@ func Open(ctx context.Context, dir string, log *slog.Logger, notify application.
 }
 
 func openEngine(ctx context.Context, dir string, log *slog.Logger, notify application.Notifier, audio application.AudioDuplex, host *server.Server, st *store.Store, release *[]func()) (*engine, error) {
-	base, stopLegacy, err := openLegacy(ctx, dir, log, notify, st)
+	if err := st.ImportLegacyJournals(ctx, dir); err != nil {
+		return nil, fmt.Errorf("import runtime journals: %w", err)
+	}
+	keys := &keychain.Store{}
+	base, stopLegacy, err := openLegacy(ctx, dir, log, notify, st.Legacy(), keys)
 	if err != nil {
 		return nil, err
 	}
 	*release = append(*release, stopLegacy)
 	settings := base.Snapshot().Settings
-	keys := &keychain.Store{}
 	profiles, model, err := modelRegistry(ctx, dir, settings, keys)
 	if err != nil {
 		return nil, fmt.Errorf("configure model registry: %w", err)
 	}
-	sessions, err := gateway.NewSessionRegistry(ctx, &sessionJournal{journal[string, gateway.SessionBinding]{
-		path: filepath.Join(dir, "sessions.json"), key: func(b gateway.SessionBinding) string { return b.ID },
-	}})
+	sessions, err := gateway.NewSessionRegistry(ctx, st)
 	if err != nil {
 		return nil, err
 	}
-	catalog, err := mountACP(settings.Workspace, sessions)
+	var catalog *gateway.Registry
+	var surfaceStore *surface.Store
+	surfaceStore, err = surface.NewStore(filepath.Join(dir, "surfaces"), surface.StoreOptions{
+		EvidenceExists: evidenceChecker(ctx, st, sessions, func() []gateway.Descriptor {
+			if catalog == nil {
+				return nil
+			}
+			return catalog.Agents()
+		}, &surfaceStore),
+	})
+	if err != nil {
+		return nil, err
+	}
+	commands := acp.Commands()
+	agentIDs := make([]string, 0, len(commands))
+	for _, cmd := range commands {
+		agentIDs = append(agentIDs, cmd.ID)
+	}
+	surfaceMCP, stopSurfaceMCP, err := startSurfaceMCP(surfaceStore, agentIDs)
+	if err != nil {
+		return nil, err
+	}
+	*release = append(*release, stopSurfaceMCP)
+	catalog, err = mountACP(settings.Workspace, sessions, surfaceMCP)
 	if err != nil {
 		return nil, err
 	}
@@ -118,18 +147,27 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	enabled := enabledCatalog{Registry: catalog, prefs: st.AgentPrefs}
 	main, err := agent.New(agent.Config{
 		Model: model, Gateway: enabled, Sessions: sessions, Memory: memory.Service{Store: libraries},
-		Perception: func(_, _ string) string { return observations.Render(time.Now()) },
+		ContextIndex: st.ContextIndex(),
+		Perception:   func(_, _ string) string { return observations.Render(time.Now()) },
 	})
 	if err != nil {
 		return nil, err
 	}
 	manager, err := task.NewManager(ctx, task.Config{Gateway: enabled, Worker: main.Run, MaxActive: 4, MaxPerOwner: 2,
-		Store: &taskJournal{journal[task.ID, task.Task]{path: filepath.Join(dir, "tasks.json"), key: func(t task.Task) task.ID { return t.ID }}},
+		Store: st, Reattach: reattachTask(sessions, enabled),
 	})
 	if err != nil {
 		return nil, err
 	}
 	*release = append(*release, manager.Close)
+	if host != nil {
+		host.Surface = &surface.Server{
+			Store:   surfaceStore,
+			Token:   host.Token,
+			Context: ctx,
+			OnReply: surfaceReplyHandler(manager, sessions),
+		}
+	}
 	scheduler, err := proactive.New(ctx, proactive.Config{
 		Store: proactiveDisk.StateFile{Dir: dir, Legacy: st}, Tasks: manager, Owner: owner,
 		Watcher: &proactiveDisk.Watcher{DataDir: dir},
@@ -138,14 +176,53 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	if err != nil {
 		return nil, err
 	}
-	provider := cascade.New(model)
-	*release = append(*release, provider.Close)
+	composer := &surface.PostComposer{
+		Store: surfaceStore,
+		Model: model,
+		OnIndexed: func(idxCtx context.Context, detail surface.Detail) error {
+			return indexSurfaceDetail(idxCtx, st.ContextIndex(), detail)
+		},
+	}
+	lookout, err := proactive.NewLookout(proactive.LookoutConfig{
+		Source: proactiveDisk.DaemonLookoutSource{
+			Tasks:           manager,
+			TimelineReader:  st,
+			ProactiveReader: scheduler,
+			Surfaces:        surfaceStore,
+		},
+		Enabled: func() bool { return base.Snapshot().Settings.Proactivity != application.Quiet },
+		Emit: func(emitCtx context.Context, idea proactive.LookoutIdea) error {
+			_, err := composer.Compose(emitCtx, surface.ComposeEvent{
+				ID:           idea.ID,
+				TopicKey:     idea.TopicKey,
+				GoalID:       idea.GoalID,
+				Kind:         idea.Kind,
+				Rank:         idea.Rank,
+				Headline:     idea.Title,
+				Text:         idea.Summary,
+				Why:          idea.Why,
+				Role:         domain.CommentWatcher,
+				EvidenceRefs: idea.Evidence,
+			})
+			return err
+		},
+		OnError: func(err error) { log.Warn("lookout patrol", "err", err) },
+	})
+	if err != nil {
+		return nil, err
+	}
 	e := &engine{
-		Orb: base, ctx: ctx, log: log, store: st, tasks: manager, catalog: catalog, models: profiles,
-		memory: libraries, observe: observations, scheduler: scheduler, provider: provider, audio: audio,
+		Orb: base, ctx: ctx, log: log, store: st, tasks: manager, catalog: catalog, sessions: sessions, keys: keys, models: profiles,
+		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, audio: audio,
 		voice: domain.Voice{Phase: domain.VoiceOff}, listeners: make(map[uint64]func()),
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
 	}
+	consolidator := &memory.Consolidator{
+		Memory:    memory.Service{Store: libraries},
+		Model:     model,
+		ShouldRun: func() bool { return !e.wantMic() && !e.hasActiveTasks() },
+	}
+	e.consolidator = consolidator
 	*release = append(*release, base.Subscribe(e.changed), catalog.Subscribe(observations.ObserveAgent),
 		manager.Subscribe(func(ev task.Event) {
 			e.changed()
@@ -156,19 +233,42 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	)
 	var workers sync.WaitGroup
 	workers.Go(func() { scheduler.Run(ctx) })
+	workers.Go(func() {
+		if err := composer.Run(ctx, manager, proactiveFeedSource(ctx, scheduler)); err != nil && ctx.Err() == nil {
+			log.Warn("surface composer stopped", "err", err)
+		}
+	})
+	workers.Go(func() { lookout.Run(ctx) })
+	workers.Go(func() { consolidator.Run(ctx) })
 	workers.Go(func() { e.probe(ctx) })
 	workers.Go(func() { e.voiceLoop(host, model) })
 	*release = append(*release, workers.Wait)
 	return e, nil
 }
 
-func mountACP(cwd string, sessions *gateway.SessionRegistry) (*gateway.Registry, error) {
+func (e *engine) hasActiveTasks() bool {
+	if e.tasks == nil {
+		return false
+	}
+	for _, t := range e.tasks.List() {
+		if !t.State.Terminal() {
+			return true
+		}
+	}
+	return false
+}
+
+func mountACP(cwd string, sessions *gateway.SessionRegistry, surfaceMCP map[string]sdk.McpServer) (*gateway.Registry, error) {
 	catalog, err := gateway.NewRegistry()
 	if err != nil {
 		return nil, err
 	}
 	for _, command := range acp.Commands() {
-		port, err := acp.New(acp.Config{Command: command, DefaultCwd: cwd, Sessions: sessions})
+		var extraMCP []sdk.McpServer
+		if mcp, ok := surfaceMCP[command.ID]; ok {
+			extraMCP = []sdk.McpServer{mcp}
+		}
+		port, err := acp.New(acp.Config{Command: command, DefaultCwd: cwd, Sessions: sessions, ExtraMCP: extraMCP})
 		if err == nil {
 			err = catalog.Mount(port)
 		}
@@ -256,7 +356,16 @@ func (e *engine) Snapshot() application.State {
 	if mic.State != "" {
 		base.Health.Microphone = mic
 	}
-	base.Agents = projectAgents(base.Agents, e.catalog.Agents(), e.store.AgentPrefs)
+	agents := e.catalog.Agents()
+	base.Agents = projectAgents(base.Agents, agents, e.store.AgentPrefs)
+	var bindings []gateway.SessionBinding
+	for _, agent := range agents {
+		for _, binding := range e.sessions.Sessions(agent.ID) {
+			if binding.Owner == owner {
+				bindings = append(bindings, binding)
+			}
+		}
+	}
 	libraries, _ := e.memory.Libraries(e.ctx)
 	names := make([]string, 0, len(libraries))
 	for _, library := range libraries {
@@ -276,7 +385,7 @@ func (e *engine) Snapshot() application.State {
 	sort.SliceStable(base.Feed, func(i, j int) bool {
 		return base.Feed[i].CreatedAt.After(base.Feed[j].CreatedAt)
 	})
-	return application.ProjectRuntime(base, voice, e.tasks.List(), e.models.Profiles(), names)
+	return application.ProjectRuntime(base, voice, e.tasks.List(), e.models.Profiles(), names, bindings)
 }
 
 func (e *engine) Levels() application.Levels { return e.audio.Levels() }

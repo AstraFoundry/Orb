@@ -9,12 +9,10 @@ import (
 	"path/filepath"
 	"sync"
 
-	"orb.local/core/gateway"
 	"orb.local/core/task"
 )
 
-// journal publishes each updated collection with a single rename. The daemon
-// lock protects the directory from competing writers in another process.
+// journal writes the pre-SQLite format for migration fixtures.
 type journal[ID comparable, Record any] struct {
 	path string
 	key  func(Record) ID
@@ -77,15 +75,4 @@ type taskJournal struct{ journal[task.ID, task.Task] }
 func (j *taskJournal) LoadTasks(context.Context) ([]task.Task, error) { return j.load() }
 func (j *taskJournal) SaveTask(ctx context.Context, receipt task.Task) error {
 	return j.upsert(ctx, receipt)
-}
-
-type sessionJournal struct {
-	journal[string, gateway.SessionBinding]
-}
-
-func (j *sessionJournal) LoadSessions(context.Context) ([]gateway.SessionBinding, error) {
-	return j.load()
-}
-func (j *sessionJournal) SaveSession(ctx context.Context, binding gateway.SessionBinding) error {
-	return j.upsert(ctx, binding)
 }

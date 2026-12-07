@@ -1,0 +1,339 @@
+package surface
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"orb.local/core/domain"
+	contract "orb.local/core/surface"
+)
+
+const (
+	assetCSP        = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; sandbox allow-scripts; base-uri 'none'; form-action 'none'"
+	maxRequestBytes = 2*contract.MaxDocumentBytes + 64<<10
+)
+
+type Server struct {
+	Store   *Store
+	Token   string
+	Context context.Context
+	OnReply func(ctx context.Context, target Target, text, mentionAgent string) error
+}
+
+// ReplyInfo identifies the persisted interaction that prompted OnReply.
+type ReplyInfo struct {
+	CommentID string
+	ParentID  string
+	Snapshot  uint64
+	AskID     string
+}
+
+type replyContextKey struct{}
+
+func ReplyInfoFromContext(ctx context.Context) (ReplyInfo, bool) {
+	info, ok := ctx.Value(replyContextKey{}).(ReplyInfo)
+	return info, ok
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if !strings.HasPrefix(req.URL.Path, "/surface/") {
+		http.NotFound(w, req)
+		return
+	}
+	if !authorized(req, s.Token) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if s.Store == nil {
+		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	route := strings.Split(strings.TrimPrefix(req.URL.Path, "/surface/"), "/")
+	switch route[0] {
+	case "ws":
+		if len(route) == 1 && allowMethod(w, req, http.MethodGet) {
+			s.serveWS(w, req)
+		} else if len(route) != 1 {
+			http.NotFound(w, req)
+		}
+	case "assets", "sandbox":
+		s.serveAsset(w, req, route)
+	case "goals", "posts", "feed":
+		s.serveCollection(w, req, route)
+	default:
+		http.NotFound(w, req)
+	}
+}
+
+func authorized(req *http.Request, token string) bool {
+	provided := req.Header.Get("X-Orb-Token")
+	if auth := req.Header.Get("Authorization"); auth != "" {
+		scheme, value, ok := strings.Cut(auth, " ")
+		if !ok || !strings.EqualFold(scheme, "Bearer") {
+			return false
+		}
+		provided = value
+	}
+	if provided == "" {
+		tokenValues := req.URL.Query()["token"]
+		if len(tokenValues) != 1 {
+			return false
+		}
+		provided = tokenValues[0]
+	}
+	return token != "" && subtle.ConstantTimeCompare([]byte(provided), []byte(token)) == 1
+}
+
+func allowMethod(w http.ResponseWriter, req *http.Request, method string) bool {
+	if req.Method != method {
+		w.Header().Set("Allow", method)
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return false
+	}
+	return true
+}
+
+func routeKind(name string) contract.Kind {
+	switch name {
+	case "goals", "goal":
+		return contract.Goal
+	case "posts", "feed", "post":
+		return contract.Post
+	default:
+		return ""
+	}
+}
+
+func (s *Server) serveCollection(w http.ResponseWriter, req *http.Request, route []string) {
+	kind := routeKind(route[0])
+	if len(route) == 1 {
+		if allowMethod(w, req, http.MethodGet) {
+			items, err := s.Store.List(kind)
+			writeResult(w, http.StatusOK, items, err)
+		}
+		return
+	}
+	target := Target{Kind: kind, ID: route[1]}
+	switch {
+	case len(route) == 2:
+		if allowMethod(w, req, http.MethodGet) {
+			detail, err := s.Store.Detail(target)
+			writeResult(w, http.StatusOK, detail, err)
+		}
+	case len(route) == 3 && route[2] == "comments":
+		if allowMethod(w, req, http.MethodPost) && sameOrigin(req) {
+			s.postComment(w, req, target)
+		} else if req.Method == http.MethodPost {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		}
+	case len(route) == 4 && route[2] == "answers":
+		if allowMethod(w, req, http.MethodPost) && sameOrigin(req) {
+			s.postAnswer(w, req, target, route[3])
+		} else if req.Method == http.MethodPost {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		}
+	default:
+		http.NotFound(w, req)
+	}
+}
+
+func sameOrigin(req *http.Request) bool {
+	if req.Header.Get("Origin") == "" {
+		return true
+	}
+	scheme := "http"
+	if req.TLS != nil {
+		scheme = "https"
+	}
+	origin, err := url.Parse(req.Header.Get("Origin"))
+	return err == nil && origin.Scheme == scheme && strings.EqualFold(origin.Host, req.Host)
+}
+
+var mention = regexp.MustCompile("(?:^|[[:space:]])@([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})\\b")
+
+func (s *Server) postComment(w http.ResponseWriter, req *http.Request, target Target) {
+	var input struct {
+		Text     string `json:"text"`
+		ParentID string `json:"parentId"`
+		BlockID  string `json:"blockId"`
+		Quote    string `json:"quote"`
+	}
+	if err := decodeRequest(w, req, &input, true); err != nil {
+		writeResult(w, 0, nil, err)
+		return
+	}
+	comment, err := s.Store.AddComment(target, domain.FeedComment{
+		Role: domain.CommentHuman, Text: input.Text, ParentID: input.ParentID,
+	}, contract.AddCommentOptions{BlockID: input.BlockID, Quote: input.Quote})
+	if err != nil {
+		writeResult(w, 0, nil, err)
+		return
+	}
+	agent := ""
+	if match := mention.FindStringSubmatch(input.Text); len(match) != 0 {
+		agent = match[1]
+	}
+	s.dispatch(w, req, http.StatusCreated, target, input.Text, agent, comment)
+}
+
+func (s *Server) postAnswer(w http.ResponseWriter, req *http.Request, target Target, askID string) {
+	var input struct {
+		Value  string                `json:"value"`
+		Status contract.AnswerStatus `json:"status"`
+	}
+	if err := decodeRequest(w, req, &input, true); err != nil {
+		writeResult(w, 0, nil, err)
+		return
+	}
+	if input.Status == "" {
+		input.Status = contract.AnswerSubmitted
+	}
+	answer, changed, err := s.Store.saveAnswer(target, askID, input.Value, input.Status)
+	if err != nil || !changed || answer.Status != contract.AnswerSubmitted {
+		writeResult(w, http.StatusOK, answer, err)
+		return
+	}
+	s.dispatch(w, req, http.StatusOK, target, fmt.Sprintf("Answer to %s: %s", askID, answer.Value), "", answer)
+}
+
+func (s *Server) dispatch(w http.ResponseWriter, req *http.Request, status int, target Target, text, agent string, result any) {
+	if s.OnReply != nil {
+		var info ReplyInfo
+		switch record := result.(type) {
+		case contract.Comment:
+			info = ReplyInfo{CommentID: record.ID, ParentID: record.ParentID, Snapshot: record.Sequence}
+		case contract.AskAnswer:
+			info = ReplyInfo{AskID: record.AskID}
+		}
+		ctx := context.WithValue(req.Context(), replyContextKey{}, info)
+		if err := s.OnReply(ctx, target, text, agent); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"saved": result, "error": "Saved, but dispatch failed."})
+			return
+		}
+	}
+	writeJSON(w, status, result)
+}
+
+func (s *Server) serveAsset(w http.ResponseWriter, req *http.Request, route []string) {
+	w.Header().Set("Content-Security-Policy", assetCSP)
+	if len(route) < 4 || routeKind(route[1]) == "" {
+		http.NotFound(w, req)
+		return
+	}
+	if !allowMethod(w, req, http.MethodGet) {
+		return
+	}
+	name := "assets/" + strings.Join(route[3:], "/")
+	if route[0] == "sandbox" && !htmlAsset(name) {
+		http.NotFound(w, req)
+		return
+	}
+	data, err := s.Store.ReadAsset(Target{Kind: routeKind(route[1]), ID: route[2]}, name)
+	if err != nil {
+		writeResult(w, 0, nil, err)
+		return
+	}
+	contentType := "application/octet-stream"
+	switch strings.ToLower(path.Ext(name)) {
+	case ".html", ".htm":
+		if err := contract.ValidateDynamicAsset(data); err != nil {
+			writeResult(w, 0, nil, err)
+			return
+		}
+		contentType = "text/html; charset=utf-8"
+	case ".png", ".gif", ".jpg", ".jpeg", ".webp", ".avif":
+		contentType = http.DetectContentType(data)
+		if !strings.HasPrefix(contentType, "image/") {
+			contentType = "application/octet-stream"
+		}
+	}
+	w.Header().Set("Content-Type", contentType)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) serveWS(w http.ResponseWriter, req *http.Request) {
+	updates, unsubscribe := s.Store.subscribe()
+	defer unsubscribe()
+	conn, err := websocket.Accept(w, req, nil)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	ctx, cancel := context.WithCancel(req.Context())
+	defer cancel()
+	if s.Context != nil {
+		defer context.AfterFunc(s.Context, cancel)()
+	}
+	ctx = conn.CloseRead(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case update, ok := <-updates:
+			if !ok {
+				return
+			}
+			writeCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+			err := wsjson.Write(writeCtx, conn, update)
+			stop()
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+func decodeRequest(w http.ResponseWriter, req *http.Request, value any, strict bool) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, req.Body, maxRequestBytes))
+	if strict {
+		decoder.DisallowUnknownFields()
+	}
+	if err := decoder.Decode(value); err != nil {
+		return fmt.Errorf("%w: decode request: %w", contract.ErrInvalid, err)
+	}
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: send one JSON object", contract.ErrInvalid)
+	}
+	return nil
+}
+
+func writeResult(w http.ResponseWriter, status int, data any, err error) {
+	var check *CheckError
+	switch {
+	case err == nil:
+		writeJSON(w, status, data)
+	case errors.As(err, &check):
+		writeJSON(w, http.StatusUnprocessableEntity, check)
+	case errors.Is(err, fs.ErrNotExist):
+		http.Error(w, "Surface or asset not found", http.StatusNotFound)
+	case errors.Is(err, contract.ErrConflict):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, contract.ErrInvalid):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	default:
+		http.Error(w, "Surface operation failed", http.StatusInternalServerError)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(data)
+}

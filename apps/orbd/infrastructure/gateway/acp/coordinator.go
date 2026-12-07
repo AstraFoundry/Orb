@@ -125,7 +125,7 @@ func (a *Adapter) continueWork(ctx context.Context, work gateway.Work) (gateway.
 	}
 	allowed := make(map[string]bool, len(data.Projects))
 	for _, id := range data.Projects {
-		if project, ok := a.sessions.Get(a.cfg.ID, work.Owner, id); !ok || project.Role != gateway.Project {
+		if project, ok := a.sessions.Get(a.cfg.ID, work.Owner, id); !ok || project.Role != gateway.Project || project.Archived {
 			return gateway.Outcome{}, gateway.ErrSession
 		}
 		allowed[id] = true
@@ -156,7 +156,7 @@ func (a *Adapter) coordinatorWork(ctx context.Context, work gateway.Work, cwd st
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	p, binding, err := a.bind(ctx, work, binding)
+	p, binding, err := a.bind(ctx, binding)
 	if err != nil {
 		release()
 		return gateway.Outcome{}, err
@@ -259,27 +259,30 @@ func (r *coordination) dispatch(id, title, instruction string) (map[string]strin
 	if r.allowed != nil && !r.allowed[id] {
 		return nil, gateway.ErrSession
 	}
-	work := gateway.Work{TaskID: r.work.TaskID, Owner: r.work.Owner, Instruction: instruction}
-	binding := r.adapter.newBinding(work, r.binding.Cwd, gateway.SafeDetail(title, 160), gateway.Project)
-	if id != "" {
+	work := gateway.Work{TaskID: r.work.TaskID, Owner: r.work.Owner, Instruction: instruction, ReadOnly: r.work.ReadOnly}
+	var binding gateway.SessionBinding
+	var err error
+	if id == "" {
+		binding, err = r.adapter.openProject(r.ctx, work, r.binding.Cwd, gateway.SafeDetail(title, 160))
+	} else {
 		var ok bool
 		binding, ok = r.adapter.sessions.Get(r.binding.AgentID, r.binding.Owner, id)
-		if !ok || binding.Role != gateway.Project {
+		if !ok || binding.Role != gateway.Project || binding.Archived {
 			return nil, gateway.ErrSession
 		}
-	}
-	for _, project := range r.projects {
-		if project.sessionID == binding.ID {
+		for _, project := range r.projects {
+			if project.sessionID == id {
+				return nil, gateway.ErrBusy
+			}
+		}
+		if r.adapter.running(id) != nil {
 			return nil, gateway.ErrBusy
 		}
+		// Reopen an existing target before returning the delegation receipt.
+		_, binding, err = r.adapter.bind(r.ctx, binding)
 	}
-	// Validate or open the target before returning the delegation receipt.
-	_, binding, err := r.adapter.bind(r.ctx, work, binding)
 	if err != nil {
 		return nil, err
-	}
-	if r.adapter.running(binding.ID) != nil {
-		return nil, gateway.ErrBusy
 	}
 	project := &delegation{id: binding.ID, sessionID: binding.ID, done: make(chan struct{})}
 	r.projects = append(r.projects, project)

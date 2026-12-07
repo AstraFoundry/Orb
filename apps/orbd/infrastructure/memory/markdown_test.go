@@ -83,3 +83,89 @@ func TestMarkdownReopenAndCompareAndSwap(t *testing.T) {
 		t.Fatalf("invalid metadata audit: %s, %v", data, err)
 	}
 }
+
+func TestCommitUndoRestoresPreviousDocuments(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	disk, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "work"
+	if err := disk.Create(ctx, memory.Library{ID: id, Name: "Work"}); err != nil {
+		t.Fatal(err)
+	}
+	first := memory.Documents{User: "# User\n\n- Call me Sam.\n", Facts: "# Memory\n\n- Orb uses Go.\n"}
+	second := memory.Documents{User: "# User\n\n- Call me Alex.\n", Facts: "# Memory\n\n- Orb uses SQLite.\n"}
+	third := memory.Documents{User: "# User\n\n- Call me Pat.\n", Facts: "# Memory\n\n- Orb uses FTS5.\n"}
+	if err := disk.Commit(ctx, id, memory.Documents{}, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.Undo(ctx, id); err == nil {
+		t.Fatal("undo succeeded with no previous revision")
+	}
+	if got, err := disk.Load(ctx, id); err != nil || got != first {
+		t.Fatalf("first revision changed: %+v %v", got, err)
+	}
+	if err := disk.Commit(ctx, id, first, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.Commit(ctx, id, second, third); err != nil {
+		t.Fatal(err)
+	}
+	lib := filepath.Join(dir, id)
+	if n := generationCount(t, lib); n != 2 {
+		t.Fatalf("kept %d generations, want current and previous", n)
+	}
+	if err := disk.Undo(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	got, err := disk.Load(ctx, id)
+	if err != nil || got != second {
+		t.Fatalf("undo restored %+v %v", got, err)
+	}
+	current := pointer(t, filepath.Join(lib, "current"))
+	user, err := os.ReadFile(filepath.Join(lib, current, "USER.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, err := os.ReadFile(filepath.Join(lib, current, "MEMORY.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(user) != second.User || string(facts) != second.Facts {
+		t.Fatalf("files = %q %q", user, facts)
+	}
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = reopened.Load(ctx, id)
+	if err != nil || got != second {
+		t.Fatalf("reopened undo %+v %v", got, err)
+	}
+}
+
+func generationCount(t *testing.T, dir string) int {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), ".docs-") {
+			n++
+		}
+	}
+	return n
+}
+
+func pointer(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(data))
+}

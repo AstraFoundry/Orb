@@ -1,0 +1,181 @@
+package surface
+
+import (
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"orb.local/core/domain"
+	contract "orb.local/core/surface"
+)
+
+type GoalSessions struct {
+	SessionIDs []domain.SessionID `json:"sessionIds"`
+	TriggerIDs []domain.TriggerID `json:"triggerIds,omitempty"`
+}
+
+type GoalWorktree struct {
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+}
+
+type PostDelivery struct {
+	Pinned   bool      `json:"pinned"`
+	Muted    bool      `json:"muted"`
+	SpokenAt time.Time `json:"spokenAt,omitzero"`
+}
+
+type diskComments struct {
+	contract.CommentState
+	Rank domain.FeedRank `json:"rank,omitempty"`
+}
+
+func loadRuntimeState(root *os.Root, detail *Detail) error {
+	if detail.Kind == contract.Goal {
+		if err := readState(root, "sessions.json", &detail.Sessions); err != nil {
+			return err
+		}
+		return readState(root, "worktree.json", &detail.Worktree)
+	}
+	return readState(root, "delivery.json", &detail.Delivery)
+}
+
+func (s *Store) SetGoalSessions(id domain.GoalID, state GoalSessions) error {
+	return s.setRuntimeState(Target{Kind: contract.Goal, ID: string(id)}, "sessions.json", state)
+}
+
+func (s *Store) SetGoalWorktree(id domain.GoalID, state GoalWorktree) error {
+	return s.setRuntimeState(Target{Kind: contract.Goal, ID: string(id)}, "worktree.json", state)
+}
+
+func (s *Store) SetPostDelivery(id domain.PostID, state PostDelivery) error {
+	return s.setRuntimeState(Target{Kind: contract.Post, ID: string(id)}, "delivery.json", state)
+}
+
+func (s *Store) setRuntimeState(target Target, filename string, value any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if _, _, err := readDocument(root, target); err != nil {
+		return err
+	}
+	if err := writeState(root, filename, value); err != nil {
+		return err
+	}
+	s.publish(Update{Target: target, Type: "state"})
+	return nil
+}
+
+func (s *Store) AddComment(target Target, comment domain.FeedComment, opts contract.AddCommentOptions) (contract.Comment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.addComment(target, comment, opts, "")
+}
+
+func (s *Store) addComment(target Target, comment domain.FeedComment, opts contract.AddCommentOptions, rank domain.FeedRank) (contract.Comment, error) {
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return contract.Comment{}, err
+	}
+	defer root.Close()
+	doc, _, err := readDocument(root, target)
+	if err != nil {
+		return contract.Comment{}, err
+	}
+	if len(comment.Text) > 64<<10 || len(opts.Quote) > 8<<10 {
+		return contract.Comment{}, fmt.Errorf("%w: comment is too long", contract.ErrInvalid)
+	}
+	if opts.BlockID != "" || opts.Quote != "" {
+		block, ok := doc.Block(opts.BlockID)
+		if !ok || !strings.Contains(block.PlainText(), opts.Quote) || comment.ParentID != "" {
+			return contract.Comment{}, fmt.Errorf("%w: use a current block and quote when starting an annotation", contract.ErrInvalid)
+		}
+	}
+	comment.EvidenceRefs = slices.Clone(comment.EvidenceRefs)
+	for i := range comment.EvidenceRefs {
+		ref := &comment.EvidenceRefs[i]
+		if ref.GoalID == "" {
+			if target.Kind == contract.Goal {
+				ref.GoalID = domain.GoalID(target.ID)
+			} else {
+				ref.GoalID = domain.GoalID(doc.Attrs["goal"])
+			}
+		}
+		if !contract.ValidEvidenceRef(*ref) || !s.evidenceExists(*ref) {
+			return contract.Comment{}, &CheckError{Issues: []contract.Issue{{Message: "Comment evidence does not exist."}}}
+		}
+	}
+	var state diskComments
+	if err := readState(root, "comments.json", &state); err != nil {
+		return contract.Comment{}, err
+	}
+	added, err := state.AddComment(comment, opts)
+	if err != nil {
+		return contract.Comment{}, err
+	}
+	if rankPriority(rank) > rankPriority(state.Rank) {
+		state.Rank = rank
+	}
+	if err := writeState(root, "comments.json", state); err != nil {
+		return contract.Comment{}, err
+	}
+	s.publish(Update{Target: target, Type: "comment"})
+	return added, nil
+}
+
+func (s *Store) SaveAnswer(target Target, id, value string, status contract.AnswerStatus) (contract.AskAnswer, error) {
+	answer, _, err := s.saveAnswer(target, id, value, status)
+	return answer, err
+}
+
+func (s *Store) saveAnswer(target Target, id, value string, status contract.AnswerStatus) (contract.AskAnswer, bool, error) {
+	return s.updateAnswer(target, func(doc contract.Document, answers contract.Answers) (contract.AskAnswer, bool, error) {
+		previous := answers[id]
+		answer, err := answers.Save(doc, id, value, status, time.Now())
+		return answer, err == nil && answer != previous, err
+	})
+}
+
+func (s *Store) SettleAnswer(target Target, id, note string) (contract.AskAnswer, error) {
+	answer, _, err := s.updateAnswer(target, func(_ contract.Document, answers contract.Answers) (contract.AskAnswer, bool, error) {
+		answer, err := answers.Settle(id, note, time.Now())
+		return answer, err == nil, err
+	})
+	return answer, err
+}
+
+func (s *Store) updateAnswer(target Target, apply func(contract.Document, contract.Answers) (contract.AskAnswer, bool, error)) (contract.AskAnswer, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return contract.AskAnswer{}, false, err
+	}
+	defer root.Close()
+	doc, _, err := readDocument(root, target)
+	if err != nil {
+		return contract.AskAnswer{}, false, err
+	}
+	answers := make(contract.Answers)
+	if err := readState(root, "answers.json", &answers); err != nil {
+		return contract.AskAnswer{}, false, err
+	}
+	if answers == nil {
+		answers = make(contract.Answers)
+	}
+	answer, changed, err := apply(doc, answers)
+	if err != nil || !changed {
+		return answer, false, err
+	}
+	if err := writeState(root, "answers.json", answers); err != nil {
+		return contract.AskAnswer{}, false, err
+	}
+	s.publish(Update{Target: target, Type: "answer"})
+	return answer, true, nil
+}

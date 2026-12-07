@@ -31,7 +31,7 @@ type prompt struct {
 }
 
 func (a *Adapter) run(ctx context.Context, work gateway.Work, binding gateway.SessionBinding, synthesis bool) (out gateway.Outcome, err error) {
-	p, binding, err := a.bind(ctx, work, binding)
+	p, binding, err := a.bind(ctx, binding)
 	if err != nil {
 		return out, err
 	}
@@ -42,6 +42,11 @@ func (a *Adapter) run(ctx context.Context, work gateway.Work, binding gateway.Se
 		return out, err
 	}
 	run := &prompt{adapter: a, peer: p, binding: binding, taskID: work.TaskID, ctx: ctx, requests: make(map[string]*question)}
+	a.openMu.Lock()
+	if a.isArchived(binding) {
+		a.openMu.Unlock()
+		return out, gateway.ErrSession
+	}
 	a.mu.Lock()
 	if a.closed || a.active[binding.ID] != nil {
 		err := gateway.ErrBusy
@@ -49,10 +54,12 @@ func (a *Adapter) run(ctx context.Context, work gateway.Work, binding gateway.Se
 			err = gateway.ErrClosed
 		}
 		a.mu.Unlock()
+		a.openMu.Unlock()
 		return out, err
 	}
 	a.active[binding.ID] = run
 	a.mu.Unlock()
+	a.openMu.Unlock()
 	p.setPrompt(sdk.SessionId(binding.RemoteID), run)
 	defer func() {
 		p.setPrompt(sdk.SessionId(binding.RemoteID), nil)

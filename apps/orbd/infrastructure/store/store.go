@@ -1,5 +1,5 @@
-// Package store implements application.Store on SQLite (modernc.org/sqlite,
-// pure Go). The database is <data>/orb.db in WAL mode. Nested values are JSON.
+// Package store persists runtime and Phase 1 state in <data>/orb.db.
+// SQLite runs in WAL mode. Nested values are JSON.
 package store
 
 import (
@@ -72,6 +72,8 @@ func sqliteDSN(path string) string {
 	q.Set("_busy_timeout", "5000")
 	q.Set("_foreign_keys", "on")
 	q.Set("_synchronous", "NORMAL")
+	// Legacy imports must take the write lock before checking for existing rows.
+	q.Set("_txlock", "immediate")
 	return u.String() + "?" + q.Encode()
 }
 
@@ -83,8 +85,10 @@ func restrict(path string) {
 
 func (s *Store) LoadSettings() (application.Settings, bool, error) {
 	var out application.Settings
-	err := s.db.QueryRow(`SELECT language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until FROM settings WHERE id = 1`).Scan(
+	err := s.db.QueryRow(`SELECT language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until,
+		realtime, realtime_model, brain_profile, visual, memory_library FROM settings WHERE id = 1`).Scan(
 		&out.Language, &out.Proactivity, &out.Approval, &out.Workspace, &out.Brain, &out.BrainModel, &out.BrainBaseURL, &out.Voice, &out.HoldToTalk, &out.QuietFrom, &out.QuietUntil,
+		&out.Realtime, &out.RealtimeModel, &out.BrainProfile, &out.Visual, &out.MemoryLibrary,
 	)
 	if err == sql.ErrNoRows {
 		return application.Settings{}, false, nil
@@ -96,8 +100,9 @@ func (s *Store) LoadSettings() (application.Settings, bool, error) {
 }
 
 func (s *Store) SaveSettings(in application.Settings) error {
-	_, err := s.db.Exec(`INSERT INTO settings(id, language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until)
-		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.db.Exec(`INSERT INTO settings(id, language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until,
+		realtime, realtime_model, brain_profile, visual, memory_library)
+		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			language = excluded.language,
 			proactivity = excluded.proactivity,
@@ -109,8 +114,14 @@ func (s *Store) SaveSettings(in application.Settings) error {
 			voice = excluded.voice,
 			hold_to_talk = excluded.hold_to_talk,
 			quiet_from = excluded.quiet_from,
-			quiet_until = excluded.quiet_until`,
+			quiet_until = excluded.quiet_until,
+			realtime = excluded.realtime,
+			realtime_model = excluded.realtime_model,
+			brain_profile = excluded.brain_profile,
+			visual = excluded.visual,
+			memory_library = excluded.memory_library`,
 		string(in.Language), string(in.Proactivity), string(in.Approval), in.Workspace, string(in.Brain), in.BrainModel, in.BrainBaseURL, in.Voice, in.HoldToTalk, in.QuietFrom, in.QuietUntil,
+		in.Realtime, in.RealtimeModel, in.BrainProfile, in.Visual, in.MemoryLibrary,
 	)
 	if err != nil {
 		return fmt.Errorf("store: settings: %w", err)
@@ -151,7 +162,13 @@ func (s *Store) Sessions() ([]domain.Session, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) SaveSession(sess domain.Session) error {
+// Legacy exposes the Phase 1 store contract. Gateway sessions have their own
+// SaveSession signature and table.
+func (s *Store) Legacy() application.Store { return legacyStore{s} }
+
+type legacyStore struct{ *Store }
+
+func (s legacyStore) SaveSession(sess domain.Session) error {
 	if sess.ID == "" {
 		return fmt.Errorf("store: session id is empty")
 	}
@@ -707,5 +724,3 @@ func bint(v bool) int {
 	}
 	return 0
 }
-
-var _ application.Store = (*Store)(nil)

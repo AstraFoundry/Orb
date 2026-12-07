@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,7 @@ var ErrNoHost = errors.New("Orb is waiting for the desktop app.")
 type Server struct {
 	Orb     application.Orb
 	Audio   *Audio
+	Surface http.Handler
 	Token   string
 	Context context.Context
 
@@ -63,6 +65,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handlers.Add(1)
 	s.mu.Unlock()
 	defer s.handlers.Done()
+	if s.Surface != nil && strings.HasPrefix(r.URL.Path, "/surface/") {
+		s.Surface.ServeHTTP(w, r)
+		return
+	}
 	if r.URL.Path != protocol.Path {
 		http.NotFound(w, r)
 		return

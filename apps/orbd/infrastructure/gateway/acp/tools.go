@@ -158,7 +158,7 @@ func toolDefinitions() []map[string]any {
 		return map[string]any{"name": name, "description": description, "inputSchema": schema}
 	}
 	return []map[string]any{
-		definition("session_start", "Start independent work in a new project session in the coordinator's directory.", []string{"prompt", "title"}, []string{"prompt"}),
+		definition("session_start", "Start independent work in a new project session for the coordinator's project.", []string{"prompt", "title"}, []string{"prompt"}),
 		definition("session_send", "Continue work in a known project session, preserving its working directory.", []string{"session_id", "prompt"}, []string{"session_id", "prompt"}),
 		definition("sessions_list", "Find previous project sessions owned by this user.", []string{"query", "limit"}, nil),
 		definition("session_status", "Check the status of a project dispatched in this turn.", []string{"session_id", "delegation_id"}, nil),
@@ -183,7 +183,7 @@ func (r *coordination) call(call toolRequest) (any, error) {
 			limit = 100
 		}
 		for _, binding := range r.adapter.sessions.Sessions(r.binding.AgentID) {
-			if binding.Owner != r.binding.Owner || binding.Role != gateway.Project ||
+			if binding.Owner != r.binding.Owner || binding.Role != gateway.Project || binding.Archived ||
 				(r.allowed != nil && !r.allowed[binding.ID]) ||
 				!strings.Contains(strings.ToLower(binding.Title+" "+binding.Cwd), strings.ToLower(args.Query)) {
 				continue

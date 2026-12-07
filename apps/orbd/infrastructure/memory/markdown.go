@@ -176,26 +176,83 @@ func (m *Markdown) Commit(ctx context.Context, id string, previous, next memory.
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := replaceFile(dir, "current", filepath.Base(generation)); err != nil {
+	base := filepath.Base(generation)
+	if old == "" {
+		if err := replaceFile(dir, "current", base); err != nil {
+			return err
+		}
+		published = true
+		return nil
+	}
+	prior, err := readPointer(dir, "previous")
+	if err != nil {
+		return err
+	}
+	if err := replaceFile(dir, "previous", old); err != nil {
+		return err
+	}
+	if err := replaceFile(dir, "current", base); err != nil {
+		if prior == "" {
+			_ = os.Remove(filepath.Join(dir, "previous"))
+		} else {
+			_ = replaceFile(dir, "previous", prior)
+		}
 		return err
 	}
 	published = true
-	if old != "" {
-		_ = os.RemoveAll(filepath.Join(dir, old))
+	if prior != "" && prior != old && prior != base && validGeneration(prior) {
+		if err := os.RemoveAll(filepath.Join(dir, prior)); err != nil {
+			return fmt.Errorf("remove retired memory revision: %w", err)
+		}
+	}
+	return nil
+}
+
+// Undo swaps the current pointer back to the single retained previous generation.
+func (m *Markdown) Undo(ctx context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	dir, err := m.libraryPath(id)
+	if err != nil {
+		return err
+	}
+	current, err := readPointer(dir, "current")
+	if err != nil {
+		return err
+	}
+	previous, err := readPointer(dir, "previous")
+	if err != nil {
+		return err
+	}
+	if previous == "" || previous == current {
+		return errors.New("memory has no previous revision")
+	}
+	if _, err := os.Stat(filepath.Join(dir, previous)); err != nil {
+		return fmt.Errorf("open previous memory revision: %w", err)
+	}
+	if err := replaceFile(dir, "current", previous); err != nil {
+		return fmt.Errorf("restore previous memory revision: %w", err)
+	}
+	if current == "" {
+		if err := os.Remove(filepath.Join(dir, "previous")); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("restore previous memory revision: %w", err)
+		}
+		return nil
+	}
+	if err := replaceFile(dir, "previous", current); err != nil {
+		_ = replaceFile(dir, "current", current)
+		return fmt.Errorf("restore previous memory revision: %w", err)
 	}
 	return nil
 }
 
 func load(dir string) (memory.Documents, string, error) {
-	generation, err := readText(filepath.Join(dir, "current"), 64)
-	if errors.Is(err, os.ErrNotExist) {
-		return memory.Documents{}, "", nil
-	}
-	if err != nil {
+	generation, err := readPointer(dir, "current")
+	if err != nil || generation == "" {
 		return memory.Documents{}, "", err
-	}
-	if !strings.HasPrefix(generation, ".docs-") || filepath.Base(generation) != generation {
-		return memory.Documents{}, "", errors.New("invalid memory document revision")
 	}
 	user, err := readText(filepath.Join(dir, generation, "USER.md"), 128000)
 	if err != nil {
@@ -206,6 +263,28 @@ func load(dir string) (memory.Documents, string, error) {
 		return memory.Documents{}, "", err
 	}
 	return memory.Documents{User: user, Facts: facts}, generation, nil
+}
+
+func readPointer(dir, name string) (string, error) {
+	generation, err := readText(filepath.Join(dir, name), 64)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	generation = strings.TrimSpace(generation)
+	if generation == "" {
+		return "", nil
+	}
+	if !validGeneration(generation) {
+		return "", errors.New("invalid memory document revision")
+	}
+	return generation, nil
+}
+
+func validGeneration(name string) bool {
+	return strings.HasPrefix(name, ".docs-") && len(name) > len(".docs-") && filepath.Base(name) == name
 }
 
 func (m *Markdown) libraryPath(id string) (string, error) {
@@ -269,4 +348,7 @@ func replaceFile(dir, name, content string) error {
 	return nil
 }
 
-var _ memory.Store = (*Markdown)(nil)
+var (
+	_ memory.Store     = (*Markdown)(nil)
+	_ memory.UndoStore = (*Markdown)(nil)
+)

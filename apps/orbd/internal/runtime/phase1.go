@@ -14,13 +14,11 @@ import (
 	"orb.local/orbd/infrastructure/borrow"
 	"orb.local/orbd/infrastructure/keychain"
 	"orb.local/orbd/infrastructure/skills"
-	"orb.local/orbd/infrastructure/store"
 )
 
 // openLegacy keeps direct-session controls, persisted UI settings, and skills
 // available while their command routes are being migrated.
-func openLegacy(ctx context.Context, dir string, log *slog.Logger, notify application.Notifier, st *store.Store) (application.Orb, func(), error) {
-	keys := &keychain.Store{}
+func openLegacy(ctx context.Context, dir string, log *slog.Logger, notify application.Notifier, st application.Store, keys *keychain.Store) (application.Orb, func(), error) {
 	agents := acp.New()
 	deps := application.Deps{
 		Agents:           agents,
