@@ -53,6 +53,8 @@ type App struct {
 	hudAt       time.Time
 	ui          *uiapp.App
 	stop        func()
+	// stopSurfaces ends the watch on goals and posts.
+	stopSurfaces func()
 }
 
 // New connects the facade and builds the UI state. Windows open in Run.
@@ -61,16 +63,20 @@ func New(opts Options) (*App, error) {
 		opts.Log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	}
 	a := &App{opts: opts}
+	var surfaces runtime.SurfaceProvider
 	if opts.Preview {
-		a.orb = preview.New(systemLanguage(), opts.Fresh)
+		p := preview.New(systemLanguage(), opts.Fresh)
+		a.orb, surfaces = p, p.Surfaces()
 	} else {
 		c, err := connectDaemon(opts.Log, notifier{app: a})
 		if err != nil {
 			return nil, err
 		}
 		a.orb, a.stop = c, c.Disconnect
+		surfaces = newLiveSurfaces(c.SurfaceEndpoint, opts.Log)
 	}
 	a.store = runtime.New(a.orb)
+	a.store.Surfaces = surfaces
 	a.ui = uiapp.New(a.store, opts.Path)
 	return a, nil
 }
@@ -78,8 +84,10 @@ func New(opts Options) (*App, error) {
 // Run shows the windows and runs the app loop until quit.
 func (a *App) Run() error {
 	typography.Register()
+	a.mountFeed()
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.WhenReady(func() {
+		a.startSurfaces()
 		a.openWhenReady()
 		a.closeWindowDuringTest()
 		a.menuBar()
@@ -101,6 +109,9 @@ func (a *App) Run() error {
 		a.openCurrentWindow()
 	})
 	err := mygo.App.Run()
+	if a.stopSurfaces != nil {
+		a.stopSurfaces()
+	}
 	if a.stop != nil {
 		a.stop()
 	}
@@ -162,7 +173,11 @@ func (a *App) showMain() {
 		Content:       ui.View(a.ui.View),
 	})
 	main := a.main
-	main.OnClosed(func() { a.main = nil })
+	a.mountSurfaceView(main)
+	main.OnClosed(func() {
+		a.main = nil
+		a.store.SurfaceView = nil
+	})
 	// Register once and invalidate the current main window after reopening.
 	if !a.mainWatched {
 		a.mainWatched = true

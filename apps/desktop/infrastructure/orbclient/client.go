@@ -40,12 +40,13 @@ type Client struct {
 	first  chan struct{}
 	next   atomic.Uint64
 
-	mu     sync.Mutex
-	peer   *connection
-	state  application.State
-	levels application.Levels
-	subs   map[uint64]func()
-	listen *bool
+	mu       sync.Mutex
+	peer     *connection
+	endpoint protocol.Endpoint
+	state    application.State
+	levels   application.Levels
+	subs     map[uint64]func()
+	listen   *bool
 }
 
 type connection struct {
@@ -93,6 +94,17 @@ func (c *Client) Snapshot() application.State {
 	// Snapshots are replaced atomically. Like the remote State, published
 	// slices belong to the snapshot and are read-only to callers.
 	return c.state
+}
+
+// SurfaceEndpoint returns the base URL and token of the connected daemon's
+// /surface routes, and false while disconnected.
+func (c *Client) SurfaceEndpoint() (baseURL string, token string, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.peer == nil || c.endpoint.Port == 0 {
+		return "", "", false
+	}
+	return "http://127.0.0.1:" + strconv.Itoa(c.endpoint.Port), c.endpoint.Token, true
 }
 
 func (c *Client) Levels() application.Levels {
@@ -209,6 +221,7 @@ func (c *Client) connect() error {
 
 	c.mu.Lock()
 	c.peer = p
+	c.endpoint = endpoint
 	state.Daemon = application.Dependency{State: application.Ready, Progress: -1}
 	c.state = state
 	listen := c.listen
@@ -243,6 +256,7 @@ func (c *Client) connect() error {
 	p.audio.stop()
 	c.mu.Lock()
 	c.peer = nil
+	c.endpoint = protocol.Endpoint{}
 	c.levels = application.Levels{}
 	c.state.Daemon = application.Dependency{State: application.NotReady, Progress: -1}
 	c.mu.Unlock()

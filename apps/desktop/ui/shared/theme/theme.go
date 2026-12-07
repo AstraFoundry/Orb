@@ -7,6 +7,7 @@
 package theme
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
@@ -107,7 +108,11 @@ type Tokens struct {
 
 // Resolve returns the tokens of c's current appearance.
 func Resolve(c *ui.Context) Tokens {
-	dark := c.Theme() != nil && c.Theme().Dark
+	return For(c.Theme() != nil && c.Theme().Dark)
+}
+
+// For returns the tokens of the light or the dark appearance.
+func For(dark bool) Tokens {
 	p := sunbeam.Light()
 	if dark {
 		p = sunbeam.Dark()
@@ -153,6 +158,21 @@ func Resolve(c *ui.Context) Tokens {
 		t.MoonPaper = sunbeam.Ink200
 	}
 	return t
+}
+
+// CSS returns the semantic colors as CSS custom properties, so web content
+// shown inside the window (the feed's embedded shell) paints with the same
+// tokens as the native views.
+func (t Tokens) CSS() map[string]string {
+	hex := func(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A) }
+	return map[string]string{
+		"--canvas": hex(t.Canvas), "--sidebar": hex(t.Sidebar), "--card": hex(t.Card),
+		"--border": hex(t.Border), "--hairline": hex(t.Hairline),
+		"--text": hex(t.Text), "--muted": hex(t.Muted), "--faint": hex(t.Faint), "--subtle": hex(t.Subtle),
+		"--accent": hex(t.Accent), "--accent-text": hex(t.AccentText), "--accent-soft": hex(t.AccentSoft), "--accent-ink": hex(t.AccentInk),
+		"--success": hex(t.Success), "--danger": hex(t.Danger), "--warning": hex(t.Warning), "--info": hex(t.Info),
+		"--scrim": hex(t.Scrim), "--flat": hex(t.FlatFace), "--flat-hover": hex(t.FlatHover),
+	}
 }
 
 // Apply themes the window with Sunbeam in IBM Plex Sans and returns the

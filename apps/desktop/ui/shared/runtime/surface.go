@@ -1,0 +1,338 @@
+package runtime
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"orb.local/core/domain"
+	"orb.local/core/surface"
+)
+
+// SurfaceTarget names a Goal or a Post, as orbd's /surface routes do.
+type SurfaceTarget struct {
+	Kind surface.Kind `json:"kind"`
+	ID   string       `json:"id"`
+}
+
+// PostTarget names a post.
+func PostTarget(id string) SurfaceTarget { return SurfaceTarget{Kind: surface.Post, ID: id} }
+
+// GoalTarget names a goal.
+func GoalTarget(id domain.GoalID) SurfaceTarget {
+	return SurfaceTarget{Kind: surface.Goal, ID: string(id)}
+}
+
+// SurfaceSummary is one row of GET /surface/posts or /surface/goals.
+type SurfaceSummary struct {
+	SurfaceTarget
+	Headline  string            `json:"headline"`
+	TopicKey  string            `json:"topicKey,omitempty"`
+	GoalID    domain.GoalID     `json:"goalId,omitempty"`
+	PostKind  domain.PostKind   `json:"postKind,omitempty"`
+	Rank      domain.FeedRank   `json:"rank,omitempty"`
+	Status    domain.GoalStatus `json:"status,omitempty"`
+	UpdatedAt time.Time         `json:"updatedAt"`
+}
+
+// SurfaceDetail is GET /surface/{posts|goals}/{id}: the LiteXML document
+// with its comments, answers and runtime state.
+type SurfaceDetail struct {
+	SurfaceSummary
+	Document surface.Document     `json:"document"`
+	Comments surface.CommentState `json:"comments"`
+	Answers  surface.Answers      `json:"answers"`
+	Sessions *GoalSessionsState   `json:"sessions,omitempty"`
+	Worktree *GoalWorktreeState   `json:"worktree,omitempty"`
+	Delivery *PostDeliveryState   `json:"delivery,omitempty"`
+}
+
+// GoalSessionsState lists the sessions and triggers working toward a goal.
+type GoalSessionsState struct {
+	SessionIDs []domain.SessionID `json:"sessionIds"`
+	TriggerIDs []domain.TriggerID `json:"triggerIds,omitempty"`
+}
+
+// GoalWorktreeState is the git worktree a goal's agents share.
+type GoalWorktreeState struct {
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+}
+
+// PostDeliveryState is how a post was delivered to the user.
+type PostDeliveryState struct {
+	Pinned   bool      `json:"pinned"`
+	Muted    bool      `json:"muted"`
+	SpokenAt time.Time `json:"spokenAt,omitzero"`
+}
+
+// ErrNotDelivered reports a comment or answer orbd saved but could not hand
+// to the agent it was for.
+var ErrNotDelivered = errors.New("saved, but not delivered")
+
+// SurfaceProvider reaches Orb's goals and posts: orbd over local HTTP when
+// connected, or an in-memory fixture in previews. Its methods block and are
+// safe from any goroutine.
+type SurfaceProvider interface {
+	ListPosts() ([]SurfaceSummary, error)
+	ListGoals() ([]SurfaceSummary, error)
+	GetDetail(kind surface.Kind, id string) (SurfaceDetail, error)
+	PostComment(kind surface.Kind, id, text, parentID, blockID, quote string) error
+	PostAnswer(kind surface.Kind, id, askID, value string) error
+	// AskReview posts the user's explicit request for a review, threaded
+	// under parentID when set.
+	AskReview(kind surface.Kind, id, parentID, text string) error
+	// SetDelivery pins or mutes a post.
+	SetDelivery(id string, pinned, muted bool) error
+	// Watch calls fn, from any goroutine, whenever a surface changes, until
+	// stop is called.
+	Watch(fn func(SurfaceTarget)) (stop func())
+}
+
+// SurfaceSnapshot is the latest goals and posts with their details.
+type SurfaceSnapshot struct {
+	Posts   []SurfaceSummary
+	Goals   []SurfaceSummary
+	Details map[SurfaceTarget]SurfaceDetail
+}
+
+// maxDetails bounds how many post details a snapshot loads; goals always load.
+const maxDetails = 48
+
+// LoadSurfaces reads lists and details from p. It blocks: call it off the
+// main thread for a live provider. A detail that fails to load is left out.
+func LoadSurfaces(p SurfaceProvider) (SurfaceSnapshot, error) {
+	snap := SurfaceSnapshot{Details: map[SurfaceTarget]SurfaceDetail{}}
+	posts, err := p.ListPosts()
+	if err != nil {
+		return snap, err
+	}
+	goals, err := p.ListGoals()
+	if err != nil {
+		return snap, err
+	}
+	snap.Posts, snap.Goals = posts, goals
+	load := func(t SurfaceTarget) {
+		if d, err := p.GetDetail(t.Kind, t.ID); err == nil {
+			snap.Details[t] = d
+			// The detail folds comment activity and comment rank in.
+			for i := range snap.Posts {
+				if snap.Posts[i].SurfaceTarget == t {
+					snap.Posts[i] = d.SurfaceSummary
+				}
+			}
+		}
+	}
+	for _, g := range goals {
+		load(g.SurfaceTarget)
+	}
+	for i, post := range posts {
+		if i == maxDetails {
+			break
+		}
+		load(post.SurfaceTarget)
+	}
+	return snap, nil
+}
+
+// SyncSurfaces loads the surfaces on the calling goroutine and shows them:
+// for previews and tests, whose provider answers at once.
+func (s *Store) SyncSurfaces() error {
+	if s.Surfaces == nil {
+		return nil
+	}
+	snap, err := LoadSurfaces(s.Surfaces)
+	if err != nil {
+		return err
+	}
+	s.Surface = snap
+	return nil
+}
+
+// RefreshSurfaces reloads the surfaces in the background and redraws the
+// windows on the main thread. Refreshes asked for while one runs coalesce
+// into one more. A failed load keeps what is shown.
+func (s *Store) RefreshSurfaces() {
+	p := s.Surfaces
+	if p == nil {
+		return
+	}
+	s.surfaceMu.Lock()
+	if s.loading {
+		s.reload = true
+		s.surfaceMu.Unlock()
+		return
+	}
+	s.loading = true
+	s.surfaceMu.Unlock()
+	go func() {
+		for {
+			snap, err := LoadSurfaces(p)
+			if err == nil {
+				s.Dispatch(func() {
+					s.Surface = snap
+					s.invalidate()
+					if s.OnSurfaces != nil {
+						s.OnSurfaces()
+					}
+				})
+			}
+			s.surfaceMu.Lock()
+			again := s.reload
+			s.reload, s.loading = false, again
+			s.surfaceMu.Unlock()
+			if !again {
+				return
+			}
+		}
+	}()
+}
+
+// Detail returns the loaded detail of a goal or post.
+func (s *Store) Detail(t SurfaceTarget) (SurfaceDetail, bool) {
+	d, ok := s.Surface.Details[t]
+	return d, ok
+}
+
+// SurfaceTheme is the appearance and language the embedded feed shell
+// mirrors: the native tokens as CSS custom properties.
+type SurfaceTheme struct {
+	Dark   bool              `json:"dark"`
+	Lang   string            `json:"lang"`
+	Colors map[string]string `json:"colors"`
+}
+
+// ReportSurfaceTheme records the window's appearance and language, building
+// the colors only when either changed, and tells OnSurfaceTheme.
+func (s *Store) ReportSurfaceTheme(dark bool, lang string, colors func() map[string]string) {
+	s.surfaceMu.Lock()
+	if s.theme.Colors != nil && s.theme.Dark == dark && s.theme.Lang == lang {
+		s.surfaceMu.Unlock()
+		return
+	}
+	s.theme = SurfaceTheme{Dark: dark, Lang: lang, Colors: colors()}
+	th, hook := s.theme, s.OnSurfaceTheme
+	s.surfaceMu.Unlock()
+	if hook != nil {
+		hook(th)
+	}
+}
+
+// SurfaceThemeNow returns the last reported appearance; safe from any goroutine.
+func (s *Store) SurfaceThemeNow() SurfaceTheme {
+	s.surfaceMu.Lock()
+	defer s.surfaceMu.Unlock()
+	return s.theme
+}
+
+// FocusSurface asks the feed to show a goal or post and tells OnSurfaceFocus,
+// even when it is already focused: the shell may have moved since.
+func (s *Store) FocusSurface(t SurfaceTarget) {
+	s.surfaceMu.Lock()
+	s.focus = t
+	hook := s.OnSurfaceFocus
+	s.surfaceMu.Unlock()
+	if hook != nil {
+		hook(t)
+	}
+}
+
+// SurfaceFocus returns the goal or post last focused; safe from any goroutine.
+func (s *Store) SurfaceFocus() SurfaceTarget {
+	s.surfaceMu.Lock()
+	defer s.surfaceMu.Unlock()
+	return s.focus
+}
+
+// Root returns the first root block with tag.
+func (d SurfaceDetail) Root(tag string) (surface.Block, bool) {
+	for _, b := range d.Document.Blocks {
+		if b.Tag == tag {
+			return b, true
+		}
+	}
+	return surface.Block{}, false
+}
+
+// Why is the post's one line on why it matters.
+func (d SurfaceDetail) Why() string {
+	if b, ok := d.Root("why"); ok {
+		return Collapse(b.PlainText())
+	}
+	return ""
+}
+
+// Takeaways are the post's takeaway lines.
+func (d SurfaceDetail) Takeaways() []string {
+	b, ok := d.Root("takeaways")
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, li := range b.Children {
+		if text := Collapse(li.PlainText()); text != "" {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// CommentCount counts comments across threads.
+func (d SurfaceDetail) CommentCount() int {
+	n := 0
+	for _, t := range d.Comments.Threads {
+		n += len(t.Comments)
+	}
+	return n
+}
+
+// Agents are the agents that commented, in order of first comment.
+func (d SurfaceDetail) Agents() []domain.AgentID {
+	var out []domain.AgentID
+	for _, t := range d.Comments.Threads {
+		for _, c := range t.Comments {
+			if c.AgentID != "" && !slices.Contains(out, c.AgentID) {
+				out = append(out, c.AgentID)
+			}
+		}
+	}
+	return out
+}
+
+// Collapse joins whitespace runs into single spaces.
+func Collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// RankOrder sorts blocking before speak before quiet; unranked is quiet.
+func RankOrder(r domain.FeedRank) int {
+	switch r {
+	case domain.FeedBlocking:
+		return 0
+	case domain.FeedSpeak:
+		return 1
+	}
+	return 2
+}
+
+// PrioritizedPosts returns the posts blocking first, then worth a look, then
+// quiet; pinned first within a rank, then most recent.
+func (s *Store) PrioritizedPosts() []SurfaceSummary {
+	posts := slices.Clone(s.Surface.Posts)
+	pinned := func(p SurfaceSummary) bool {
+		d, ok := s.Surface.Details[p.SurfaceTarget]
+		return ok && d.Delivery != nil && d.Delivery.Pinned
+	}
+	slices.SortStableFunc(posts, func(a, b SurfaceSummary) int {
+		if ra, rb := RankOrder(a.Rank), RankOrder(b.Rank); ra != rb {
+			return ra - rb
+		}
+		if pa, pb := pinned(a), pinned(b); pa != pb {
+			if pa {
+				return -1
+			}
+			return 1
+		}
+		return b.UpdatedAt.Compare(a.UpdatedAt)
+	})
+	return posts
+}

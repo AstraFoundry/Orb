@@ -1,0 +1,187 @@
+package bootstrap
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/png"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"orb.local/core/surface"
+	"orb.local/desktop/ui/shared/runtime"
+	orbd "orb.local/orbd/infrastructure/surface"
+)
+
+const (
+	testToken = "host-token"
+	testGoal  = `<goal status="active"><headline id="headline">Goal</headline><section id="scope"><p id="detail">Original</p></section></goal>`
+	testPost  = `<post topic="checks" goal="goal-a" kind="deliverable" rank="blocking"><headline id="headline">Checks</headline><ask id="next"><option value="review">Review</option><option value="wait">Wait</option></ask></post>`
+)
+
+// liveFixture runs orbd's own surface server, so the client is tested
+// against the contract it reads.
+func liveFixture(t *testing.T) (*liveSurfaces, *orbd.Store, func() []string) {
+	t.Helper()
+	store, err := orbd.NewStore(t.TempDir(), orbd.StoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var mentions []string
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	server := httptest.NewServer(&orbd.Server{Store: store, Token: testToken, Context: ctx,
+		OnReply: func(_ context.Context, _ orbd.Target, text, agent string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			mentions = append(mentions, agent)
+			if agent == "gemini" {
+				return errors.New("gemini is signed out")
+			}
+			return nil
+		}})
+	t.Cleanup(server.Close)
+	for target, src := range map[orbd.Target]string{
+		{Kind: surface.Goal, ID: "goal-a"}: testGoal,
+		{Kind: surface.Post, ID: "p-1"}:    testPost,
+	} {
+		if _, err := store.CreateDocument(target, []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client := newLiveSurfaces(func() (string, string, bool) { return server.URL, testToken, true }, slog.New(slog.DiscardHandler))
+	return client, store, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), mentions...)
+	}
+}
+
+func TestLiveSurfacesReadAndWrite(t *testing.T) {
+	client, _, mentions := liveFixture(t)
+	snap, err := runtime.LoadSurfaces(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Posts) != 1 || len(snap.Goals) != 1 || snap.Posts[0].GoalID != "goal-a" || snap.Posts[0].Rank != "blocking" {
+		t.Fatalf("lists %+v %+v", snap.Posts, snap.Goals)
+	}
+	if d := snap.Details[runtime.PostTarget("p-1")]; d.Headline != "Checks" || len(d.Document.Blocks) == 0 {
+		t.Fatalf("detail %+v", d)
+	}
+
+	if err := client.PostComment(surface.Post, "p-1", "@codex please rerun", "", "headline", "Checks"); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.AskReview(surface.Post, "p-1", "", "@gemini review this"); !errors.Is(err, runtime.ErrNotDelivered) {
+		t.Fatalf("undelivered review: %v", err)
+	}
+	if err := client.PostAnswer(surface.Post, "p-1", "next", "review"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := client.GetDetail(surface.Post, "p-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := d.CommentCount(); n != 2 {
+		t.Errorf("comments %d, want both saved", n)
+	}
+	if th := d.Comments.Threads[0]; th.BlockID != "headline" || th.Quote != "Checks" {
+		t.Errorf("thread anchor %+v", th)
+	}
+	if a := d.Answers["next"]; a.Value != "review" {
+		t.Errorf("answer %+v", a)
+	}
+	if got := mentions(); len(got) != 3 || got[0] != "codex" || got[1] != "gemini" || got[2] != "" {
+		t.Errorf("dispatched to %q", got)
+	}
+
+	if err := client.SetDelivery("p-1", true, false); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := client.GetDetail(surface.Post, "p-1"); d.Delivery == nil || !d.Delivery.Pinned || d.Delivery.Muted {
+		t.Errorf("delivery %+v", d.Delivery)
+	}
+	if _, err := client.GetDetail(surface.Post, "missing"); err == nil || strings.Contains(err.Error(), testToken) {
+		t.Errorf("missing post: %v", err)
+	}
+	if _, err := client.GetDetail("feed", "p-1"); !errors.Is(err, surface.ErrInvalid) {
+		t.Errorf("bad kind: %v", err)
+	}
+}
+
+func TestLiveSurfacesWatch(t *testing.T) {
+	client, store, _ := liveFixture(t)
+	got := make(chan runtime.SurfaceTarget, 8)
+	stop := client.Watch(func(target runtime.SurfaceTarget) { got <- target })
+	defer stop()
+	next := func() runtime.SurfaceTarget {
+		select {
+		case target := <-got:
+			return target
+		case <-time.After(5 * time.Second):
+			t.Fatal("no update")
+		}
+		return runtime.SurfaceTarget{}
+	}
+	if target := next(); target != (runtime.SurfaceTarget{}) {
+		t.Fatalf("a connection first reloads everything, got %+v", target)
+	}
+	if _, err := store.CreateDocument(orbd.Target{Kind: surface.Post, ID: "p-2"}, []byte(strings.Replace(testPost, "checks", "other", 1))); err != nil {
+		t.Fatal(err)
+	}
+	if target := next(); target != runtime.PostTarget("p-2") {
+		t.Fatalf("update %+v", target)
+	}
+}
+
+func TestLiveSurfacesAssets(t *testing.T) {
+	client, store, _ := liveFixture(t)
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteAsset(orbd.Target{Kind: surface.Post, ID: "p-1"}, "assets/chart.png", img.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	u, err := client.AssetURL(surface.Post, "p-1", "assets/chart.png")
+	if err != nil || !strings.HasPrefix(u, "data:image/png;base64,") {
+		t.Fatalf("image %q %v", u, err)
+	}
+	if err := store.WriteAsset(orbd.Target{Kind: surface.Post, ID: "p-1"}, "assets/widget.html", []byte("<p>Measurements</p>")); err != nil {
+		t.Fatal(err)
+	}
+	u, err = client.AssetURL(surface.Post, "p-1", "assets/widget.html")
+	if err != nil || !strings.Contains(u, "/surface/sandbox/posts/p-1/widget.html?token=") {
+		t.Fatalf("dynamic %q %v", u, err)
+	}
+	resp, err := http.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Measurements") || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "sandbox") {
+		t.Errorf("sandbox %d %q", resp.StatusCode, body)
+	}
+	for _, src := range []string{"chart.png", "assets/../secret", "assets/", "/etc/passwd"} {
+		if _, err := client.AssetURL(surface.Post, "p-1", src); err == nil {
+			t.Errorf("%q was served", src)
+		}
+	}
+}
+
+func TestLiveSurfacesOffline(t *testing.T) {
+	client := newLiveSurfaces(func() (string, string, bool) { return "", "", false }, slog.New(slog.DiscardHandler))
+	if _, err := client.ListPosts(); !errors.Is(err, errOffline) {
+		t.Errorf("offline list: %v", err)
+	}
+}

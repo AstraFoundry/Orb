@@ -22,31 +22,55 @@ type Mark struct {
 }
 
 func agentMark(name string, color bool) Mark {
+	return Mark{SVG: ui.MustParseSVG(markData(name)), Color: color}
+}
+
+func markData(name string) []byte {
 	data, err := agentFiles.ReadFile("agents/" + name + ".svg")
 	if err != nil {
 		panic(err)
 	}
-	return Mark{SVG: ui.MustParseSVG(data), Color: color}
+	return data
 }
 
-var marks = map[string]Mark{
-	"claude":       agentMark("claudecode-color", true),
-	"codex":        agentMark("codex-color", true),
-	"cursor":       agentMark("cursor", false),
-	"opencode":     agentMark("opencode", false),
-	"agy":          agentMark("antigravity-color", true),
-	"kimi":         agentMark("kimi-color", true),
-	"qwen":         agentMark("qwen-color", true),
-	"gemini":       agentMark("geminicli-color", true),
-	"grok":         agentMark("grok", false),
-	"deepseek":     agentMark("deepseek-color", true),
-	"openai":       agentMark("openai", false),
-	"anthropic":    agentMark("claude-color", true),
-	"qwen-model":   agentMark("qwen-color", true),
-	"gemini-model": agentMark("gemini-color", true),
-	"ollama":       agentMark("ollama", false),
-	"lmstudio":     agentMark("lmstudio", false),
-	"openrouter":   agentMark("openrouter-color", true),
+// markFiles names each mark's file; the files ending in -color keep their
+// brand colors.
+var markFiles = map[string]string{
+	"claude":       "claudecode-color",
+	"codex":        "codex-color",
+	"cursor":       "cursor",
+	"opencode":     "opencode",
+	"agy":          "antigravity-color",
+	"kimi":         "kimi-color",
+	"qwen":         "qwen-color",
+	"gemini":       "geminicli-color",
+	"grok":         "grok",
+	"deepseek":     "deepseek-color",
+	"openai":       "openai",
+	"anthropic":    "claude-color",
+	"qwen-model":   "qwen-color",
+	"gemini-model": "gemini-color",
+	"ollama":       "ollama",
+	"lmstudio":     "lmstudio",
+	"openrouter":   "openrouter-color",
+}
+
+var marks = func() map[string]Mark {
+	m := make(map[string]Mark, len(markFiles))
+	for id, file := range markFiles {
+		m[id] = agentMark(file, strings.HasSuffix(file, "-color"))
+	}
+	return m
+}()
+
+// Source returns the SVG source of a mark by ID, for web content, and
+// whether it keeps its own colors (the others are tinted with the ink).
+func Source(id string) (svg []byte, color bool, ok bool) {
+	file, ok := markFiles[id]
+	if !ok {
+		return nil, false, false
+	}
+	return markData(file), strings.HasSuffix(file, "-color"), true
 }
 
 // Model returns the mark of the vendor behind a model or profile name

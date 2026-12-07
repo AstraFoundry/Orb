@@ -1,6 +1,7 @@
-// Package sidebar is the window's flat left column: Orb itself, the agents
-// it mounts with the sessions each is running, and the pages for skills,
-// triggers, memory and settings.
+// Package sidebar is the window's flat left column: Orb itself and its feed,
+// the goals the agents work toward with their sessions folded under them,
+// the sessions that belong to no goal, and the pages for skills, triggers,
+// memory and settings.
 package sidebar
 
 import (
@@ -9,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/entities/agent"
+	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/entities/session"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -17,12 +19,14 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
-// perAgent is how many sessions an agent shows before "Show more".
-const perAgent = 4
+// perGroup is how many goals or loose sessions show before "Show more".
+const perGroup = 6
 
 // State is the sidebar's own state, kept by the app.
 type State struct {
-	expanded map[domain.AgentID]bool
+	// open holds the goals whose sessions are unfolded.
+	open map[string]bool
+	more map[string]bool
 }
 
 // Props wire the sidebar to navigation.
@@ -34,21 +38,26 @@ type Props struct {
 
 // Render draws the sidebar.
 func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, props Props) ui.Element {
-	if st.expanded == nil {
-		st.expanded = map[domain.AgentID]bool{}
+	if st.open == nil {
+		st.open, st.more = map[string]bool{}, map[string]bool{}
 	}
 	cat := store.Copy()
 	state := store.State
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
+	goals, orphans := store.GoalGroups()
 
 	return ui.Column(c).Width(theme.SidebarWidth).FillHeight().Background(t.Sidebar).Children(func() {
 		ui.Box(c).Height(top).FillWidth().DragWindow()
 		ui.Column(c).PaddingX(10).Gap(2).Children(func() {
 			home(c, t, store, cat, props)
+			feedNav(c, t, cat, store.FeedBadge(), props)
 		})
 		ui.Scroll(c).Grow(1).PaddingX(10).PaddingY(14).Gap(14).Children(func() {
-			hands(c, t, state.Agents, state.Sessions, cat, st, props)
+			goalList(c, t, state.Agents, goals, cat, st, props)
+			if len(orphans) > 0 {
+				loose(c, t, orphans, cat, st, props)
+			}
 		})
 		ui.Column(c).PaddingX(10).PaddingY(10).Gap(2).Children(func() {
 			nav(c, t, icons.WandSparkles, cat.Text(copy.NavSkills), "/skills", props, count(len(state.Skills)))
@@ -111,6 +120,27 @@ func home(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 	})
 }
 
+// feedNav is the feed's row under Orb's: what blocks on the user, counted
+// beside a warning dot.
+func feedNav(c *ui.Context, t theme.Tokens, cat copy.Catalog, blocking int, props Props) {
+	selected := strings.HasPrefix(props.Path, "/feed")
+	label := cat.Text(copy.NavFeed)
+	e := row(c, t, selected).Label(label).OnClick(func() { props.Navigate("/feed") })
+	if blocking > 0 {
+		e.Tooltip(cat.Format(copy.FeedBlockingN, blocking))
+	}
+	e.Children(func() {
+		ui.Icon(c, icons.Newspaper).Size(16, 16).TextColor(pick(selected, t.Text, t.Muted))
+		ui.Text(c, label).FontSize(theme.Body).TextColor(pick(selected, t.Text, t.Muted)).Grow(1)
+		if blocking > 0 {
+			ui.Row(c.Key("badge")).Gap(5).AlignItems(ui.Center).Transition(kit.Enter).Children(func() {
+				kit.Dot(c, t.Warning, 6)
+				ui.Text(c, itoa(blocking)).FontSize(theme.Caption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum")
+			})
+		}
+	})
+}
+
 func phaseKey(p domain.VoicePhase) copy.Key {
 	switch p {
 	case domain.VoiceStarting:
@@ -134,28 +164,18 @@ func pick[T any](cond bool, a, b T) T {
 	return b
 }
 
-func hands(c *ui.Context, t theme.Tokens, agents []domain.Agent, sessions []domain.Session, cat copy.Catalog, st *State, props Props) {
-	byAgent := map[domain.AgentID][]domain.Session{}
-	for _, s := range session.ByAttention(sessions) {
-		if s.Status == domain.SessionClosed {
-			continue
-		}
-		byAgent[s.AgentID] = append(byAgent[s.AgentID], s)
-	}
-	// Agents with sessions, as groups; ready agents with none, as marks on
-	// the heading's line, each one click from a new task.
-	var idle []domain.Agent
-	for _, a := range agents {
-		if len(byAgent[a.ID]) == 0 && a.Availability == domain.AgentReady && a.Enabled {
-			idle = append(idle, a)
-		}
-	}
+// goalList is the goals, most urgent first, under a heading that carries
+// the ready agents' marks, each one click from a new task.
+func goalList(c *ui.Context, t theme.Tokens, agents []domain.Agent, goals []runtime.GoalSummary, cat copy.Catalog, st *State, props Props) {
 	ui.Row(c).Height(28).PaddingX(8).Gap(2).AlignItems(ui.Center).Children(func() {
-		kit.SectionTitle(c, t, cat.Text(copy.NavHands)).Grow(1)
-		for _, a := range idle {
+		kit.SectionTitle(c, t, cat.Text(copy.NavGoals)).Grow(1)
+		for _, a := range agents {
+			if a.Availability != domain.AgentReady || !a.Enabled {
+				continue
+			}
 			a := a
 			label := cat.Text(copy.NavNewTask) + " · " + a.Name
-			e := ui.ButtonBase(c.Key(a.ID)).Size(26, 26).Radius(7).Center().Cursor(ui.CursorPointer).Label(label).Tooltip(label).
+			e := ui.ButtonBase(c.Key(a.ID)).Size(24, 24).Radius(7).Center().Cursor(ui.CursorPointer).Label(label).Tooltip(label).
 				OnClick(func() { props.NewTask(a.ID) }).Transition(kit.Enter)
 			if e.Hovered() {
 				e.Background(t.FlatFace)
@@ -163,68 +183,111 @@ func hands(c *ui.Context, t theme.Tokens, agents []domain.Agent, sessions []doma
 			if e.Pressed() {
 				e.Scale(0.94, 0.94)
 			}
-			e.Children(func() { agent.Mark(a.ID).Element(c, 15, t.Text) })
+			ink := pick(e.Hovered(), t.Text, t.Muted)
+			e.Children(func() { agent.Mark(a.ID).Element(c, 14, ink) })
 		}
 	})
-	busy := 0
-	for _, a := range agents {
-		list := byAgent[a.ID]
-		if len(list) == 0 {
-			continue
-		}
-		busy++
-		ui.Column(c.Key(a.ID)).Gap(1).Transition(kit.Enter).Children(func() {
-			agentRow(c, t, a, cat, props)
-			limit := len(list)
-			if !st.expanded[a.ID] && limit > perAgent {
-				limit = perAgent
-			}
-			for _, s := range list[:limit] {
-				sessionRow(c.Key(s.ID), t, cat, s, props)
-			}
-			if len(list) > perAgent {
-				open := st.expanded[a.ID]
-				label := pick(open, cat.Text(copy.NavLess), cat.Text(copy.NavMore))
-				ui.ButtonBase(c).Height(26).PaddingStart(40).AlignItems(ui.Center).Cursor(ui.CursorPointer).OnClick(func() { st.expanded[a.ID] = !open }).Children(func() {
-					ui.Text(c, label).FontSize(theme.Caption).TextColor(t.Faint)
-				})
-			}
-		})
-	}
-	if busy == 0 && len(idle) == 0 {
+	if len(goals) == 0 {
 		ui.Text(c, cat.Text(copy.OnbHandsNone)).FontSize(theme.Caption).TextColor(t.Faint).PaddingX(8).LineHeight(1.5)
+		return
 	}
+	ui.Column(c).Gap(1).Children(func() {
+		limit := len(goals)
+		if !st.more["goals"] && limit > perGroup {
+			limit = perGroup
+		}
+		for _, g := range goals[:limit] {
+			goalRow(c.Key(g.Key), t, agents, cat, g, st, props)
+		}
+		if len(goals) > perGroup {
+			more(c, t, cat, st, "goals")
+		}
+	})
 }
 
-func agentRow(c *ui.Context, t theme.Tokens, a domain.Agent, cat copy.Catalog, props Props) {
-	r := ui.Row(c).Height(30).PaddingX(8).Gap(10).AlignItems(ui.Center)
-	r.Children(func() {
-		agent.Tile(c, t, a.ID, 22)
-		ui.Text(c, a.Name).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).Grow(1).SingleLine()
-		if a.Availability != domain.AgentReady {
-			key, color := agent.Availability(t, a.Availability)
-			kit.Dot(c, color, 6)
-			ui.Text(c, cat.Text(key)).FontSize(theme.Caption).TextColor(t.Faint).SingleLine()
+// goalRow is a goal's status mark, title and agents' marks; who works on it
+// and on which branch is in its tooltip. Clicking opens the goal and unfolds
+// its sessions; clicking it again while shown folds them.
+func goalRow(c *ui.Context, t theme.Tokens, agents []domain.Agent, cat copy.Catalog, g runtime.GoalSummary, st *State, props Props) {
+	path := goal.Path(g)
+	selected := props.Path == path || strings.HasPrefix(props.Path, "/feed/goal/"+string(g.ID)) && g.ID != ""
+	foldable := len(g.Sessions) > 1 || len(g.Sessions) == 1 && path != "/session/"+string(g.Sessions[0].ID)
+	// Unfolded by choice, or by default while one of its sessions is shown.
+	open, chosen := st.open[g.Key]
+	if !chosen {
+		for _, s := range g.Sessions {
+			open = open || strings.HasPrefix(props.Path, "/session/"+string(s.ID))
+		}
+	}
+	open = open && foldable
+	ui.Column(c).Gap(1).Transition(kit.Enter).Children(func() {
+		e := row(c, t, selected).Label(g.Title).OnClick(func() {
+			if foldable {
+				st.open[g.Key] = !open || props.Path != path
+			}
+			props.Navigate(path)
+		})
+		if tip := goal.Tooltip(agents, g); tip != "" {
+			e.Tooltip(tip)
+		}
+		e.Children(func() {
+			goal.Mark(c, t, g)
+			strong := g.Waiting() || g.Unread() > 0 || selected
+			ui.Text(c, g.Title).FontSize(theme.Body).FontWeight(pick(strong, 500, 400)).TextColor(pick(strong, t.Text, t.Muted)).
+				Grow(1).SingleLine().Ellipsis("…")
+			goal.Agents(c, t, g.Agents, 13)
+		})
+		if !open {
 			return
 		}
-		add := kit.Ghost(c, t, icons.Plus, cat.Text(copy.NavNewTask)+" · "+a.Name).OnClick(func() { props.NewTask(a.ID) })
-		add.Opacity(add.AnimateTo("shown", pick(r.Hovered() || add.Focused(), float32(1), 0), theme.Quick))
+		for _, s := range g.Sessions {
+			sessionRow(c.Key(s.ID), t, cat, s, 30, props)
+		}
 	})
 }
 
-// sessionRow is a session's title over what it is doing or did, with how
-// long ago it last moved.
-func sessionRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, s domain.Session, props Props) {
+// loose is the open sessions no goal claims.
+func loose(c *ui.Context, t theme.Tokens, sessions []domain.Session, cat copy.Catalog, st *State, props Props) {
+	ui.Column(c).Gap(1).Children(func() {
+		ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
+			kit.SectionTitle(c, t, cat.Text(copy.NavOther))
+		})
+		limit := len(sessions)
+		if !st.more["loose"] && limit > perGroup {
+			limit = perGroup
+		}
+		for _, s := range sessions[:limit] {
+			sessionRow(c.Key(s.ID), t, cat, s, 15, props)
+		}
+		if len(sessions) > perGroup {
+			more(c, t, cat, st, "loose")
+		}
+	})
+}
+
+func more(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, key string) {
+	open := st.more[key]
+	label := pick(open, cat.Text(copy.NavLess), cat.Text(copy.NavMore))
+	ui.ButtonBase(c.Key("more-" + key)).Height(26).PaddingStart(32).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+		OnClick(func() { st.more[key] = !open }).Children(func() {
+		ui.Text(c, label).FontSize(theme.Caption).TextColor(t.Faint)
+	})
+}
+
+// sessionRow is a session's agent and title over what it is doing or did,
+// with how long ago it last moved.
+func sessionRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, s domain.Session, inset float32, props Props) {
 	path := "/session/" + string(s.ID)
 	selected := strings.HasPrefix(props.Path, path)
 	activity := session.Activity(s)
-	e := row(c, t, selected).Height(pick(activity != "", float32(46), 32)).PaddingStart(15).AlignItems(ui.Start).Label(s.Title).
+	e := row(c, t, selected).Height(pick(activity != "", float32(46), 32)).PaddingStart(inset).AlignItems(ui.Start).Label(s.Title).
 		OnClick(func() { props.Navigate(path) }).Transition(kit.Enter)
 	e.Children(func() {
 		ui.Box(c).Margin(pick(activity != "", float32(8), 9), 0, 0, 0).Children(func() { session.Mark(c, t, s) })
 		ui.Column(c).Grow(1).Gap(1).Justify(ui.Center).FillHeight().Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				strong := s.Unread > 0 || s.Status == domain.SessionWaiting || selected
+				agent.Mark(s.AgentID).Element(c, 12, pick(strong, t.Text, t.Muted)).AccessHidden(true)
 				ui.Text(c, s.Title).FontSize(theme.Body).FontWeight(pick(strong, 500, 400)).TextColor(pick(strong, t.Text, t.Muted)).
 					Grow(1).SingleLine().Ellipsis("…")
 				ui.Text(c, kit.Since(cat, s.UpdatedAt)).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum")

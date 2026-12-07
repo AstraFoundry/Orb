@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src http://127.0.0.1:*; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Feed</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="master" aria-label="Feed">
+    <div class="master-head">
+      <div class="seg" role="tablist" id="modes"></div>
+      <div class="filters" id="filters"></div>
+    </div>
+    <div class="list scroll" id="list" role="listbox" tabindex="0"></div>
+  </aside>
+  <div class="rule"></div>
+  <main class="stage" id="stage"></main>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+package bootstrap
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+	"orb.local/core/domain"
+	"orb.local/core/surface"
+	"orb.local/desktop/ui/entities/session"
+	"orb.local/desktop/ui/pages/feed"
+	"orb.local/desktop/ui/pages/feed/shell"
+	"orb.local/desktop/ui/shared/runtime"
+)
+
+// Events the feed shell listens to.
+var (
+	themeSync     = mygo.NewEvent[runtime.SurfaceTheme]("theme:sync")
+	feedFocus     = mygo.NewEvent[runtime.SurfaceTarget]("feed:focus")
+	surfaceUpdate = mygo.NewEvent[struct{}]("surface:update")
+	contextSync   = mygo.NewEvent[struct{}]("context:sync")
+)
+
+// Errors the shell tells apart; their text is the code it reads.
+var (
+	errShellFailed       = errors.New("failed")
+	errShellNotDelivered = errors.New("not-delivered")
+)
+
+// FeedBridge is the feed shell's only way into Orb: the page calls it as
+// mygo.call("FeedBridge.<Method>"). Calls run on their own goroutines; they
+// read the store on the main thread and reach the surfaces directly.
+type FeedBridge struct{ app *App }
+
+// ShellAsset is where the shell shows an asset.
+type ShellAsset struct {
+	URL string `json:"url"`
+}
+
+// assetSource is a provider that can show assets; the preview has none.
+type assetSource interface {
+	AssetURL(kind surface.Kind, id, src string) (string, error)
+}
+
+func (b *FeedBridge) onMain(fn func(store *runtime.Store)) {
+	mygo.RunOnMain(func() { fn(b.app.store) })
+}
+
+func (b *FeedBridge) provider() (runtime.SurfaceProvider, error) {
+	if p := b.app.store.Surfaces; p != nil {
+		return p, nil
+	}
+	return nil, errShellFailed
+}
+
+// shellError keeps the cause in the log and gives the shell a code.
+func (b *FeedBridge) shellError(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, runtime.ErrNotDelivered) {
+		return errShellNotDelivered
+	}
+	b.app.opts.Log.Warn("feed shell call failed", "op", op, "err", err)
+	return errShellFailed
+}
+
+// changed reloads the surfaces after a change; the reload tells the shell.
+func (b *FeedBridge) changed() { b.app.store.RefreshSurfaces() }
+
+// Feed returns the list of posts and goals.
+func (b *FeedBridge) Feed() feed.ShellFeed {
+	var out feed.ShellFeed
+	b.onMain(func(store *runtime.Store) { out = feed.FeedOf(store) })
+	return out
+}
+
+// GetContext returns the sessions, agents and marks the shell names.
+func (b *FeedBridge) GetContext() feed.ShellContext {
+	var out feed.ShellContext
+	b.onMain(func(store *runtime.Store) { out = feed.ContextOf(store) })
+	return out
+}
+
+// GetFocus returns the post or goal the window last asked the feed to show.
+func (b *FeedBridge) GetFocus() runtime.SurfaceTarget { return b.app.store.SurfaceFocus() }
+
+// GetThemeLang returns the window's appearance and language.
+func (b *FeedBridge) GetThemeLang() runtime.SurfaceTheme { return b.app.store.SurfaceThemeNow() }
+
+// GetDetail returns a post or goal with its document, comments and answers.
+func (b *FeedBridge) GetDetail(kind surface.Kind, id string) (runtime.SurfaceDetail, error) {
+	p, err := b.provider()
+	if err != nil {
+		return runtime.SurfaceDetail{}, err
+	}
+	d, err := p.GetDetail(kind, id)
+	return d, b.shellError("detail", err)
+}
+
+// PostComment adds the user's comment; an @mention hands it to that agent.
+func (b *FeedBridge) PostComment(kind surface.Kind, id, text, parentID, blockID, quote string) error {
+	p, err := b.provider()
+	if err != nil {
+		return err
+	}
+	err = p.PostComment(kind, id, strings.TrimSpace(text), parentID, blockID, quote)
+	b.changed()
+	return b.shellError("comment", err)
+}
+
+// PostAnswer answers an ask.
+func (b *FeedBridge) PostAnswer(kind surface.Kind, id, askID, value string) error {
+	p, err := b.provider()
+	if err != nil {
+		return err
+	}
+	err = p.PostAnswer(kind, id, askID, value)
+	b.changed()
+	return b.shellError("answer", err)
+}
+
+// AskReview asks an agent to review the post or goal against its evidence;
+// without an @mention, Orb picks a reviewer.
+func (b *FeedBridge) AskReview(kind surface.Kind, id, parentID, text string) error {
+	p, err := b.provider()
+	if err != nil {
+		return err
+	}
+	b.onMain(func(store *runtime.Store) {
+		text = store.ReviewRequest(runtime.SurfaceTarget{Kind: kind, ID: id}, strings.TrimSpace(text))
+	})
+	err = p.AskReview(kind, id, parentID, text)
+	b.changed()
+	return b.shellError("review", err)
+}
+
+// SetDelivery pins or mutes a post.
+func (b *FeedBridge) SetDelivery(id string, pinned, muted bool) error {
+	p, err := b.provider()
+	if err != nil {
+		return err
+	}
+	err = p.SetDelivery(id, pinned, muted)
+	b.changed()
+	return b.shellError("delivery", err)
+}
+
+// OpenSession shows a session in the main window.
+func (b *FeedBridge) OpenSession(id string) {
+	mygo.RunOnMain(func() {
+		b.app.ui.OpenSession(domain.SessionID(id))
+		b.app.invalidateMain()
+	})
+}
+
+// SelectGoal shows a goal in the feed.
+func (b *FeedBridge) SelectGoal(id string) {
+	mygo.RunOnMain(func() {
+		b.app.ui.SelectGoal(domain.GoalID(id))
+		b.app.invalidateMain()
+	})
+}
+
+// CopyText puts text on the clipboard.
+func (b *FeedBridge) CopyText(text string) error {
+	return b.shellError("copy", mygo.Clipboard.Write(transfer.TextData(text)))
+}
+
+// OpenURL opens a web link in the default browser.
+func (b *FeedBridge) OpenURL(href string) error {
+	u, err := url.Parse(href)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return errShellFailed
+	}
+	return b.shellError("open", mygo.Shell.OpenExternal(u.String()))
+}
+
+// Asset returns where to show an asset of a post or goal.
+func (b *FeedBridge) Asset(kind surface.Kind, id, src string) (ShellAsset, error) {
+	p, err := b.provider()
+	if err != nil {
+		return ShellAsset{}, err
+	}
+	a, ok := p.(assetSource)
+	if !ok {
+		return ShellAsset{}, errShellFailed
+	}
+	u, err := a.AssetURL(kind, id, src)
+	return ShellAsset{URL: u}, b.shellError("asset", err)
+}
+
+// mountFeed serves the shell and binds the bridge. Call it before Run.
+func (a *App) mountFeed() {
+	mygo.SetFrontend(shell.Frontend())
+	mygo.Bind(&FeedBridge{app: a})
+	store := a.store
+	store.OnSurfaceTheme = func(th runtime.SurfaceTheme) {
+		a.emitShell(func(p *mygo.Page) error { return themeSync.EmitPage(p, th) })
+	}
+	store.OnSurfaceFocus = func(t runtime.SurfaceTarget) {
+		a.emitShell(func(p *mygo.Page) error { return feedFocus.EmitPage(p, t) })
+	}
+	store.OnSurfaces = func() { a.emitShell(func(p *mygo.Page) error { return surfaceUpdate.EmitPage(p, struct{}{}) }) }
+	var seen string
+	store.Watch(func() {
+		if sig := contextSignature(store); sig != seen {
+			seen = sig
+			a.emitShell(func(p *mygo.Page) error { return contextSync.EmitPage(p, struct{}{}) })
+		}
+	})
+}
+
+// startSurfaces loads the surfaces and follows their changes.
+func (a *App) startSurfaces() {
+	p := a.store.Surfaces
+	if p == nil {
+		return
+	}
+	a.stopSurfaces = p.Watch(func(runtime.SurfaceTarget) { a.store.RefreshSurfaces() })
+	a.store.RefreshSurfaces()
+}
+
+// mountSurfaceView creates the main window's web view for the feed shell.
+// Without one the feed page draws itself natively.
+func (a *App) mountSurfaceView(w *mygo.Window) {
+	// Load "/" rather than "/index.html": http.FileServerFS redirects
+	// "/index.html" with 301, which WKURLSchemeHandler does not follow.
+	view, err := w.NewWebView(mygo.WebViewOptions{URL: "/", BackgroundColor: "light-dark(#faf8f5, #090706)"})
+	if err != nil {
+		a.opts.Log.Warn("feed shell unavailable", "err", err)
+		return
+	}
+	a.store.SurfaceView = view
+	w.Invalidate()
+}
+
+func (a *App) emitShell(send func(*mygo.Page) error) {
+	view := a.store.SurfaceView
+	if view == nil || view.IsDestroyed() {
+		return
+	}
+	_ = send(view.Page())
+}
+
+func (a *App) invalidateMain() {
+	if a.main != nil {
+		a.main.Invalidate()
+	}
+}
+
+// contextSignature changes when what GetContext and the goal rows show
+// changes: sessions and agents.
+func contextSignature(store *runtime.Store) string {
+	var sb strings.Builder
+	for _, s := range store.State.Sessions {
+		fmt.Fprintf(&sb, "%s|%s|%s|%s|%d|%s\n", s.ID, s.AgentID, s.Title, s.Status, s.Unread, session.Activity(s))
+	}
+	for _, ag := range store.State.Agents {
+		fmt.Fprintf(&sb, "%s|%s|%s|%t\n", ag.ID, ag.Name, ag.Availability, ag.Enabled)
+	}
+	return sb.String()
+}

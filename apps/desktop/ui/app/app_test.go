@@ -19,6 +19,10 @@ func newApp(lang application.Language, path string) (*App, *preview.Orb) {
 	orb.Static = true
 	store := runtime.New(orb)
 	store.Dispatch = func(fn func()) {}
+	store.Surfaces = orb.Surfaces()
+	if err := store.SyncSurfaces(); err != nil {
+		panic(err)
+	}
 	return New(store, path), orb
 }
 
@@ -29,7 +33,7 @@ func TestPagesBuild(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		a, _ := newApp(lang, "/")
 		tt := ui.NewTester(a.View, 1280, 800)
-		for _, p := range []string{"/", "/session/s-codex", "/session/s-cursor", "/session/missing", "/skills", "/triggers", "/memory", "/settings"} {
+		for _, p := range []string{"/", "/session/s-codex", "/session/s-cursor", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/feed/goal/g-upload-race", "/feed/missing", "/skills", "/triggers", "/memory", "/settings"} {
 			a.Navigate(p)
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -51,6 +55,9 @@ func TestSnapshots(t *testing.T) {
 		{"home", "/", application.English, false},
 		{"home-dark", "/", application.English, true},
 		{"home-zh", "/", application.SimplifiedChinese, false},
+		{"feed", "/feed/p-upload-race", application.English, false},
+		{"feed-dark", "/feed/p-upload-race", application.English, true},
+		{"feed-zh", "/feed/p-upload-race", application.SimplifiedChinese, false},
 		{"session", "/session/s-codex", application.English, false},
 		{"session-review", "/session/s-cursor", application.English, false},
 		{"skills", "/skills", application.English, false},

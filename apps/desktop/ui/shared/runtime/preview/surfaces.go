@@ -1,0 +1,317 @@
+package preview
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"orb.local/core/application"
+	"orb.local/core/domain"
+	"orb.local/core/surface"
+	"orb.local/desktop/ui/shared/runtime"
+)
+
+// Surfaces is the preview's goals and feed posts, held in memory: comments,
+// answers and review requests change them as orbd would.
+type Surfaces struct {
+	orb     *Orb
+	mu      sync.Mutex
+	entries map[runtime.SurfaceTarget]*entry
+	subs    map[int]func(runtime.SurfaceTarget)
+	next    int
+}
+
+type entry struct {
+	summary  runtime.SurfaceSummary
+	doc      surface.Document
+	comments surface.CommentState
+	answers  surface.Answers
+	sessions *runtime.GoalSessionsState
+	worktree *runtime.GoalWorktreeState
+	delivery *runtime.PostDeliveryState
+}
+
+var _ runtime.SurfaceProvider = (*Surfaces)(nil)
+
+// Surfaces returns the preview's goals and posts.
+func (o *Orb) Surfaces() *Surfaces { return o.surfaces }
+
+func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
+	s := &Surfaces{orb: o, entries: map[runtime.SurfaceTarget]*entry{}, subs: map[int]func(runtime.SurfaceTarget){}}
+	pick := func(en, cn string) string {
+		if zh {
+			return cn
+		}
+		return en
+	}
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+
+	s.add(pick(goalUploadEN, goalUploadZH), ago(40*time.Second), func(e *entry) {
+		e.sessions = &runtime.GoalSessionsState{SessionIDs: []domain.SessionID{"s-codex", "s-cursor"}}
+		e.worktree = &runtime.GoalWorktreeState{Path: "~/code/orb/.worktrees/upload-race-a1b2", Branch: "orb/upload-race-a1b2"}
+	})
+	s.add(pick(goalDarkEN, goalDarkZH), ago(5*time.Second), func(e *entry) {
+		e.sessions = &runtime.GoalSessionsState{SessionIDs: []domain.SessionID{"s-claude"}}
+		e.worktree = &runtime.GoalWorktreeState{Path: "~/code/arion", Branch: "arion/dark-mode"}
+	})
+
+	s.add(pick(postUploadEN, postUploadZH), ago(3*time.Minute), func(e *entry) {
+		e.delivery = &runtime.PostDeliveryState{Pinned: true}
+		root := e.comment(domain.FeedComment{AgentID: "codex", Role: domain.CommentExecutor, CreatedAt: ago(3 * time.Minute),
+			Text:         pick("Fixed on orb/upload-race-a1b2. I'd like to run the upload tests to confirm; they need your permission.", "已在 orb/upload-race-a1b2 上修好。想跑一下上传测试确认，需要你的许可。"),
+			EvidenceRefs: []domain.EvidenceRef{{SessionID: "s-codex", EntryStart: 4, EntryEnd: 5, FilePaths: []string{"upload/retry.go"}}}}, surface.AddCommentOptions{})
+		you := e.comment(domain.FeedComment{ParentID: root, Role: domain.CommentHuman, CreatedAt: ago(2 * time.Minute),
+			Text: pick("Can we also add a regression test for the double close?", "能不能顺便加一个重复关闭的回归测试？")}, surface.AddCommentOptions{})
+		e.comment(domain.FeedComment{ParentID: you, AgentID: "codex", Role: domain.CommentExecutor, CreatedAt: ago(100 * time.Second),
+			Text: pick("Good call. I'll add TestRetryClosesOnce as soon as the suite runs.", "好主意。测试能跑之后，我就加上 TestRetryClosesOnce。")}, surface.AddCommentOptions{})
+		e.comment(domain.FeedComment{AgentID: "cursor", Role: domain.CommentReviewer, CreatedAt: ago(80 * time.Second),
+			Text:         pick("The guard is right. errgroup would work too, but this is the smaller change.", "这个保护是对的。errgroup 也行，但这个改动更小。"),
+			EvidenceRefs: []domain.EvidenceRef{{SessionID: "s-cursor", EntryStart: 2, EntryEnd: 2}}},
+			surface.AddCommentOptions{BlockID: "fix", Quote: "once.Do"})
+		e.comment(domain.FeedComment{Role: domain.CommentWatcher, CreatedAt: ago(70 * time.Second),
+			Text: pick("Before this change, CI failed 11 of the last 50 upload runs.", "改动之前，最近 50 次上传测试在 CI 上失败了 11 次。")}, surface.AddCommentOptions{})
+	})
+	s.add(pick(postReviewEN, postReviewZH), ago(12*time.Minute), func(e *entry) {
+		e.comment(domain.FeedComment{AgentID: "cursor", Role: domain.CommentReviewer, CreatedAt: ago(12 * time.Minute),
+			Text:         pick("The locale fix is one line in cacheKey(). The two nits can ride along.", "语言的修复只是 cacheKey() 里的一行。两处小问题可以一起改。"),
+			EvidenceRefs: []domain.EvidenceRef{{SessionID: "s-cursor", EntryStart: 2, EntryEnd: 2, FilePaths: []string{"src/cache.ts", "src/feed.ts"}}}}, surface.AddCommentOptions{})
+	})
+	s.add(pick(postDarkEN, postDarkZH), ago(30*time.Second), func(e *entry) {
+		e.comment(domain.FeedComment{AgentID: "claude", Role: domain.CommentExecutor, CreatedAt: ago(30 * time.Second),
+			Text: pick("Sunbeam tokens only, no new colors. The switch follows the system until you flip it.", "只用 Sunbeam 的 token，不加新颜色。在你手动切换之前，开关跟随系统。")}, surface.AddCommentOptions{})
+	})
+	s.add(pick(postMyGoEN, postMyGoZH), ago(2*time.Hour), func(e *entry) {
+		e.comment(domain.FeedComment{Role: domain.CommentWatcher, CreatedAt: ago(2 * time.Hour),
+			Text: pick("From the releases page I watch for you. No breaking changes are listed.", "来自我替你关注的发布页。没有列出破坏性变更。")}, surface.AddCommentOptions{})
+	})
+	s.add(pick(postIdeaEN, postIdeaZH), ago(35*time.Minute), nil)
+	return s
+}
+
+func (s *Surfaces) add(xml string, at time.Time, setup func(*entry)) {
+	doc, err := surface.Parse([]byte(xml))
+	if err != nil {
+		panic(fmt.Sprintf("preview surface: %v", err))
+	}
+	if issues := surface.Validate(doc, surface.ValidateOptions{}); len(issues) != 0 {
+		panic(fmt.Sprintf("preview surface %s: %v", doc.Attrs["id"], issues))
+	}
+	t := runtime.SurfaceTarget{Kind: doc.Kind, ID: doc.Attrs["id"]}
+	e := &entry{doc: doc, comments: surface.CommentState{Threads: []surface.CommentThread{}}, answers: surface.Answers{}}
+	e.summary = runtime.SurfaceSummary{SurfaceTarget: t, UpdatedAt: at, TopicKey: doc.Attrs["topic"],
+		GoalID: domain.GoalID(doc.Attrs["goal"]), PostKind: domain.PostKind(doc.Attrs["kind"]),
+		Rank: domain.FeedRank(doc.Attrs["rank"]), Status: domain.GoalStatus(doc.Attrs["status"])}
+	if b, ok := firstBlock(doc, "headline"); ok {
+		e.summary.Headline = runtime.Collapse(b.PlainText())
+	}
+	if setup != nil {
+		setup(e)
+	}
+	s.entries[t] = e
+}
+
+func firstBlock(doc surface.Document, tag string) (surface.Block, bool) {
+	for _, b := range doc.Blocks {
+		if b.Tag == tag {
+			return b, true
+		}
+	}
+	return surface.Block{}, false
+}
+
+// comment adds a fixture comment and returns its ID.
+func (e *entry) comment(c domain.FeedComment, opts surface.AddCommentOptions) string {
+	added, err := e.comments.AddComment(c, opts)
+	if err != nil {
+		panic(fmt.Sprintf("preview comment: %v", err))
+	}
+	return added.ID
+}
+
+func (s *Surfaces) list(kind surface.Kind) []runtime.SurfaceSummary {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []runtime.SurfaceSummary
+	for t, e := range s.entries {
+		if t.Kind == kind {
+			out = append(out, e.detail().SurfaceSummary)
+		}
+	}
+	slices.SortFunc(out, func(a, b runtime.SurfaceSummary) int {
+		if a.UpdatedAt.Equal(b.UpdatedAt) {
+			return strings.Compare(a.ID, b.ID)
+		}
+		return b.UpdatedAt.Compare(a.UpdatedAt)
+	})
+	return out
+}
+
+// detail copies the entry as orbd serves it: comment activity and copies of
+// the mutable state. Callers hold s.mu.
+func (e *entry) detail() runtime.SurfaceDetail {
+	d := runtime.SurfaceDetail{SurfaceSummary: e.summary, Document: e.doc, Answers: maps.Clone(e.answers),
+		Sessions: e.sessions, Worktree: e.worktree, Delivery: e.delivery}
+	d.Comments = e.comments.ReadComments(0)
+	for _, t := range d.Comments.Threads {
+		for _, c := range t.Comments {
+			if c.CreatedAt.After(d.UpdatedAt) {
+				d.UpdatedAt = c.CreatedAt
+			}
+		}
+	}
+	return d
+}
+
+// ListPosts returns the posts, most recent first.
+func (s *Surfaces) ListPosts() ([]runtime.SurfaceSummary, error) { return s.list(surface.Post), nil }
+
+// ListGoals returns the goals, most recent first.
+func (s *Surfaces) ListGoals() ([]runtime.SurfaceSummary, error) { return s.list(surface.Goal), nil }
+
+// GetDetail returns a goal or post.
+func (s *Surfaces) GetDetail(kind surface.Kind, id string) (runtime.SurfaceDetail, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.entries[runtime.SurfaceTarget{Kind: kind, ID: id}]
+	if !ok {
+		return runtime.SurfaceDetail{}, fmt.Errorf("surface %s %s not found", kind, id)
+	}
+	return e.detail(), nil
+}
+
+func (s *Surfaces) change(t runtime.SurfaceTarget, fn func(*entry) error) error {
+	s.mu.Lock()
+	e, ok := s.entries[t]
+	if !ok {
+		s.mu.Unlock()
+		return fmt.Errorf("surface %s %s not found", t.Kind, t.ID)
+	}
+	err := fn(e)
+	subs := slices.Collect(maps.Values(s.subs))
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	for _, fn := range subs {
+		fn(t)
+	}
+	return nil
+}
+
+// PostComment adds the user's comment, or an annotation of a block's quote.
+func (s *Surfaces) PostComment(kind surface.Kind, id, text, parentID, blockID, quote string) error {
+	t := runtime.SurfaceTarget{Kind: kind, ID: id}
+	var comment string
+	err := s.change(t, func(e *entry) error {
+		if blockID != "" || quote != "" {
+			b, ok := e.doc.Block(blockID)
+			if !ok || !strings.Contains(b.PlainText(), quote) || parentID != "" {
+				return fmt.Errorf("%w: use a current block and quote when starting an annotation", surface.ErrInvalid)
+			}
+		}
+		c, err := e.comments.AddComment(domain.FeedComment{Role: domain.CommentHuman, Text: text, ParentID: parentID},
+			surface.AddCommentOptions{BlockID: blockID, Quote: quote})
+		comment = c.ID
+		return err
+	})
+	if err == nil {
+		if agent := mentioned(text); agent != "" {
+			s.reply(t, comment, agent, domain.CommentExecutor,
+				"On it. I'll post back here when it's done.",
+				"收到，做完后在这里回复你。")
+		}
+	}
+	return err
+}
+
+// PostAnswer submits the user's choice for an ask.
+func (s *Surfaces) PostAnswer(kind surface.Kind, id, askID, value string) error {
+	return s.change(runtime.SurfaceTarget{Kind: kind, ID: id}, func(e *entry) error {
+		_, err := e.answers.Save(e.doc, askID, value, surface.AnswerSubmitted, time.Now())
+		return err
+	})
+}
+
+// AskReview posts the user's request and, unless static, a reviewer's
+// answer a moment later.
+func (s *Surfaces) AskReview(kind surface.Kind, id, parentID, text string) error {
+	t := runtime.SurfaceTarget{Kind: kind, ID: id}
+	var request string
+	err := s.change(t, func(e *entry) error {
+		c, err := e.comments.AddComment(domain.FeedComment{Role: domain.CommentHuman, Text: text, ParentID: parentID}, surface.AddCommentOptions{})
+		request = c.ID
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	agent := mentioned(text)
+	if agent == "" {
+		agent = "claude"
+	}
+	s.reply(t, request, agent, domain.CommentReviewer,
+		"Checked against the evidence: the claims hold, and the diff matches what the post says.",
+		"已对照证据检查：结论成立，改动和帖子说的一致。")
+	return nil
+}
+
+// reply adds an agent's answer to the user's comment a moment later, as
+// orbd does when the user mentions an agent; static previews stay put.
+func (s *Surfaces) reply(t runtime.SurfaceTarget, parentID string, agent domain.AgentID, role domain.CommentRole, en, zh string) {
+	if s.orb.Static {
+		return
+	}
+	text := en
+	if s.orb.Snapshot().Settings.Language == application.SimplifiedChinese {
+		text = zh
+	}
+	time.AfterFunc(1200*time.Millisecond, func() {
+		_ = s.change(t, func(e *entry) error {
+			_, err := e.comments.AddComment(domain.FeedComment{ParentID: parentID, AgentID: agent, Role: role, Text: text},
+				surface.AddCommentOptions{UserTriggered: true})
+			return err
+		})
+	})
+}
+
+// mentioned returns the first agent @mentioned in text.
+func mentioned(text string) domain.AgentID {
+	for _, word := range strings.Fields(text) {
+		if name, ok := strings.CutPrefix(word, "@"); ok {
+			name = strings.ToLower(strings.TrimRight(name, ".,;:!?，。！？"))
+			switch name {
+			case "claude", "codex", "cursor", "gemini":
+				return domain.AgentID(name)
+			}
+		}
+	}
+	return ""
+}
+
+// SetDelivery pins or mutes a post.
+func (s *Surfaces) SetDelivery(id string, pinned, muted bool) error {
+	return s.change(runtime.PostTarget(id), func(e *entry) error {
+		if e.delivery == nil {
+			e.delivery = &runtime.PostDeliveryState{}
+		}
+		e.delivery.Pinned, e.delivery.Muted = pinned, muted
+		return nil
+	})
+}
+
+// Watch calls fn after every change until stop.
+func (s *Surfaces) Watch(fn func(runtime.SurfaceTarget)) func() {
+	s.mu.Lock()
+	id := s.next
+	s.next++
+	s.subs[id] = fn
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.subs, id)
+		s.mu.Unlock()
+	}
+}

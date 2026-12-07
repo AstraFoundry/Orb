@@ -14,6 +14,16 @@ const (
 	NavNewTask  Key = "nav.new-task"
 	NavMore     Key = "nav.more"
 	NavLess     Key = "nav.less"
+	NavFeed     Key = "nav.feed"
+	NavGoals    Key = "nav.goals"
+	NavOther    Key = "nav.other"
+
+	// Goals.
+	GoalActive          Key = "goal.active"
+	GoalNeedsYou        Key = "goal.needs-you"
+	GoalWaitingExternal Key = "goal.waiting-external"
+	GoalCompleted       Key = "goal.completed"
+	GoalArchived        Key = "goal.archived"
 
 	// The Orb and the voice loop.
 	OrbToggleListen Key = "orb.toggle"
@@ -43,12 +53,57 @@ const (
 	StageAwake      Key = "stage.awake"
 
 	// Feed.
-	FeedTitle       Key = "feed.title"
-	FeedEmpty       Key = "feed.empty"
-	FeedEmptyDetail Key = "feed.empty-detail"
-	FeedDismiss     Key = "feed.dismiss"
-	FeedAllow       Key = "feed.allow"
-	FeedDeny        Key = "feed.deny"
+	FeedTitle        Key = "feed.title"
+	FeedEmpty        Key = "feed.empty"
+	FeedEmptyDetail  Key = "feed.empty-detail"
+	FeedDismiss      Key = "feed.dismiss"
+	FeedAllow        Key = "feed.allow"
+	FeedDeny         Key = "feed.deny"
+	FeedOpen         Key = "feed.open"
+	FeedRefresh      Key = "feed.refresh"
+	FeedPosts        Key = "feed.posts"
+	FeedGoals        Key = "feed.goals"
+	FeedAll          Key = "feed.all"
+	FeedBlocking     Key = "feed.blocking"
+	FeedDelivered    Key = "feed.deliverables"
+	FeedWatching     Key = "feed.watch"
+	FeedIdeas        Key = "feed.ideas"
+	FeedNoneHere     Key = "feed.none-here"
+	FeedPick         Key = "feed.pick"
+	FeedComments     Key = "feed.comments"
+	FeedCommentsN    Key = "feed.comments-n"
+	FeedNoComments   Key = "feed.no-comments"
+	FeedCommentHint  Key = "feed.comment-hint"
+	FeedReply        Key = "feed.reply"
+	FeedAskReview    Key = "feed.ask-review"
+	FeedAskReviewD   Key = "feed.ask-review.d"
+	FeedReviewAsk    Key = "feed.review-ask"
+	FeedAnswered     Key = "feed.answered"
+	FeedRecommended  Key = "feed.recommended"
+	FeedCopy         Key = "feed.copy"
+	FeedFailed       Key = "feed.failed"
+	FeedNotDelivered Key = "feed.not-delivered"
+	FeedPin          Key = "feed.pin"
+	FeedUnpin        Key = "feed.unpin"
+	FeedMute         Key = "feed.mute"
+	FeedUnmute       Key = "feed.unmute"
+	FeedFile         Key = "feed.file"
+	FeedFilesN       Key = "feed.files-n"
+	FeedBlockingN    Key = "feed.blocking-n"
+	FeedOpenSession  Key = "feed.open-session"
+	FeedCopied       Key = "feed.copied"
+	KindDeliverable  Key = "kind.deliverable"
+	KindBrief        Key = "kind.brief"
+	KindWatch        Key = "kind.watch"
+	KindIdea         Key = "kind.idea"
+	KindGoal         Key = "kind.goal"
+	RankBlocking     Key = "rank.blocking"
+	RankSpeak        Key = "rank.speak"
+	RankQuiet        Key = "rank.quiet"
+	RoleExecutor     Key = "role.executor"
+	RoleReviewer     Key = "role.reviewer"
+	RoleWatcher      Key = "role.watcher"
+	RoleHuman        Key = "role.human"
 
 	// Sessions.
 	SessionWorking   Key = "session.working"
@@ -223,6 +278,10 @@ var en = map[Key]string{
 
 	NavHome: "Orb", NavSkills: "Skills", NavTriggers: "Triggers", NavMemory: "Memory", NavSettings: "Settings",
 	NavHands: "Hands", NavNewTask: "New task", NavMore: "Show more", NavLess: "Show less",
+	NavFeed: "Feed", NavGoals: "Goals", NavOther: "Other sessions",
+
+	GoalActive: "In progress", GoalNeedsYou: "Needs you", GoalWaitingExternal: "Waiting on others",
+	GoalCompleted: "Done", GoalArchived: "Archived",
 
 	OrbToggleListen: "Orb — click to start or stop listening",
 	OrbMicOn:        "Listening", OrbMicOff: "Not listening",
@@ -237,6 +296,23 @@ var en = map[Key]string{
 
 	FeedTitle: "Feed", FeedEmpty: "Nothing needs you", FeedEmptyDetail: "Finished work, questions from your agents and anything you asked Orb to watch land here.",
 	FeedDismiss: "Dismiss", FeedAllow: "Allow", FeedDeny: "Deny",
+	FeedOpen: "Open Feed", FeedRefresh: "Refresh", FeedPosts: "Posts", FeedGoals: "Goals",
+	FeedAll: "All", FeedBlocking: "Blocking", FeedDelivered: "Deliverables", FeedWatching: "Watch", FeedIdeas: "Ideas",
+	FeedNoneHere: "Nothing in this view", FeedPick: "Pick a post to read it here",
+	FeedComments: "Comments", FeedCommentsN: "%d comments", FeedNoComments: "No comments yet",
+	FeedCommentHint: "Comment, or @mention an agent", FeedReply: "Reply",
+	FeedAskReview:  "Ask review",
+	FeedAskReviewD: "Ask an agent to check this against its evidence. Agents only review when you ask.",
+	FeedReviewAsk:  "Please review this against its evidence.",
+	FeedAnswered:   "Answered", FeedRecommended: "Recommended", FeedCopy: "Copy",
+	FeedFailed:       "That didn't go through. Try again.",
+	FeedNotDelivered: "Saved, but the agent didn't get it. Try again.",
+	FeedPin:          "Pin", FeedUnpin: "Unpin", FeedMute: "Mute", FeedUnmute: "Unmute",
+	FeedFile: "1 file", FeedFilesN: "%d files", FeedBlockingN: "%d waiting on you",
+	FeedOpenSession: "Open session", FeedCopied: "Copied",
+	KindDeliverable: "Deliverable", KindBrief: "Brief", KindWatch: "Watch", KindIdea: "Idea", KindGoal: "Goal",
+	RankBlocking: "Blocking", RankSpeak: "Worth a look", RankQuiet: "Quiet",
+	RoleExecutor: "Executor", RoleReviewer: "Reviewer", RoleWatcher: "Watcher", RoleHuman: "You",
 
 	SessionWorking: "Working", SessionWaiting: "Needs you", SessionIdle: "Done", SessionFailed: "Failed",
 	SessionClosed: "Closed", SessionStarting: "Starting",
@@ -320,6 +396,10 @@ var zh = map[Key]string{
 
 	NavHome: "Orb", NavSkills: "技能", NavTriggers: "触发器", NavMemory: "记忆", NavSettings: "设置",
 	NavHands: "助手", NavNewTask: "新任务", NavMore: "显示更多", NavLess: "收起",
+	NavFeed: "动态", NavGoals: "目标", NavOther: "其他会话",
+
+	GoalActive: "进行中", GoalNeedsYou: "等你处理", GoalWaitingExternal: "等待外部",
+	GoalCompleted: "已完成", GoalArchived: "已归档",
 
 	OrbToggleListen: "Orb — 点击开始或停止聆听",
 	OrbMicOn:        "正在聆听", OrbMicOff: "未在聆听",
@@ -334,6 +414,23 @@ var zh = map[Key]string{
 
 	FeedTitle: "动态", FeedEmpty: "暂时没有需要你的事", FeedEmptyDetail: "完成的工作、助手的提问和你让 Orb 盯着的东西，都会出现在这里。",
 	FeedDismiss: "忽略", FeedAllow: "允许", FeedDeny: "拒绝",
+	FeedOpen: "打开动态详情", FeedRefresh: "刷新", FeedPosts: "帖子", FeedGoals: "目标",
+	FeedAll: "全部", FeedBlocking: "阻塞", FeedDelivered: "交付", FeedWatching: "关注", FeedIdeas: "想法",
+	FeedNoneHere: "这个视图里没有内容", FeedPick: "选一条帖子在这里阅读",
+	FeedComments: "评论", FeedCommentsN: "%d 条评论", FeedNoComments: "还没有评论",
+	FeedCommentHint: "写评论，或 @ 一个助手", FeedReply: "回复",
+	FeedAskReview:  "请求评审",
+	FeedAskReviewD: "请一个助手对照证据检查这条内容。只有你请求时，助手才会评审。",
+	FeedReviewAsk:  "请对照证据评审这条内容。",
+	FeedAnswered:   "已回答", FeedRecommended: "推荐", FeedCopy: "复制",
+	FeedFailed:       "没有发送成功，请再试一次。",
+	FeedNotDelivered: "已保存，但助手没有收到，请再试一次。",
+	FeedPin:          "置顶", FeedUnpin: "取消置顶", FeedMute: "静音", FeedUnmute: "取消静音",
+	FeedFile: "1 个文件", FeedFilesN: "%d 个文件", FeedBlockingN: "%d 件等你处理",
+	FeedOpenSession: "打开会话", FeedCopied: "已复制",
+	KindDeliverable: "交付", KindBrief: "简报", KindWatch: "关注", KindIdea: "想法", KindGoal: "目标",
+	RankBlocking: "阻塞", RankSpeak: "值得一看", RankQuiet: "安静",
+	RoleExecutor: "执行", RoleReviewer: "评审", RoleWatcher: "观察", RoleHuman: "你",
 
 	SessionWorking: "进行中", SessionWaiting: "等你回复", SessionIdle: "已完成", SessionFailed: "失败",
 	SessionClosed: "已关闭", SessionStarting: "启动中",

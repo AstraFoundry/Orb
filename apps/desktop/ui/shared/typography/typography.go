@@ -7,6 +7,7 @@ package typography
 
 import (
 	"embed"
+	"io/fs"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -21,6 +22,16 @@ const (
 	Sans    = "IBM Plex Sans"
 	Mono    = "JetBrains Mono"
 )
+
+// Files returns the font files by name ("IBMPlexSans-Regular.ttf"), for web
+// content that declares the same faces with @font-face.
+func Files() fs.FS {
+	sub, err := fs.Sub(files, "fonts")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
 
 var once sync.Once
 

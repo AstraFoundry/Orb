@@ -14,6 +14,7 @@ import (
 
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/desktop/ui/shared/runtime"
 )
 
 // Orb is a scripted application.Orb.
@@ -24,6 +25,7 @@ type Orb struct {
 	subs      map[int]func()
 	next      int
 	start     time.Time
+	surfaces  *Surfaces
 	// Static freezes time-driven behavior (levels, replies) for snapshots.
 	Static bool
 }
@@ -68,6 +70,7 @@ func New(lang application.Language, fresh bool) *Orb {
 		},
 	}
 	if fresh {
+		o.surfaces = &Surfaces{orb: o, entries: map[runtime.SurfaceTarget]*entry{}, subs: map[int]func(runtime.SurfaceTarget){}}
 		o.st.Voice.Phase = domain.VoiceOff
 		for i := range o.st.Agents {
 			o.st.Agents[i].Availability = domain.AgentUnknown
@@ -171,6 +174,7 @@ func New(lang application.Language, fresh bool) *Orb {
 			Actions: []domain.TurnAction{{Kind: domain.ActionLookedUp, Label: pick("Checked 3 sessions", "查看了 3 个会话")}}},
 	}
 	o.st.Conversation[1].Spoken = len(o.st.Conversation[1].Text)
+	o.surfaces = newSurfaces(o, zh, now)
 	return o
 }
 

@@ -9,7 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/core/surface"
 	"orb.local/desktop/ui/features/newtask"
+	"orb.local/desktop/ui/pages/feed"
 	"orb.local/desktop/ui/pages/home"
 	"orb.local/desktop/ui/pages/memory"
 	"orb.local/desktop/ui/pages/session"
@@ -30,6 +32,7 @@ type App struct {
 	Router   *ui.Router
 	sidebar  sidebar.State
 	home     home.State
+	feed     feed.State
 	sessions map[domain.SessionID]*session.State
 	skills   skills.State
 	settings settings.State
@@ -46,12 +49,32 @@ func New(store *runtime.Store, path string) *App {
 	return &App{Store: store, Router: r, sessions: map[domain.SessionID]*session.State{}}
 }
 
-// Navigate shows a page.
+// Navigate shows a page. A post or goal of the feed is focused even when
+// its page already shows, since the feed may have moved on since.
 func (a *App) Navigate(path string) {
+	if rest, ok := strings.CutPrefix(path, "/feed/"); ok {
+		a.Store.FocusSurface(feedFocus(rest))
+	}
 	if a.Router.Path() == path {
 		return
 	}
 	a.Router.Push(path)
+}
+
+// SelectGoal shows a goal in the feed.
+func (a *App) SelectGoal(id domain.GoalID) { a.Navigate("/feed/goal/" + string(id)) }
+
+// feedFocus reads the post or goal a feed path names: "{post}" or
+// "goal/{goal}".
+func feedFocus(rest string) runtime.SurfaceTarget {
+	rest = strings.Trim(rest, "/")
+	if id, ok := strings.CutPrefix(rest, "goal/"); ok {
+		return runtime.SurfaceTarget{Kind: surface.Goal, ID: id}
+	}
+	if rest == "" {
+		return runtime.SurfaceTarget{}
+	}
+	return runtime.PostTarget(rest)
 }
 
 // OpenSession shows a session's page.
@@ -62,6 +85,7 @@ func (a *App) View(c *ui.Context) {
 	t := theme.Apply(c)
 	store := a.Store
 	cat := store.Copy()
+	store.ReportSurfaceTheme(t.Dark, langTag(cat), t.CSS)
 	root := ui.Row(c).Lang(langTag(cat)).Fill().AlignItems(ui.Stretch).Background(t.Canvas).TextColor(t.Text)
 	a.shortcuts(root)
 	root.Children(func() {
@@ -77,6 +101,16 @@ func (a *App) View(c *ui.Context) {
 				case r.Match("/"):
 					r.Title(cat.Text(copy.AppName))
 					home.Render(c, t, store, &a.home, home.Props{OpenSession: a.OpenSession, Navigate: a.Navigate})
+				case r.Match("/feed/{rest...}"):
+					r.Title(cat.Text(copy.FeedTitle))
+					focus := feedFocus(r.Param("rest"))
+					if focus.ID != "" && focus != store.SurfaceFocus() {
+						store.FocusSurface(focus)
+					}
+					feed.Render(c, t, store, &a.feed, feed.Props{OpenSession: a.OpenSession, Navigate: a.Navigate, Focus: focus})
+					// As a layout the feed stays, with its web view, while
+					// the path names another post: it has no pages inside.
+					r.View(c, func(*ui.Route) {}).Grow(0).Height(0)
 				case r.Match("/session/{id}"):
 					id := domain.SessionID(r.Param("id"))
 					st := a.sessions[id]
@@ -125,8 +159,9 @@ func (a *App) View(c *ui.Context) {
 	sunbeam.Toasts(c, cat.Text(copy.Close))
 }
 
-// shortcuts: ⌘N starts a task, ⌘1–⌘5 go to the pages, ⌘, opens settings,
-// and Escape stops Orb speaking.
+// shortcuts: ⌘N starts a task; ⌘1 Home, ⌘2 Feed, ⌘3 Skills, ⌘4 Triggers,
+// ⌘5 Memory and ⌘6 Settings; ⌘, opens settings too; Escape stops Orb
+// speaking.
 func (a *App) shortcuts(root ui.Element) {
 	store := a.Store
 	if root.Shortcut(ui.Cmd, ui.KeyN) {
@@ -137,7 +172,7 @@ func (a *App) shortcuts(root ui.Element) {
 			}
 		}
 	}
-	for i, p := range []string{"/", "/skills", "/triggers", "/memory", "/settings"} {
+	for i, p := range []string{"/", "/feed", "/skills", "/triggers", "/memory", "/settings"} {
 		if root.Shortcut(ui.Cmd, ui.Key1+ui.Key(i)) {
 			a.Navigate(p)
 		}

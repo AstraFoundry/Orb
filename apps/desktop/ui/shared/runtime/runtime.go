@@ -22,9 +22,29 @@ type Store struct {
 	// tests replace it to run without an app loop.
 	Dispatch func(func())
 
+	// Surfaces reaches goals and posts; nil until the host sets it.
+	Surfaces SurfaceProvider
+	// Surface is the latest snapshot of goals and posts. Main thread.
+	Surface SurfaceSnapshot
+	// SurfaceView is the feed's embedded web shell in the live window; nil
+	// headless, where the feed page draws itself natively.
+	SurfaceView *mygo.WebView
+	// OnSurfaceTheme and OnSurfaceFocus let the host tell the shell what
+	// ReportSurfaceTheme and FocusSurface record.
+	OnSurfaceTheme func(SurfaceTheme)
+	OnSurfaceFocus func(SurfaceTarget)
+	// OnSurfaces runs on the main thread after a refresh replaced Surface.
+	OnSurfaces func()
+
 	mu      sync.Mutex
 	windows []func()
 	pending bool
+
+	surfaceMu sync.Mutex
+	loading   bool
+	reload    bool
+	theme     SurfaceTheme
+	focus     SurfaceTarget
 }
 
 // New wraps a facade and takes its first snapshot.
@@ -56,12 +76,28 @@ func (s *Store) changed() {
 func (s *Store) refresh() {
 	s.mu.Lock()
 	s.pending = false
-	windows := append([]func(){}, s.windows...)
 	s.mu.Unlock()
 	s.State = s.Orb.Snapshot()
+	s.invalidate()
+}
+
+// invalidate redraws every watching window. Main thread.
+func (s *Store) invalidate() {
+	s.mu.Lock()
+	windows := append([]func(){}, s.windows...)
+	s.mu.Unlock()
 	for _, w := range windows {
 		w()
 	}
+}
+
+// Apply runs fn on the main thread and redraws the windows; safe from any
+// goroutine.
+func (s *Store) Apply(fn func()) {
+	s.Dispatch(func() {
+		fn()
+		s.invalidate()
+	})
 }
 
 // Refresh takes a new snapshot now, for tests and previews.

@@ -1,5 +1,5 @@
-// Package home is Orb's main page: the Orb with the moons of the sessions it
-// drives, the conversation as captions under it, the composer, and the feed
+// Package home is Orb's main page: the Orb with the moons of the goals its
+// agents work toward, the conversation as captions under it, the composer, and the feed
 // beside them.
 package home
 
@@ -10,7 +10,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/entities/agent"
-	"orb.local/desktop/ui/entities/session"
+	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -83,47 +83,53 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			})
 		})
 		ui.Box(c).Width(1).FillHeight().Background(t.Border)
-		feed.Render(c, t, store, feed.Props{OpenSession: props.OpenSession})
+		feed.Render(c, t, store, feed.Props{OpenSession: props.OpenSession, Navigate: props.Navigate})
 	})
 }
 
 // stage is the Orb, and under it one line that says what matters now: the
-// moon under the pointer, what Orb is doing, or how the agents stand.
+// moon under the pointer, what Orb is doing, or how the goals stand.
 func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, st *State, props Props) {
 	s := store.State
-	moons := Moons(s)
+	goals, _ := store.GoalGroups()
 	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
 		orb.Figure(c, t, orb.Props{
 			Size:   176,
 			Phase:  s.Voice.Phase,
 			Levels: store.Orb.Levels,
-			Moons:  moons,
+			Moons:  Moons(s.Agents, goals),
 			Hover:  &st.hover,
 			Label:  cat.Text(copy.OrbToggleListen),
 			OnToggle: func() {
 				store.Orb.Listen(s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "")
 			},
-			OnMoon: func(key string) { props.OpenSession(domain.SessionID(key)) },
+			OnMoon: func(key string) {
+				for _, g := range goals {
+					if g.Key == key {
+						props.Navigate(goal.Path(g))
+					}
+				}
+			},
 		})
 		ui.Row(c).Height(24).AlignItems(ui.Center).Children(func() {
-			statusLine(c, t, cat, s, st.hover, props)
+			statusLine(c, t, cat, s, goals, st.hover, props)
 		})
 	})
 }
 
 var fade = ui.ElementTransition{Duration: 200 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, Y: 3}, Exit: &ui.Motion{Opacity: 0}, ExitDuration: 100 * time.Millisecond}
 
-func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState, hover string, props Props) {
+func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState, goals []runtime.GoalSummary, hover string, props Props) {
 	if hover != "" {
-		for _, ss := range s.Sessions {
-			if string(ss.ID) != hover {
+		for _, g := range goals {
+			if g.Key != hover {
 				continue
 			}
 			ui.Row(c.Key("hover" + hover)).Gap(8).AlignItems(ui.Center).Transition(fade).Children(func() {
-				agent.Mark(ss.AgentID).Element(c, 15, t.Text)
-				ui.Text(c, ss.Title).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine().MaxWidth(320).Ellipsis("…")
-				if a := session.Activity(ss); a != "" {
-					ui.Text(c, a).FontSize(theme.Body).TextColor(t.Muted).SingleLine().MaxWidth(320).Ellipsis("…")
+				goal.Agents(c, t, g.Agents, 15)
+				ui.Text(c, g.Title).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine().MaxWidth(320).Ellipsis("…")
+				if p := goal.Progress(cat, s.Agents, g); p != "" {
+					ui.Text(c, p).FontSize(theme.Body).TextColor(t.Muted).SingleLine().MaxWidth(320).Ellipsis("…")
 				}
 			})
 			return
@@ -144,7 +150,7 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 		ui.Text(c.Key("thinking"), cat.Text(copy.PhaseThinking)).FontSize(theme.Body).TextColor(t.Muted).Transition(fade)
 		return
 	}
-	parts := summary(s)
+	parts := summary(goals)
 	if len(parts) == 0 {
 		if len(s.Conversation) == 0 {
 			ui.Text(c.Key("greet"), greeting(cat)).FontSize(theme.Body).TextColor(t.Muted).Transition(fade)
@@ -155,7 +161,7 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 		for _, part := range parts {
 			part := part
 			e := ui.ButtonBase(c.Key(part.key)).Height(24).PaddingX(8).Gap(6).Radius(12).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-				OnClick(func() { props.OpenSession(part.first) })
+				OnClick(func() { props.Navigate(part.path) })
 			if e.Hovered() {
 				e.Background(t.FlatFace)
 			}
@@ -170,36 +176,26 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 type summaryPart struct {
 	key   copy.Key
 	n     int
-	first domain.SessionID
+	path  string
 	color func(theme.Tokens) ui.Color
 }
 
-// summary counts the sessions by what they need, most urgent first; each
-// part opens its most recent session.
-func summary(s runtimeState) []summaryPart {
+// summary counts the goals by what they need, most urgent first; each part
+// opens its most urgent goal.
+func summary(goals []runtime.GoalSummary) []summaryPart {
 	parts := []summaryPart{
 		{key: copy.SumWaiting, color: func(t theme.Tokens) ui.Color { return t.Warning }},
 		{key: copy.SumFailed, color: func(t theme.Tokens) ui.Color { return t.Danger }},
 		{key: copy.SumWorking, color: func(t theme.Tokens) ui.Color { return t.Text }},
 		{key: copy.SumDone, color: func(t theme.Tokens) ui.Color { return t.Success }},
 	}
-	for _, ss := range session.ByAttention(s.Sessions) {
-		i := -1
-		switch {
-		case ss.Status == domain.SessionWaiting:
-			i = 0
-		case ss.Status == domain.SessionFailed && ss.Unread > 0:
-			i = 1
-		case ss.Status == domain.SessionWorking || ss.Status == domain.SessionStarting:
-			i = 2
-		case ss.Status == domain.SessionIdle && ss.Unread > 0:
-			i = 3
-		}
-		if i < 0 {
+	for _, g := range goals {
+		i := g.Attention()
+		if i > 3 {
 			continue
 		}
 		if parts[i].n == 0 {
-			parts[i].first = ss.ID
+			parts[i].path = goal.Path(g)
 		}
 		parts[i].n++
 	}
@@ -223,27 +219,41 @@ func greeting(cat copy.Catalog) string {
 	return cat.Text(copy.GreetingEvening)
 }
 
-// Moons are the live and unread sessions, one moon each, at most seven.
-func Moons(s runtimeState) []orb.Moon {
+// Moons are the goals that are live or unread, one moon each, at most seven.
+func Moons(agents []domain.Agent, goals []runtime.GoalSummary) []orb.Moon {
 	var moons []orb.Moon
-	for _, ss := range s.Sessions {
-		live := ss.Status.Live()
-		if !live && ss.Unread == 0 && ss.Status != domain.SessionFailed {
-			continue
+	for _, g := range goals {
+		if m, ok := GoalMoon(agents, g); ok {
+			moons = append(moons, m)
 		}
-		moons = append(moons, orb.Moon{
-			Key:     string(ss.ID),
-			Mark:    agent.Mark(ss.AgentID),
-			Label:   agent.Name(s.Agents, ss.AgentID) + " · " + ss.Title,
-			Working: ss.Status == domain.SessionWorking || ss.Status == domain.SessionStarting,
-			Waiting: ss.Status == domain.SessionWaiting || ss.Status == domain.SessionFailed,
-			Done:    ss.Status == domain.SessionIdle && ss.Unread > 0,
-		})
 		if len(moons) == 7 {
 			break
 		}
 	}
 	return moons
+}
+
+// GoalMoon is a goal's moon, carrying the mark of the agent that most needs
+// the user; false for a goal that is settled and read.
+func GoalMoon(agents []domain.Agent, g runtime.GoalSummary) (orb.Moon, bool) {
+	lead, ok := g.Lead()
+	if !ok {
+		return orb.Moon{}, false
+	}
+	waiting := g.Waiting() || lead.Status == domain.SessionFailed
+	working := g.Working()
+	done := !waiting && !working && g.Unread() > 0
+	if !waiting && !working && !done {
+		return orb.Moon{}, false
+	}
+	return orb.Moon{
+		Key:     g.Key,
+		Mark:    agent.Mark(lead.AgentID),
+		Label:   goal.Names(agents, g.Agents) + " · " + g.Title,
+		Working: working && !waiting,
+		Waiting: waiting,
+		Done:    done,
+	}, true
 }
 
 type runtimeState = application.State
