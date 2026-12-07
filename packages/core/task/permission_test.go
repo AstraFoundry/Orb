@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -146,6 +147,131 @@ func containsSecret(text string) bool {
 	return len(text) == 0 || text == "api_key=super-secret rm ./build"
 }
 
+func startPermissionTask(t *testing.T, cfg Config) (*Runtime, *fakePort, ID) {
+	t.Helper()
+	port := &fakePort{desc: gateway.Descriptor{ID: "codex"}}
+	registry, err := gateway.NewRegistry(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	cfg.Gateway = registry
+	cfg.Worker = func(ctx context.Context, _ *Execution) (Result, error) {
+		<-ctx.Done()
+		return Result{}, ctx.Err()
+	}
+	manager := testManager(t, cfg)
+	submitted, err := manager.Submit(context.Background(), "work", FromVoice, SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port.publish(gateway.Event{TaskID: string(submitted.ID), SessionID: "sess", Kind: gateway.EvSession})
+	return manager, port, submitted.ID
+}
+
+func requestPermission(t *testing.T, manager *Runtime, port *fakePort, id ID, requestID string) string {
+	t.Helper()
+	port.publish(permissionEvent(string(id), requestID))
+	task, _ := manager.Get(id)
+	if task.Permission == nil {
+		t.Fatalf("request %q did not ask for permission", requestID)
+	}
+	return task.Permission.ID
+}
+
+func TestPermissionCeiling(t *testing.T) {
+	for _, tc := range []struct {
+		ceiling Grant
+		grant   Grant
+		want    string
+	}{
+		{GrantTask, GrantAlways, ""},
+		{GrantTask, GrantTask, "allow"},
+		{GrantTask, GrantReject, "no"},
+		{GrantReject, GrantTask, ""},
+		{GrantReject, GrantAlways, ""},
+		{GrantReject, GrantReject, "no"},
+		{GrantAlways, GrantAlways, "allow"},
+	} {
+		t.Run(string(tc.ceiling)+"/"+string(tc.grant), func(t *testing.T) {
+			manager, port, id := startPermissionTask(t, Config{PermissionCeiling: tc.ceiling})
+			permissionID := requestPermission(t, manager, port, id, "one")
+			err := manager.RespondPermission(context.Background(), id, permissionID, tc.grant)
+			task, _ := manager.Get(id)
+			if tc.want == "" {
+				if !errors.Is(err, ErrCeiling) {
+					t.Fatalf("decision error = %v, want %v", err, ErrCeiling)
+				}
+				if task.Permission == nil || task.Permission.ID != permissionID || len(port.auths()) != 0 {
+					t.Fatalf("blocked decision changed the request or reached the agent: %+v, %v", task.Permission, port.auths())
+				}
+				return
+			}
+			if err != nil || task.Permission != nil || !slices.Equal(port.auths(), []string{tc.want}) {
+				t.Fatalf("decision error = %v, pending = %+v, authorizations = %v; want %q", err, task.Permission, port.auths(), tc.want)
+			}
+		})
+	}
+}
+
+func TestInvalidPermissionCeiling(t *testing.T) {
+	manager, err := NewManager(context.Background(), Config{PermissionCeiling: "invalid"})
+	if manager != nil {
+		manager.Close()
+	}
+	if manager != nil || err == nil {
+		t.Fatalf("invalid permission ceiling returned manager = %t, error = %v", manager != nil, err)
+	}
+}
+
+func TestTaskGrantTTL(t *testing.T) {
+	const ttl = time.Minute
+	clock := newClock()
+	manager, port, id := startPermissionTask(t, Config{Now: clock.Now, TaskGrantTTL: ttl, PermissionCeiling: GrantTask})
+	permissionID := requestPermission(t, manager, port, id, "one")
+	if err := manager.RespondPermission(context.Background(), id, permissionID, GrantTask); err != nil {
+		t.Fatal(err)
+	}
+
+	clock.Advance(ttl - time.Nanosecond)
+	port.publish(permissionEvent(string(id), "two"))
+	waitUntil(t, func() bool { return len(port.auths()) == 2 })
+	clock.Advance(time.Nanosecond)
+	requestPermission(t, manager, port, id, "three")
+	if got := port.auths(); !slices.Equal(got, []string{"allow", "allow"}) {
+		t.Fatalf("authorizations at task grant expiry = %v", got)
+	}
+}
+
+func TestFailedTaskGrantRestoresPreviousTimestamp(t *testing.T) {
+	const ttl = time.Minute
+	clock := newClock()
+	manager, port, id := startPermissionTask(t, Config{Now: clock.Now, TaskGrantTTL: ttl})
+	issued := clock.Now()
+	permissionID := requestPermission(t, manager, port, id, "one")
+	if err := manager.RespondPermission(context.Background(), id, permissionID, GrantTask); err != nil {
+		t.Fatal(err)
+	}
+
+	clock.Advance(ttl)
+	permissionID = requestPermission(t, manager, port, id, "two")
+	authErr := errors.New("agent closed the request")
+	port.mu.Lock()
+	port.authErr = authErr
+	port.mu.Unlock()
+	if err := manager.RespondPermission(context.Background(), id, permissionID, GrantTask); !errors.Is(err, authErr) {
+		t.Fatalf("decision error = %v, want %v", err, authErr)
+	}
+
+	manager.mu.Lock()
+	task := manager.tasks[id]
+	allowed, allowedAt, active := task.allowed, task.allowedAt, manager.taskGrantActive(task)
+	manager.mu.Unlock()
+	if !allowed || !allowedAt.Equal(issued) || active {
+		t.Fatalf("restored grant allowed = %t, timestamp = %v, active = %t; want true, %v, false", allowed, allowedAt, active, issued)
+	}
+}
+
 func TestRejectedPermissionRollsBack(t *testing.T) {
 	port := &fakePort{desc: gateway.Descriptor{ID: "codex"}, authErr: errors.New("agent closed the request")}
 	registry, err := gateway.NewRegistry(port)
@@ -178,6 +304,13 @@ func TestRejectedPermissionRollsBack(t *testing.T) {
 	again, _ := manager.Get(submitted.ID)
 	if again.Permission == nil || again.Permission.ID != pending.Permission.ID {
 		t.Fatalf("request was dropped after a failed vote: %+v", again.Permission)
+	}
+	manager.mu.Lock()
+	runtime := manager.tasks[submitted.ID]
+	allowed, allowedAt := runtime.allowed, runtime.allowedAt
+	manager.mu.Unlock()
+	if allowed || !allowedAt.IsZero() {
+		t.Fatalf("failed decision left a task grant: allowed = %t, timestamp = %v", allowed, allowedAt)
 	}
 }
 

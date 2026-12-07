@@ -23,6 +23,8 @@ type SessionBinding struct {
 	AgentID string
 	Owner   string
 	Role    SessionRole
+	// Archived project bindings remain in history and cannot be resumed.
+	Archived bool
 	// PromptTurns counts accepted coordinator rounds. Zero means the next
 	// accepted round still receives the standing instruction prefix, including
 	// sessions restored from before the count was recorded. Adapters that do
@@ -82,9 +84,15 @@ func (r *SessionRegistry) validate(b SessionBinding) error {
 	if b.ID == "" || b.AgentID == "" || b.RemoteID == "" || (b.Role != Coordinator && b.Role != Project) {
 		return fmt.Errorf("invalid agent session binding: %w", ErrSession)
 	}
+	if (b.WorktreePath == "") != (b.WorktreeBranch == "") ||
+		(b.WorktreePath != "" && (b.Role != Project || b.Cwd != b.WorktreePath)) ||
+		(b.Archived && b.Role != Project) {
+		return fmt.Errorf("invalid agent project session metadata: %w", ErrSession)
+	}
 	for _, other := range r.bindings {
 		if other.ID == b.ID {
-			if other.Owner != b.Owner || other.AgentID != b.AgentID || other.RemoteID != b.RemoteID || other.Role != b.Role || other.Cwd != b.Cwd {
+			if other.Owner != b.Owner || other.AgentID != b.AgentID || other.RemoteID != b.RemoteID || other.Role != b.Role || other.Cwd != b.Cwd ||
+				other.WorktreePath != b.WorktreePath || other.WorktreeBranch != b.WorktreeBranch || (other.Archived && !b.Archived) {
 				return fmt.Errorf("agent session binding cannot be reassigned: %w", ErrSession)
 			}
 		} else if other.AgentID == b.AgentID && (other.RemoteID == b.RemoteID ||

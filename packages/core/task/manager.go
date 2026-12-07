@@ -48,6 +48,10 @@ type Config struct {
 	MaxPerOwner int
 	ClaimTTL    time.Duration
 	Now         func() time.Time
+	// PermissionCeiling caps grants at Reject, Task, or Always. An empty ceiling is unrestricted.
+	PermissionCeiling Grant
+	// TaskGrantTTL limits how long a task grant lasts. A non-positive value gives it the task's lifetime.
+	TaskGrantTTL time.Duration
 }
 
 type scope struct{ owner, conversation string }
@@ -67,6 +71,7 @@ type runtimeTask struct {
 	targets         map[target]bool
 	asks            []*request
 	allowed         bool
+	allowedAt       time.Time
 	approvalVersion uint64
 }
 
@@ -92,6 +97,9 @@ var _ Manager = (*Runtime)(nil)
 
 // NewManager restores receipts and resumes only delegation verified by Reattach.
 func NewManager(ctx context.Context, cfg Config) (*Runtime, error) {
+	if cfg.PermissionCeiling != "" && grantRank(cfg.PermissionCeiling) == 0 {
+		return nil, fmt.Errorf("invalid permission ceiling %q", cfg.PermissionCeiling)
+	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
@@ -272,7 +280,8 @@ func (m *Runtime) finish(id ID, result Result, err error) {
 		m.mu.Unlock()
 		return
 	}
-	t.slot, t.cancel, t.asks, t.allowed = false, nil, nil, false
+	t.slot, t.cancel, t.asks = false, nil, nil
+	t.allowed, t.allowedAt = false, time.Time{}
 	t.Permission, t.Input = nil, nil
 	switch {
 	case t.State == Cancelling || errors.Is(err, context.Canceled):

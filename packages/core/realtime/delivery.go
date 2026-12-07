@@ -80,6 +80,7 @@ func (c *conversation) onResponse(ev Event) {
 		}
 		u.audio = true
 		u.played = false
+		c.spoke = true
 	case ToolCall:
 		if u.delivery == nil {
 			c.startTool(ev)
@@ -174,7 +175,7 @@ func (c *conversation) finish(u *utterance) {
 	}
 	c.ignore(u.id)
 	c.current = nil
-	c.quietUntil = time.Now().Add(800 * time.Millisecond)
+	c.quietUntil = time.Now().Add(c.quietFor())
 }
 
 func (c *conversation) abandon(u *utterance, started bool) {
@@ -185,6 +186,7 @@ func (c *conversation) abandon(u *utterance, started bool) {
 }
 
 func (c *conversation) expire(now time.Time) {
+	c.expireBarge(now)
 	if u := c.current; u != nil && !now.Before(u.deadline) {
 		c.interrupt(true)
 	} else if c.current == nil && !c.pendingUntil.IsZero() && !now.Before(c.pendingUntil) {
@@ -233,7 +235,10 @@ func (c *conversation) deliver() {
 	now := time.Now()
 	index := -1
 	for i, d := range c.queue {
-		if d.State != DeliveryQueued || now.Before(d.ready) || (!d.Urgent && now.Before(c.quietUntil)) {
+		if d.State != DeliveryQueued || now.Before(d.ready) {
+			continue
+		}
+		if StaySilentPlan(c.signalsFor(d, now)).Action == StaySilent {
 			continue
 		}
 		if index == -1 || d.Urgent {
@@ -257,6 +262,11 @@ func (c *conversation) deliver() {
 		c.queue = append(c.queue, d)
 		return
 	}
+	if StaySilentPlan(c.signalsFor(d, time.Now())).Action == StaySilent {
+		c.release(d)
+		c.queue = append(c.queue, d)
+		return
+	}
 	d.attempts++
 	ctx, cancel := context.WithTimeout(c.ctx, turnTimeout)
 	defer cancel()
@@ -268,8 +278,36 @@ func (c *conversation) deliver() {
 		c.retry(d, "", false)
 		return
 	}
+	c.spoke = true
 	c.current = &utterance{id: id, deadline: time.Now().Add(turnTimeout), delivery: d}
 	c.transition(d, DeliveryAccepted, id)
+}
+
+func (c *conversation) signalsFor(d *announcement, now time.Time) TurnSignals {
+	return TurnSignals{
+		TheyJustTalked:       now.Before(c.quietUntil),
+		NewsOwed:             d.result,
+		ReceiptOwed:          strings.HasPrefix(d.ID, "permission:") || strings.HasPrefix(d.ID, "input:"),
+		AlreadySpokeThisTurn: c.alreadySpoke(),
+		QuietHours:           c.yielding(),
+		Urgent:               d.Urgent,
+		UserSpeaking:         c.speaking,
+		InputSuspended:       c.inputSuspended(now),
+	}
+}
+
+func (c *conversation) alreadySpoke() bool {
+	if !c.spoke {
+		return false
+	}
+	return c.speaking || c.origin != "" || !c.pendingUntil.IsZero()
+}
+
+func (c *conversation) yielding() bool {
+	if c.options.QuietHours {
+		return true
+	}
+	return c.options.ShouldYield != nil && c.options.ShouldYield()
 }
 
 func (c *conversation) claim(d *announcement) bool {

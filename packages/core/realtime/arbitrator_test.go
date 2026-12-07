@@ -1,0 +1,354 @@
+package realtime
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestBargeOutcomesMatchGrokTelemetry(t *testing.T) {
+	got := []string{OutcomeBargedIn, OutcomeCallerHolds, OutcomeAnsweredLive, OutcomeCarriedLive}
+	want := []string{
+		"dropped_caller_barged_in",
+		"dropped_caller_holds",
+		"dropped_answered_live",
+		"carried_by_live_response",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("outcomes = %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("outcome[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestDefaultArbitrationPolicy(t *testing.T) {
+	policy := DefaultArbitrationPolicy()
+	if policy.MinBargeInDuration != 200*time.Millisecond || !policy.BackchannelGuard || policy.QuietAfterTurn != 800*time.Millisecond {
+		t.Fatalf("default policy = %+v", policy)
+	}
+	if !policy.Enabled() || policy.Window() != 200*time.Millisecond || policy.QuietAfter() != 800*time.Millisecond {
+		t.Fatalf("default window = %s quiet = %s", policy.Window(), policy.QuietAfter())
+	}
+	var zero ArbitrationPolicy
+	if zero.Enabled() || zero.Window() != 0 || zero.QuietAfter() != 800*time.Millisecond {
+		t.Fatalf("zero policy = %+v window %s", zero, zero.Window())
+	}
+}
+
+func TestIsBackchannel(t *testing.T) {
+	for _, text := range []string{
+		"嗯", "嗯嗯", "哦", "好的", "行", "对",
+		"mm", "mhm", "uh-huh", "yeah", "ok",
+		"  OK. ", "嗯。", "uh-huh!", "Yeah,", "嗯嗯 ",
+		"uh huh", "okay",
+	} {
+		if !IsBackchannel(text) {
+			t.Errorf("%q should be a backchannel", text)
+		}
+	}
+	for _, text := range []string{"", "等一下", "stop", "fix the test", "停一下", "hello", "yes please"} {
+		if IsBackchannel(text) {
+			t.Errorf("%q should not be a backchannel", text)
+		}
+	}
+}
+
+func TestStaySilentPlan(t *testing.T) {
+	speak := func(s TurnSignals, reason string) {
+		t.Helper()
+		got := StaySilentPlan(s)
+		if got.Action != Speak || got.Reason != reason {
+			t.Fatalf("signals %+v -> %+v, want speak %s", s, got, reason)
+		}
+	}
+	silent := func(s TurnSignals, reason string) {
+		t.Helper()
+		got := StaySilentPlan(s)
+		if got.Action != StaySilent || got.Reason != reason {
+			t.Fatalf("signals %+v -> %+v, want stay silent %s", s, got, reason)
+		}
+	}
+
+	speak(TurnSignals{}, ReasonClear)
+	speak(TurnSignals{Urgent: true}, ReasonUrgent)
+	speak(TurnSignals{Urgent: true, TheyJustTalked: true, QuietHours: true, AlreadySpokeThisTurn: true}, ReasonUrgent)
+	speak(TurnSignals{NewsOwed: true}, ReasonNewsOwed)
+	speak(TurnSignals{ReceiptOwed: true}, ReasonReceiptOwed)
+	speak(TurnSignals{AlreadySpokeThisTurn: true, NewsOwed: true}, ReasonNewsOwed)
+	speak(TurnSignals{AlreadySpokeThisTurn: true, ReceiptOwed: true}, ReasonReceiptOwed)
+
+	silent(TurnSignals{Urgent: true, UserSpeaking: true}, ReasonUserSpeaking)
+	silent(TurnSignals{Urgent: true, InputSuspended: true}, ReasonInputSuspended)
+	silent(TurnSignals{UserSpeaking: true, NewsOwed: true}, ReasonUserSpeaking)
+	silent(TurnSignals{InputSuspended: true}, ReasonInputSuspended)
+	silent(TurnSignals{QuietHours: true}, ReasonQuietHours)
+	silent(TurnSignals{QuietHours: true, NewsOwed: true, ReceiptOwed: true}, ReasonQuietHours)
+	silent(TurnSignals{TheyJustTalked: true}, ReasonTheyJustTalked)
+	silent(TurnSignals{TheyJustTalked: true, NewsOwed: true, ReceiptOwed: true}, ReasonTheyJustTalked)
+	silent(TurnSignals{AlreadySpokeThisTurn: true}, ReasonAlreadySpoke)
+	silent(TurnSignals{AlreadySpokeThisTurn: true, TheyJustTalked: true, NewsOwed: true}, ReasonTheyJustTalked)
+}
+
+func TestHoldCarriesBackchannelAndShortStop(t *testing.T) {
+	now := time.Unix(0, 0)
+	policy := DefaultArbitrationPolicy()
+
+	t.Run("short blip", func(t *testing.T) {
+		arb := TurnArbitrator{Policy: policy}
+		if !arb.begin(now, "response", "notice") {
+			t.Fatal("hold did not arm")
+		}
+		effect, commit, ok := arb.observeStop(now.Add(40 * time.Millisecond))
+		if !ok || commit || effect.metric.Outcome != OutcomeCarriedLive || effect.metric.Interrupted || effect.metric.Backchannel {
+			t.Fatalf("stop = %+v commit %v ok %v", effect.metric, commit, ok)
+		}
+		if effect.metric.Overlap != 40*time.Millisecond {
+			t.Fatalf("overlap = %s", effect.metric.Overlap)
+		}
+		if arb.holding() {
+			t.Fatal("hold stayed open")
+		}
+	})
+
+	t.Run("backchannel past the window", func(t *testing.T) {
+		arb := TurnArbitrator{Policy: policy}
+		arb.begin(now, "response", "notice")
+		if _, ok := arb.observeTranscript("嗯", now.Add(20*time.Millisecond)); ok {
+			t.Fatal("backchannel committed")
+		}
+		if _, ok := arb.observeDeadline(now.Add(200 * time.Millisecond)); ok {
+			t.Fatal("deadline flushed a backchannel")
+		}
+		effect, commit, ok := arb.observeStop(now.Add(350 * time.Millisecond))
+		if !ok || commit || effect.metric.Outcome != OutcomeCarriedLive || !effect.metric.Backchannel || effect.metric.Interrupted {
+			t.Fatalf("stop = %+v commit %v ok %v", effect.metric, commit, ok)
+		}
+	})
+
+	t.Run("uh-huh", func(t *testing.T) {
+		arb := TurnArbitrator{Policy: policy}
+		arb.begin(now, "response", "notice")
+		if _, ok := arb.observeTranscript("uh-huh", now.Add(10*time.Millisecond)); ok {
+			t.Fatal("uh-huh committed")
+		}
+		effect, commit, ok := arb.observeStop(now.Add(30 * time.Millisecond))
+		if !ok || commit || !effect.metric.Backchannel || effect.metric.Outcome != OutcomeCarriedLive {
+			t.Fatalf("stop = %+v commit %v ok %v", effect.metric, commit, ok)
+		}
+	})
+}
+
+func TestHoldCommitsGenuineSpeech(t *testing.T) {
+	now := time.Unix(0, 0)
+	policy := DefaultArbitrationPolicy()
+
+	t.Run("window elapsed", func(t *testing.T) {
+		arb := TurnArbitrator{Policy: policy}
+		arb.begin(now, "response", "notice")
+		if _, ok := arb.observeDeadline(now.Add(199 * time.Millisecond)); ok {
+			t.Fatal("committed before the window")
+		}
+		effect, ok := arb.observeDeadline(now.Add(200 * time.Millisecond))
+		if !ok || effect.metric.Outcome != OutcomeBargedIn || !effect.metric.Interrupted || effect.metric.Backchannel {
+			t.Fatalf("deadline = %+v ok %v", effect.metric, ok)
+		}
+		if effect.metric.Overlap != 200*time.Millisecond {
+			t.Fatalf("overlap = %s", effect.metric.Overlap)
+		}
+	})
+
+	t.Run("stop phrase", func(t *testing.T) {
+		arb := TurnArbitrator{Policy: policy}
+		arb.begin(now, "response", "notice")
+		effect, ok := arb.observeTranscript("停一下", now.Add(15*time.Millisecond))
+		if !ok || effect.metric.Outcome != OutcomeBargedIn || !effect.metric.Interrupted || effect.metric.Backchannel {
+			t.Fatalf("transcript = %+v ok %v", effect.metric, ok)
+		}
+		if effect.metric.Overlap != 15*time.Millisecond {
+			t.Fatalf("overlap = %s", effect.metric.Overlap)
+		}
+	})
+}
+
+func TestBackchannelAndShortBlipCarryPlayback(t *testing.T) {
+	t.Run("short blip", func(t *testing.T) {
+		metrics := make(chan BargeInMetric, 4)
+		r, s := startPlayback(t, RuntimeOptions{
+			Arbitration: DefaultArbitrationPolicy(),
+			OnBargeIn:   func(m BargeInMetric) { metrics <- m },
+		})
+		s.events <- Event{Kind: SpeechStarted}
+		s.events <- Event{Kind: SpeechStopped}
+		rejectFlush(t, r, 300*time.Millisecond)
+		metric := readMetric(t, metrics)
+		if metric.Outcome != OutcomeCarriedLive || metric.Interrupted || metric.Backchannel {
+			t.Fatalf("metric = %+v", metric)
+		}
+		if metric.Overlap >= 200*time.Millisecond {
+			t.Fatalf("blip overlap = %s", metric.Overlap)
+		}
+		finishHeard(t, r, s)
+	})
+
+	for _, text := range []string{"嗯", "uh-huh"} {
+		t.Run(text, func(t *testing.T) {
+			metrics := make(chan BargeInMetric, 4)
+			r, s := startPlayback(t, RuntimeOptions{
+				Arbitration: DefaultArbitrationPolicy(),
+				OnBargeIn:   func(m BargeInMetric) { metrics <- m },
+			})
+			s.events <- Event{Kind: SpeechStarted}
+			s.events <- Event{Kind: TranscriptPartial, Text: text}
+			awaitWhere(t, r, func(ev Event) bool {
+				return ev.Kind == TranscriptPartial && ev.Text == text
+			})
+			rejectFlush(t, r, 250*time.Millisecond)
+			s.events <- Event{Kind: SpeechStopped}
+			awaitWhere(t, r, func(ev Event) bool { return ev.Kind == PlaybackUnduck })
+			metric := readMetric(t, metrics)
+			if metric.Outcome != OutcomeCarriedLive || metric.Interrupted || !metric.Backchannel {
+				t.Fatalf("metric = %+v", metric)
+			}
+			finishHeard(t, r, s)
+		})
+	}
+}
+
+func TestGenuineSpeechFlushesPlayback(t *testing.T) {
+	t.Run("window elapsed", func(t *testing.T) {
+		metrics := make(chan BargeInMetric, 4)
+		r, s := startPlayback(t, RuntimeOptions{
+			Arbitration: DefaultArbitrationPolicy(),
+			OnBargeIn:   func(m BargeInMetric) { metrics <- m },
+		})
+		s.events <- Event{Kind: SpeechStarted}
+		ev := kind(t, r, PlaybackFlush)
+		if ev.DeliveryID != "notice" || ev.ResponseID != "announcement" || ev.Outcome != OutcomeBargedIn || !ev.Interrupted {
+			t.Fatalf("flush = %+v", ev)
+		}
+		metric := readMetric(t, metrics)
+		if metric.Outcome != OutcomeBargedIn || !metric.Interrupted || metric.Backchannel {
+			t.Fatalf("metric = %+v", metric)
+		}
+		if metric.Overlap < 150*time.Millisecond {
+			t.Fatalf("overlap = %s", metric.Overlap)
+		}
+	})
+
+	t.Run("stop phrase", func(t *testing.T) {
+		metrics := make(chan BargeInMetric, 4)
+		r, s := startPlayback(t, RuntimeOptions{
+			Arbitration: DefaultArbitrationPolicy(),
+			OnBargeIn:   func(m BargeInMetric) { metrics <- m },
+		})
+		s.events <- Event{Kind: SpeechStarted}
+		s.events <- Event{Kind: TranscriptPartial, Text: "停一下"}
+		ev := kind(t, r, PlaybackFlush)
+		if ev.DeliveryID != "notice" || ev.Outcome != OutcomeBargedIn {
+			t.Fatalf("flush = %+v", ev)
+		}
+		metric := readMetric(t, metrics)
+		if metric.Outcome != OutcomeBargedIn || !metric.Interrupted || metric.Backchannel {
+			t.Fatalf("metric = %+v", metric)
+		}
+		if metric.Overlap <= 0 || metric.Overlap >= 200*time.Millisecond {
+			t.Fatalf("overlap = %s", metric.Overlap)
+		}
+	})
+}
+
+func TestQuietHoursYieldsNonUrgentSpeech(t *testing.T) {
+	p := newVoice()
+	r := openTest(t, p, nil, RuntimeOptions{QuietHours: true})
+	requireOK(t, r.Enqueue(Delivery{ID: "later", Text: "a later note"}))
+	select {
+	case text := <-p.Session.spoken:
+		t.Fatalf("spoke during quiet hours: %s", text)
+	case <-time.After(400 * time.Millisecond):
+	}
+	requireOK(t, r.Enqueue(Delivery{ID: "now", Text: "need you", Urgent: true}))
+	if !strings.Contains(readValue(t, p.Session.spoken), "need you") {
+		t.Fatal("urgent delivery stayed silent")
+	}
+}
+
+func startPlayback(t *testing.T, opts RuntimeOptions) (*Runtime, *fakeSession) {
+	t.Helper()
+	p := newVoice()
+	r := openTest(t, p, nil, opts)
+	s := p.Session
+	requireOK(t, r.Enqueue(Delivery{ID: "notice", Text: "a notification", Urgent: true}))
+	deliveryState(t, r, DeliveryAccepted)
+	readValue(t, s.spoken)
+	s.events <- Event{Kind: ResponseAudio, ResponseID: "announcement", Audio: []byte{1, 2}}
+	kind(t, r, ResponseAudio)
+	requireOK(t, r.PlaybackStarted("announcement"))
+	return r, s
+}
+
+func finishHeard(t *testing.T, r *Runtime, s *fakeSession) {
+	t.Helper()
+	requireOK(t, r.PlaybackCompleted("announcement"))
+	s.events <- Event{Kind: ResponseDone, ResponseID: "announcement"}
+	ev := awaitWhere(t, r, func(ev Event) bool {
+		return ev.Kind == DeliveryChanged && ev.Delivery != nil && ev.Delivery.State == DeliveryHeard
+	})
+	if ev.DeliveryID != "notice" {
+		t.Fatalf("heard delivery = %+v", ev)
+	}
+}
+
+func awaitWhere(t *testing.T, r *Runtime, match func(Event) bool) Event {
+	t.Helper()
+	timer := time.NewTimer(4 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case ev, ok := <-r.Events():
+			if !ok {
+				t.Fatal("voice event stream closed")
+			}
+			if ev.Kind == PlaybackFlush {
+				t.Fatalf("playback flushed: %+v", ev)
+			}
+			if match(ev) {
+				return ev
+			}
+		case <-timer.C:
+			t.Fatal("timed out waiting for a voice event")
+		}
+	}
+}
+
+func rejectFlush(t *testing.T, r *Runtime, wait time.Duration) {
+	t.Helper()
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		select {
+		case ev, ok := <-r.Events():
+			if !ok {
+				t.Fatal("voice event stream closed")
+			}
+			if ev.Kind == PlaybackFlush {
+				t.Fatalf("playback flushed: %+v", ev)
+			}
+		case <-timer.C:
+			return
+		}
+	}
+}
+
+func readMetric(t *testing.T, metrics <-chan BargeInMetric) BargeInMetric {
+	t.Helper()
+	select {
+	case metric := <-metrics:
+		return metric
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for a barge-in metric")
+		return BargeInMetric{}
+	}
+}

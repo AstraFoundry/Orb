@@ -52,7 +52,7 @@ func (a *Agent) prepare(ctx context.Context, execution *task.Execution) *run {
 	r := &run{
 		execution: execution, agents: make(map[string]bool),
 		sessions: make(map[sessionKey]sessionView), outcomes: make(map[sessionKey]gateway.Outcome),
-		reports: make(map[assignment]dispatchReport),
+		reports: make(map[assignment]dispatchReport), index: a.config.ContextIndex,
 	}
 	data := snapshot{
 		Objective: execution.Task.Objective, Conversation: execution.Options.Conversation,
@@ -94,6 +94,10 @@ func (a *Agent) prepare(ctx context.Context, execution *task.Execution) *run {
 		}
 	}
 	encoded, _ := json.Marshal(data)
-	r.messages = []llm.Message{{Role: "system", Content: instructions}, {Role: "user", Content: string(encoded)}}
+	system := instructions
+	if a.config.ContextIndex != nil {
+		system += "\n\nUse search_context to look up Orb's own turns, entries, tools, diffs, goals, and feed posts before stating past events. Use read_evidence to read the exact span a hit cites. When a tool returns found false, say that local Orb history has no matching record. Do not invent history."
+	}
+	r.messages = []llm.Message{{Role: "system", Content: system}, {Role: "user", Content: string(encoded)}}
 	return r
 }

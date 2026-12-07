@@ -20,6 +20,18 @@ type RuntimeOptions struct {
 	RecoverOlder  bool
 	Cwd           string
 	OptionalTools map[string]ToolHandler
+	// Arbitration is the full-duplex barge-in policy. The zero value flushes
+	// playback on SpeechStarted immediately.
+	Arbitration ArbitrationPolicy
+	// OnBargeIn receives telemetry when a provisional hold resolves. It runs
+	// on the conversation goroutine and must not call Runtime methods.
+	OnBargeIn func(BargeInMetric)
+	// QuietHours yields non-urgent announcements. Urgent deliveries still
+	// speak when the user is not talking and input is not suspended.
+	QuietHours bool
+	// ShouldYield reports a host-side quiet period. A nil func does not yield.
+	// It runs on the conversation goroutine and must not call Runtime methods.
+	ShouldYield func() bool
 }
 
 // Runtime owns the foreground turn and delivery window for one host connection.
@@ -247,28 +259,32 @@ type toolResult struct {
 
 type conversation struct {
 	*Runtime
-	ctx          context.Context
-	holds        map[string]time.Time
-	speaking     bool
-	pendingUntil time.Time
-	turn         uint64
-	origin       task.Origin
-	userInput    bool
-	permissions  map[string]bool
-	consent      *permissionReceipt
-	dialogue     string
-	current      *utterance
-	ignored      map[string]bool
-	calls        map[string]bool
-	waiting      []toolRequest
-	toolResults  chan toolResult
-	toolRunning  bool
-	cancelTool   context.CancelFunc
-	quietUntil   time.Time
-	resampler    pcmResampler
-	pending      []Event
-	queue        []*announcement
-	deliveries   map[string]*announcement
+	ctx            context.Context
+	holds          map[string]time.Time
+	speaking       bool
+	pendingUntil   time.Time
+	turn           uint64
+	origin         task.Origin
+	userInput      bool
+	permissions    map[string]bool
+	consent        *permissionReceipt
+	dialogue       string
+	current        *utterance
+	ignored        map[string]bool
+	calls          map[string]bool
+	waiting        []toolRequest
+	toolResults    chan toolResult
+	toolRunning    bool
+	cancelTool     context.CancelFunc
+	quietUntil     time.Time
+	resampler      pcmResampler
+	pending        []Event
+	queue          []*announcement
+	deliveries     map[string]*announcement
+	arbitrator     TurnArbitrator
+	bargeTimer     *time.Timer
+	pendingOutcome string
+	spoke          bool
 }
 
 func (r *Runtime) run(ctx context.Context) {
@@ -276,7 +292,12 @@ func (r *Runtime) run(ctx context.Context) {
 	defer close(r.output)
 	defer r.session.Close()
 	defer r.cancel()
-	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, calls: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1)}
+	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, calls: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1), arbitrator: TurnArbitrator{Policy: r.options.Arbitration}}
+	defer func() {
+		if c.bargeTimer != nil {
+			c.bargeTimer.Stop()
+		}
+	}()
 	defer func() {
 		if c.current != nil && c.current.delivery != nil {
 			c.release(c.current.delivery)
@@ -310,6 +331,10 @@ func (r *Runtime) run(ctx context.Context) {
 		if len(c.pending) >= 256 {
 			input = nil // Keep control and receipt commands responsive under audio backpressure.
 		}
+		var bargeWait <-chan time.Time
+		if c.bargeTimer != nil && c.arbitrator.holding() {
+			bargeWait = c.bargeTimer.C
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -337,6 +362,8 @@ func (r *Runtime) run(ctx context.Context) {
 		case now := <-tick.C:
 			c.expire(now)
 			c.nextTool()
+		case now := <-bargeWait:
+			c.expireBarge(now)
 		case <-claims.C:
 			c.checkClaim()
 		}
@@ -367,6 +394,7 @@ func (c *conversation) beginInput(origin task.Origin) {
 	c.origin = origin
 	c.userInput = false
 	c.pendingUntil = time.Now().Add(turnTimeout)
+	c.spoke = false
 	c.permissions = map[string]bool{}
 	c.consent = &permissionReceipt{}
 	if c.tasks != nil {
@@ -396,15 +424,29 @@ func (c *conversation) onEvent(ev Event) {
 		if c.inputSuspended(time.Now()) {
 			return
 		}
-		c.interrupt(!c.caps.InterruptionPlaysOut)
-		c.beginInput(task.FromVoice)
+		// A configured hold ducks in-flight playback instead of flushing on
+		// the speech onset. The zero policy still interrupts immediately.
+		if c.guardedPlayback() {
+			c.armBargeHold()
+		} else {
+			c.interrupt(!c.caps.InterruptionPlaysOut)
+			c.beginInput(task.FromVoice)
+		}
 		c.speaking = true
 	case SpeechStopped:
 		if c.inputSuspended(time.Now()) {
 			return
 		}
+		if effect, commit, ok := c.arbitrator.observeStop(time.Now()); ok {
+			c.applyBarge(effect, commit)
+			if !commit {
+				c.quietUntil = time.Now().Add(c.quietFor())
+				c.emit(ev)
+				return
+			}
+		}
 		c.speaking = false
-		c.quietUntil = time.Now().Add(800 * time.Millisecond)
+		c.quietUntil = time.Now().Add(c.quietFor())
 		if ev.Abandoned {
 			c.pendingUntil = time.Time{}
 			c.origin = ""
@@ -415,8 +457,12 @@ func (c *conversation) onEvent(ev Event) {
 		if c.inputSuspended(time.Now()) {
 			return
 		}
-		if ev.Kind == TranscriptFinal {
-			if c.origin == task.FromVoice {
+		if effect, ok := c.arbitrator.observeTranscript(ev.Text, time.Now()); ok {
+			c.applyBarge(effect, true)
+		}
+		if ev.Kind == TranscriptFinal && c.origin == task.FromVoice {
+			// A backchannel inside an open hold is not a new user turn.
+			if !(c.arbitrator.holding() && IsBackchannel(ev.Text)) {
 				c.speaking = false
 				c.addUserText(ev.Text)
 				c.nextTool()
@@ -434,6 +480,8 @@ func (c *conversation) onEvent(ev Event) {
 }
 
 func (c *conversation) interrupt(notifyProvider bool) error {
+	c.arbitrator.disarm()
+	c.stopBargeTimer()
 	c.turn++
 	c.origin = ""
 	c.userInput = false
@@ -444,17 +492,97 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 	c.pendingUntil = time.Time{}
 	if u := c.current; u != nil {
 		c.ignore(u.id)
-		ev := Event{Kind: PlaybackFlush, ResponseID: u.id, Interrupted: true}
+		ev := Event{Kind: PlaybackFlush, ResponseID: u.id, Interrupted: true, Outcome: c.pendingOutcome}
+		c.pendingOutcome = ""
 		if u.delivery != nil {
 			ev.DeliveryID = u.delivery.ID
 		}
 		c.emit(ev)
 		c.abandon(u, u.started)
+	} else {
+		c.pendingOutcome = ""
 	}
 	if notifyProvider {
 		return c.session.Interrupt()
 	}
 	return nil
+}
+
+func (c *conversation) quietFor() time.Duration {
+	return c.arbitrator.Policy.QuietAfter()
+}
+
+func (c *conversation) guardedPlayback() bool {
+	u := c.current
+	return c.arbitrator.Policy.Enabled() && u != nil && u.audio && u.started
+}
+
+func (c *conversation) armBargeHold() {
+	if c.current == nil || !c.arbitrator.begin(time.Now(), c.current.id, deliveryID(c.current)) {
+		return
+	}
+	c.emit(Event{Kind: PlaybackDuck, ResponseID: c.current.id, DeliveryID: deliveryID(c.current)})
+	c.resetBargeTimer(c.arbitrator.Policy.Window())
+}
+
+func deliveryID(u *utterance) string {
+	if u == nil || u.delivery == nil {
+		return ""
+	}
+	return u.delivery.ID
+}
+
+func (c *conversation) applyBarge(effect bargeEffect, commit bool) {
+	c.stopBargeTimer()
+	c.reportBarge(effect.metric)
+	if !commit {
+		c.speaking = false
+		c.emit(Event{
+			Kind: PlaybackUnduck, ResponseID: effect.responseID, DeliveryID: effect.deliveryID,
+			Outcome: effect.metric.Outcome,
+		})
+		return
+	}
+	c.pendingOutcome = effect.metric.Outcome
+	_ = c.interrupt(!c.caps.InterruptionPlaysOut)
+	c.beginInput(task.FromVoice)
+	c.speaking = true
+}
+
+func (c *conversation) reportBarge(metric BargeInMetric) {
+	if c.options.OnBargeIn != nil && metric.Outcome != "" {
+		c.options.OnBargeIn(metric)
+	}
+}
+
+func (c *conversation) expireBarge(now time.Time) {
+	if effect, ok := c.arbitrator.observeDeadline(now); ok {
+		c.applyBarge(effect, true)
+	}
+}
+
+func (c *conversation) resetBargeTimer(wait time.Duration) {
+	if wait <= 0 {
+		return
+	}
+	if c.bargeTimer == nil {
+		c.bargeTimer = time.NewTimer(wait)
+		return
+	}
+	c.stopBargeTimer()
+	c.bargeTimer.Reset(wait)
+}
+
+func (c *conversation) stopBargeTimer() {
+	if c.bargeTimer == nil {
+		return
+	}
+	if !c.bargeTimer.Stop() {
+		select {
+		case <-c.bargeTimer.C:
+		default:
+		}
+	}
 }
 
 func (c *conversation) ignore(id string) {

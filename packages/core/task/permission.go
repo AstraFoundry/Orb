@@ -11,11 +11,32 @@ import (
 	"orb.local/core/gateway"
 )
 
+// ErrCeiling indicates that a permission decision exceeds the configured ceiling.
+var ErrCeiling = errors.New("permission grant exceeds policy ceiling")
+
 type request struct {
 	id        string
 	dst       target
 	event     gateway.Event
 	answering bool
+}
+
+func grantRank(g Grant) int {
+	switch g {
+	case GrantReject:
+		return 1
+	case GrantTask:
+		return 2
+	case GrantAlways:
+		return 3
+	default:
+		return 0
+	}
+}
+
+func (m *Runtime) allowsGrant(g Grant) bool {
+	rank := grantRank(g)
+	return rank > 0 && (m.cfg.PermissionCeiling == "" || rank <= grantRank(m.cfg.PermissionCeiling))
 }
 
 // One-shot adapter options implement both grant scopes. The bookkeeping
@@ -36,7 +57,7 @@ func (m *Runtime) enqueueRequest(id ID, dst target, event gateway.Event) {
 	req := &request{id: rand.Text()[:12], dst: dst, event: event}
 	t.asks = append(t.asks, req)
 	auto := event.Kind == gateway.EvPermission && option(event.Options, "allow_once") != "" &&
-		(t.allowed || m.sessionGrant(t))
+		(m.taskGrantActive(t) || m.sessionGrant(t))
 	if auto {
 		req.answering = true
 	}
@@ -58,6 +79,9 @@ func (m *Runtime) RespondPermission(ctx context.Context, id ID, permissionID str
 		kind = "reject_once"
 	default:
 		return errors.New("invalid permission decision")
+	}
+	if !m.allowsGrant(grant) {
+		return ErrCeiling
 	}
 	m.mu.Lock()
 	t, req, err := m.findRequestLocked(id, permissionID, gateway.EvPermission)
@@ -99,20 +123,20 @@ func (m *Runtime) RespondPermission(ctx context.Context, id ID, permissionID str
 func (m *Runtime) applyGrant(t *runtimeTask, grant Grant) func() {
 	m.decisionVersion++
 	version := m.decisionVersion
-	previous, previousVersion := t.allowed, t.approvalVersion
-	t.allowed, t.approvalVersion = grant != GrantReject, version
+	previousAllowed, previousAllowedAt, previousVersion := t.allowed, t.allowedAt, t.approvalVersion
+	var issued time.Time
+	if grant != GrantReject {
+		issued = m.cfg.Now()
+	}
+	t.allowed, t.allowedAt, t.approvalVersion = grant != GrantReject, issued, version
 	key := scope{t.Owner, t.ConversationID}
 	oldSession, existed := m.grants[key]
 	if grant != GrantTask {
-		var issued time.Time
-		if grant == GrantAlways {
-			issued = m.cfg.Now()
-		}
 		m.grants[key] = sessionApproval{at: issued, version: version}
 	}
 	return func() {
 		if t.approvalVersion == version && !t.State.Terminal() && t.State != Cancelling {
-			t.allowed, t.approvalVersion = previous, previousVersion
+			t.allowed, t.allowedAt, t.approvalVersion = previousAllowed, previousAllowedAt, previousVersion
 		}
 		if grant != GrantTask && m.grants[key].version == version {
 			if existed {
@@ -131,7 +155,15 @@ func (m *Runtime) EndConversation(owner, conversationID string) {
 	m.mu.Unlock()
 }
 
+func (m *Runtime) taskGrantActive(t *runtimeTask) bool {
+	return t.allowed && m.allowsGrant(GrantTask) &&
+		(m.cfg.TaskGrantTTL <= 0 || m.cfg.Now().Sub(t.allowedAt) < m.cfg.TaskGrantTTL)
+}
+
 func (m *Runtime) sessionGrant(t *runtimeTask) bool {
+	if !m.allowsGrant(GrantAlways) {
+		return false
+	}
 	issued := m.grants[scope{t.Owner, t.ConversationID}].at
 	return !issued.IsZero() && m.cfg.Now().Sub(issued) < 6*time.Hour
 }
@@ -157,7 +189,7 @@ func (m *Runtime) flushApprovals(key scope) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, t := range m.tasks {
-		if t.Owner != key.owner || t.ConversationID != key.conversation || (!t.allowed && !m.sessionGrant(t)) {
+		if t.Owner != key.owner || t.ConversationID != key.conversation || (!m.taskGrantActive(t) && !m.sessionGrant(t)) {
 			continue
 		}
 		for _, req := range t.asks {
@@ -176,7 +208,7 @@ func (m *Runtime) autoApprove(id ID, req *request) {
 		m.mu.Unlock()
 		return
 	}
-	if !t.allowed && !m.sessionGrant(t) {
+	if !m.taskGrantActive(t) && !m.sessionGrant(t) {
 		snapshot := m.finishRequestLocked(t, req, ErrRequest)
 		m.mu.Unlock()
 		m.emit(Event{Task: snapshot, Kind: "permission"})

@@ -16,6 +16,8 @@ const (
 	SessionWorking SessionStatus = "working"
 	// SessionWaiting is blocked on the user: a permission request is open.
 	SessionWaiting SessionStatus = "waiting"
+	// SessionWaitingExternal is waiting for CI, a review, or a deployment.
+	SessionWaitingExternal SessionStatus = "waiting-external"
 	// SessionIdle finished its last turn and accepts a follow-up.
 	SessionIdle SessionStatus = "idle"
 	// SessionFailed ended with an error; Problem says why.
@@ -26,7 +28,7 @@ const (
 
 // Live reports whether the session is doing or waiting on something.
 func (s SessionStatus) Live() bool {
-	return s == SessionStarting || s == SessionWorking || s == SessionWaiting
+	return s == SessionStarting || s == SessionWorking || s == SessionWaiting || s == SessionWaitingExternal
 }
 
 // Session is one conversation Orb holds with a mounted agent.
@@ -35,8 +37,10 @@ type Session struct {
 	AgentID  AgentID
 	RemoteID string // ACP sessionId
 	// Title is short and names the task ("Fix the flaky upload test").
-	Title string
-	Cwd   string
+	Title          string
+	Cwd            string
+	WorktreePath   string
+	WorktreeBranch string
 	// Status and, when failed, Problem.
 	Status  SessionStatus
 	Problem string

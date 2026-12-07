@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"orb.local/core/contextindex"
 	"orb.local/core/gateway"
 	"orb.local/core/llm"
 	"orb.local/core/task"
@@ -29,6 +30,9 @@ type Config struct {
 	Gateway  gateway.Gateway
 	Sessions Sessions
 	Memory   Memory
+	// ContextIndex recalls Orb's own turns, entries, tools, diffs, goals, and feed posts.
+	// A nil index leaves the Main Agent without search_context and read_evidence.
+	ContextIndex contextindex.Index
 	// Perception supplies observations for the given owner and conversation.
 	Perception func(owner, conversationID string) string
 }
@@ -47,10 +51,7 @@ var _ task.Worker = (*Agent)(nil).Run
 // Run is the task.Config.Worker for unpinned tasks admitted by spawn_thinking.
 func (a *Agent) Run(ctx context.Context, execution *task.Execution) (task.Result, error) {
 	run := a.prepare(ctx, execution)
-	request := llm.Request{Messages: run.messages, Tools: []llm.Tool{dispatchTool}, MaxTokens: 4096}
-	if len(run.agents) == 0 {
-		request.Tools = nil
-	}
+	request := llm.Request{Messages: run.messages, Tools: agentTools(run.agents, run.index), MaxTokens: 4096}
 	for round := range maxRounds + 1 {
 		if round == maxRounds {
 			execution.Finalize()
@@ -117,6 +118,20 @@ func complete(ctx context.Context, model llm.Model, request llm.Request) (llm.Me
 			}
 		}
 	}
+}
+
+func agentTools(agents map[string]bool, index contextindex.Index) []llm.Tool {
+	var tools []llm.Tool
+	if len(agents) > 0 {
+		tools = append(tools, dispatchTool)
+	}
+	if index != nil {
+		tools = append(tools, searchContextTool, readEvidenceTool)
+	}
+	if len(tools) == 0 {
+		return nil
+	}
+	return tools
 }
 
 func limit(text string, maxRunes int) string {

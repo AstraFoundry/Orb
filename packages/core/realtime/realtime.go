@@ -71,6 +71,8 @@ const (
 	ToolCall          EventKind = "tool.call"
 	Error             EventKind = "error"
 	PlaybackFlush     EventKind = "playback.flush"   // runtime → host, discard queued PCM
+	PlaybackDuck      EventKind = "playback.duck"    // runtime → host, lower playback during a provisional barge-in
+	PlaybackUnduck    EventKind = "playback.unduck"  // runtime → host, restore playback after a carried response
 	DeliveryChanged   EventKind = "delivery.changed" // runtime delivery state transition
 )
 
@@ -91,7 +93,10 @@ type Event struct {
 	Tool                 string
 	Arguments            string // JSON
 	Interrupted          bool
-	At                   time.Time
+	// Outcome is a barge-in telemetry label when this event settles a
+	// provisional hold. Empty on every other event.
+	Outcome string
+	At      time.Time
 }
 
 // Session is one live voice conversation.

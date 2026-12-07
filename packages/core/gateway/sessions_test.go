@@ -113,3 +113,34 @@ func TestSessionRegistryUpdatesAndRestores(t *testing.T) {
 		t.Fatal("invalid binding was restored")
 	}
 }
+
+func TestSessionRegistryValidatesProjectWorktrees(t *testing.T) {
+	ctx := t.Context()
+	r, err := NewSessionRegistry(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := binding("project", "codex", "owner", "remote", Project)
+	project.Cwd = "/work/.orb/worktrees/project-abc"
+	project.WorktreePath = project.Cwd
+	if err := r.Save(ctx, project); !errors.Is(err, ErrSession) {
+		t.Fatalf("partial worktree metadata: %v", err)
+	}
+	project.WorktreeBranch = "orb/project-abc"
+	if err := r.Save(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	moved := project
+	moved.Cwd, moved.WorktreePath, moved.WorktreeBranch = "/work/.orb/worktrees/new-abc", "/work/.orb/worktrees/new-abc", "orb/new-abc"
+	if err := r.Save(ctx, moved); !errors.Is(err, ErrSession) {
+		t.Fatalf("worktree reassignment: %v", err)
+	}
+	archived := project
+	archived.Archived = true
+	if err := r.Save(ctx, archived); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Save(ctx, project); !errors.Is(err, ErrSession) {
+		t.Fatalf("stale save reopened an archived session: %v", err)
+	}
+}

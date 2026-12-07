@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"orb.local/core/agent"
+	"orb.local/core/contextindex"
 	"orb.local/core/gateway"
 	"orb.local/core/llm"
 	"orb.local/core/realtime"
@@ -476,6 +477,145 @@ func waitState(t *testing.T, ctx context.Context, manager *task.Runtime, id task
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+}
+
+type scriptedIndex struct {
+	query contextindex.Query
+	ref   contextindex.EvidenceRef
+	hits  []contextindex.Hit
+	text  string
+}
+
+func (s *scriptedIndex) Upsert(context.Context, contextindex.Record) error { return nil }
+func (s *scriptedIndex) Search(_ context.Context, q contextindex.Query) ([]contextindex.Hit, error) {
+	s.query = q
+	if strings.Contains(q.Text, "missing") {
+		return nil, nil
+	}
+	return s.hits, nil
+}
+func (s *scriptedIndex) ReadEvidence(_ context.Context, ref contextindex.EvidenceRef) (string, error) {
+	s.ref = ref
+	return s.text, nil
+}
+
+func TestMainAgentSearchesAndReadsLocalEvidence(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	index := &scriptedIndex{
+		hits: []contextindex.Hit{{
+			Record: contextindex.Record{
+				ID: "e1", Kind: contextindex.KindEntry, Title: "支付重试",
+				Evidence: contextindex.EvidenceRef{SessionID: "sess-1", EntryStart: 4, EntryEnd: 6, FilePaths: []string{"checkout.go"}},
+			},
+			Snippet: "flaky test", Score: 1.5,
+		}},
+		text: "checkout retried the flaky test",
+	}
+	step := 0
+	model := modelFunc(func(_ context.Context, request llm.Request) (<-chan llm.Delta, error) {
+		step++
+		switch step {
+		case 1:
+			names := toolNames(request.Tools)
+			for _, name := range []string{"dispatch_agent", "search_context", "read_evidence"} {
+				if !strings.Contains(names, name) {
+					t.Errorf("tools %s missing %s", names, name)
+				}
+			}
+			if !strings.Contains(request.Messages[0].Content, "Do not invent history.") {
+				t.Error("system prompt omitted the empty-result contract")
+			}
+			return completion(llm.Delta{ToolCalls: []llm.ToolCall{{
+				ID: "s", Name: "search_context", Arguments: `{"query":"支付重试 flaky test","kind":"entry","limit":3,"session_id":"sess-1"}`,
+			}}, Done: true}), nil
+		case 2:
+			last := request.Messages[len(request.Messages)-1].Content
+			if !strings.Contains(last, `"found":true`) || !strings.Contains(last, "sess-1") {
+				t.Fatalf("search result: %s", last)
+			}
+			return completion(llm.Delta{ToolCalls: []llm.ToolCall{{
+				ID: "r", Name: "read_evidence", Arguments: `{"session_id":"sess-1","entry_start":4,"entry_end":6,"file_paths":["checkout.go"]}`,
+			}}, Done: true}), nil
+		case 3:
+			last := request.Messages[len(request.Messages)-1].Content
+			if !strings.Contains(last, `"found":true`) || !strings.Contains(last, "checkout retried the flaky test") {
+				t.Fatalf("evidence: %s", last)
+			}
+			return completion(llm.Delta{Text: "The flaky retry is in the local history.", Done: true}), nil
+		default:
+			return nil, errors.New("unexpected completion")
+		}
+	})
+	manager := startIndexed(t, ctx, model, index)
+	defer manager.Close()
+	id := submitAndWait(t, ctx, manager, "What happened with the flaky payment retry?", task.Completed)
+	if got, _ := manager.Get(id); got.Result != "The flaky retry is in the local history." {
+		t.Fatalf("result %+v", got)
+	}
+	if index.query.Text != "支付重试 flaky test" || index.query.Limit != 3 || index.query.SessionID != "sess-1" ||
+		len(index.query.Kinds) != 1 || index.query.Kinds[0] != contextindex.KindEntry {
+		t.Fatalf("search query %+v", index.query)
+	}
+	if index.ref.SessionID != "sess-1" || index.ref.EntryStart != 4 || index.ref.EntryEnd != 6 || len(index.ref.FilePaths) != 1 {
+		t.Fatalf("evidence ref %+v", index.ref)
+	}
+}
+
+func TestMainAgentReportsAContextMiss(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	index := &scriptedIndex{}
+	step := 0
+	model := modelFunc(func(_ context.Context, request llm.Request) (<-chan llm.Delta, error) {
+		step++
+		if step == 1 {
+			return completion(llm.Delta{ToolCalls: []llm.ToolCall{{
+				ID: "s", Name: "search_context", Arguments: `{"query":"missing payment history"}`,
+			}}, Done: true}), nil
+		}
+		last := request.Messages[len(request.Messages)-1].Content
+		if !strings.Contains(last, `"found":false`) || !strings.Contains(last, "Do not invent history.") {
+			t.Fatalf("miss result: %s", last)
+		}
+		return completion(llm.Delta{Text: "Local Orb history has no matching record.", Done: true}), nil
+	})
+	manager := startIndexed(t, ctx, model, index)
+	defer manager.Close()
+	id := submitAndWait(t, ctx, manager, "What did we decide about the missing payment?", task.Completed)
+	if got, _ := manager.Get(id); got.Result != "Local Orb history has no matching record." {
+		t.Fatalf("result %+v", got)
+	}
+}
+
+func startIndexed(t *testing.T, ctx context.Context, model llm.Model, index contextindex.Index) *task.Runtime {
+	t.Helper()
+	left := &mounted{id: "left", work: func(context.Context, gateway.Work) (gateway.Outcome, error) {
+		t.Error("context lookup dispatched an agent")
+		return gateway.Outcome{}, errors.New("dispatched")
+	}}
+	registry, err := gateway.NewRegistry(left)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { registry.Close() })
+	main, err := agent.New(agent.Config{Gateway: registry, Model: model, ContextIndex: index})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := task.NewManager(ctx, task.Config{Gateway: registry, Worker: main.Run, Store: taskStore{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return manager
+}
+
+func toolNames(tools []llm.Tool) string {
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		names[i] = tool.Name
+	}
+	return strings.Join(names, ",")
 }
 
 type taskStore struct{ tasks []task.Task }

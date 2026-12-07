@@ -60,6 +60,8 @@ type Work struct {
 	SessionID   string // Orb session to continue; "" starts one
 	Instruction string
 	Cwd         string
+	// ReadOnly keeps new ACP project sessions in the shared checkout.
+	ReadOnly bool
 	// Conversation is bounded reference dialogue, never new work.
 	Conversation string
 	Images       [][]byte
@@ -139,6 +141,8 @@ type Port interface {
 // SessionInfo is a session the agent knows about.
 type SessionInfo struct {
 	ID, RemoteID, Title, Cwd string
+	WorktreePath             string
+	WorktreeBranch           string
 	UpdatedAt                time.Time
 }
 

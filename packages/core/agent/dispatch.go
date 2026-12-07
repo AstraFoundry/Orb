@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"orb.local/core/contextindex"
 	"orb.local/core/gateway"
 	"orb.local/core/llm"
 	"orb.local/core/task"
@@ -30,6 +32,37 @@ var dispatchTool = llm.Tool{
 	},
 }
 
+var searchContextTool = llm.Tool{
+	Name:        "search_context",
+	Description: "Search Orb's own turns, entries, tools, diffs, goals, and feed posts. Returns found false when nothing matches. Do not invent history.",
+	Parameters: map[string]any{
+		"type": "object", "additionalProperties": false, "required": []string{"query"},
+		"properties": map[string]any{
+			"query":      map[string]string{"type": "string", "description": "Natural-language search over local Orb records."},
+			"kind":       map[string]any{"type": "string", "enum": []string{"turn", "entry", "tool", "diff", "goal", "post", "comment"}},
+			"goal_id":    map[string]string{"type": "string", "description": "Optional goal filter."},
+			"session_id": map[string]string{"type": "string", "description": "Optional session filter."},
+			"limit":      map[string]any{"type": "integer", "description": "Maximum hits to return."},
+		},
+	},
+}
+
+var readEvidenceTool = llm.Tool{
+	Name:        "read_evidence",
+	Description: "Read the exact Orb span cited by a search_context hit. Returns found false when the span is missing. Do not invent history.",
+	Parameters: map[string]any{
+		"type": "object", "additionalProperties": false,
+		"properties": map[string]any{
+			"goal_id":     map[string]string{"type": "string"},
+			"session_id":  map[string]string{"type": "string"},
+			"post_id":     map[string]string{"type": "string"},
+			"entry_start": map[string]any{"type": "integer"},
+			"entry_end":   map[string]any{"type": "integer"},
+			"file_paths":  map[string]any{"type": "array", "items": map[string]string{"type": "string"}},
+		},
+	},
+}
+
 type run struct {
 	execution *task.Execution
 	messages  []llm.Message
@@ -38,6 +71,7 @@ type run struct {
 	outcomes  map[sessionKey]gateway.Outcome
 	reports   map[assignment]dispatchReport
 	artifacts []task.Artifact
+	index     contextindex.Index
 	attempted bool
 	succeeded bool
 }
@@ -68,6 +102,137 @@ type batchEntry struct {
 }
 
 func (r *run) dispatch(ctx context.Context, calls []llm.ToolCall) ([]llm.Message, error) {
+	if r.index == nil || !hasContextCall(calls) {
+		return r.dispatchAgents(ctx, calls)
+	}
+	if len(calls) > maxBatch {
+		return nil, errors.New("the Main Agent requested too many agent assignments in one turn")
+	}
+	ids := make(map[string]bool, len(calls))
+	messages := make([]llm.Message, len(calls))
+	var agentCalls []llm.ToolCall
+	var agentAt []int
+	for i, call := range calls {
+		if call.ID == "" || ids[call.ID] {
+			return nil, errors.New("the Main Agent returned invalid tool call IDs")
+		}
+		ids[call.ID] = true
+		if call.Name != searchContextTool.Name && call.Name != readEvidenceTool.Name {
+			agentCalls = append(agentCalls, call)
+			agentAt = append(agentAt, i)
+			continue
+		}
+		content, err := r.execContextTool(ctx, call)
+		if err != nil {
+			return nil, err
+		}
+		messages[i] = llm.Message{Role: "tool", ToolCallID: call.ID, Content: content}
+	}
+	if len(agentCalls) == 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return messages, nil
+	}
+	agentMessages, err := r.dispatchAgents(ctx, agentCalls)
+	if err != nil {
+		return nil, err
+	}
+	for i, message := range agentMessages {
+		messages[agentAt[i]] = message
+	}
+	return messages, nil
+}
+
+func hasContextCall(calls []llm.ToolCall) bool {
+	for _, call := range calls {
+		if call.Name == searchContextTool.Name || call.Name == readEvidenceTool.Name {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *run) execContextTool(ctx context.Context, call llm.ToolCall) (string, error) {
+	switch call.Name {
+	case searchContextTool.Name:
+		return r.searchContext(ctx, call.Arguments)
+	case readEvidenceTool.Name:
+		return r.readEvidence(ctx, call.Arguments)
+	default:
+		return "", errors.New("unknown context tool")
+	}
+}
+
+func (r *run) searchContext(ctx context.Context, raw string) (string, error) {
+	var input struct {
+		Query     string `json:"query"`
+		Kind      string `json:"kind"`
+		GoalID    string `json:"goal_id"`
+		SessionID string `json:"session_id"`
+		Limit     int    `json:"limit"`
+	}
+	if err := decodeObject(raw, &input); err != nil || (input.Kind != "" && !contextindex.RecordKind(input.Kind).Valid()) {
+		return encodeContext(contextindex.SearchResult(nil))
+	}
+	q := contextindex.Query{Text: input.Query, GoalID: input.GoalID, SessionID: input.SessionID, Limit: input.Limit}
+	if input.Kind != "" {
+		q.Kinds = []contextindex.RecordKind{contextindex.RecordKind(input.Kind)}
+	}
+	hits, err := r.index.Search(ctx, q)
+	if err != nil {
+		return "", fmt.Errorf("search local context: %w", err)
+	}
+	return encodeContext(contextindex.SearchResult(hits))
+}
+
+func (r *run) readEvidence(ctx context.Context, raw string) (string, error) {
+	var input struct {
+		GoalID     string   `json:"goal_id"`
+		SessionID  string   `json:"session_id"`
+		PostID     string   `json:"post_id"`
+		EntryStart int      `json:"entry_start"`
+		EntryEnd   int      `json:"entry_end"`
+		FilePaths  []string `json:"file_paths"`
+	}
+	if err := decodeObject(raw, &input); err != nil {
+		return encodeContext(contextindex.EvidenceResult(""))
+	}
+	text, err := r.index.ReadEvidence(ctx, contextindex.EvidenceRef{
+		GoalID: input.GoalID, SessionID: input.SessionID, PostID: input.PostID,
+		EntryStart: input.EntryStart, EntryEnd: input.EntryEnd, FilePaths: input.FilePaths,
+	})
+	if err != nil {
+		return "", fmt.Errorf("read local evidence: %w", err)
+	}
+	return encodeContext(contextindex.EvidenceResult(limit(text, 12000)))
+}
+
+func decodeObject(raw string, dest any) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !strings.HasPrefix(raw, "{") {
+		return errors.New("invalid context tool arguments")
+	}
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dest); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("invalid context tool arguments")
+	}
+	return nil
+}
+
+func encodeContext(payload any) (string, error) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("encode context tool result: %w", err)
+	}
+	return string(data), nil
+}
+
+func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.Message, error) {
 	if len(calls) > maxBatch {
 		return nil, errors.New("the Main Agent requested too many agent assignments in one turn")
 	}

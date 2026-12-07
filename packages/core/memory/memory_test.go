@@ -169,6 +169,52 @@ func TestMemoryToolUsesContentAndReportsEditFailures(t *testing.T) {
 	}
 }
 
+func TestRetrievalCapsAt2000RunesAndMatchesUnspacedCJK(t *testing.T) {
+	if injectionLimit != 2000 {
+		t.Fatalf("injectionLimit = %d", injectionLimit)
+	}
+	store := &fakeStore{selected: "work", docs: map[string]Documents{
+		"work": {
+			User:  strings.Repeat("甲", 2500),
+			Facts: "- 支付的重试策略会触发 flaky test。\n\n- 收藏夹是蓝色。",
+		},
+	}}
+	got, err := Service{Store: store}.Retrieve(t.Context(), "支付重试flaky")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(got, "甲") != 2000 {
+		t.Fatalf("directive runes = %d", strings.Count(got, "甲"))
+	}
+	if !strings.Contains(got, "flaky test") || !strings.Contains(got, "重试") || strings.Contains(got, "蓝色") {
+		t.Fatalf("mixed query = %s", got)
+	}
+}
+
+type undoMemory struct {
+	fakeStore
+	undone string
+}
+
+func (u *undoMemory) Undo(_ context.Context, id string) error {
+	u.undone = id
+	return nil
+}
+
+func TestUndoDelegatesToTheStore(t *testing.T) {
+	store := &undoMemory{fakeStore: fakeStore{selected: "work"}}
+	if err := (Service{Store: store}).Undo(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if store.undone != "work" {
+		t.Fatalf("undone %q", store.undone)
+	}
+	err := (Service{Store: &fakeStore{selected: "work"}}).Undo(t.Context(), "")
+	if err == nil || !strings.Contains(err.Error(), "unavailable") {
+		t.Fatalf("undo without support: %v", err)
+	}
+}
+
 func callTool(t *testing.T, tool realtime.ToolHandler, raw []byte) map[string]string {
 	t.Helper()
 	out, err := tool.Run(t.Context(), raw)
