@@ -22,5 +22,6 @@ Write an ADR when a decision:
 | [`006-docs-and-delegation-workflow.md`](006-docs-and-delegation-workflow.md) | Documentation and multi-agent delegation workflow | Accepted |
 | [`007-voice-first-superagent-harness.md`](007-voice-first-superagent-harness.md) | Voice-first SuperAgent harness | Accepted |
 | [`008-agpl-license.md`](008-agpl-license.md) | AGPL-3.0 license | Accepted |
+| [`009-microfrontend-surfaces-and-goals.md`](009-microfrontend-surfaces-and-goals.md) | Micro-frontend surfaces, Goal-first hierarchy, and declarative contracts | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

@@ -4,39 +4,46 @@ Orb is one voice interface for the coding agents already installed on your Mac.
 
 ## Who it is for
 
-Developers on Apple silicon Macs who already use local coding agents (Cursor, Claude Code, Codex, Antigravity, OpenCode, Kimi, Qwen) and want to start, steer, and review parallel agent sessions by voice without juggling terminal tabs or repeating configuration.
+Developers on Apple silicon Macs who already use local coding agents (Cursor, Claude Code, Codex, Antigravity, OpenCode, Kimi, Qwen) and want to start, steer, and review parallel agent work by voice without juggling terminal tabs, losing cross-agent context, or repeating configuration.
 
 ## Core loop
 
-1. **Talk or type to Orb.** Open the microphone (click the Orb, press `Alt+Space`, or use the menu bar item) or type in the composer.
-2. **Orb delegates to a mounted agent.** Orb chooses an enabled ACP agent (or the session already owning the thread), opens or resumes a session, and acknowledges in one sentence.
-3. **Keep talking while agents work.** Each active session appears as a moon orbiting the Orb and as a row under its agent in the sidebar. You can barge in on Orb at any time; barge-in stops speech, never the coding session.
-4. **Act on what needs you.** Permission requests, finished sessions, failures, and watch changes land in the feed. Click a card or moon to inspect the session timeline, diffs, and plan, or answer a permission request aloud or in the card.
-5. **Save procedures and watches.** Ask Orb to learn a website or app as a reusable skill, or set up a trigger to watch a schedule, session event, URL, or folder.
+1. **Talk or type to Orb.** Open the microphone (click the Orb, press `Alt+Space`, or use the menu bar item) or type in the composer. The resident daemon (`apps/orbd`) stays alive even when desktop windows close.
+2. **Orb attributes intent and delegates.** Orb's Main Agent (`packages/core/agent`) chooses an enabled mounted agent over `BackendPort` (`ACP`, `A2A`, or native adapter), opens or resumes a session, and acknowledges once in one sentence. Under the settled **Goal-first** model (planned M1–M2), Orb attaches work to an existing active `Goal` (reusing its worktree and sessions) or opens a new `Goal`; short one-off Q&A turns do not create a Goal.
+3. **Keep talking while agents work.** Each goal appears as a moon orbiting the Orb and as a row in the sidebar, with the sessions of every agent working toward it folded underneath (`apps/desktop/ui/pages/home/home.go`, `ui/widgets/sidebar`). The feed (`/feed`, ⌘2) gathers the agents' posts and goals for reading, answering and commenting. Until orbd reports goals, sessions sharing a worktree form one goal. You can barge in on Orb at any time: barge-in stops speech, never background tasks or coding sessions.
+4. **Act on what needs you.** Blocking permission requests and failures appear immediately for action; finished work, external waits, and discoveries land in the Feed.
+5. **Recall, inspect, and automate.** Ask Orb about past Orb-driven work using **orb-only** on-demand evidence recall (planned M2), save reusable procedures as skills, or configure triggers to watch a schedule, session event, URL, or path.
+
+## Goal-first cognitive model
+
+| Concept | Status | Role in Orb |
+| --- | --- | --- |
+| `Session` & `Task` | Shipped | Low-level execution units tracking mounted agent sessions (`packages/core/domain/session.go`) and asynchronous task delivery receipts (`packages/core/task`). |
+| `Goal` | Shipped | **Primary user-facing unit (`goal-first`).** Aggregates cross-turn and cross-agent `Task`s, `Session`s, `Trigger`s/watches, an isolated Git worktree branch, corrections, mute preference, and deliverables (`goal.xml` + `post.xml` surfaces). |
+| `Worktree` isolation & `waiting-external` | Shipped | Code-editing project sessions in Git repos automatically run in isolated worktrees (`<repo>/.orb/worktrees/<slug>-<shortid>` on `orb/<slug>-<shortid>`), while read-only inspections share the main checkout. `SessionWaitingExternal` separates CI/PR/deployment waits from user-blocking permissions. |
+| `Idea` | Shipped | Controlled proposals surfaced by strictly read-only `Lookout` patrol as `PostIdea` cards with a `why` note and verified `EvidenceRef`. Viewing or dismissing never executes anything. |
 
 ## How Orb differs from persona bots
 
 Orb is not a standalone chat persona with its own cloud VM, isolated tool catalog, or team of sub-personas that message each other.
 
-- **Mounted hands, not a replacement coder.** Orb routes and speaks; your installed coding agents read files, edit code, and run tests over ACP.
-- **Borrowed configuration, not a duplicate setup.** Orb mounts your existing skill directories and imports redacted MCP server definitions and rules from your other agents.
-- **Single operational identity.** One voice, one conversation stream, and one session list grouped by the real agents on your machine.
+- **Mounted hands, not a replacement coder.** Orb routes and speaks; your installed coding agents read files, edit code, and run tests over ACP (with automatic per-Goal Git worktree isolation planned for M1).
+- **Borrowed configuration, not a duplicate setup.** Orb mounts your existing skill directories and imports redacted MCP server definitions and rules from your other agents (`borrow`).
+- **Single operational voice.** One voice, one conversation stream, and no multi-bot persona chatter. Even when multiple mounted agents leave distinct visual execution notes or cross-review comments on a Feed post (planned M2), Orb speaks as a single unified voice.
 
-## Proactivity levels
+## Proactivity levels and attention policy
 
-Configured in onboarding and **Settings › Proactivity** (`application.Proactivity`):
+Configured in onboarding and **Settings › Proactivity** (`application.Proactivity`, shipped):
 
 | Level | Value | Behavior |
 | --- | --- | --- |
 | Quiet | `quiet` | Feed only. Orb never speaks unprompted. |
-| Balanced (default) | `balanced` | Orb speaks urgent items (permissions, failures) and finished sessions when idle and the user is not talking. |
-| Eager | `eager` | Orb also speaks suggestions aloud and can propose or set up triggers on its own. |
+| Balanced (default) | `balanced` | Orb speaks urgent items (permissions, failures) and finished deliverables when idle and the user is not talking. |
+| Eager | `eager` | Orb also speaks suggestions aloud and can propose or draft triggers on its own. |
 
 Quiet hours (`Settings.QuietFrom` and `Settings.QuietUntil`, local time such as `22:00` to `08:00`) suppress unprompted speech even in `balanced` or `eager` mode.
 
-## Feed item kinds and attention policy
-
-Orb's attention rule: confirm once when work starts, stay quiet while the agent works, and speak again only for a result, a decision, or a failure.
+Orb's attention rule: confirm once when work starts, stay quiet while the mounted agent works, and speak again only for a result, a decision, or a failure. Unresolved items in the current shipped `domain.FeedItem` model:
 
 | Kind | Value | What it represents | Speaks unprompted? |
 | --- | --- | --- | --- |
@@ -44,27 +51,55 @@ Orb's attention rule: confirm once when work starts, stay quiet while the agent 
 | Session done | `session-done` | A mounted agent finished a turn (or failed) | Yes when idle in Balanced/Eager |
 | Watch | `watch` | A watched URL or path changed (unchanged fingerprints are suppressed) | Only if marked urgent or requested |
 | Brief | `brief` | A digest card (morning brief, end-of-day summary) | Feed only by default |
-| Suggestion | `suggestion` | Orb proposes a trigger or follow-up action | Feed in Balanced; may speak in Eager |
+| Suggestion | `suggestion` | Orb proposes a trigger, follow-up action, or `Idea` | Feed in Balanced; may speak in Eager |
 | Learned | `learned` | Orb finished learning a skill or borrowed configuration | Feed only |
 
-Resolved or dismissed items leave the feed. A healthy, quiet system takes no extra space: an empty feed shows a single empty note.
+Planned attention refinements (M1–M2):
 
-## Self-configured triggers
+- **Deterministic `FeedRank` (M2):** Separates attention into `blocking` (may interrupt/speak urgently), `speak` (delivered aloud when idle and unmuted), and `quiet` (external waits, routine briefs, read-only patrol ideas — Feed only).
+- **Explicit silence gating (`staySilentPlan`, M1) and Goal muting (M2):** Muted Goals (`Goal.Muted`) suppress proactive speech without stopping background work, and users can steer frequency conversationally (e.g., asking Orb to report a category less often).
 
-Triggers (`domain.Trigger`) automate recurring checks and reactions:
+## Editorial Feed and bounded Agent Comments (planned M2)
+
+Currently (`apps/desktop/ui/pages/home/home.go`), resolved/dismissed `FeedItem`s leave the `340px` right-hand list and an empty feed shows one quiet note. Under the settled M2 architecture ([ADR 009](../decisions/009-microfrontend-surfaces-and-goals.md)), the Feed upgrades into a dedicated wide-screen **Editorial Feed** alongside a lightweight Home preview:
+
+- **Physical separation of blockers and posts:** A compact top `Action Dock` (hidden when clear) holds urgent permission approvals and failure alerts. Below it, related updates for a `Goal` or `TopicKey` merge into evolving **Posts** rather than flooding the screen with per-turn notifications.
+- **Two layouts:** Default **Intelligence Stream** (wide post list + persistent Master-Detail Post & Comments pane, filterable by All, Needs You, Goal Deliverables, and Watch & Briefs) plus an optional **2-column Gallery** view for visual deliverables, research summaries, and briefs. The Home voice stage keeps only the `Action Dock` and top 3 high-priority post previews.
+- **Anatomy of a Post:** 3-second scannable header (Goal badge, kind, timestamp, one-line `headline`), `why` context, three key takeaways, inline `<ask>` decision controls, clickable `EvidenceRef` pills linking to exact local session trails, and strictly real artifact anchors (diff ratio bars, test/latency charts, real screenshots, comparison tables). **Orb never generates decorative AI illustrations for technical posts**; posts without visual artifacts use clean text-and-metric typography.
+- **Bounded Agent Comments (`depth=1`):** Each Post supports a structured comment thread limited to four high-signal entry types:
+  1. **Execution Notes:** Participating agents on the Goal append concrete diff or test evidence.
+  2. **Read-Only Cross-Review:** Another mounted agent inspects the deliverable with strictly read-only permissions and reports only verifiable incremental issues (or remains silent / leaves a compact clean badge).
+  3. **External Signal Follow-up:** CI results or watch changes append to the existing Post and bump it rather than spawning duplicate cards.
+  4. **Human Reply = Steer:** Replying in the thread or mentioning `@Agent` dispatches follow-up work to the owning Goal and posts the new result back into the thread.
+- **Hard depth bound & cost control:** Agent-to-agent auto-replies are disabled (**`depth=1` cap**). Agent A commenting never automatically invokes Agent B; only an explicit user click or human reply triggers the next action. By default, participating agents leave execution notes while cross-review is user-triggered (`@Agent` or button), with an optional toggle for one bounded read-only review on major code delivery or PR-ready milestones.
+- **Non-addictive controls:** Posts support pinning/saving, "show less like this", and Goal muting. Passive opens/reads are never treated as engagement signals, and there are no like counters.
+
+## Orb-only recall and memory
+
+- **Shipped memory (`packages/core/memory`):** Two Markdown scopes per selectable library — `USER.md` (user directives and preferences) and `MEMORY.md` (remembered facts, `injectionLimit = 2000`).
+- **Orb-only on-demand recall (`packages/core/contextindex`, `apps/orbd/infrastructure/store/contextindex.go`):** Queries SQLite FTS5 (`unicode61` plus Go-generated overlapping CJK bigrams) inside `orb.db` across turns, session entries, tool calls, diffs, Goals, and Feed posts/comments.
+  - **Strict `orb-only` boundary:** Recall indexes and searches *only* sessions, Goals, and Feed trails initiated or resumed through Orb, returning verifiable `EvidenceRef` pointers or explicit miss results (`"No matching local Orb record was found. Do not invent history."`).
+- **Tool-less consolidation (`packages/core/memory/consolidate.go`):** Idle `Consolidator` passes `Tools: nil`, compacts only `MEMORY.md` (leaving `USER.md` untouched), and keeps the prior generation on disk for atomic `UndoStore` rollback.
+
+## Self-configured triggers and Lookout patrol
+
+Triggers (`domain.Trigger`, shipped) automate recurring checks and reactions:
 
 - `schedule` — five-field local-time cron expression (for example, `0 9 * * 1-5`).
 - `session` — fires when a mounted session reaches `finished`, `waiting`, or `failed`.
-- `watch-url` — polls a URL and fires only when its content fingerprint changes.
+- `watch-url` — polls a URL and fires only when its SHA-256 content fingerprint changes.
 - `watch-path` — checks files under a path and fires only when the tree fingerprint changes.
+- `monitor-screen`, `monitor-audio`, `reminder` — screen/audio condition monitors and one-shot RFC 3339 reminders in `domain.TriggerKind` and `packages/core/proactive`.
 
 **Safe-by-default rule:** Triggers that Orb creates itself (`ByOrb: true`) start **disabled** (`Enabled: false`) and surface as a feed suggestion. They do not run until the user accepts the suggestion or turns the trigger on in **Triggers**.
+
+**Read-only Lookout patrol (`packages/core/proactive/lookout.go`):** A strictly read-only `Lookout` runner + `DaemonLookoutSource` (no write tools, no mutating shell commands, no `spawn_thinking`) periodically inspects Goals, task states, and triggers, surfacing `PostIdea` cards with a `why` explanation and verified `EvidenceRef`.
 
 ## Permissions policy
 
 Mounted agents ask before sensitive actions over ACP `session/request_permission`.
 
-Configured in **Settings › Permissions** (`application.ApprovalPolicy`):
+Configured in **Settings › Permissions** (`application.ApprovalPolicy`, shipped):
 
 | Policy | Value | Behavior |
 | --- | --- | --- |
@@ -74,18 +109,20 @@ Configured in **Settings › Permissions** (`application.ApprovalPolicy`):
 Safety rules:
 
 - One open permission question per session at a time; additional requests queue.
-- Waiting permission outranks working status in the sidebar and on the session's moon.
+- Waiting permission outranks working status in the sidebar and on the session/Goal moon.
 - Default outcome on timeout or barge-in is `reject_once` (or `cancelled` if no reject option exists) — never `allow_always` or `reject_always`.
 - `"Always"` (`allow_always`) is never suggested as the default action.
+- **Planned M1 ceiling & TTL:** Permission ceilings ensure background policies can only tighten (never relax) `ApprovalPolicy`, and temporary grants (`allow_once`) bind to a single Task lifetime.
 
-## Out of Phase 1
+## Scope boundaries
 
-The following are explicitly out of scope for Phase 1:
-
-- Cloud steward, cross-device sync, and team workspaces (Phase 2).
-- Remote Linux desktops / VNC computer-use VMs.
-- Multi-persona agent rosters or agents messaging each other.
-- Messaging gateways (Slack, WhatsApp, Discord, Feishu, email) and purchasing on the user's behalf.
-- Meeting recording.
-- Autonomous background skill rewriters that run unprompted on every turn.
-- Intel macOS, Windows, and Linux builds.
+- **Phase 2 (planned after M3):** Cloud steward, cross-device / mobile companion access over secure `orbd` tunnels, and team workspaces.
+- **Explicitly out of scope:**
+  - Remote Linux desktops / noVNC computer-use VMs.
+  - Multi-persona agent rosters (`SOUL.md` personas) or agents messaging each other autonomously.
+  - Messaging gateways (Slack, WhatsApp, Discord, Feishu, email) and purchasing on the user's behalf.
+  - Meeting recording.
+  - Autonomous background skill rewriters that run unprompted on every turn.
+  - Decorative AI-generated illustrations on technical Feed posts.
+  - Mounting external Obelisk databases or scanning external coding agents' private log directories.
+  - Intel macOS, Windows, and Linux builds.

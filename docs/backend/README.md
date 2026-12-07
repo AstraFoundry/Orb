@@ -1,6 +1,6 @@
 # Backend
 
-Orb's backend follows **Domain-Driven Design (DDD)** in Go across two workspace modules: `packages/core` (`orb.local/core`) for the pure domain and application layers, and `apps/desktop` (`orb.local/desktop`) for infrastructure adapters and the composition root.
+Orb's backend follows **Domain-Driven Design (DDD)** in Go across three workspace modules: `packages/core` (`orb.local/core`) for pure domain and application logic, `apps/orbd` (`orb.local/orbd`) for the resident daemon and infrastructure adapters, and `apps/desktop` (`orb.local/desktop`) for the desktop host composition root and client bridge.
 
 ## Documents
 
@@ -16,13 +16,26 @@ Orb's backend follows **Domain-Driven Design (DDD)** in Go across two workspace 
 ## Dependency rule
 
 ```text
-apps/desktop/bootstrap       (composition root: wires infrastructure into core and UI)
+apps/desktop/bootstrap       (host composition root: wires orbclient, AudioDuplex, FeedBridge)
         |
-        +---> apps/desktop/infrastructure/*  ---> packages/core/application ---> packages/core/domain
+        +---> apps/desktop/ui/*              ---> packages/core/{application,domain,surface}
+        v
+apps/orbd/internal/runtime   (daemon engine: wires store, ACP worktrees, factory, surface, lookout)
         |
-        +---> apps/desktop/ui/*              ---> packages/core/{application,domain}
+        +---> apps/orbd/infrastructure/*     ---> packages/core/*
+        v
+packages/core/application    ---> packages/core/domain   (Go standard library only)
 ```
 
 - `packages/core` imports only the Go standard library.
-- `apps/desktop/infrastructure/*` implements the interfaces in `packages/core/application/ports.go`.
-- `packages/core` never imports `apps/desktop`.
+- `apps/orbd/infrastructure/*` implements the daemon ports (`store`, `gateway/acp`, `gateway/worktree`, `realtime/factory`, `surface`, `proactive`, `memory`).
+- `packages/core` never imports `apps/orbd` or `apps/desktop`.
+
+## Runtime architecture (M0–M3)
+
+- **SQLite convergence (`apps/orbd/infrastructure/store`):** `orb.db` runs in WAL mode (`modernc.org/sqlite`) with migrations `003_runtime_convergence.sql` (`runtime_tasks`, `gateway_sessions`) and `004_context_fts.sql` (`context_records`, `context_fts`), importing legacy JSON journals via `ImportLegacyJournals` and supporting `task.Reattach`.
+- **Realtime factory and full-duplex arbitration (`apps/orbd/infrastructure/realtime/factory`, `packages/core/realtime/arbitrator.go`):** `factory.Select` prefers native realtime providers (`dashscope`, `openai`, `gemini`) when configured and automatically falls back to local `cascade` on missing credentials or handshake failure. `TurnArbitrator` applies a 200 ms backchannel ducking guard and records barge-in telemetry without cancelling background work.
+- **Worktree isolation and permission ceilings (`apps/orbd/infrastructure/gateway/worktree`, `apps/orbd/infrastructure/gateway/acp/adapter.go`, `packages/core/task/permission.go`):** New write project sessions run in isolated Git worktrees under `<repo>/.orb/worktrees/<slug>-<shortid>` on `orb/<slug>-<shortid>` and clean up via `ArchiveSession`. `PermissionCeiling` enforces monotonic grant caps and `TaskGrantTTL` scopes temporary approvals to task lifetime.
+- **Surfaces, `orb-check`, and local MCP (`packages/core/surface`, `apps/orbd/infrastructure/surface`):** LiteXML v1 documents (`goal.xml`, `post.xml`), synchronous `orb-check` provenance/sandbox validation, and 3-layer on-demand prompt injection power `/surface/...` HTTP+WS routes, per-agent Bearer-token loopback `orb-surface` MCP endpoints, and the tool-less `PostComposer`.
+- **Orb-only FTS5 recall and memory consolidation (`packages/core/contextindex`, `apps/orbd/infrastructure/store/contextindex.go`, `packages/core/memory/consolidate.go`):** FTS5 (`unicode61` plus Go-generated overlapping CJK bigrams in `cjk`) indexes Orb's own turns, entries, tools, diffs, goals, posts, and comments, exposed via `recall_evidence` (voice) and `search_context`/`read_evidence` (Main Agent). Passive `MEMORY.md` injection is bounded (`injectionLimit = 2000`), and tool-less `Consolidator` (`Tools: nil`) compacts `MEMORY.md` while keeping `USER.md` untouched and supporting atomic `UndoStore` rollback.
+- **Read-only Lookout patrol (`packages/core/proactive/lookout.go`, `apps/orbd/infrastructure/proactive/lookout.go`):** Wired into `apps/orbd/internal/runtime/engine.go`, `Lookout` + `DaemonLookoutSource` hold zero write, shell, or spawn handles and emit only quiet `PostIdea` suggestions backed by verified `EvidenceRef` pointers.

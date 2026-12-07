@@ -28,8 +28,11 @@ make check
 MyGo's `ui.Tester` renders views headlessly on the CPU with a deterministic virtual clock (`tt.Advance`, `tt.Frame`, `tt.Click`, `tt.Image`). No desktop display or running app loop is required.
 
 - `apps/desktop/ui/app/app_test.go`:
-  - `TestPagesBuild` walks every route (`/`, `/session/s-codex`, `/session/s-cursor`, `/session/missing`, `/skills`, `/triggers`, `/memory`, `/settings`) in both `en` and `zh-Hans`.
-  - `TestSnapshots` renders light, dark, and Chinese frames to `ORB_SNAPSHOT` when set (`ORB_SNAPSHOT_ONLY` filters one target).
+  - `TestPagesBuild` walks every route (`/`, `/session/s-codex`, `/session/s-cursor`, `/session/missing`, `/feed`, `/feed/p-upload-race`, `/feed/p-ci-check`, `/feed/goal/g-upload-race`, `/feed/missing`, `/skills`, `/triggers`, `/memory`, `/settings`) in both `en` and `zh-Hans`, with the preview's goals and posts loaded (`store.SyncSurfaces`).
+  - `TestSnapshots` renders light, dark, and Chinese frames to `ORB_SNAPSHOT` when set (`ORB_SNAPSHOT_ONLY` filters one target), including `feed`, `feed-dark` and `feed-zh` at `/feed/p-upload-race`. Headless there is no web view, so these show the feed page's native drawing.
+- `apps/desktop/ui/shared/runtime/preview/surfaces_test.go` checks the bilingual goal and post fixtures, goal grouping (from orbd goals, and derived from sessions without them), feed cards folding items into posts, comments, answers, review requests and the reviewer Orb picks.
+- `apps/desktop/ui/pages/feed`: `bridge_test.go` checks what the bridge hands the shell (`FeedOf`, `ContextOf`); `shell/shell_test.go` checks every file the shell links and every font it loads is served, and that its `en` and `zh-Hans` dictionaries have the same keys.
+- `apps/desktop/bootstrap`: `surfaces_test.go` runs the live surface client against orbd's own surface server (`orb.local/orbd/infrastructure/surface`): lists, details, comments with mentions, an undelivered dispatch (`ErrNotDelivered`), answers, local pin/mute, the `/surface/ws` watch, image and sandboxed HTML assets, and that errors never carry the token. `feed_test.go` checks `mygo.Bind` accepts every `FeedBridge` method.
 - `apps/desktop/ui/pages/onboarding/onboarding_test.go`:
   - `TestFlow` steps through all six onboarding steps in both `en` and `zh-Hans`, clicks the finish button, verifies `Onboarded == true`, and writes step PNGs when `ORB_SNAPSHOT` is set.
 - `apps/desktop/ui/widgets/orb/orb_test.go`:

@@ -6,7 +6,7 @@ Every package under `apps/desktop/ui` belongs to one of six FSD layers.
 
 Root of the main window (`apps/desktop/ui/app`). Owns the `ui.Router`, per-page state structs, route matching, and window-level overlays (`newtask.Render`, `sunbeam.Toasts`).
 
-- `ui/app` — routes `/`, `/session/{id}`, `/skills`, `/triggers`, `/memory`, `/settings`.
+- `ui/app` — routes `/`, `/feed`, `/feed/{post}`, `/feed/goal/{goal}`, `/session/{id}`, `/skills`, `/triggers`, `/memory`, `/settings`; ⌘1–⌘6 open Home, Feed, Skills, Triggers, Memory and Settings. The feed route is a router layout (`r.View`), so moving between posts keeps the page and its one web view.
 
 ## `pages`
 
@@ -14,7 +14,8 @@ Full screens composed from widgets, features, entities, and shared primitives. P
 
 | Package | Route / window | Role |
 | --- | --- | --- |
-| `ui/pages/home` | `/` | Orb stage with moons, live captions, composer, and the feed column |
+| `ui/pages/home` | `/` | Orb stage with one moon per goal (`GoalMoon`), live captions, composer, and the feed rail |
+| `ui/pages/feed` | `/feed`, `/feed/{post}`, `/feed/goal/{goal}` | Master list of posts and goals beside the one being read. In the window it hosts the embedded web shell (`pages/feed/shell`) in `store.SurfaceView`; without a web view (tests, snapshots) it draws the same surfaces natively. `FeedOf` and `ContextOf` build what the shell's bridge returns |
 | `ui/pages/session` | `/session/{id}` | Session header, plan card, streaming timeline, permission panel, and direct composer |
 | `ui/pages/skills` | `/skills` | Learn target field and list of web, app, CLI, and borrowed skills |
 | `ui/pages/triggers` | `/triggers` | Schedules, session triggers, URL/path watches, enable switches, and delete controls |
@@ -31,8 +32,8 @@ Self-contained composite UI blocks reused by pages or the app shell. Widgets may
 | `ui/widgets/orb` | GPU shader sphere (`shader.go`), orbiting session moons, level smoothing, and hit testing |
 | `ui/widgets/captions` | Live conversation transcript with spoken/unspoken split, partial text, and action chips |
 | `ui/widgets/composer` | Flat pill input with optional mic toggle, send button, and stop-speaking button |
-| `ui/widgets/feed` | Right-hand proactive feed column and feed cards |
-| `ui/widgets/sidebar` | Left navigation column: Orb status row, mounted agents with attention-sorted sessions, and section links |
+| `ui/widgets/feed` | Home's feed rail: compact cards from `store.FeedCards()` (posts with the decisions of the feed items they cover, then uncovered items) and an Open Feed icon button |
+| `ui/widgets/sidebar` | Left navigation column: Orb status row, the Feed row with its blocking count, goals with their sessions (`GoalGroups`), sessions under no goal, and section links |
 
 ## `features`
 
@@ -50,6 +51,8 @@ Domain presentation helpers: names, two-letter marks, status colors, and orderin
 | --- | --- |
 | `ui/entities/agent` | Two-letter marks (`Cl`, `Cx`, `Cu`, `Oc`, `Ag`, `Ki`, `Qw`, `Ge`), `Tile`, `Name`, `Find`, `Availability` |
 | `ui/entities/session` | `Status` word/color mapping, `ByAttention` sorting, and `Mark` (animated working ring or colored status dot) |
+| `ui/entities/goal` | Goal `Status` word/color, `Mark`, agent marks, `Progress` line ("Codex Needs you · Cursor Done"), and `Path` (where a goal opens) |
+| `ui/entities/post` | Post `Kind` word and icon, `Rank` color, comment `Role` word, and file counts |
 
 ## `shared`
 
@@ -63,4 +66,4 @@ Reusable infrastructure and primitives with no knowledge of specific pages or fe
 | `ui/shared/copy` | Bilingual message catalog (`en` and `zh-Hans`) |
 | `ui/shared/icons` | Embedded Lucide SVG icons and LobeHub provider marks |
 | `ui/shared/assets` | Embedded artwork (`night.jpg` for onboarding) |
-| `ui/shared/runtime` | `Store` bridging `application.Orb` to MyGo's main thread; `runtime/preview` scripted fake for `ORB_PREVIEW=1` and UI tests |
+| `ui/shared/runtime` | `Store` bridging `application.Orb` to MyGo's main thread; surface DTOs and the `SurfaceProvider` port (`surface.go`), goal grouping and feed cards (`goals.go`); `runtime/preview` scripted fake, with in-memory goals and posts, for `ORB_PREVIEW=1` and UI tests |

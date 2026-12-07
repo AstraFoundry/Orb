@@ -32,6 +32,16 @@ Clean build artifacts with:
 make clean
 ```
 
+## Phase 2 remote tunnel security boundary
+
+In Phase 1, `orbd` binds `/ws` (`apps/orbd/internal/server/server.go`), `/surface/...` (`apps/orbd/infrastructure/surface/server.go`), and per-agent `/mcp/<agentID>` endpoints (`apps/orbd/internal/runtime/surface.go`) exclusively to loopback `127.0.0.1` with separate random Bearer tokens and strict origin checks:
+
+- `/ws` requires an empty `Origin` header and enforces a single controlling host lease via `orbd.json` (`0600`).
+- `/surface/...` `POST` mutations enforce `sameOrigin` (or loopback transport without an `Origin` header, as used by `FeedBridge` in `apps/desktop/bootstrap/surfaces.go`).
+- Each mounted ACP backend receives its own isolated `orb-surface` Bearer token on `/mcp/<agentID>`, separate from the desktop host token.
+
+Any Phase 2 remote companion or cloud tunnel must authenticate callers externally before terminating onto the single-owner lease and must never expose loopback `/surface/...` or `/mcp/...` listeners unauthenticated.
+
 ## Code signing and notarization (planned)
 
 Developer ID signing, hardened runtime entitlements, and Apple notarization are planned for a later milestone before public distribution. Phase 1 builds are unsigned local bundles.

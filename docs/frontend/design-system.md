@@ -35,6 +35,10 @@ Orb uses **Sunbeam**, AstraFoundry's design system, rendered natively with MyGo 
 
 On the home screen, the awake Orb itself is the yellow focal point. Feed cards therefore use an ink-filled button (`t.Text` background, `t.Canvas` text) for urgent lead actions rather than adding a second yellow fill. On other screens (onboarding, session permission panel, new task dialog, skills learn bar), yellow belongs to the single primary button (`sunbeam.PrimaryButton`).
 
+## The feed web shell
+
+The feed page's embedded web shell (`ui/pages/feed/shell`) follows the same system in CSS. Its colors are CSS custom properties that Go sends with `theme:sync` from `theme.Tokens.CSS()`, so the shell follows the window's appearance; until the first sync, a `prefers-color-scheme` fallback with the same Sunbeam values applies. It loads the bundled faces with `@font-face`: Fraunces for headlines, IBM Plex Sans (then PingFang SC) for UI, JetBrains Mono for code, times and counts (`font-variant-numeric: tabular-nums`). Yellow stays out of it: urgent actions and the send button are ink. Tooltips (`data-tip`) carry what a label would repeat. Entrance motion is a short rise or fade, and none under `prefers-reduced-motion`.
+
 ## Flat chrome vs raised panels
 
 - **Flat chrome:** The window, sidebar, composer pill, list cards (`kit.Card`, `kit.Rows`), and feed cards sit in the flow with flat fills (`t.Card` + 1 DIP `t.Border`, or `t.FlatFace`), no gradients, and no drop shadows.
@@ -84,5 +88,5 @@ The Orb is a GPU-shader sphere (`widgets/orb/shader.go`) resting above a soft `S
 - **Awake (`VoiceListening`, `VoiceHearing`, `VoiceThinking`, `VoiceSpeaking`):** Transitions to yellow (`OrbLit` / `OrbDeep`) on a 700 ms spring.
 - **Sound response:** `figureState.follow` reads live `Orb.Levels()` (`Mic` while listening/hearing, `Speaker` while speaking), easing upward with a 40 ms time constant and settling over 240 ms across 6 frequency bands. When silence settles (`energy <= 0.002` and no active phase or working moon), `moving()` returns false and stops requesting animation frames.
 - **Thinking sweep:** Runs only while `VoicePhase == VoiceThinking` (420 ms `EaseInOut` blend).
-- **Moons:** Up to 7 moons orbit the Orb on a tilted ellipse (`tilt = 0.26`), one per live, unread, or failed session (`pages/home.Moons`). Each moon is a small paper sphere carrying the agent's two-letter mark (`entities/agent.Mark`) and at most one badge dot (`Warning` when waiting/failed, `Success` when done and unread). A moon orbits only while `Working` is true (16 s per revolution); clicking a moon opens its session.
+- **Moons are goals:** Up to 7 moons orbit the Orb on a tilted ellipse (`tilt = 0.26`), one per goal that waits on the user, has an agent working, or finished unread (`pages/home.Moons`, `GoalMoon`). Goals come from orbd (`store.GoalGroups()`); before orbd has any, sessions sharing a worktree form one goal and the rest a goal each. Each moon is a small paper sphere carrying the mark of the goal's lead agent (the session that most needs the user) and at most one badge dot (`Warning` when waiting/failed, `Success` when done and unread). Its label names the goal's agents and title. A moon orbits only while an agent works on the goal (16 s per revolution); clicking it opens where the goal is best read (`entities/goal.Path`): the waiting session, the goal's first post, or the goal in the feed.
 - **Compact mode:** Used in the session page header (28 DIP, no moons, no halo) as a live listening indicator and toggle.
