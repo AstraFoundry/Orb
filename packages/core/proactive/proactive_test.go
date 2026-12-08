@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -307,5 +308,76 @@ func TestMediaUsesFreshNonOverlappingClips(t *testing.T) {
 	audio, _ = media.take(now.Add(time.Second))
 	if len(audio.PCM) != 0 {
 		t.Fatal("audio survived closure")
+	}
+}
+
+type joinSink struct {
+	mu      sync.Mutex
+	n       int
+	receipt task.Task
+}
+
+func (m *joinSink) Submit(_ context.Context, text string, origin task.Origin, opts task.SubmitOptions) (task.Task, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.n++
+	if m.n == 1 {
+		m.receipt = task.Task{ID: "task-1", Owner: opts.Owner, Origin: origin, State: task.Running, Objective: text}
+		return m.receipt, nil
+	}
+	out := m.receipt
+	out.Joined = true
+	return out, nil
+}
+
+func (m *joinSink) Get(id task.ID) (task.Task, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.receipt.ID != id {
+		return task.Task{}, false
+	}
+	return m.receipt, true
+}
+
+func TestJoinedTriggerStillPublishesItsResult(t *testing.T) {
+	s, store, now := setup(t)
+	sink := &joinSink{}
+	s.Tasks = sink
+	first := create(t, s, domain.TriggerSchedule, "0 9 * * *")
+	second := create(t, s, domain.TriggerSchedule, "0 10 * * *")
+	snap := s.Snapshot()
+	if err := s.fire(t.Context(), snap.Rules[first], *now, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.fire(t.Context(), snap.Rules[second], *now, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if sink.n != 2 {
+		t.Fatalf("submits = %d, want 2", sink.n)
+	}
+	sink.mu.Lock()
+	sink.receipt.State = task.Completed
+	sink.receipt.Result = "The review is clean."
+	sink.receipt.UpdatedAt = *now
+	done := sink.receipt
+	sink.mu.Unlock()
+	if err := s.ObserveTask(t.Context(), task.Event{Task: done, Kind: "result"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.state.Feed) != 2 {
+		t.Fatalf("feed = %+v", store.state.Feed)
+	}
+	seen := map[domain.FeedID]bool{}
+	for _, item := range store.state.Feed {
+		if item.Body != "The review is clean." {
+			t.Fatalf("feed item %+v", item)
+		}
+		seen[item.ID] = true
+	}
+	if !seen["result:task-1"] || !seen[domain.FeedID("result:task-1:"+string(second))] {
+		t.Fatalf("feed ids = %+v", store.state.Feed)
+	}
+	if store.state.Rules[first].Trigger.LastOutcome != "The review is clean." || store.state.Rules[second].Trigger.LastOutcome != "The review is clean." {
+		t.Fatalf("outcomes = %q / %q", store.state.Rules[first].Trigger.LastOutcome, store.state.Rules[second].Trigger.LastOutcome)
 	}
 }

@@ -46,7 +46,7 @@ func TestDispatchWithoutAnOpenedGoalIsRejected(t *testing.T) {
 			if !strings.Contains(prompt, `"active_goals"`) || !strings.Contains(prompt, opened.Title) || !strings.Contains(prompt, "earlier request") {
 				t.Fatalf("snapshot: %s", prompt)
 			}
-			if !strings.Contains(request.Messages[0].Content, "You own goals") {
+			if !strings.Contains(request.Messages[0].Content, "You own goals") || !strings.Contains(request.Messages[0].Content, "check active and recent goals") {
 				t.Errorf("instructions omit goal ownership: %s", request.Messages[0].Content)
 			}
 			return completion(llm.Delta{ToolCalls: []llm.ToolCall{call("d", `{"agent":"left","instruction":"Do it","goal_id":"`+string(opened.ID)+`","branch":{"title":"Do it"}}`)}, Done: true}), nil
@@ -272,6 +272,178 @@ func TestAnswerWithoutDispatchOpensNoGoal(t *testing.T) {
 	active, err := book.ListActive(ctx, "owner")
 	if err != nil || len(active) != 0 {
 		t.Fatalf("goals %+v %v", active, err)
+	}
+}
+
+func TestSnapshotListsACompletedGoal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	book := goal.NewMemory()
+	done, err := book.Open(ctx, "owner", "Payment retries", "Make the client reliable.", "add retries")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "owner", domain.GoalTask{
+		ID: "branch-0", GoalID: done.ID, Title: "Research", Status: domain.GoalTaskDone, Outcome: "notes",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "owner", domain.GoalTask{
+		ID: "branch-1", GoalID: done.ID, Title: "Retries", Status: domain.GoalTaskDone,
+		Outcome: "retries landed", DependsOn: []domain.GoalTaskID{"branch-0"}, Attempt: 2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.Open(ctx, "owner", "Still going", "Work in flight.", "keep going"); err != nil {
+		t.Fatal(err)
+	}
+	left := &mounted{id: "left", work: func(context.Context, gateway.Work) (gateway.Outcome, error) {
+		t.Error("listing a goal dispatched an agent")
+		return gateway.Outcome{}, nil
+	}}
+	model := modelFunc(func(_ context.Context, request llm.Request) (<-chan llm.Delta, error) {
+		var snap struct {
+			Goals []struct {
+				Title    string `json:"title"`
+				Status   string `json:"status"`
+				Branches []struct {
+					ID        string   `json:"id"`
+					Title     string   `json:"title"`
+					Status    string   `json:"status"`
+					Outcome   string   `json:"outcome"`
+					DependsOn []string `json:"depends_on"`
+					Attempt   int      `json:"attempt"`
+				} `json:"branches"`
+			} `json:"active_goals"`
+		}
+		if err := json.Unmarshal([]byte(request.Messages[1].Content), &snap); err != nil {
+			t.Fatal(err)
+		}
+		var foundCompleted, foundActive bool
+		for _, g := range snap.Goals {
+			switch g.Title {
+			case "Still going":
+				foundActive = g.Status == "active"
+			case "Payment retries":
+				foundCompleted = g.Status == "completed" && len(g.Branches) == 2 &&
+					g.Branches[1].ID == "branch-1" && g.Branches[1].Title == "Retries" &&
+					g.Branches[1].Status == "done" && g.Branches[1].Outcome == "retries landed" &&
+					g.Branches[1].Attempt == 2 && len(g.Branches[1].DependsOn) == 1 &&
+					g.Branches[1].DependsOn[0] == "branch-0"
+			}
+		}
+		if !foundCompleted || !foundActive {
+			t.Fatalf("snapshot %+v", snap.Goals)
+		}
+		return completion(llm.Delta{Text: "Retries already landed.", Done: true}), nil
+	})
+	manager := startMainWithGoals(t, ctx, model, book, left)
+	defer manager.Close()
+	submitAndWait(t, ctx, manager, "Did the retries land?", task.Completed)
+}
+
+func TestSnapshotCapsRecentGoals(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	book := goal.NewMemory()
+	active, err := book.Open(ctx, "owner", "Still going", "Work in flight.", "keep going")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "owner", domain.GoalTask{
+		GoalID: active.ID, Title: "Keep", Status: domain.GoalTaskRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"One", "Two", "Three", "Four", "Five"} {
+		g, err := book.Open(ctx, "owner", title, "Finished.", "please")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := book.UpsertTask(ctx, "owner", domain.GoalTask{
+			GoalID: g.ID, Title: "Branch", Status: domain.GoalTaskDone, Outcome: "done",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := &mounted{id: "left", work: func(context.Context, gateway.Work) (gateway.Outcome, error) {
+		t.Error("listing goals dispatched an agent")
+		return gateway.Outcome{}, nil
+	}}
+	model := modelFunc(func(_ context.Context, request llm.Request) (<-chan llm.Delta, error) {
+		var snap struct {
+			Goals []struct {
+				Status string `json:"status"`
+			} `json:"active_goals"`
+		}
+		if err := json.Unmarshal([]byte(request.Messages[1].Content), &snap); err != nil {
+			t.Fatal(err)
+		}
+		var completed, inPlay int
+		for _, g := range snap.Goals {
+			if g.Status == "completed" {
+				completed++
+			} else {
+				inPlay++
+			}
+		}
+		if inPlay != 1 || completed != 4 || len(snap.Goals) != 5 {
+			t.Fatalf("goals %+v", snap.Goals)
+		}
+		return completion(llm.Delta{Text: "Four recent goals are listed.", Done: true}), nil
+	})
+	manager := startMainWithGoals(t, ctx, model, book, left)
+	defer manager.Close()
+	submitAndWait(t, ctx, manager, "What finished?", task.Completed)
+}
+
+func TestOpenGoalReusesAnActiveGoal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	book := goal.NewMemory()
+	opened, err := book.Open(ctx, "owner", "Payment retries", "Make the client reliable.", "add retries")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "owner", domain.GoalTask{
+		GoalID: opened.ID, Title: "Retries", Status: domain.GoalTaskRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	left := &mounted{id: "left", work: func(context.Context, gateway.Work) (gateway.Outcome, error) {
+		t.Error("reusing a goal dispatched an agent")
+		return gateway.Outcome{}, nil
+	}}
+	step := 0
+	model := modelFunc(func(_ context.Context, request llm.Request) (<-chan llm.Delta, error) {
+		step++
+		if step > 1 {
+			last := request.Messages[len(request.Messages)-1].Content
+			if !strings.Contains(last, `"existing":true`) || !strings.Contains(last, string(opened.ID)) ||
+				!strings.Contains(last, "A goal for this outcome already exists") {
+				t.Fatalf("open result: %s", last)
+			}
+			return completion(llm.Delta{Text: "That goal is already open.", Done: true}), nil
+		}
+		return completion(llm.Delta{ToolCalls: []llm.ToolCall{{
+			ID: "o", Name: "open_goal", Arguments: `{"title":"  payment   RETRIES ","brief":"Same outcome."}`,
+		}}, Done: true}), nil
+	})
+	manager := startMainWithGoals(t, ctx, model, book, left)
+	defer manager.Close()
+	submitAndWait(t, ctx, manager, "Add retries again", task.Completed)
+	active, err := book.ListActive(ctx, "owner")
+	if err != nil || len(active) != 1 || active[0].ID != opened.ID {
+		t.Fatalf("active %+v %v", active, err)
+	}
+	found := false
+	for _, req := range active[0].Requests {
+		if req.Text == "Add retries again" {
+			found = true
+		}
+	}
+	if !found || active[0].Status != domain.GoalActive {
+		t.Fatalf("goal %+v", active[0])
 	}
 }
 

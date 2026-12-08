@@ -90,7 +90,17 @@ type GoalTask struct {
 	AgentID   AgentID      `json:"agentId,omitempty"`
 	SessionID SessionID    `json:"sessionId,omitempty"`
 	// Branch is the git branch the task works on, when it has its own.
-	Branch    string    `json:"branch,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	// DispatchKey fingerprints the assignment of the latest attempt: the
+	// agent and the normalized instruction. Asking for the same assignment
+	// again replays the stored result instead of submitting it twice.
+	DispatchKey string `json:"dispatchKey,omitempty"`
+	// Attempt counts submissions of this branch to an agent. It fences a
+	// late result of an older attempt from overwriting a newer one.
+	Attempt int `json:"attempt,omitempty"`
+	// Receipt is the runtime task that carries the latest attempt. A running
+	// branch whose receipt is no longer live was interrupted.
+	Receipt   string    `json:"receipt,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }

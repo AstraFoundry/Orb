@@ -60,6 +60,11 @@ func ReplyInfoFromContext(ctx context.Context) (ReplyInfo, bool) {
 	return info, ok
 }
 
+// WithReply attaches the interaction that prompted a surface reply.
+func WithReply(ctx context.Context, info ReplyInfo) context.Context {
+	return context.WithValue(ctx, replyContextKey{}, info)
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")

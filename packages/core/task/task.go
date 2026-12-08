@@ -99,6 +99,12 @@ type Task struct {
 	Heard     bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Joined is set only on the Task Submit returns when this call attached
+	// to an in-flight task. It is not stored.
+	Joined bool `json:"-"`
+	// Audiences are conversation ids that should receive this receipt.
+	// List and Get fill them from process memory. They are not stored.
+	Audiences []string `json:"-"`
 }
 
 // Event is a change to a task.

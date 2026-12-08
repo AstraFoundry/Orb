@@ -33,7 +33,25 @@ func (s *Scheduler) fire(ctx context.Context, expected Rule, at time.Time, evide
 	if err != nil {
 		return s.recordFailure(ctx, tr, "The trigger's task could not be accepted.")
 	}
+	if receipt.Joined {
+		return s.noteJoined(ctx, tr, receipt)
+	}
 	return s.bindRun(ctx, tr, receipt)
+}
+
+// noteJoined keeps a trigger that reused an in-flight task. The receipt's
+// result is published for this trigger as well as the one that started it.
+func (s *Scheduler) noteJoined(ctx context.Context, tr domain.Trigger, receipt task.Task) error {
+	s.mu.Lock()
+	if s.joined == nil {
+		s.joined = map[task.ID][]domain.Trigger{}
+	}
+	s.joined[receipt.ID] = append(s.joined[receipt.ID], tr)
+	s.mu.Unlock()
+	if current, ok := s.Tasks.Get(receipt.ID); ok {
+		return s.finishJoined(ctx, current)
+	}
+	return nil
 }
 
 func (s *Scheduler) recordFire(ctx context.Context, expected Rule, at time.Time, evidence, fingerprint string) (domain.Trigger, error) {
@@ -177,6 +195,9 @@ func (s *Scheduler) ObserveTask(ctx context.Context, ev task.Event) error {
 	if t.Owner != s.Owner {
 		return nil
 	}
+	if err := s.finishJoined(ctx, t); err != nil {
+		return err
+	}
 	if t.Origin == task.FromTrigger {
 		return s.finishRun(ctx, t)
 	}
@@ -240,6 +261,49 @@ func (s *Scheduler) RecoverRuns(ctx context.Context) error {
 	return nil
 }
 
+func (s *Scheduler) finishJoined(ctx context.Context, receipt task.Task) error {
+	if !receipt.State.Terminal() || receipt.Owner != s.Owner {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	extra := s.joined[receipt.ID]
+	if len(extra) == 0 {
+		return nil
+	}
+	delete(s.joined, receipt.ID)
+	next := s.clone()
+	for _, run := range extra {
+		outcome := triggerOutcome(receipt)
+		if outcome != "" {
+			kind := domain.FeedBrief
+			if run.Kind == domain.TriggerWatchURL || run.Kind == domain.TriggerWatchPath {
+				kind = domain.FeedWatch
+			}
+			next.Feed = append(next.Feed, domain.FeedItem{
+				ID: domain.FeedID("result:" + string(receipt.ID) + ":" + string(run.ID)), TriggerID: run.ID,
+				Kind: kind, Title: run.Name, Body: outcome, Spoken: receipt.Heard, CreatedAt: receipt.UpdatedAt,
+			})
+		}
+		if current, ok := next.Rules[run.ID]; ok && current.Trigger.LastFired.Equal(run.LastFired) {
+			current.Trigger.LastOutcome = outcome
+			next.Rules[run.ID] = current
+		}
+	}
+	return s.save(ctx, next)
+}
+
+func triggerOutcome(receipt task.Task) string {
+	outcome := receipt.Result
+	switch receipt.State {
+	case task.Failed:
+		outcome = receipt.Error
+	case task.Cancelled:
+		outcome = "The trigger's task was cancelled."
+	}
+	return clip(outcome, 500)
+}
+
 func (s *Scheduler) finishRun(ctx context.Context, receipt task.Task) error {
 	if !receipt.State.Terminal() {
 		return nil
@@ -252,14 +316,7 @@ func (s *Scheduler) finishRun(ctx context.Context, receipt task.Task) error {
 	}
 	next := s.clone()
 	delete(next.Runs, receipt.ID)
-	outcome := receipt.Result
-	switch receipt.State {
-	case task.Failed:
-		outcome = receipt.Error
-	case task.Cancelled:
-		outcome = "The trigger's task was cancelled."
-	}
-	outcome = clip(outcome, 500)
+	outcome := triggerOutcome(receipt)
 	if outcome != "" {
 		kind := domain.FeedBrief
 		if run.Kind == domain.TriggerWatchURL || run.Kind == domain.TriggerWatchPath {

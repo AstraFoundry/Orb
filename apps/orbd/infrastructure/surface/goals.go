@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"orb.local/core/contextindex"
@@ -18,6 +20,9 @@ import (
 // Branch tasks and requests live in .state/tasks.json. Session ids of those
 // branches are mirrored to .state/sessions.json. Agents cannot write .state/.
 type GoalBook struct {
+	// mu is held across Get, compute, and save so two runs cannot both admit
+	// the same branch.
+	mu    sync.Mutex
 	Store *Store
 	Index contextindex.Index
 	Now   func() time.Time
@@ -39,6 +44,51 @@ func (b *GoalBook) now() time.Time {
 }
 
 func (b *GoalBook) ListActive(ctx context.Context, owner string) ([]domain.Goal, error) {
+	owned, err := b.listOwned(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Goal
+	for _, g := range owned {
+		if !goalActive(g) {
+			continue
+		}
+		g.Requests = goal.RecentRequests(g.Requests, goal.RecentRequestCap)
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// ListRecent returns settled goals updated at or after since, newest first.
+func (b *GoalBook) ListRecent(ctx context.Context, owner string, since time.Time) ([]domain.Goal, error) {
+	owned, err := b.listOwned(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Goal
+	for _, g := range owned {
+		if !goal.RecentSettled(g, since) {
+			continue
+		}
+		g.Requests = goal.RecentRequests(g.Requests, goal.RecentRequestCap)
+		out = append(out, g)
+	}
+	slices.SortFunc(out, func(a, c domain.Goal) int {
+		if cmp := c.UpdatedAt.Compare(a.UpdatedAt); cmp != 0 {
+			return cmp
+		}
+		if a.ID < c.ID {
+			return -1
+		}
+		if a.ID > c.ID {
+			return 1
+		}
+		return 0
+	})
+	return out, nil
+}
+
+func (b *GoalBook) listOwned(ctx context.Context, owner string) ([]domain.Goal, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -58,10 +108,6 @@ func (b *GoalBook) ListActive(ctx context.Context, owner string) ([]domain.Goal,
 		if g.goalOwner != "" && g.goalOwner != owner {
 			continue
 		}
-		if !goalActive(g.Goal) {
-			continue
-		}
-		g.Requests = goal.RecentRequests(g.Requests, goal.RecentRequestCap)
 		out = append(out, g.Goal)
 	}
 	return out, nil
@@ -101,6 +147,8 @@ func (b *GoalBook) Open(ctx context.Context, owner, title, brief, request string
 }
 
 func (b *GoalBook) Attach(ctx context.Context, owner string, id domain.GoalID, request domain.GoalRequest) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -116,6 +164,8 @@ func (b *GoalBook) Attach(ctx context.Context, owner string, id domain.GoalID, r
 }
 
 func (b *GoalBook) Merge(ctx context.Context, owner string, into domain.GoalID, from []domain.GoalID) (domain.Goal, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return domain.Goal{}, err
 	}
@@ -148,6 +198,35 @@ func (b *GoalBook) Merge(ctx context.Context, owner string, into domain.GoalID, 
 }
 
 func (b *GoalBook) UpsertTask(ctx context.Context, owner string, task domain.GoalTask) (domain.GoalTask, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.upsertTask(ctx, owner, task)
+}
+
+// Admit applies the dispatch gate and persists a start or a wait under b.mu.
+func (b *GoalBook) Admit(ctx context.Context, owner string, id domain.GoalID, req goal.BranchRequest, live func(string) bool) (goal.Admission, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return goal.Admission{}, err
+	}
+	g, err := b.Get(ctx, owner, id)
+	if err != nil {
+		return goal.Admission{}, err
+	}
+	next, adm, err := goal.Admit(g, req, live, b.now())
+	if err != nil {
+		return goal.Admission{}, err
+	}
+	if adm.Verdict == goal.VerdictStart || adm.Verdict == goal.VerdictWait {
+		if err := b.save(ctx, owner, next); err != nil {
+			return goal.Admission{}, err
+		}
+	}
+	return adm, nil
+}
+
+func (b *GoalBook) upsertTask(ctx context.Context, owner string, task domain.GoalTask) (domain.GoalTask, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.GoalTask{}, err
 	}
@@ -166,11 +245,15 @@ func (b *GoalBook) UpsertTask(ctx context.Context, owner string, task domain.Goa
 }
 
 func (b *GoalBook) ApplySession(ctx context.Context, owner string, sess domain.Session) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return b.touchSession(ctx, owner, "", sess)
 }
 
 // ObserveTask maps a task receipt onto the branches whose sessions it lists.
 func (b *GoalBook) ObserveTask(ctx context.Context, owner string, ev task.Event) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

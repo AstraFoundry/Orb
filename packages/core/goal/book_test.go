@@ -1,6 +1,7 @@
 package goal
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -165,5 +166,152 @@ func TestUpsertRejectsAMissingParent(t *testing.T) {
 	}
 	if _, _, err := UpsertTask(g, domain.GoalTask{Title: "Child", ParentID: "missing"}, now); err == nil {
 		t.Fatal("accepted a missing parent")
+	}
+}
+
+func TestAttachLeavesACompletedGoalCompleted(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	g, err := Open("g", "Payment", "Reliable client.", "add retries", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _, err = UpsertTask(g, domain.GoalTask{ID: "b", Title: "Retries", Status: domain.GoalTaskDone, Outcome: "landed"}, now)
+	if err != nil || g.Status != domain.GoalCompleted {
+		t.Fatalf("completed %s %v", g.Status, err)
+	}
+	g, err = Attach(g, domain.GoalRequest{Text: "do that again"}, now.Add(time.Minute))
+	if err != nil || g.Status != domain.GoalCompleted || len(g.Requests) != 2 {
+		t.Fatalf("attach status %s requests %d %v", g.Status, len(g.Requests), err)
+	}
+	replayed, adm, err := Admit(g, BranchRequest{
+		Title: "Retries", Agent: "left", Instruction: "add retries", Receipt: "outer",
+	}, func(string) bool { return false }, now.Add(2*time.Minute))
+	if err != nil || adm.Verdict != VerdictReplay || replayed.Status != domain.GoalCompleted {
+		t.Fatalf("replay %+v status %s %v", adm, replayed.Status, err)
+	}
+	started, adm, err := Admit(g, BranchRequest{
+		Title: "Retries", Agent: "left", Instruction: "add retries", Receipt: "outer", Rerun: true,
+	}, func(string) bool { return true }, now.Add(3*time.Minute))
+	if err != nil || adm.Verdict != VerdictStart || started.Status != domain.GoalActive {
+		t.Fatalf("start %+v status %s %v", adm, started.Status, err)
+	}
+}
+
+func TestListRecentReturnsSettledGoals(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory()
+	start := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	clock := start
+	m.now = func() time.Time { return clock }
+	openDone := func(owner, title string, at time.Time) domain.Goal {
+		t.Helper()
+		clock = at
+		g, err := m.Open(ctx, owner, title, "Brief.", "please")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.UpsertTask(ctx, owner, domain.GoalTask{
+			GoalID: g.ID, Title: "Branch", Status: domain.GoalTaskDone, Outcome: "done",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	old := openDone("owner", "Old", start.Add(-48*time.Hour))
+	first := openDone("owner", "First", start)
+	openDone("owner", "Second", start.Add(time.Hour))
+	openDone("owner", "Third", start.Add(2*time.Hour))
+	openDone("owner", "Fourth", start.Add(3*time.Hour))
+	fifth := openDone("owner", "Fifth", start.Add(4*time.Hour))
+	openDone("else", "Else", start.Add(4*time.Hour))
+
+	clock = start.Add(4 * time.Hour)
+	broken, err := m.Open(ctx, "owner", "Broken", "Brief.", "please")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.UpsertTask(ctx, "owner", domain.GoalTask{
+		GoalID: broken.ID, Title: "Branch", Status: domain.GoalTaskFailed, Outcome: "nope",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := m.Open(ctx, "owner", "Waiting", "Brief.", "please")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.UpsertTask(ctx, "owner", domain.GoalTask{
+		GoalID: waiting.ID, Title: "Branch", Status: domain.GoalTaskNeedsYou,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	running, err := m.Open(ctx, "owner", "Running", "Brief.", "please")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.UpsertTask(ctx, "owner", domain.GoalTask{
+		GoalID: running.ID, Title: "Branch", Status: domain.GoalTaskRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	muted := m.goals["owner"][fifth.ID]
+	muted.Muted = true
+	m.goals["owner"][fifth.ID] = muted
+	m.mu.Unlock()
+
+	since := start.Add(4 * time.Hour).Add(-24 * time.Hour)
+	recent, err := m.ListRecent(ctx, "owner", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, g := range recent {
+		titles = append(titles, g.Title)
+		if g.ID == old.ID || g.ID == fifth.ID {
+			t.Fatalf("hidden goal listed: %s", g.Title)
+		}
+	}
+	want := []string{"Broken", "Fourth", "Third", "Second", "First"}
+	if len(titles) != len(want) {
+		t.Fatalf("titles %v", titles)
+	}
+	for i := range want {
+		if titles[i] != want[i] {
+			t.Fatalf("titles %v", titles)
+		}
+	}
+	if recent[len(recent)-1].ID != first.ID || recent[len(recent)-1].Status != domain.GoalCompleted ||
+		len(recent[len(recent)-1].Tasks) != 1 || recent[len(recent)-1].Tasks[0].Outcome != "done" {
+		t.Fatalf("first %+v", recent[len(recent)-1])
+	}
+	active, err := m.ListActive(ctx, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeTitles := map[string]bool{}
+	for _, g := range active {
+		activeTitles[g.Title] = true
+	}
+	if !activeTitles["Broken"] || !activeTitles["Waiting"] || !activeTitles["Running"] || activeTitles["First"] || activeTitles["Fifth"] {
+		t.Fatalf("active %+v", activeTitles)
+	}
+
+	clock = start.Add(4 * time.Hour)
+	drop := openDone("owner", "Drop", clock)
+	keep, err := m.Open(ctx, "owner", "Keep", "Brief.", "please")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Merge(ctx, "owner", keep.ID, []domain.GoalID{drop.ID}); err != nil {
+		t.Fatal(err)
+	}
+	recent, err = m.ListRecent(ctx, "owner", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range recent {
+		if g.ID == drop.ID {
+			t.Fatal("user-archived goal was listed")
+		}
 	}
 }

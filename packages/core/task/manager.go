@@ -63,6 +63,15 @@ type sessionApproval struct {
 
 type target struct{ agent, session string }
 
+// audience is one conversation waiting on a receipt. It lives in process
+// memory so a joined caller can hear the result without a second task.
+type audience struct {
+	id       string
+	notified bool
+	heard    bool
+	lease    claim
+}
+
 type runtimeTask struct {
 	Task
 	opts            SubmitOptions
@@ -73,6 +82,33 @@ type runtimeTask struct {
 	allowed         bool
 	allowedAt       time.Time
 	approvalVersion uint64
+	audiences       []audience
+}
+
+func (t *runtimeTask) addAudience(conversationID string) {
+	if conversationID == "" {
+		return
+	}
+	for _, aud := range t.audiences {
+		if aud.id == conversationID {
+			return
+		}
+	}
+	t.audiences = append(t.audiences, audience{id: conversationID})
+}
+
+func (t *runtimeTask) multiAudience() bool { return len(t.audiences) > 1 }
+
+func (t *runtimeTask) view() Task {
+	out := cloneTask(t.Task)
+	if len(t.audiences) == 0 {
+		return out
+	}
+	out.Audiences = make([]string, len(t.audiences))
+	for i, aud := range t.audiences {
+		out.Audiences[i] = aud.id
+	}
+	return out
 }
 
 type Runtime struct {
@@ -194,18 +230,34 @@ func (m *Runtime) Submit(ctx context.Context, objective string, origin Origin, o
 	}
 	opts.Conversation = tail(opts.Conversation, 2000)
 	now := m.cfg.Now()
-	t := Task{ID: ID(rand.Text()), Objective: objective, Owner: opts.Owner, Origin: origin,
-		ConversationID: opts.ConversationID, State: Queued, CreatedAt: now, UpdatedAt: now}
 	m.mu.Lock()
 	if m.closed || m.ctx.Err() != nil {
 		m.mu.Unlock()
 		return Task{}, gateway.ErrClosed
 	}
+	// Unpinned work joins an in-flight task with the same owner and objective.
+	// Pinned work keeps its own receipt. The match is trim, collapsed
+	// whitespace, and case fold, same as goal.FoldTitle.
+	if opts.Agent == "" {
+		if match := m.findInFlight(opts.Owner, objective); match != nil {
+			match.addAudience(opts.ConversationID)
+			out := match.view()
+			out.Joined = true
+			id := match.ID
+			m.mu.Unlock()
+			slog.Debug("joined in-flight task", "task_id", id, "in_flight_task_id", id)
+			return out, nil
+		}
+	}
+	t := Task{ID: ID(rand.Text()), Objective: objective, Owner: opts.Owner, Origin: origin,
+		ConversationID: opts.ConversationID, State: Queued, CreatedAt: now, UpdatedAt: now}
 	if err := m.save(ctx, t); err != nil {
 		m.mu.Unlock()
 		return Task{}, err
 	}
-	m.tasks[t.ID] = &runtimeTask{Task: t, opts: opts, targets: make(map[target]bool)}
+	created := &runtimeTask{Task: t, opts: opts, targets: make(map[target]bool)}
+	created.addAudience(opts.ConversationID)
+	m.tasks[t.ID] = created
 	m.order = append(m.order, t.ID)
 	m.mu.Unlock()
 	m.emit(Event{Task: t, Kind: "created"})
@@ -304,7 +356,7 @@ func (m *Runtime) Get(id ID) (Task, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if t := m.tasks[id]; t != nil {
-		return cloneTask(t.Task), true
+		return t.view(), true
 	}
 	return Task{}, false
 }
@@ -314,7 +366,7 @@ func (m *Runtime) List() []Task {
 	defer m.mu.Unlock()
 	list := make([]Task, 0, len(m.order))
 	for _, id := range m.order {
-		list = append(list, cloneTask(m.tasks[id].Task))
+		list = append(list, m.tasks[id].view())
 	}
 	return list
 }
@@ -411,8 +463,34 @@ func (m *Runtime) checkpointLocked(task *runtimeTask) Task {
 	return snapshot
 }
 
+// findInFlight returns the oldest non-terminal unpinned task for owner whose
+// objective matches after trim, collapsed whitespace, and case fold.
+// The caller holds m.mu.
+func (m *Runtime) findInFlight(owner, objective string) *runtimeTask {
+	folded := foldObjective(objective)
+	if folded == "" {
+		return nil
+	}
+	for _, id := range m.order {
+		t := m.tasks[id]
+		if t.Owner != owner || t.opts.Agent != "" || t.State.Terminal() {
+			continue
+		}
+		if foldObjective(t.Objective) == folded {
+			return t
+		}
+	}
+	return nil
+}
+
+// foldObjective is trim, collapsed whitespace, and case fold.
+func foldObjective(text string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(text)), " "))
+}
+
 func cloneTask(t Task) Task {
 	t.Agents, t.Sessions, t.Artifacts = slices.Clone(t.Agents), slices.Clone(t.Sessions), slices.Clone(t.Artifacts)
+	t.Audiences = slices.Clone(t.Audiences)
 	if t.Permission != nil {
 		p := *t.Permission
 		t.Permission = &p

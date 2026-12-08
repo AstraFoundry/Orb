@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"orb.local/core/contextindex"
 	"orb.local/core/domain"
+	"orb.local/core/goal"
 	contract "orb.local/core/surface"
 	"orb.local/core/task"
 	"orb.local/orbd/infrastructure/store"
@@ -194,6 +197,126 @@ func TestGoalBookRoundTripStatusAndIndex(t *testing.T) {
 	}
 	if _, err := book.UpsertTask(context.Background(), "local", domain.GoalTask{GoalID: other.ID, Title: "More"}); err == nil {
 		t.Fatal("archived goal accepted a branch")
+	}
+}
+
+func TestConcurrentAdmitStartsOnce(t *testing.T) {
+	dir := t.TempDir()
+	surfaces, err := NewStore(filepath.Join(dir, "surfaces"), StoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := NewGoalBook(surfaces, nil)
+	opened, err := book.Open(context.Background(), "local", "Payment", "Make the client reliable.", "add retries")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := goal.BranchRequest{Title: "Retries", Agent: "left", Instruction: "add retries", Receipt: "outer"}
+	live := func(string) bool { return true }
+	var starts atomic.Int32
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			adm, err := book.Admit(context.Background(), "local", opened.ID, req, live)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if adm.Verdict == goal.VerdictStart {
+				starts.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if starts.Load() != 1 {
+		t.Fatalf("starts = %d, want 1", starts.Load())
+	}
+	stored, err := book.Get(context.Background(), "local", opened.ID)
+	if err != nil || len(stored.Tasks) != 1 || stored.Tasks[0].Attempt != 1 || stored.Tasks[0].Status != domain.GoalTaskRunning {
+		t.Fatalf("stored %+v %v", stored.Tasks, err)
+	}
+}
+
+func TestGoalBookListsRecentCompletedGoals(t *testing.T) {
+	when := time.Date(2026, 12, 8, 15, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	surfaces, err := NewStore(filepath.Join(dir, "surfaces"), StoreOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := NewGoalBook(surfaces, nil)
+	book.Now = func() time.Time { return when }
+	ctx := context.Background()
+	done, err := book.Open(ctx, "local", "Ship it", "The release.", "ship the release")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "local", domain.GoalTask{
+		ID: "ship", GoalID: done.ID, Title: "Cut the release", Status: domain.GoalTaskDone, Outcome: "shipped",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	running, err := book.Open(ctx, "local", "Still going", "In flight.", "keep going")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "local", domain.GoalTask{
+		ID: "keep", GoalID: running.ID, Title: "Keep", Status: domain.GoalTaskRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	other, err := book.Open(ctx, "other", "Someone else", "Not ours.", "theirs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "other", domain.GoalTask{
+		ID: "else", GoalID: other.ID, Title: "Else", Status: domain.GoalTaskDone, Outcome: "done",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	active, err := book.ListActive(ctx, "local")
+	if err != nil || len(active) != 1 || active[0].ID != running.ID {
+		t.Fatalf("active %+v %v", active, err)
+	}
+	recent, err := book.ListRecent(ctx, "local", when.Add(-24*time.Hour))
+	if err != nil || len(recent) != 1 || recent[0].ID != done.ID || recent[0].Status != domain.GoalCompleted ||
+		len(recent[0].Tasks) != 1 || recent[0].Tasks[0].Outcome != "shipped" {
+		t.Fatalf("recent %+v %v", recent, err)
+	}
+	if err := book.Attach(ctx, "local", done.ID, domain.GoalRequest{Text: "ship it again"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := book.Get(ctx, "local", done.ID)
+	if err != nil || got.Status != domain.GoalCompleted {
+		t.Fatalf("attached %+v %v", got.Status, err)
+	}
+	drop, err := book.Open(ctx, "local", "Duplicate", "Same work.", "again")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(ctx, "local", domain.GoalTask{
+		ID: "drop", GoalID: drop.ID, Title: "Notes", Status: domain.GoalTaskDone, Outcome: "notes",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.Merge(ctx, "local", running.ID, []domain.GoalID{drop.ID}); err != nil {
+		t.Fatal(err)
+	}
+	recent, err = book.ListRecent(ctx, "local", when.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range recent {
+		if g.ID == drop.ID {
+			t.Fatal("user-archived goal was listed")
+		}
 	}
 }
 

@@ -35,6 +35,8 @@ var (
 	ErrArchived = errors.New("goal is archived")
 	// ErrInvalid is a goal request that breaks a book rule.
 	ErrInvalid = errors.New("invalid goal")
+	// ErrStale is a settle write whose attempt is no longer the branch's current one.
+	ErrStale = errors.New("stale goal branch attempt")
 )
 
 // NewGoalID returns a surface-safe id for a new goal.
@@ -65,6 +67,27 @@ func TaskStatusOfSession(status domain.SessionStatus) (domain.GoalTaskStatus, bo
 // were moved or dropped, so an empty task list must not derive back to active.
 func UserArchived(g domain.Goal) bool {
 	return g.Status == domain.GoalArchived && len(g.Tasks) == 0
+}
+
+// RecentSettled reports a goal the recent snapshot may still show. It is
+// completed, or needs-you with a failed branch, and it was updated at or
+// after since. Muted and user-archived goals stay hidden.
+func RecentSettled(g domain.Goal, since time.Time) bool {
+	if g.Muted || UserArchived(g) || g.UpdatedAt.Before(since) {
+		return false
+	}
+	if g.Status == domain.GoalCompleted {
+		return true
+	}
+	if g.Status != domain.GoalNeedsYou {
+		return false
+	}
+	for _, task := range g.Tasks {
+		if task.Status == domain.GoalTaskFailed {
+			return true
+		}
+	}
+	return false
 }
 
 // DeriveStatus sets a goal's status from its branches. A user-archived or
@@ -98,7 +121,9 @@ func Open(id domain.GoalID, title, brief, request string, now time.Time) (domain
 	return g, nil
 }
 
-// Attach folds one user request into a goal.
+// Attach folds one user request into a goal. A completed goal stays
+// completed; its status changes only when a branch starts again and
+// DeriveStatus runs.
 func Attach(g domain.Goal, req domain.GoalRequest, now time.Time) (domain.Goal, error) {
 	if UserArchived(g) {
 		return domain.Goal{}, fmt.Errorf("%w: %s", ErrArchived, g.ID)
@@ -204,6 +229,9 @@ func UpsertTask(g domain.Goal, task domain.GoalTask, now time.Time) (domain.Goal
 		}
 	}
 	if index >= 0 {
+		if task.Status.Settled() && task.Attempt != 0 && task.Attempt != g.Tasks[index].Attempt {
+			return domain.Goal{}, domain.GoalTask{}, fmt.Errorf("%w: branch %s", ErrStale, task.ID)
+		}
 		merged := mergeTask(g.Tasks[index], task, now)
 		if err := validateLinks(without(g.Tasks, index), merged); err != nil {
 			return domain.Goal{}, domain.GoalTask{}, err
@@ -360,6 +388,15 @@ func mergeTask(prev, next domain.GoalTask, now time.Time) domain.GoalTask {
 	if next.Branch != "" {
 		prev.Branch = next.Branch
 	}
+	if next.DispatchKey != "" {
+		prev.DispatchKey = next.DispatchKey
+	}
+	if next.Attempt != 0 {
+		prev.Attempt = next.Attempt
+	}
+	if next.Receipt != "" {
+		prev.Receipt = next.Receipt
+	}
 	prev.UpdatedAt = now
 	if prev.CreatedAt.IsZero() {
 		prev.CreatedAt = now
@@ -374,12 +411,9 @@ func validateLinks(existing []domain.GoalTask, task domain.GoalTask) error {
 	if task.ParentID != "" && !hasTask(existing, task.ParentID) {
 		return fmt.Errorf("%w: parent branch %s was not found", ErrInvalid, task.ParentID)
 	}
-	for _, id := range task.DependsOn {
-		if id == "" || id == task.ID || !hasTask(existing, id) {
-			return fmt.Errorf("%w: dependency %s was not found", ErrInvalid, id)
-		}
-	}
-	return nil
+	// Dependencies, including cycles, are the graph validator's job.
+	// existing is the goal's other branches; the candidate replaces its snapshot.
+	return ValidateGraph(existing, task)
 }
 
 func hasTask(tasks []domain.GoalTask, id domain.GoalTaskID) bool {

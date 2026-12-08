@@ -41,7 +41,10 @@ type Config struct {
 	Perception func(owner, conversationID string) string
 }
 
-type Agent struct{ config Config }
+type Agent struct {
+	config  Config
+	planner planner
+}
 
 func New(config Config) (*Agent, error) {
 	if config.Model == nil || config.Gateway == nil {
@@ -55,6 +58,7 @@ var _ task.Worker = (*Agent)(nil).Run
 // Run is the task.Config.Worker for unpinned tasks admitted by spawn_thinking.
 func (a *Agent) Run(ctx context.Context, execution *task.Execution) (task.Result, error) {
 	run := a.prepare(ctx, execution)
+	defer run.releaseLeases()
 	request := llm.Request{Messages: run.messages, Tools: agentTools(run.agents, run.index, run.goals != nil), MaxTokens: 4096}
 	for round := range maxRounds + 1 {
 		if round == maxRounds {

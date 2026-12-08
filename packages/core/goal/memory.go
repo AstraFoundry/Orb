@@ -12,11 +12,18 @@ import (
 // Book is the port the Main Agent uses to keep goals.
 type Book interface {
 	ListActive(ctx context.Context, owner string) ([]domain.Goal, error)
+	// ListRecent returns settled goals updated at or after since, newest
+	// first. Settled means completed, or needs-you with a failed branch.
+	// Muted and user-archived goals stay hidden.
+	ListRecent(ctx context.Context, owner string, since time.Time) ([]domain.Goal, error)
 	Get(ctx context.Context, owner string, id domain.GoalID) (domain.Goal, error)
 	Open(ctx context.Context, owner, title, brief, request string) (domain.Goal, error)
 	Attach(ctx context.Context, owner string, id domain.GoalID, request domain.GoalRequest) error
 	Merge(ctx context.Context, owner string, into domain.GoalID, from []domain.GoalID) (domain.Goal, error)
 	UpsertTask(ctx context.Context, owner string, task domain.GoalTask) (domain.GoalTask, error)
+	// Admit decides one branch assignment under the book's lock and persists
+	// a start or a wait. Replay and attach do not write.
+	Admit(ctx context.Context, owner string, goalID domain.GoalID, req BranchRequest, live func(string) bool) (Admission, error)
 	ApplySession(ctx context.Context, owner string, sess domain.Session) error
 }
 
@@ -62,7 +69,24 @@ func (m *Memory) ListActive(_ context.Context, owner string) ([]domain.Goal, err
 		g.Requests = RecentRequests(g.Requests, RecentRequestCap)
 		out = append(out, g)
 	}
-	slices.SortFunc(out, func(a, b domain.Goal) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	sortNewest(out)
+	return out, nil
+}
+
+// ListRecent returns settled goals for owner updated at or after since.
+func (m *Memory) ListRecent(_ context.Context, owner string, since time.Time) ([]domain.Goal, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.Goal
+	for _, g := range m.goals[owner] {
+		if !RecentSettled(g, since) {
+			continue
+		}
+		g = cloneGoal(g)
+		g.Requests = RecentRequests(g.Requests, RecentRequestCap)
+		out = append(out, g)
+	}
+	sortNewest(out)
 	return out, nil
 }
 
@@ -133,6 +157,24 @@ func (m *Memory) Merge(_ context.Context, owner string, into domain.GoalID, from
 	return cloneGoal(merged), nil
 }
 
+// Admit applies the dispatch gate to one branch and stores a start or a wait.
+func (m *Memory) Admit(_ context.Context, owner string, id domain.GoalID, req BranchRequest, live func(string) bool) (Admission, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g, ok := m.goals[owner][id]
+	if !ok {
+		return Admission{}, ErrNotFound
+	}
+	next, adm, err := Admit(g, req, live, m.clock())
+	if err != nil {
+		return Admission{}, err
+	}
+	if adm.Verdict == VerdictStart || adm.Verdict == VerdictWait {
+		m.goals[owner][id] = next
+	}
+	return adm, nil
+}
+
 // UpsertTask creates or updates a branch and refreshes the goal's status.
 func (m *Memory) UpsertTask(_ context.Context, owner string, task domain.GoalTask) (domain.GoalTask, error) {
 	m.mu.Lock()
@@ -160,6 +202,21 @@ func (m *Memory) ApplySession(_ context.Context, owner string, sess domain.Sessi
 		}
 	}
 	return nil
+}
+
+func sortNewest(goals []domain.Goal) {
+	slices.SortFunc(goals, func(a, b domain.Goal) int {
+		if c := b.UpdatedAt.Compare(a.UpdatedAt); c != 0 {
+			return c
+		}
+		if a.ID < b.ID {
+			return -1
+		}
+		if a.ID > b.ID {
+			return 1
+		}
+		return 0
+	})
 }
 
 func active(g domain.Goal) bool {

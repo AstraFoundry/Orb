@@ -66,20 +66,23 @@ var readEvidenceTool = llm.Tool{
 }
 
 type run struct {
-	execution *task.Execution
-	messages  []llm.Message
-	agents    map[string]bool
-	sessions  map[sessionKey]sessionView
-	outcomes  map[sessionKey]gateway.Outcome
-	reports   map[assignment]dispatchReport
-	artifacts []task.Artifact
-	index     contextindex.Index
-	goals     goal.Book
-	opened    map[domain.GoalID]bool
-	owner     string
-	objective string
-	attempted bool
-	succeeded bool
+	execution  *task.Execution
+	messages   []llm.Message
+	agents     map[string]bool
+	sessions   map[sessionKey]sessionView
+	outcomes   map[sessionKey]gateway.Outcome
+	reports    map[assignment]dispatchReport
+	artifacts  []task.Artifact
+	index      contextindex.Index
+	goals      goal.Book
+	planner    *planner
+	leases     map[domain.GoalID]func()
+	leaseOrder []domain.GoalID
+	opened     map[domain.GoalID]bool
+	owner      string
+	objective  string
+	attempted  bool
+	succeeded  bool
 }
 
 type assignment struct {
@@ -91,6 +94,9 @@ type assignment struct {
 	ParentID    string
 	TaskID      string
 	DependsOn   string
+	HasDepends  bool
+	Rerun       bool
+	Attempt     int
 }
 
 type dispatchReport struct {
@@ -101,6 +107,10 @@ type dispatchReport struct {
 	Result    string   `json:"result,omitempty"`
 	Artifacts []string `json:"artifacts,omitempty"`
 	Error     string   `json:"error,omitempty"`
+	Replayed  bool     `json:"replayed,omitempty"`
+	Status    string   `json:"status,omitempty"`
+	Reason    string   `json:"reason,omitempty"`
+	WaitingOn []string `json:"waiting_on,omitempty"`
 }
 
 type dispatchResult struct {
@@ -118,6 +128,9 @@ type batchEntry struct {
 func (r *run) dispatch(ctx context.Context, calls []llm.ToolCall) ([]llm.Message, error) {
 	if len(calls) > maxBatch {
 		return nil, errors.New("the Main Agent requested too many agent assignments in one turn")
+	}
+	if err := r.leasePlanning(ctx, calls); err != nil {
+		return nil, err
 	}
 	ids := make(map[string]bool, len(calls))
 	messages := make([]llm.Message, len(calls))
@@ -150,6 +163,7 @@ func (r *run) dispatch(ctx context.Context, calls []llm.ToolCall) ([]llm.Message
 		if err != nil {
 			return nil, err
 		}
+		r.releaseDispatched(ctx, rest)
 		for i, message := range agentMessages {
 			messages[restAt[i]] = message
 		}
@@ -179,6 +193,7 @@ func (r *run) dispatch(ctx context.Context, calls []llm.ToolCall) ([]llm.Message
 	if err != nil {
 		return nil, err
 	}
+	r.releaseDispatched(ctx, agentCalls)
 	for i, message := range agentMessages {
 		messages[restAt[agentAt[i]]] = message
 	}
@@ -277,6 +292,9 @@ func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.M
 	if len(calls) > maxBatch {
 		return nil, errors.New("the Main Agent requested too many agent assignments in one turn")
 	}
+	if r.goals != nil {
+		return r.dispatchGated(ctx, calls)
+	}
 	entries := make([]*batchEntry, len(calls))
 	byAgent := make(map[string][]*batchEntry)
 	prepared := make(map[assignment]*batchEntry)
@@ -286,7 +304,7 @@ func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.M
 			return nil, errors.New("the Main Agent returned invalid tool call IDs")
 		}
 		ids[call.ID] = true
-		job, problem := r.parse(call)
+		job, problem := r.parse(ctx, call)
 		entry := &batchEntry{key: job, job: job}
 		entries[index] = entry
 		if problem != "" {
@@ -296,17 +314,8 @@ func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.M
 		} else if duplicate := prepared[job]; duplicate != nil {
 			entries[index] = duplicate
 		} else {
-			preparedJob, prepareProblem, err := r.prepareBranch(ctx, job)
-			if err != nil {
-				return nil, err
-			}
-			if prepareProblem != "" {
-				entry.result.report.Error = prepareProblem
-			} else {
-				entry.job = preparedJob
-				prepared[job] = entry
-				byAgent[preparedJob.Agent] = append(byAgent[preparedJob.Agent], entry)
-			}
+			prepared[job] = entry
+			byAgent[job.Agent] = append(byAgent[job.Agent], entry)
 		}
 	}
 	// DeepSeek dispatches subordinate sessions independently. Keep submissions
@@ -320,9 +329,6 @@ func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.M
 		})
 	}
 	workers.Wait()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	messages := make([]llm.Message, 0, len(calls))
 	for index, entry := range entries {
 		if prepared[entry.key] == entry {
@@ -332,20 +338,25 @@ func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.M
 		data, _ := json.Marshal(entry.result.report)
 		messages = append(messages, llm.Message{Role: "tool", ToolCallID: calls[index].ID, Content: string(data)})
 	}
+	// Record before returning so a cancelled turn does not leave a branch running.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return messages, nil
 }
 
-func (r *run) parse(call llm.ToolCall) (assignment, string) {
+func (r *run) parse(ctx context.Context, call llm.ToolCall) (assignment, string) {
 	var input struct {
 		Agent       string `json:"agent"`
 		Instruction string `json:"instruction"`
 		SessionID   string `json:"session_id"`
 		GoalID      string `json:"goal_id"`
 		Branch      *struct {
-			Title     string   `json:"title"`
-			ParentID  string   `json:"parent_id"`
-			DependsOn []string `json:"depends_on"`
-			TaskID    string   `json:"task_id"`
+			Title     string    `json:"title"`
+			ParentID  string    `json:"parent_id"`
+			DependsOn *[]string `json:"depends_on"`
+			TaskID    string    `json:"task_id"`
+			Rerun     bool      `json:"rerun"`
 		} `json:"branch"`
 	}
 	if call.Name != dispatchTool.Name || len(call.Arguments) > 32000 || !strings.HasPrefix(strings.TrimSpace(call.Arguments), "{") {
@@ -364,8 +375,13 @@ func (r *run) parse(call llm.ToolCall) (assignment, string) {
 		job.BranchTitle = strings.TrimSpace(input.Branch.Title)
 		job.ParentID = strings.TrimSpace(input.Branch.ParentID)
 		job.TaskID = strings.TrimSpace(input.Branch.TaskID)
-		job.DependsOn = strings.Join(input.Branch.DependsOn, ",")
+		job.Rerun = input.Branch.Rerun
+		if input.Branch.DependsOn != nil {
+			job.HasDepends = true
+			job.DependsOn = strings.Join(*input.Branch.DependsOn, ",")
+		}
 	}
+	job = r.resolveGoalID(ctx, job)
 	if job.Instruction == "" || !r.agents[job.Agent] {
 		return job, "Choose a ready agent and provide an instruction."
 	}

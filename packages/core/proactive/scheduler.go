@@ -65,6 +65,9 @@ type Scheduler struct {
 	state   State
 	overdue map[domain.TriggerID]time.Time
 	waiting map[task.ID]string
+	// joined records triggers that attached to an in-flight task. They are
+	// not part of the persisted state.
+	joined  map[task.ID][]domain.Trigger
 	kick    chan struct{}
 	changed chan struct{}
 }

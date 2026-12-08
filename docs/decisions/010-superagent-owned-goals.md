@@ -38,6 +38,7 @@ That is the "user hands work to a sub-agent" model. Orb is meant to be the super
 
 - One voice and one counterpart: the user follows goals, branches and outcomes, and steers by talking to Orb.
 - The Main Agent's prompt grows by a bounded active-goals digest; goal bookkeeping becomes part of every dispatch.
+- Dispatch is gated ([ADR 017](017-dispatch-gate-for-goal-branches.md)). The runtime, not the model, decides whether a branch starts, replays, attaches, or waits on its dependencies. A repeated assignment is not submitted twice, and a branch left `running` by a crashed receipt can be started again.
 - The desktop no longer derives goals from sessions. Against an older `orbd` without branch tasks, each session of a goal stands in for one branch.
 - Sessions no goal claims are not shown at all; anything worth the user's attention must reach them through a goal or a feed post.
 

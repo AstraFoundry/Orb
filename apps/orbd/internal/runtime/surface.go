@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
@@ -233,6 +235,11 @@ type taskSubmitter interface {
 	Submit(ctx context.Context, objective string, origin task.Origin, opts task.SubmitOptions) (task.Task, error)
 }
 
+type taskResultSource interface {
+	Get(id task.ID) (task.Task, bool)
+	Subscribe(fn func(task.Event)) (unsubscribe func())
+}
+
 // surfaceReplyHandler sends every human comment, answer, and review request
 // to the superagent as an unpinned task. @mentions are not routing addresses.
 func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store) func(context.Context, surface.Target, string, string) error {
@@ -244,11 +251,67 @@ func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store) func(co
 		info, _ := surface.ReplyInfoFromContext(ctx)
 		goalID, postID := replyGoal(surfaces, target)
 		objective := replyObjective(goalID, postID, info, text)
-		_, err := manager.Submit(ctx, objective, task.FromClient, task.SubmitOptions{
+		submitted, err := manager.Submit(ctx, objective, task.FromClient, task.SubmitOptions{
 			Owner:          owner,
 			ConversationID: string(target.Kind) + ":" + target.ID,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		if submitted.Joined {
+			if watch, ok := manager.(taskResultSource); ok && surfaces != nil {
+				watchJoinedReply(watch, surfaces, target, info, submitted.ID)
+			}
+		}
+		return nil
+	}
+}
+
+// watchJoinedReply posts the in-flight task's result into the joining
+// comment's thread. The running task only knows the first caller's comment.
+func watchJoinedReply(tasks taskResultSource, surfaces *surface.Store, target surface.Target, info surface.ReplyInfo, id task.ID) {
+	var stop func()
+	var once sync.Once
+	deliver := func(receipt task.Task) {
+		if receipt.ID != id || !receipt.State.Terminal() {
+			return
+		}
+		once.Do(func() {
+			postJoinedReply(surfaces, target, info, receipt)
+			if stop != nil {
+				stop()
+			}
+		})
+	}
+	stop = tasks.Subscribe(func(ev task.Event) {
+		if ev.Kind == "result" || ev.Kind == "state" {
+			deliver(ev.Task)
+		}
+	})
+	if current, ok := tasks.Get(id); ok {
+		deliver(current)
+	}
+}
+
+func postJoinedReply(surfaces *surface.Store, target surface.Target, info surface.ReplyInfo, receipt task.Task) {
+	text := strings.TrimSpace(receipt.Result)
+	switch receipt.State {
+	case task.Failed:
+		text = strings.TrimSpace(receipt.Error)
+	case task.Cancelled:
+		text = "The task was cancelled."
+	}
+	if text == "" {
+		return
+	}
+	comment := domain.FeedComment{Role: domain.CommentExecutor, Text: text, ParentID: info.CommentID}
+	opts := contract.AddCommentOptions{}
+	if info.Review {
+		comment.Role = domain.CommentReviewer
+		opts.UserTriggered = true
+	}
+	if _, err := surfaces.AddComment(target, comment, opts); err != nil {
+		slog.Debug("joined surface reply was not posted", "task_id", receipt.ID)
 	}
 }
 

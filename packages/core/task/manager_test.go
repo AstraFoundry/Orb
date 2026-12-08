@@ -26,8 +26,10 @@ func TestAdmissionIsBoundedPerOwner(t *testing.T) {
 			return Result{Text: execution.Task.Objective}, nil
 		},
 	})
-	for _, owner := range []string{"a", "a", "b"} {
-		if _, err := manager.Submit(context.Background(), "work", FromVoice, SubmitOptions{Owner: owner}); err != nil {
+	owners := []string{"a", "a", "b"}
+	objectives := []string{"work-a", "work-a-again", "work-b"}
+	for i, owner := range owners {
+		if _, err := manager.Submit(context.Background(), objectives[i], FromVoice, SubmitOptions{Owner: owner}); err != nil {
 			t.Fatal(err)
 		}
 	}

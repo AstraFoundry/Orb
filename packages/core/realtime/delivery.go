@@ -430,5 +430,16 @@ func (c *conversation) taskNoticePending(d *announcement) bool {
 }
 
 func (c *conversation) ownsRequest(t task.Task) bool {
-	return t.Owner == c.options.Owner && (t.ConversationID == "" || t.ConversationID == c.options.ConversationID)
+	if t.Owner != c.options.Owner {
+		return false
+	}
+	if t.ConversationID == "" || t.ConversationID == c.options.ConversationID {
+		return true
+	}
+	for _, id := range t.Audiences {
+		if id == c.options.ConversationID {
+			return true
+		}
+	}
+	return false
 }
