@@ -24,7 +24,7 @@ func redactArgs(server string, args []string) ([]string, []kept) {
 	for i, arg := range args {
 		if i > 0 && isSensitiveFlag(args[i-1]) && !strings.HasPrefix(arg, "-") {
 			out[i] = "<redacted>"
-			secrets = append(secrets, kept{account: fmt.Sprintf("mcp/%s/arg/%d", sanitizeAccount(server), i), value: arg})
+			secrets = append(secrets, kept{account: argAccount(server, i), value: arg})
 			continue
 		}
 		loc := inlineSecret.FindStringSubmatchIndex(arg)
@@ -36,7 +36,7 @@ func redactArgs(server string, args []string) ([]string, []kept) {
 			continue
 		}
 		out[i] = arg[:loc[4]] + "<redacted>" + arg[loc[5]:]
-		secrets = append(secrets, kept{account: fmt.Sprintf("mcp/%s/arg/%d", sanitizeAccount(server), i), value: val})
+		secrets = append(secrets, kept{account: argAccount(server, i), value: val})
 	}
 	return out, secrets
 }
@@ -67,7 +67,7 @@ func envSecrets(server string, env map[string]string) (keys []string, secrets []
 			continue
 		}
 		secrets = append(secrets, kept{
-			account: fmt.Sprintf("mcp/%s/%s", sanitizeAccount(server), k),
+			account: envAccount(server, k),
 			value:   env[k],
 		})
 	}
@@ -84,11 +84,23 @@ func headerSecrets(server string, headers map[string]string) (keys []string, sec
 			continue
 		}
 		secrets = append(secrets, kept{
-			account: fmt.Sprintf("mcp/%s/header/%s", sanitizeAccount(server), k),
+			account: headerAccount(server, k),
 			value:   headers[k],
 		})
 	}
 	return keys, secrets
+}
+
+func envAccount(name, key string) string {
+	return fmt.Sprintf("mcp/%s/%s", sanitizeAccount(name), key)
+}
+
+func headerAccount(name, key string) string {
+	return fmt.Sprintf("mcp/%s/header/%s", sanitizeAccount(name), key)
+}
+
+func argAccount(name string, index int) string {
+	return fmt.Sprintf("mcp/%s/arg/%d", sanitizeAccount(name), index)
 }
 
 func sanitizeAccount(name string) string {

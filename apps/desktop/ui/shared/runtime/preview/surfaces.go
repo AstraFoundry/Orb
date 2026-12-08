@@ -54,6 +54,17 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 	// work into branches; the agents behind them stay out of sight.
 	s.add(pick(goalUploadEN, goalUploadZH), ago(40*time.Second), func(e *entry) {
 		const g = "g-upload-race"
+		// The branch that waits asks in the goal's comments (ADR 014).
+		e.comment(domain.FeedComment{AgentID: "codex", Role: domain.CommentExecutor, CreatedAt: ago(40 * time.Second),
+			Text: pick("The guard is in. To confirm it, I'd run the upload tests fifty times. This only reads and runs tests in the worktree.",
+				"保护已经加上。为了确认，我想把上传测试连跑五十次。这只会在工作区里读文件、跑测试。"),
+			EvidenceRefs: []domain.EvidenceRef{{SessionID: "s-codex", EntryStart: 6, EntryEnd: 6}},
+			Ask: &domain.CommentAsk{ID: "perm-upload-tests", Detail: "go test ./upload/... -run Retry -count=50", Recommended: "allow-once",
+				Options: []domain.CommentReply{
+					{Value: "allow-once", Label: pick("Allow once", "允许一次"), Kind: "allow-once"},
+					{Value: "allow-always", Label: pick("Always for this goal", "此目标内都允许"), Kind: "allow-always"},
+					{Value: "reject", Label: pick("Don't", "不要"), Kind: "reject"},
+				}}}, surface.AddCommentOptions{})
 		e.sessions = &runtime.GoalSessionsState{SessionIDs: []domain.SessionID{"s-codex"}}
 		e.worktree = &runtime.GoalWorktreeState{Path: "~/code/orb/.worktrees/upload-race-a1b2", Branch: "orb/upload-race-a1b2"}
 		e.tasks = &runtime.GoalTasksState{
@@ -130,6 +141,7 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 			Text: pick("From the releases page I watch for you. No breaking changes are listed.", "来自我替你关注的发布页。没有列出破坏性变更。")}, surface.AddCommentOptions{})
 	})
 	s.add(pick(postIdeaEN, postIdeaZH), ago(35*time.Minute), nil)
+	s.add(pick(postInheritEN, postInheritZH), ago(8*time.Minute), nil)
 	return s
 }
 
@@ -272,6 +284,15 @@ func (s *Surfaces) PostComment(kind surface.Kind, id, text, parentID, blockID, q
 // PostAnswer submits the user's choice for an ask.
 func (s *Surfaces) PostAnswer(kind surface.Kind, id, askID, value string) error {
 	return s.change(runtime.SurfaceTarget{Kind: kind, ID: id}, func(e *entry) error {
+		// A decision in a comment (ADR 014) settles there.
+		for i := range e.comments.Threads {
+			for j := range e.comments.Threads[i].Comments {
+				if ask := e.comments.Threads[i].Comments[j].Ask; ask != nil && ask.ID == askID {
+					ask.Answered = value
+					return nil
+				}
+			}
+		}
 		_, err := e.answers.Save(e.doc, askID, value, surface.AnswerSubmitted, time.Now())
 		return err
 	})

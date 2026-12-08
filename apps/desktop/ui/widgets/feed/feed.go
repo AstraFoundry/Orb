@@ -1,7 +1,7 @@
-// Package feed is Home's column of what came up while the user was
-// elsewhere: Orb's posts, blocking first, and the feed
-// items no post covers yet. Each card is a headline and why it matters,
-// with the decisions it waits on; the feed page has the rest.
+// Package feed is Home's column of messages Orb pushes: its posts, blocking
+// first, and the feed items no post covers yet. A card only tells — a
+// headline, why it matters, where it came up — and opens the Feed, where
+// every decision is answered; Home itself asks nothing of the user.
 package feed
 
 import (
@@ -104,7 +104,7 @@ func cardView(store *runtime.Store, cat copy.Catalog, fc runtime.FeedCard, props
 	}
 	it := fc.Item
 	v := view{headline: it.Title, why: kit.Plain(it.Body), source: it.Source, icon: kindIcon(it.Kind),
-		dismiss: func() { store.Orb.Dismiss(it.ID) }}
+		dismiss: func() { store.Orb.Dismiss(it.ID) }, open: func() { props.Navigate("/feed") }}
 	if it.SessionID != "" {
 		// Work Orb handed off: name the goal it serves, never the agent.
 		v.source = cat.Text(copy.AppName)
@@ -143,60 +143,12 @@ func card(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 		if v.why != "" {
 			ui.Text(c, v.why).FontSize(theme.Body).TextColor(t.Muted).LineHeight(1.45).SingleLine().Ellipsis("…")
 		}
-		if len(fc.Actions) == 0 && v.comments == 0 {
-			return
+		if v.comments > 0 {
+			label := cat.Format(copy.FeedCommentsN, v.comments)
+			ui.Row(c).Height(20).Gap(4).AlignItems(ui.Center).Label(label).Children(func() {
+				ui.Icon(c, icons.MessageCircle).Size(12, 12).TextColor(t.Faint)
+				ui.Text(c, itoa(v.comments)).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum")
+			})
 		}
-		ui.Row(c).Gap(6).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-			for _, a := range fc.Actions {
-				a := a
-				action(c.Key(string(a.Item)+"/"+a.Action.ID), t, a).OnClick(func() {
-					_ = store.Orb.Act(a.Item, a.Action.ID)
-					if a.Action.Kind == domain.FeedOpenSession && v.open != nil {
-						v.open()
-					}
-				})
-			}
-			ui.Box(c).Grow(1)
-			if v.comments > 0 {
-				label := cat.Format(copy.FeedCommentsN, v.comments)
-				ui.Row(c).Height(22).PaddingX(8).Gap(4).Radius(11).AlignItems(ui.Center).Background(t.FlatFace).
-					Label(label).Tooltip(label).Children(func() {
-					ui.Icon(c, icons.MessageCircle).Size(12, 12).TextColor(t.Muted)
-					ui.Text(c, itoa(v.comments)).FontSize(theme.Caption).TextColor(t.Muted).FontFeatures("tnum")
-				})
-			}
-		})
-	})
-}
-
-// action is a card button. A decision that waits on the user is in ink
-// (yellow is kept for Orb itself on this screen): its lead action filled,
-// the others outlined. Other actions have a flat face.
-func action(c *ui.Context, t theme.Tokens, a runtime.FeedCardAction) ui.Element {
-	e := ui.ButtonBase(c).Height(28).PaddingX(13).Radius(14).Center().Cursor(ui.CursorPointer)
-	switch {
-	case a.Urgent && a.Action.Primary:
-		bg := t.Text
-		if e.Hovered() {
-			bg = t.Text.Mix(t.Canvas, 0.14)
-		}
-		e.Background(bg).TextColor(t.Canvas)
-	case a.Urgent:
-		e.Border(1, t.Text.Alpha(0.7)).TextColor(t.Text)
-		if e.Hovered() {
-			e.Background(t.FlatFace)
-		}
-	default:
-		bg := t.FlatFace
-		if e.Hovered() {
-			bg = t.FlatHover
-		}
-		e.Background(bg).TextColor(t.Text)
-	}
-	if e.Pressed() {
-		e.Scale(0.97, 0.97)
-	}
-	return e.Children(func() {
-		ui.Text(c, a.Action.Label).FontSize(theme.Body).FontWeight(500).SingleLine()
 	})
 }

@@ -180,6 +180,45 @@ func (s *Store) addComment(target Target, comment domain.FeedComment, opts contr
 	return added, nil
 }
 
+// SetCommentAsk updates the decision carried on one comment. The desktop
+// reads that ask from the comment, not from the document.
+func (s *Store) SetCommentAsk(target Target, commentID string, ask *domain.CommentAsk) error {
+	if strings.TrimSpace(commentID) == "" || ask == nil {
+		return fmt.Errorf("%w: comment ask is missing", contract.ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var state diskComments
+	if err := readState(root, "comments.json", &state); err != nil {
+		return err
+	}
+	found := false
+	for i := range state.Threads {
+		for j := range state.Threads[i].Comments {
+			if state.Threads[i].Comments[j].ID != commentID {
+				continue
+			}
+			next := *ask
+			next.Options = append([]domain.CommentReply(nil), ask.Options...)
+			state.Threads[i].Comments[j].Ask = &next
+			found = true
+		}
+	}
+	if !found {
+		return fmt.Errorf("%w: comment is missing", contract.ErrInvalid)
+	}
+	if err := writeState(root, "comments.json", state); err != nil {
+		return err
+	}
+	s.publish(Update{Target: target, Type: "comment"})
+	return nil
+}
+
 func (s *Store) SaveAnswer(target Target, id, value string, status contract.AnswerStatus) (contract.AskAnswer, error) {
 	answer, _, err := s.saveAnswer(target, id, value, status)
 	return answer, err
@@ -199,6 +238,19 @@ func (s *Store) SettleAnswer(target Target, id, note string) (contract.AskAnswer
 		return answer, err == nil, err
 	})
 	return answer, err
+}
+
+// RecordSettled writes a settled answer directly. changed is false when the
+// stored choice is already the one requested.
+func (s *Store) RecordSettled(target Target, id, value, note string) (contract.AskAnswer, bool, error) {
+	return s.updateAnswer(target, func(_ contract.Document, answers contract.Answers) (contract.AskAnswer, bool, error) {
+		previous := answers[id]
+		answer, err := answers.RecordSettled(id, value, note, time.Now())
+		if err != nil {
+			return contract.AskAnswer{}, false, err
+		}
+		return answer, answer != previous, nil
+	})
 }
 
 func (s *Store) updateAnswer(target Target, apply func(contract.Document, contract.Answers) (contract.AskAnswer, bool, error)) (contract.AskAnswer, bool, error) {

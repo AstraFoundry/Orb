@@ -6,6 +6,7 @@ package preview
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"math"
 	"strings"
@@ -69,6 +70,16 @@ func New(lang application.Language, fresh bool) *Orb {
 			{ID: "qwen", Name: "Qwen Code", Availability: domain.AgentBroken, Problem: pick("Didn't answer", "没有响应")},
 		},
 	}
+	o.st.Voices = []domain.VoiceOption{
+		{ID: "zf_001", Name: pick("Xiaobei", "小北"), Language: "zh-Hans"},
+		{ID: "af_maple", Name: "Maple", Language: "en"},
+		{ID: "af_sol", Name: "Sol", Language: "en"},
+		{ID: "bf_vale", Name: "Vale", Language: "en"},
+	}
+	// A fresh Mac thinks with nothing yet; Arion's DeepSeek can be reused.
+	o.st.BrainSources = []domain.BrainSource{{ID: "arion:deepseek", Provider: "deepseek", Model: "deepseek-flash", From: "arion", Models: previewModels("deepseek")}}
+	// A fresh Mac has no speech model yet; a set-up one has it ready.
+	o.st.SpeechModel = domain.SpeechModel{ID: "qwen3-asr-1.7b-gguf-q8", Name: "Qwen3-ASR 1.7B", SizeBytes: 2176109216, State: domain.SpeechModelMissing}
 	if fresh {
 		o.surfaces = &Surfaces{orb: o, entries: map[runtime.SurfaceTarget]*entry{}, subs: map[int]func(runtime.SurfaceTarget){}}
 		o.st.Voice.Phase = domain.VoiceOff
@@ -158,7 +169,22 @@ func New(lang application.Language, fresh bool) *Orb {
 		{ID: "k-linear", Name: "Linear", Kind: domain.SkillApp, Description: pick("Your issues and their status", "你的 issue 和状态"), Target: "/Applications/Linear.app", Status: domain.SkillLearning, CreatedAt: now.Add(-1 * time.Minute)},
 		{ID: "k-gh", Name: "gh", Kind: domain.SkillCLI, Description: pick("Pull requests and CI runs", "PR 和 CI 运行"), Target: "gh", Status: domain.SkillReady,
 			Commands: []domain.SkillCommand{{Name: "prs"}, {Name: "checks", Args: []string{"pr"}}}, CreatedAt: now.Add(-48 * time.Hour)},
-		{ID: "k-design", Name: "frontend-design", Kind: domain.SkillBorrowed, Description: pick("Distinctive, production-grade interfaces", "有辨识度的生产级界面"), Origin: "Claude Code", Status: domain.SkillReady, CreatedAt: now.Add(-48 * time.Hour)},
+		{ID: "k-design", Name: "frontend-design", Kind: domain.SkillBorrowed, Description: pick("Distinctive, production-grade interfaces", "有辨识度的生产级界面"), Status: domain.SkillReady, CreatedAt: now.Add(-48 * time.Hour)},
+	}
+	// Icons as MCP servers declare them in serverInfo.icons, already
+	// resolved by orbd into data: URIs: one scalable, one per theme, and
+	// one server with none (it shows a plug).
+	o.st.SpeechModel.State, o.st.SpeechModel.From = domain.SpeechModelReady, "orb"
+	o.st.BrainSources = []domain.BrainSource{{ID: "orb:deepseek", Provider: "deepseek", Model: "deepseek-flash", From: "orb", InUse: true, Models: previewModels("deepseek")}}
+	o.st.Connectors = []domain.Connector{
+		{ID: "c-context7", Name: "context7", Transport: "stdio", Summary: "npx -y @upstash/context7-mcp", Enabled: true,
+			Icons: []domain.Icon{{Src: svgIcon(iconBook), MimeType: "image/svg+xml", Sizes: []string{"any"}}}},
+		{ID: "c-playwright", Name: "playwright", Transport: "stdio", Summary: "npx @playwright/mcp@latest", Enabled: true},
+		{ID: "c-linear", Name: "linear", Transport: "http", Summary: "https://mcp.linear.app/mcp", Enabled: true,
+			Icons: []domain.Icon{
+				{Src: svgIcon(iconRingsLight), MimeType: "image/svg+xml", Sizes: []string{"any"}, Theme: "light"},
+				{Src: svgIcon(iconRingsDark), MimeType: "image/svg+xml", Sizes: []string{"any"}, Theme: "dark"},
+			}},
 	}
 	o.st.Facts = []domain.Fact{
 		{ID: "m1", Text: pick("Prefers pnpm and Go 1.27.", "偏好 pnpm 和 Go 1.27。"), Source: "conversation", At: now.Add(-24 * time.Hour)},
@@ -169,13 +195,24 @@ func New(lang application.Language, fresh bool) *Orb {
 	o.st.Borrowables[1].Borrowed = true
 	o.st.Conversation = []domain.Turn{
 		{ID: "u1", Speaker: domain.SpeakerUser, Text: pick("Where are things?", "现在进展怎么样？"), Done: true, At: now.Add(-50 * time.Second)},
-		{ID: "o1", Speaker: domain.SpeakerOrb, Text: pick("Dark mode is halfway in. The upload race is fixed, and I need your OK to run the tests — go ahead?", "深色模式做了一半。上传的竞态修好了，跑测试需要你同意——要跑吗？"),
+		{ID: "o1", Speaker: domain.SpeakerOrb, Text: pick("Dark mode is halfway in. The upload race is fixed; running its tests needs your OK, and the question is on that goal.", "深色模式做了一半。上传的竞态修好了，跑测试需要你同意，问题就在那个目标里。"),
 			Done: true, At: now.Add(-48 * time.Second),
 			Actions: []domain.TurnAction{{Kind: domain.ActionLookedUp, Label: pick("Checked 2 goals", "查看了 2 个目标")}}},
 	}
 	o.st.Conversation[1].Spoken = len(o.st.Conversation[1].Text)
 	o.surfaces = newSurfaces(o, zh, now)
 	return o
+}
+
+// Preview icons: plain shapes, not any vendor's mark.
+const (
+	iconBook       = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0f766e"/><path d="M7 6h7a3 3 0 0 1 3 3v9H10a3 3 0 0 1-3-3z" fill="#ccfbf1"/></svg>`
+	iconRingsLight = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="9" cy="12" r="6" fill="none" stroke="#4338ca" stroke-width="2.5"/><circle cx="15" cy="12" r="6" fill="none" stroke="#6366f1" stroke-width="2.5"/></svg>`
+	iconRingsDark  = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="9" cy="12" r="6" fill="none" stroke="#c7d2fe" stroke-width="2.5"/><circle cx="15" cy="12" r="6" fill="none" stroke="#a5b4fc" stroke-width="2.5"/></svg>`
+)
+
+func svgIcon(svg string) string {
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))
 }
 
 func borrowables() []domain.Borrowable {
@@ -226,7 +263,9 @@ func (o *Orb) Snapshot() application.State {
 	st.Feed = append([]domain.FeedItem(nil), o.st.Feed...)
 	st.Triggers = append([]domain.Trigger(nil), o.st.Triggers...)
 	st.Skills = append([]domain.Skill(nil), o.st.Skills...)
+	st.Connectors = append([]domain.Connector(nil), o.st.Connectors...)
 	st.Agents = append([]domain.Agent(nil), o.st.Agents...)
+	st.BrainSources = append([]domain.BrainSource(nil), o.st.BrainSources...)
 	st.Borrowables = append([]domain.Borrowable(nil), o.st.Borrowables...)
 	st.Facts = append([]domain.Fact(nil), o.st.Facts...)
 	return st
@@ -549,6 +588,131 @@ func (o *Orb) DeleteSkill(id domain.SkillID) error {
 		for i := range st.Skills {
 			if st.Skills[i].ID == id {
 				st.Skills = append(st.Skills[:i], st.Skills[i+1:]...)
+				return
+			}
+		}
+	})
+	return nil
+}
+
+// ConnectBrain accepts any non-empty key and thinks with it.
+func (o *Orb) ConnectBrain(req application.BrainConnect) error {
+	if strings.TrimSpace(req.Key) == "" && req.Provider != "local" {
+		return fmt.Errorf("Enter the API key.")
+	}
+	model := req.Model
+	if model == "" {
+		model = defaultModel(req.Provider)
+	}
+	o.update(func(st *application.State) {
+		next := []domain.BrainSource{{ID: "orb:" + req.Provider, Provider: req.Provider, Model: model, BaseURL: req.BaseURL, From: "orb", InUse: true, Models: previewModels(req.Provider)}}
+		for _, b := range st.BrainSources {
+			if b.ID != "orb:"+req.Provider {
+				b.InUse = false
+				next = append(next, b)
+			}
+		}
+		st.BrainSources = next
+		st.Health.Brain = application.Dependency{State: application.Ready, Detail: providerName(req.Provider) + " · " + model, Progress: -1}
+	})
+	return nil
+}
+
+// UseBrainSource thinks with a listed source.
+func (o *Orb) UseBrainSource(id string) error {
+	found := false
+	o.update(func(st *application.State) {
+		for i := range st.BrainSources {
+			st.BrainSources[i].InUse = st.BrainSources[i].ID == id
+			if st.BrainSources[i].InUse {
+				found = true
+				b := st.BrainSources[i]
+				st.Health.Brain = application.Dependency{State: application.Ready, Detail: providerName(b.Provider) + " · " + b.Model, Progress: -1}
+			}
+		}
+	})
+	if !found {
+		return fmt.Errorf("That model is gone.")
+	}
+	return nil
+}
+
+// SetBrainModel switches a source's model.
+func (o *Orb) SetBrainModel(sourceID, model string) error {
+	o.update(func(st *application.State) {
+		for i := range st.BrainSources {
+			if st.BrainSources[i].ID == sourceID {
+				st.BrainSources[i].Model = model
+			}
+		}
+	})
+	return nil
+}
+
+// previewModels is what a provider lists, as Republic would return it.
+func previewModels(provider string) []string {
+	switch provider {
+	case "openai":
+		return []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.2-luna"}
+	case "anthropic":
+		return []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
+	case "google":
+		return []string{"gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-pro"}
+	}
+	return []string{"deepseek-flash", "deepseek-pro"}
+}
+
+// PreviewVoice does nothing: the preview has no speaker.
+func (o *Orb) PreviewVoice(string) {}
+
+func defaultModel(provider string) string {
+	switch provider {
+	case "openai":
+		return "gpt-6.2-sol"
+	case "anthropic":
+		return "claude-sonnet-5-5"
+	case "google":
+		return "gemini-4-flash"
+	case "openrouter":
+		return "deepseek/deepseek-flash"
+	}
+	return "deepseek-flash"
+}
+
+func providerName(p string) string {
+	switch p {
+	case "openai":
+		return "OpenAI"
+	case "anthropic":
+		return "Anthropic"
+	case "google":
+		return "Google Gemini"
+	case "openrouter":
+		return "OpenRouter"
+	case "openai-compatible":
+		return "OpenAI compatible"
+	}
+	return "DeepSeek"
+}
+
+// InstallSpeechModel reuses Arion's model at once, as on a Mac with Arion.
+func (o *Orb) InstallSpeechModel() {
+	o.update(func(st *application.State) {
+		st.SpeechModel.State, st.SpeechModel.From, st.SpeechModel.Problem = domain.SpeechModelReady, "arion", ""
+	})
+}
+
+// SetPage records the open page.
+func (o *Orb) SetPage(page domain.Page) {
+	o.update(func(st *application.State) { st.Page = page })
+}
+
+// RemoveConnector removes a connector.
+func (o *Orb) RemoveConnector(id domain.ConnectorID) error {
+	o.update(func(st *application.State) {
+		for i := range st.Connectors {
+			if st.Connectors[i].ID == id {
+				st.Connectors = append(st.Connectors[:i], st.Connectors[i+1:]...)
 				return
 			}
 		}

@@ -22,7 +22,12 @@ Write an ADR when a decision:
 | [`006-docs-and-delegation-workflow.md`](006-docs-and-delegation-workflow.md) | Documentation and multi-agent delegation workflow | Accepted |
 | [`007-voice-first-superagent-harness.md`](007-voice-first-superagent-harness.md) | Voice-first SuperAgent harness | Accepted |
 | [`008-agpl-license.md`](008-agpl-license.md) | AGPL-3.0 license | Accepted |
-| [`009-microfrontend-surfaces-and-goals.md`](009-microfrontend-surfaces-and-goals.md) | Micro-frontend surfaces, Goal-first hierarchy, and declarative contracts | Accepted (amended by 010) |
-| [`010-superagent-owned-goals.md`](010-superagent-owned-goals.md) | Superagent-owned goals with branch tasks; the user never addresses sub-agents | Accepted |
+| [`009-microfrontend-surfaces-and-goals.md`](009-microfrontend-surfaces-and-goals.md) | Micro-frontend surfaces, Goal-first hierarchy, and declarative contracts | Accepted (amended by 010, 011) |
+| [`010-superagent-owned-goals.md`](010-superagent-owned-goals.md) | Superagent-owned goals with branch tasks; the user never addresses sub-agents | Accepted (amended by 011) |
+| [`011-feed-and-goals-as-separate-sections.md`](011-feed-and-goals-as-separate-sections.md) | Feed and Goals as separate sections; every control does one visible thing | Accepted (amended by 012) |
+| [`012-proactive-offers-feed-approvals-plugins.md`](012-proactive-offers-feed-approvals-plugins.md) | Orb offers first, every approval lives in the Feed, plugins replace skills and memory pages | Accepted (amended by 014) |
+| [`013-open-page-as-orb-tools.md`](013-open-page-as-orb-tools.md) | The open page is Orb's tools (AG-UI frontend tools) | Accepted |
+| [`014-decisions-in-goal-comments.md`](014-decisions-in-goal-comments.md) | Decisions live where the work lives: Orb triages, then asks in the goal's comments | Accepted |
+| [`015-model-providers-through-republic.md`](015-model-providers-through-republic.md) | Language models through Republic, as Arion does; models picked from the provider's list | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

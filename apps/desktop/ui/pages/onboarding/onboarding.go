@@ -6,6 +6,7 @@ package onboarding
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/entities/agent"
+	"orb.local/desktop/ui/features/brain"
 	"orb.local/desktop/ui/shared/assets"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -38,8 +40,10 @@ type Step int
 const (
 	Welcome Step = iota
 	Microphone
+	Hearing
+	Thinking
+	Voice
 	Hands
-	Borrow
 	Speaking
 	Hello
 	steps
@@ -54,16 +58,14 @@ type Page struct {
 	step      Step
 	direction int
 	probed    bool
-	scanned   bool
 	asking    bool
 	micErr    error
-	chosen    map[string]bool
-	seeded    bool
+	brain     brain.State
 }
 
 // New makes the flow.
 func New(store *runtime.Store, done func()) *Page {
-	return &Page{Store: store, Done: done, chosen: map[string]bool{}}
+	return &Page{Store: store, Done: done}
 }
 
 // View builds the onboarding window.
@@ -87,16 +89,19 @@ func (p *Page) View(c *ui.Context) {
 			})
 			ui.Column(c).Grow(1).ClipX().Children(func() {
 				enter := &ui.Motion{X: 28 * float32(p.direction), Opacity: 0}
-				if p.direction == 0 {
-					enter = &ui.Motion{Y: 10, Opacity: 0}
-				}
 				ui.Column(c.Key(p.step)).Fill().Padding(8, Inset).Gap(22).Justify(ui.Center).AlignItems(ui.Start).
-					Transition(ui.ElementTransition{Animation: &theme.Page, Enter: enter, Exit: &ui.Motion{Opacity: 0, Scale: 0.98}, ExitDuration: 120 * time.Millisecond}).
+					Transition(ui.ElementTransition{Animation: &theme.Page, Enter: enter, Exit: &ui.Motion{Opacity: 0}, ExitDuration: 120 * time.Millisecond}).
 					Children(func() { p.content(c, t, store, cat) })
 			})
 			ui.Row(c).Padding(16, Inset, 24, Inset).Gap(8).AlignItems(ui.Center).Children(func() {
 				if p.step > Welcome {
-					sunbeam.GhostButton(c, cat.Text(copy.OnbBack)).OnClick(func() { p.move(-1) })
+					sunbeam.GhostButton(c, cat.Text(copy.OnbBack)).OnClick(func() {
+						// A provider's page goes back to the list first.
+						if p.step == Thinking && p.brain.Back() {
+							return
+						}
+						p.move(-1)
+					})
 				}
 				ui.Spacer(c)
 				p.next(c, store, cat)
@@ -112,17 +117,6 @@ func (p *Page) arrive(store *runtime.Store) {
 		if !p.probed {
 			p.probed = true
 			go store.Orb.ProbeAgents()
-		}
-	case Borrow:
-		if !p.scanned {
-			p.scanned = true
-			go store.Orb.ScanBorrowables()
-		}
-		if !p.seeded && len(store.State.Borrowables) > 0 {
-			p.seeded = true
-			for _, b := range store.State.Borrowables {
-				p.chosen[b.ID] = !b.Borrowed && b.Kind != domain.BorrowRule && b.Conflict == ""
-			}
 		}
 	}
 }
@@ -143,24 +137,12 @@ func (p *Page) next(c *ui.Context, store *runtime.Store, cat copy.Catalog) {
 			sunbeam.GhostButton(c, cat.Text(copy.OnbSkip)).OnClick(func() { p.move(1) })
 			return
 		}
-	case Borrow:
-		var ids []string
-		for id, on := range p.chosen {
-			if on {
-				ids = append(ids, id)
-			}
+	case Thinking:
+		// Orb cannot think without a model, but the user may set it up later.
+		if !thinking(store) {
+			sunbeam.GhostButton(c, cat.Text(copy.OnbSkip)).OnClick(func() { p.move(1) })
+			return
 		}
-		label := cat.Text(copy.OnbContinue)
-		if len(ids) > 0 {
-			label = cat.Text(copy.BorrowAction) + " · " + itoa(len(ids))
-		}
-		sunbeam.PrimaryButton(c, label).OnClick(func() {
-			if len(ids) > 0 {
-				_ = store.Orb.Borrow(ids)
-			}
-			p.move(1)
-		})
-		return
 	case Hello:
 		sunbeam.PrimaryButton(c, cat.Text(copy.OnbFinish)).OnClick(func() {
 			store.Orb.CompleteOnboarding()
@@ -174,6 +156,71 @@ func (p *Page) next(c *ui.Context, store *runtime.Store, cat copy.Catalog) {
 		return
 	}
 	sunbeam.PrimaryButton(c, cat.Text(copy.OnbContinue)).OnClick(func() { p.move(1) })
+}
+
+// thinking reports whether Orb has a language model in use.
+func thinking(store *runtime.Store) bool {
+	for _, s := range store.State.BrainSources {
+		if s.InUse {
+			return true
+		}
+	}
+	return false
+}
+
+// voices are the voices Orb can speak in, each with a sample to hear;
+// choosing one sets it.
+func voices(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
+	chosen := store.State.Settings.Voice
+	list := store.State.Voices
+	listed := false
+	for _, v := range list {
+		listed = listed || v.ID == chosen
+	}
+	if chosen == "af_sarah" {
+		// The speech pack has no af_sarah; it speaks as Maple.
+		chosen, listed = "af_maple", true
+	}
+	if !listed && len(list) > 0 {
+		chosen = list[0].ID
+		for _, v := range list {
+			if string(store.State.Settings.Language) == v.Language {
+				chosen = v.ID
+				break
+			}
+		}
+	}
+	ui.Column(c).Width(Content).Gap(8).Children(func() {
+		for _, v := range list {
+			on := v.ID == chosen
+			e := ui.ButtonBase(c.Key(v.ID)).FillWidth().Height(48).PaddingX(14).Gap(12).Radius(theme.RadiusCard).AlignItems(ui.Center).
+				Cursor(ui.CursorPointer).Role(ui.RoleRadio).Checked(on).Label(v.Name).Background(t.Card)
+			e.Border(1, e.AnimateColor("edge", pickColor(on, t.Text, t.Border), theme.Quick))
+			id := v.ID
+			e.OnClick(func() {
+				_ = store.Orb.UpdateSettings(func(x *application.Settings) { x.Voice = id })
+				store.Orb.PreviewVoice(id)
+			})
+			e.Children(func() {
+				ring := ui.Box(c).Size(16, 16).Radius(8).Border(1.5, pickColor(on, t.Text, t.Border)).Center()
+				ring.Children(func() {
+					if on {
+						ui.Box(c).Size(8, 8).Radius(4).Background(t.Text)
+					}
+				})
+				ui.Text(c, v.Name).FontSize(theme.Body + 1).TextColor(t.Text).Grow(1)
+				ui.Text(c, langName(cat, v.Language)).FontSize(theme.Caption).TextColor(t.Muted)
+				kit.Ghost(c.Key("play"), t, icons.AudioLines, cat.Text(copy.VoicePlay)).OnClick(func() { store.Orb.PreviewVoice(id) })
+			})
+		}
+	})
+}
+
+func langName(cat copy.Catalog, lang string) string {
+	if lang == "zh-Hans" {
+		return "中文"
+	}
+	return "English"
 }
 
 func micReady(store *runtime.Store) bool {
@@ -262,12 +309,20 @@ func (p *Page) content(c *ui.Context, t theme.Tokens, store *runtime.Store, cat 
 	case Microphone:
 		title(c, t, cat.Text(copy.OnbMicTitle), cat.Text(copy.OnbMicLead))
 		p.microphone(c, t, store, cat)
+	case Hearing:
+		title(c, t, cat.Text(copy.OnbHearTitle), cat.Text(copy.OnbHearLead))
+		hearing(c, t, store, cat)
+	case Thinking:
+		title(c, t, cat.Text(copy.OnbBrainTitle), cat.Text(copy.OnbBrainLead))
+		ui.Scroll(c).Width(Content + 12).MaxHeight(300).Children(func() {
+			ui.Column(c).Width(Content).Children(func() { brain.Render(c, t, store, &p.brain) })
+		})
+	case Voice:
+		title(c, t, cat.Text(copy.OnbVoiceTitle), cat.Text(copy.OnbVoiceLead))
+		voices(c, t, store, cat)
 	case Hands:
 		title(c, t, cat.Text(copy.OnbHandsTitle), cat.Text(copy.OnbHandsLead))
 		hands(c, t, store, cat)
-	case Borrow:
-		title(c, t, cat.Text(copy.OnbBorrowTitle), cat.Text(copy.OnbBorrowLead))
-		p.borrow(c, t, store, cat)
 	case Speaking:
 		title(c, t, cat.Text(copy.OnbProactiveTitle), cat.Text(copy.OnbProactiveLead))
 		speaking(c, t, store, cat)
@@ -291,7 +346,12 @@ func (p *Page) microphone(c *ui.Context, t theme.Tokens, store *runtime.Store, c
 				ui.Text(c, cat.Text(copy.OnbMicDenied)).FontSize(theme.Body + 1).TextColor(t.Text).LineHeight(1.5).Grow(1)
 			})
 			sunbeam.Button(c, cat.Text(copy.OnbMicTry)).OnClick(func() {
-				_ = exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone").Start()
+				// The host opens System Settings with a guide floating under it
+				// that closes, and brings this window back, once the
+				// microphone is allowed; headless, only the pane opens.
+				if store.OpenGuide == nil || !store.OpenGuide(runtime.GuideMicrophone) {
+					_ = exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone").Start()
+				}
 				p.micErr = nil
 			})
 		})
@@ -326,10 +386,10 @@ func hands(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 	}
 	ui.Scroll(c).Width(Content + 12).MaxHeight(250).Children(func() {
 		ui.Column(c).Width(Content).Gap(2).Children(func() {
-			for i, a := range shown {
+			for _, a := range shown {
 				a := a
 				ui.Row(c.Key(a.ID)).FillWidth().Height(40).Gap(10).AlignItems(ui.Center).
-					Transition(ui.ElementTransition{Animation: &ui.Animation{Duration: 360 * time.Millisecond, Ease: theme.EaseSpring, Delay: time.Duration(i) * 60 * time.Millisecond}, Enter: &ui.Motion{Y: 6, Opacity: 0}}).
+					Transition(kit.Enter).
 					Children(func() {
 						agent.Tile(c, t, a.ID, 26)
 						ui.Text(c, a.Name).FontSize(theme.Body + 1).TextColor(t.Text).Grow(1)
@@ -356,44 +416,69 @@ func hands(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 	})
 }
 
-func (p *Page) borrow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
-	items := store.State.Borrowables
-	if len(items) == 0 {
-		ui.Text(c, cat.Text(copy.OnbBorrowNone)).FontSize(theme.Body + 1).TextColor(t.Muted)
-		return
-	}
-	ui.Scroll(c).Width(Content + 12).MaxHeight(250).Children(func() {
-		ui.Column(c).Width(Content).Gap(2).Children(func() {
-			for _, b := range items {
-				b := b
-				ui.Row(c.Key(b.ID)).FillWidth().MinHeight(40).Gap(10).AlignItems(ui.Center).Children(func() {
-					agent.Tile(c, t, b.Origin, 22)
-					ui.Column(c).Grow(1).Gap(1).Children(func() {
-						ui.Text(c, b.Name).FontSize(theme.Body).TextColor(t.Text).SingleLine()
-						ui.Text(c, kindName(cat, b.Kind)+" · "+agent.Name(store.State.Agents, b.Origin)).FontSize(theme.Caption).TextColor(t.Faint).SingleLine()
-					})
-					if b.Borrowed {
-						ui.Icon(c, icons.Check).Size(14, 14).TextColor(t.Success)
-						return
-					}
-					on := p.chosen[b.ID]
-					if sunbeam.Checkbox(c, &on, "").Label(b.Name).Changed() {
-						p.chosen[b.ID] = on
-					}
-				})
+// hearing is the speech model: what Orb hears with and where its install
+// stands. Arion's verified copy is reused when it is on this Mac; otherwise
+// the user starts the download, which goes on while they continue.
+func hearing(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
+	m := store.State.SpeechModel
+	kit.Card(c, t).Width(Content).Padding(16).Gap(12).Children(func() {
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icons.AudioLines).Size(16, 16).TextColor(t.Muted)
+			ui.Column(c).Gap(1).Grow(1).Children(func() {
+				name := m.Name
+				if name == "" {
+					name = "Qwen3-ASR"
+				}
+				ui.Text(c, name).FontSize(theme.Body + 1).FontWeight(600).TextColor(t.Text).SingleLine()
+				if m.State == domain.SpeechModelMissing && m.SizeBytes > 0 {
+					ui.Text(c, bytesText(m.SizeBytes)).FontSize(theme.Caption).TextColor(t.Muted)
+				}
+			})
+			switch m.State {
+			case domain.SpeechModelMissing, "":
+				sunbeam.PrimaryButton(c, cat.Format(copy.OnbHearDownload, bytesText(m.SizeBytes))).OnClick(store.Orb.InstallSpeechModel)
+			case domain.SpeechModelFailed:
+				sunbeam.Button(c, cat.Text(copy.OnbHearRetry)).OnClick(store.Orb.InstallSpeechModel)
 			}
 		})
+		switch m.State {
+		case domain.SpeechModelDownloading:
+			fraction := -1.0
+			if m.Total > 0 {
+				fraction = float64(m.Done) / float64(m.Total)
+			}
+			ui.Progress(c.Key("bar"), fraction).FillWidth()
+			ui.Row(c).FillWidth().Children(func() {
+				ui.Text(c, cat.Text(copy.OnbHearBackground)).FontSize(theme.Caption).TextColor(t.Muted).Grow(1)
+				ui.Text(c, cat.Format(copy.OnbHearProgress, bytesText(m.Done), bytesText(m.Total))).FontSize(theme.Caption).TextColor(t.Muted).FontFeatures("tnum")
+			})
+		case domain.SpeechModelVerifying:
+			ui.Progress(c.Key("bar"), -1).FillWidth()
+			ui.Text(c, cat.Text(copy.OnbHearVerifying)).FontSize(theme.Caption).TextColor(t.Muted)
+		case domain.SpeechModelReady:
+			ui.Row(c.Key("ready")).Gap(8).AlignItems(ui.Center).Transition(kit.Enter).Children(func() {
+				ui.Icon(c, icons.CircleCheck).Size(15, 15).TextColor(t.Success)
+				key := copy.OnbHearReady
+				if m.From == "arion" {
+					key = copy.OnbHearReused
+				}
+				ui.Text(c, cat.Text(key)).FontSize(theme.Body).TextColor(t.Text).LineHeight(1.4).Grow(1)
+			})
+		case domain.SpeechModelFailed:
+			ui.Row(c.Key("failed")).Gap(8).AlignItems(ui.Start).Children(func() {
+				ui.Icon(c, icons.TriangleAlert).Size(15, 15).TextColor(t.Warning).Margin(2, 0, 0, 0)
+				ui.Text(c, m.Problem).FontSize(theme.Body).TextColor(t.Text).LineHeight(1.4).Grow(1)
+			})
+		}
 	})
 }
 
-func kindName(cat copy.Catalog, k domain.BorrowKind) string {
-	switch k {
-	case domain.BorrowMCP:
-		return cat.Text(copy.BorrowMCP)
-	case domain.BorrowSkill:
-		return cat.Text(copy.BorrowSkill)
+// bytesText is a size in GB with one decimal, or MB below a gigabyte.
+func bytesText(n int64) string {
+	if n >= 1<<30 {
+		return fmt.Sprintf("%.1f GB", float64(n)/float64(1<<30))
 	}
-	return cat.Text(copy.BorrowRule)
+	return fmt.Sprintf("%d MB", n>>20)
 }
 
 func speaking(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
@@ -415,7 +500,7 @@ func speaking(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Cata
 				ring := ui.Box(c).Size(16, 16).Radius(8).Margin(2, 0, 0, 0).Border(1.5, pickColor(chosen, t.Text, t.Border)).Center()
 				ring.Children(func() {
 					if chosen {
-						ui.Box(c).Size(8, 8).Radius(4).Background(t.Text).Transition(ui.ElementTransition{Animation: &theme.Appear, Enter: &ui.Motion{Scale: 0.2, Opacity: 0}})
+						ui.Box(c).Size(8, 8).Radius(4).Background(t.Text).Transition(kit.Enter)
 					}
 				})
 				ui.Column(c).Grow(1).Gap(3).Children(func() {

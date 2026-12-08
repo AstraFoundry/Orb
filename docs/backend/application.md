@@ -6,7 +6,7 @@
 
 `state.go` and `facade.go` are owned by the lead and are the only surface the native UI calls:
 
-- **`State`** (`state.go`): an immutable snapshot of everything the UI renders (`Voice`, `Conversation`, `Agents`, `Sessions`, `Feed`, `Triggers`, `Skills`, `Borrowables`, `Facts`, `Settings`, `Health`, `Onboarded`). `Snapshot()` returns a fresh copy; callers never mutate slices in it.
+- **`State`** (`state.go`): an immutable snapshot of everything the UI renders (`Voice`, `Conversation`, `Agents`, `Sessions`, `Feed`, `Triggers`, `Skills`, `Borrowables`, `Connectors`, `Facts`, `Settings`, `Health`, `BrainSources`, `Voices`, `Page`, `Onboarded`). `Snapshot()` returns a fresh copy; callers never mutate slices in it.
 - **Settings and health types** (`state.go`): `Language` (`en`, `zh-Hans`), `Proactivity` (`quiet`, `balanced`, `eager`), `ApprovalPolicy` (`ask`, `allow-reads`), `BrainProvider` (`deepseek`, `openai-compatible`, `local`), `Dependency`/`Readiness`, `Levels`/`Meter`, and `OpenSession`.
 - **`Orb` interface** (`facade.go`): safe for concurrent use. Methods return quickly; long-running work runs in goroutines and surfaces through `Subscribe` notifications and `State`.
   - Observation: `Snapshot()`, `Subscribe(fn)`, `Levels()`.
@@ -14,8 +14,10 @@
   - Sessions: `OpenSession`, `Prompt`, `Cancel`, `Close`, `Answer`, `Timeline`, `MarkRead`.
   - Feed: `Act`, `Dismiss`.
   - Automations, skills, memory: `EnableTrigger`, `DeleteTrigger`, `Learn`, `DeleteSkill`, `Forget`.
-  - Agents and borrowing: `ProbeAgents`, `EnableAgent`, `ScanBorrowables`, `Borrow`.
-  - Setup and settings: `UpdateSettings`, `CompleteOnboarding`, `RequestMicrophone`.
+  - Agents and borrowing: `ProbeAgents`, `EnableAgent`, `ScanBorrowables`, `Borrow`, `RemoveConnector`.
+  - Setup and settings: `UpdateSettings`, `CompleteOnboarding`, `ConnectBrain`, `UseBrainSource`, `PreviewVoice`, `SetPage`, `RequestMicrophone`. `SetBrainSources` and `SetVoices` are how the daemon publishes the lists the UI shows.
+
+`SetPage` records the page open in the window ([ADR 013](../decisions/013-open-page-as-orb-tools.md)). The daemon reads `State.Page` for `look_at_page` and `use_page`. `use_page` asks the desktop to run one of that page's tools through the host action `page.tool`.
 
 ## Ports (`ports.go`)
 
@@ -24,16 +26,25 @@ Infrastructure adapters plug into the application layer through narrow interface
 | Port | Purpose |
 | --- | --- |
 | `AudioDuplex` | Echo-cancelled mic capture (16 kHz mono float32, ~20 ms frames), speaker playback (24 kHz mono float32), `Flush()` for barge-in, and `Levels()` |
-| `Hearing` / `HearingStream` | Streaming VAD, end-of-turn detection, and partials/finals (`SpeechStarted`, `SpeechPartial`, `SpeechFinal`, `SpeechAbandoned`) |
+| `Hearing` / `HearingStream` | Streaming VAD, end-of-turn detection, and partials/finals (`SpeechStarted`, `SpeechPartial`, `SpeechFinal`, `SpeechAbandoned`). Recognition is Qwen3-ASR 1.7B on the speech.cpp worker; Silero ends the turn. |
+| `SpeechModels` | Installs the speech model in the background (`Install`), reusing Arion's verified file when it matches, and publishes progress with `SetSpeechModel`. |
 | `Speech` | Streaming TTS returning 24 kHz mono float32 chunks, cancellable via `context.Context` |
 | `Warmer` | Optional. `Warm(ctx) error` loads models in the background at `Start` so the first listen does not wait. Hearing and Speech implement it. |
-| `Brain` | Streamed chat completions with tool calls (`Stream`), connection warmup (`Warm`), and readiness check (`Check`) |
+| `Brain` | Streamed chat completions with tool calls (`Stream`), connection warmup (`Warm`), and readiness check (`Check`). The phase-1 port. The daemon's engine thinks with `llm.Registry` and reports that model on `Health.Brain` |
+| `Brains` | `Connect` lists a provider's chat models and stores the key; `Use` switches to a published source, including one copied from Arion; `SetModel` accepts only a listed model. The daemon publishes sources, including `Models`, with `SetBrainSources` |
+| `Voices` | `Preview` speaks a sample in a catalog voice through the host playback path and does not change `Settings.Voice`. The daemon publishes the catalog with `SetVoices` |
 | `Agents` | Local ACP agent catalog, probe, session start/load, prompt, cancel, permission answer, close, and `AgentEvent` stream |
 | `Store` | Persistence for settings, onboarding flag, sessions, timeline entries, conversation turns, feed items, triggers, skills, facts, and agent preferences |
 | `Skills` | Load on-disk/borrowed skills, execute a skill command, and learn a new skill |
-| `Borrowing` | Scan other agents' config directories and borrow selected items |
+| `Borrowing` | Scan other agents' config directories, borrow selected items, list Orb's connectors (including icons the daemon has checked), and remove one connector plus its keychain secrets |
 | `Watcher` | Fingerprint URLs and directory trees and return changed excerpts |
 | `Notifier` | OS notifications when Orb is unfocused |
+
+## Health
+
+`Health.Brain` and `Health.Voice` name what the daemon is actually using. Detail is a name (`DeepSeek · deepseek-flash`, `Kokoro · 小北`, `macOS say`, `Qwen3-ASR 1.7B · on device`) or empty. An empty detail with `NotReady` means nothing is configured; the UI supplies the sentence. Hearing progress stays a number with an empty detail. A missing phase-1 `Brain` or `Speech` port is `NotReady` with an empty detail, so the readiness list does not show an English sentence in a Chinese window.
+
+`Phrase` and `UserText` (`i18n.go`) write the sentences the desktop shows verbatim — `Problem` fields and returned errors — in `Settings.Language` (`en` or `zh-Hans`) at the point they are made. `allow-reads` auto-allows the same read-only commands as `task.ReadOnly`, not only the ACP kinds read, search, fetch, and think.
 
 ## Concrete use-case implementation (in progress)
 

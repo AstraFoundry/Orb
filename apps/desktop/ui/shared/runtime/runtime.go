@@ -35,10 +35,24 @@ type Store struct {
 	OnSurfaceFocus func(SurfaceTarget)
 	// OnSurfaces runs on the main thread after a refresh replaced Surface.
 	OnSurfaces func()
+	// Shell is what the web shell shows; OnSurfaceFilter sets its filter.
+	Shell           ShellView
+	OnSurfaceFilter func(string)
+
+	// Guide is the System Settings guide the host shows. OpenGuide opens
+	// System Settings on a privacy list with the guide under it, reporting
+	// false where it cannot (headless, outside an .app); CloseGuide closes
+	// it. Both nil until the host sets them.
+	Guide      Guide
+	OpenGuide  func(GuidePane) bool
+	CloseGuide func()
 
 	mu      sync.Mutex
 	windows []func()
 	pending bool
+
+	// page is the open page Orb can see and use (ADR 013). Main thread.
+	page pageRecord
 
 	surfaceMu sync.Mutex
 	loading   bool

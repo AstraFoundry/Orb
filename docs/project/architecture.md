@@ -49,15 +49,15 @@ The Go workspace (`go.work`) contains three modules:
 2. **`apps/orbd`** (`orb.local/orbd`) — resident daemon (`main.go`, `launchagent.go`).
    - `internal/server`: loopback HTTP/WebSocket control (`/ws`), Surface delegation (`/surface/`), and binary audio framing (`server.go`, `audio.go`).
    - `internal/runtime`: engine wiring (`engine.go`, `voice.go`, `reattach.go`, `surface.go`, `phase1.go`). `openEngine()` imports legacy `tasks.json` / `sessions.json` into `orb.db` (`runtime_tasks`, `gateway_sessions` in migration `003_runtime_convergence.sql`), wires `Reattach`, `factory.Select` (`native-with-cascade-fallback`), `TurnArbitrator`, `surface.Server`, per-agent loopback `surface.MCPServer`, `surface.PostComposer`, `Lookout`, `Consolidator`, and optional voice tools (`look_at_screen`, `memory`, `recall_evidence`); `openLegacy()` remains active for Phase 1 settings/skills/direct-session routes.
-   - `infrastructure`: adapters for `gateway/{acp,a2a,native,worktree}`, `realtime/{cascade,dashscope,factory,gemini,openai}`, `surface`, `llm`, `store` (pure-Go SQLite `modernc.org/sqlite` in WAL mode + `contextindex.go` FTS5), `memory` (`USER.md` / `MEMORY.md` libraries with `.docs-*` previous-generation undo), `perception`, `proactive` (`DaemonLookoutSource`, `Watcher`), `hearing` (`sherpa-onnx` Paraformer + Silero VAD), `speech` (Kokoro + `say`), `borrow`, `skills`, `keychain`, `models`, and `datapath`.
+   - `infrastructure`: adapters for `gateway/{acp,a2a,native,worktree}`, `realtime/{cascade,dashscope,factory,gemini,openai}`, `surface`, `llm`, `store` (pure-Go SQLite `modernc.org/sqlite` in WAL mode + `contextindex.go` FTS5), `memory` (`USER.md` / `MEMORY.md` libraries with `.docs-*` previous-generation undo), `perception`, `proactive` (`DaemonLookoutSource`, `Watcher`), `hearing` (Silero VAD + speech.cpp Qwen3-ASR worker, `asr`, `speechmodel` installer), `speech` (Kokoro + `say`), `borrow`, `skills`, `keychain`, `models`, and `datapath`.
 
 3. **`apps/desktop`** (`orb.local/desktop`) — native MyGo host (`github.com/egoist/mygo` v0.8.3, Sunbeam `github.com/AstraFoundry/design/packages/mygo`).
    - **Shipped:**
      - `bootstrap`: connects to `orbd` (auto-launching it when absent) via `infrastructure/orbclient`, handles host actions (`screen.snapshot`, `notification.show`), installs the menu bar item, and registers `Alt+Space`.
      - `infrastructure/audio`: macOS `VoiceProcessingIO` capture/playback with OS-level acoustic echo cancellation.
      - `infrastructure/orbclient`: implements `application.Orb` over `packages/core/protocol`.
-     - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a goal-first sidebar whose goals unfold into branch tasks, a `340px` feed rail, and the `/feed` master-detail page. There is no session page: the user talks to Orb, never to a sub-agent. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
-     - Feed web shell: the `/feed` page hosts one `*mygo.WebView` showing the embedded shell (`ui/pages/feed/shell`, served by `mygo.SetFrontend`). The shell reaches Orb only through the bound `FeedBridge` (`bootstrap/feed.go`). That bridge calls orbd's `/surface` routes from Go (`bootstrap/surfaces.go`: loopback `net/http` with the daemon token as a Bearer header, `coder/websocket` on `/surface/ws`) and pushes `theme:sync`, `feed:focus`, `surface:update` and `context:sync` events. Native MyGo keeps audio, the GPU Orb, moons, the sidebar and overlays. Under `ORB_PREVIEW=1` the bridge uses the preview's in-memory goals and posts.
+     - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a sidebar of sections, a `340px` feed rail, and the `/feed` and `/goals` master-detail pages. There is no session page: the user talks to Orb, never to a sub-agent. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
+     - Feed web shell: the `/feed` and `/goals` pages host one `*mygo.WebView` showing the embedded shell (`ui/pages/feed/shell`, served by `mygo.SetFrontend`). The shell reaches Orb only through the bound `FeedBridge` (`bootstrap/feed.go`). That bridge calls orbd's `/surface` routes from Go (`bootstrap/surfaces.go`: loopback `net/http` with the daemon token as a Bearer header, `coder/websocket` on `/surface/ws`) and pushes `theme:sync`, `feed:focus`, `surface:update` and `context:sync` events. Native MyGo keeps audio, the GPU Orb, moons, the sidebar and overlays. Under `ORB_PREVIEW=1` the bridge uses the preview's in-memory goals and posts.
 
 ## Realtime voice policy and turn arbitration
 
@@ -70,7 +70,7 @@ End-to-end realtime adapters (`apps/orbd/infrastructure/realtime/{dashscope,open
 
 ```text
 Mic (16 kHz mono float32, macOS VoiceProcessingIO AEC)
-  -> Silero VAD + streaming Paraformer bilingual zh-en (sherpa-onnx)
+  -> Silero VAD + Qwen3-ASR 1.7B Q8_0 on the pinned speech.cpp worker (Metal; previews ~1 s, final at end of turn; hotwords from the enabled agents), reusing Arion's verified model and worker when present
   -> End-of-turn detection
   -> Low-latency LLM (streamed) -> Clause chunker
   -> Kokoro TTS (24 kHz mono float32; macOS say fallback)

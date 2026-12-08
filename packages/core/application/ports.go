@@ -185,9 +185,13 @@ type Skills interface {
 }
 
 // Borrowing reads other agents' configuration and registers it for Orb.
+// Connectors are the MCP servers Orb itself can use, including ones inherited
+// into its own config.
 type Borrowing interface {
 	Scan(ctx context.Context) ([]domain.Borrowable, error)
 	Borrow(ctx context.Context, items []domain.Borrowable) error
+	Connectors(ctx context.Context) ([]domain.Connector, error)
+	RemoveConnector(ctx context.Context, id domain.ConnectorID) error
 }
 
 // Watcher observes URLs and paths for triggers.
@@ -224,4 +228,26 @@ type MicrophoneRequester interface {
 // implement it stay valid.
 type Warmer interface {
 	Warm(ctx context.Context) error
+}
+
+// SpeechModels installs Orb's speech recognition model in the background,
+// reusing Arion's verified copy when there is one, and reports progress
+// through App.SetSpeechModel.
+type SpeechModels interface {
+	Install()
+}
+
+// Brains connects language models (checking the key with one small request,
+// then keeping it in the Keychain) and switches between the sources it
+// publishes through App.SetBrainSources, Arion's reused ones included.
+type Brains interface {
+	Connect(ctx context.Context, req BrainConnect) error
+	Use(ctx context.Context, id string) error
+	SetModel(ctx context.Context, sourceID, model string) error
+}
+
+// Voices speaks a sample in a voice; it publishes the voices it has through
+// App.SetVoices.
+type Voices interface {
+	Preview(voice string)
 }

@@ -14,10 +14,7 @@ Adapters store opaque assistant-turn state there and replay it on the next reque
 | --- | --- |
 | `packages/core/agent` | Main Agent loop: context, `dispatch_agent`, synthesis, `task.Worker` |
 | `packages/core/llm` | Profile registry. No implicit default model |
-| `apps/orbd/infrastructure/llm/openai` | OpenAI-compatible Chat Completions stream (DeepSeek, DashScope, OpenRouter, Ollama, LM Studio) |
-| `apps/orbd/infrastructure/llm/anthropic` | Claude Messages stream |
-| `apps/orbd/infrastructure/llm/gemini` | Gemini `streamGenerateContent` |
-| `apps/orbd/infrastructure/llm/internal/wire` | Endpoint checks, SSE framing, credential header, no redirects |
+| `apps/orbd/infrastructure/llm` | Republic `ChatModel` for every profile (chat, streaming, tool calls). The hand-written `openai`, `anthropic`, `gemini`, and `internal/wire` adapters were deleted once this adapter passed their tests |
 | `apps/orbd/infrastructure/keychain` | Login-keychain passwords. Replaces `apps/desktop/infrastructure/keychain` |
 | `apps/orbd/infrastructure/llm` | Registry factories. Replaces `apps/desktop/infrastructure/brain` |
 
@@ -33,7 +30,7 @@ Adapters store opaque assistant-turn state there and replay it on the next reque
 
 **Context — Qwen-Live-Harness `src/memory/tools.ts` and `src/orchestrator/live-session.ts`.** Memory and observations are data in the user snapshot, not instructions. Memory is one `Retrieve` on the objective (standing preferences plus ranked facts). A retrieval error is logged and omitted; the objective still runs. Perception text is capped. The snapshot also lists mounted agents, the owner's project sessions (not coordinator or other owners' sessions), and the owner's recent task receipts. The system prompt tells the model to answer from what it has, to avoid relaying the snapshot wholesale, and to treat tool-call text as private planning. Only the final tool-free message becomes `task.Result`.
 
-**Models.** The Phase 1 brain SSE decoder is replaced by the OpenAI adapter's indexed tool-call assembler. `ProviderState` is how a tool round-trip keeps thinking signatures, which Claude and Gemini reject the follow-up without. Keys are read at request time from `Profile.KeyRef`. `brain/deepseek-shared` reads the existing DeepSeek item and never writes it. Empty `KeyRef` is allowed for a local server. Secrets are not logged. Redirects are refused so a key cannot follow to another host.
+**Models.** Chat, streaming, and tool calls go through Republic `ChatModel`. The adapter still reassembles indexed tool calls and replays `ProviderState` (thinking signatures Claude and Gemini reject a follow-up without). Keys are read at request time from `Profile.KeyRef` (`brain/<provider>` on service `si.astrafoundry.orb`) and passed as `ProviderConfig.APIKey`; Republic environment variables are not read. A profile that still says `brain/deepseek-shared` is rewritten to `brain/deepseek` on startup; `Lookup` does not read the old shared service. Empty `KeyRef` is allowed for a local server. Secrets are not logged. Redirects are refused so a key cannot follow to another host.
 
 The planning cap is eight dispatch rounds, then one synthesis round with tools removed. A tool call on that round fails the task. Eight is the batch cap for one turn as well.
 

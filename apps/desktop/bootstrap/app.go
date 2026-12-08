@@ -49,10 +49,12 @@ type App struct {
 	onb         *mygo.Window
 	onbWatched  bool
 	tray        *mygo.Tray
-	hud         *mygo.Window
-	hudAt       time.Time
-	ui          *uiapp.App
-	stop        func()
+	// guide is the System Settings guide while one is open.
+	guide *guideSession
+	hud   *mygo.Window
+	hudAt time.Time
+	ui    *uiapp.App
+	stop  func()
 	// stopSurfaces ends the watch on goals and posts.
 	stopSurfaces func()
 }
@@ -85,6 +87,7 @@ func New(opts Options) (*App, error) {
 func (a *App) Run() error {
 	typography.Register()
 	a.mountFeed()
+	a.mountGuide()
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.WhenReady(func() {
 		a.startSurfaces()

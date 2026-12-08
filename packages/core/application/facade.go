@@ -64,11 +64,38 @@ type Orb interface {
 	ScanBorrowables()
 	// Borrow registers the given borrowables for Orb.
 	Borrow(ids []string) error
+	// RemoveConnector drops an MCP server from Orb's config and deletes its
+	// keychain secrets.
+	RemoveConnector(id domain.ConnectorID) error
 
 	// UpdateSettings applies a change to the settings and persists them.
 	UpdateSettings(change func(*Settings)) error
 	// CompleteOnboarding records that first-run setup is done; Orb greets the user.
 	CompleteOnboarding()
+	// SetPage tells Orb what the user has open and what it may do there
+	// (ADR 013); the window calls it whenever the page changes. The tools
+	// run in the window, through the host action "page.tool".
+	SetPage(page domain.Page)
+
+	// ConnectBrain checks a language model provider with the user's key
+	// and, when it answers, stores the key in the Keychain and thinks with
+	// it. The key never enters State. The error is short and user-facing.
+	ConnectBrain(req BrainConnect) error
+	// UseBrainSource thinks with a source from State.BrainSources: a saved
+	// one, or one reused from Arion (its key is copied into Orb's Keychain).
+	UseBrainSource(id string) error
+	// SetBrainModel switches a connected source to another of its listed
+	// models.
+	SetBrainModel(sourceID, model string) error
+	// PreviewVoice speaks a short sample in voice, without changing settings.
+	PreviewVoice(voice string)
+
+	// InstallSpeechModel installs Orb's speech recognition model in the
+	// background, or retries a failed install: it reuses Arion's verified
+	// copy when Arion is on this Mac, else downloads it. State.SpeechModel
+	// reports progress. It does nothing once the model is ready.
+	InstallSpeechModel()
+
 	// RequestMicrophone asks the OS for microphone permission.
 	RequestMicrophone(ctx context.Context) error
 }

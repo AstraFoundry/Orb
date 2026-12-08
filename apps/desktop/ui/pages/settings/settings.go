@@ -9,6 +9,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/entities/agent"
+	"orb.local/desktop/ui/features/brain"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -20,8 +21,8 @@ import (
 type State struct {
 	workspace string
 	editing   bool
-	brainSel  kit.SelectState
-	libSel    kit.SelectState
+	brain     brain.State
+	voiceSel  kit.SelectState
 	proSel    kit.SelectState
 	rtSel     kit.SelectState
 	visSel    kit.SelectState
@@ -98,23 +99,6 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 					set(func(x *application.Settings) { x.Realtime = v })
 				}
 			})
-			if profiles := store.State.BrainProfiles; len(profiles) > 0 {
-				kit.Row(c).Children(func() {
-					label(c, t, cat.Text(copy.SettingsBrain))
-					chosen := s.BrainProfile
-					if chosen == "" {
-						chosen = profiles[0]
-					}
-					var opts []kit.Option
-					for _, p := range profiles {
-						m, _ := icons.Model(p)
-						opts = append(opts, kit.Option{Value: p, Label: p, Mark: m})
-					}
-					if kit.Select(c, t, &st.brainSel, &chosen, opts).Label(cat.Text(copy.SettingsBrain)).Changed() {
-						set(func(x *application.Settings) { x.BrainProfile = chosen })
-					}
-				})
-			}
 			kit.Row(c).Children(func() {
 				hint := cat.Text(copy.VisualOnDemandD)
 				if s.Visual == "live" {
@@ -134,23 +118,34 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 					set(func(x *application.Settings) { x.Visual = v })
 				}
 			})
-			if libs := store.State.Libraries; len(libs) > 1 {
-				kit.Row(c).Children(func() {
-					label(c, t, cat.Text(copy.SettingsLibrary))
-					chosen := s.MemoryLibrary
-					if chosen == "" {
-						chosen = libs[0]
-					}
-					var opts []kit.Option
-					for _, l := range libs {
-						opts = append(opts, kit.Option{Value: l, Label: l, Mark: icons.Mark{SVG: icons.Bookmark}})
-					}
-					if kit.Select(c, t, &st.libSel, &chosen, opts).Label(cat.Text(copy.SettingsLibrary)).Changed() {
-						set(func(x *application.Settings) { x.MemoryLibrary = chosen })
-					}
-				})
-			}
 		})
+
+		// The model Orb thinks with, and its voice, as onboarding sets them.
+		kit.Group(c, t, cat.Text(copy.SettingsBrain), func() {
+			brain.Render(c, t, store, &st.brain)
+		})
+		if voices := store.State.Voices; len(voices) > 0 {
+			kit.Group(c, t, cat.Text(copy.SettingsVoice), func() {
+				kit.Rows(c, t, func() {
+					kit.Row(c).Children(func() {
+						label(c, t, cat.Text(copy.SettingsVoice))
+						v := s.Voice
+						var opts []kit.Option
+						for _, o := range voices {
+							opts = append(opts, kit.Option{Value: o.ID, Label: o.Name, Mark: icons.Mark{SVG: icons.AudioLines}})
+						}
+						if v == "" {
+							v = voices[0].ID
+						}
+						if kit.Select(c, t, &st.voiceSel, &v, opts).Label(cat.Text(copy.SettingsVoice)).Changed() {
+							set(func(x *application.Settings) { x.Voice = v })
+							store.Orb.PreviewVoice(v)
+						}
+						kit.Ghost(c, t, icons.AudioLines, cat.Text(copy.VoicePlay)).OnClick(func() { store.Orb.PreviewVoice(v) })
+					})
+				})
+			})
+		}
 
 		kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
 			kit.Rows(c, t, func() {

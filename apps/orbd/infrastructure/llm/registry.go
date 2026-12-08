@@ -1,19 +1,23 @@
 // Package llm assembles the daemon's model registry from configured profiles.
-// Each adapter owns its wire protocol, and secrets are read on demand.
+// Every profile speaks through Republic. Secrets are read on demand from the
+// keychain reference on the profile, never from the environment.
+//
+// The hand-written Chat Completions, Messages, and Gemini adapters were
+// removed once this Republic adapter passed their httptest round-trips.
 package llm
 
 import (
+	"context"
 	"net/http"
 
 	core "orb.local/core/llm"
 	"orb.local/orbd/infrastructure/keychain"
-	"orb.local/orbd/infrastructure/llm/anthropic"
-	"orb.local/orbd/infrastructure/llm/gemini"
-	"orb.local/orbd/infrastructure/llm/internal/wire"
-	"orb.local/orbd/infrastructure/llm/openai"
 )
 
-type Secrets = wire.Secrets
+// Secrets reads a key for a keychain reference. The key is not logged.
+type Secrets interface {
+	Lookup(context.Context, string) (string, error)
+}
 
 // NewRegistry builds the models selected by the daemon's profile configuration.
 // A nil secret store uses the login keychain. Empty KeyRef allows local models
@@ -22,9 +26,10 @@ func NewRegistry(profiles []core.Profile, secrets Secrets, client *http.Client) 
 	if secrets == nil {
 		secrets = &keychain.Store{}
 	}
+	factory := func(p core.Profile) (core.Model, error) { return newModel(p, client, secrets) }
 	return core.NewRegistry(profiles, map[core.Kind]core.Factory{
-		core.OpenAICompatible: func(p core.Profile) (core.Model, error) { return openai.New(p, client, secrets) },
-		core.Anthropic:        func(p core.Profile) (core.Model, error) { return anthropic.New(p, client, secrets) },
-		core.Gemini:           func(p core.Profile) (core.Model, error) { return gemini.New(p, client, secrets) },
+		core.OpenAICompatible: factory,
+		core.Anthropic:        factory,
+		core.Gemini:           factory,
 	})
 }

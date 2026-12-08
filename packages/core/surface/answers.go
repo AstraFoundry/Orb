@@ -56,6 +56,32 @@ func (answers Answers) Settle(askID, note string, now time.Time) (AskAnswer, err
 	return answer, nil
 }
 
+// RecordSettled marks an ask answered, including when the choice was made
+// outside the surface. An empty value means it was dismissed. Repeating a
+// settlement keeps the stored choice; a later call may fill in an empty value.
+func (answers Answers) RecordSettled(askID, value, note string, now time.Time) (AskAnswer, error) {
+	if strings.TrimSpace(askID) == "" {
+		return AskAnswer{}, fmt.Errorf("%w: missing ask", ErrInvalid)
+	}
+	if strings.TrimSpace(note) == "" {
+		return AskAnswer{}, fmt.Errorf("%w: include a settlement note", ErrInvalid)
+	}
+	current := answers[askID]
+	if current.Status == AnswerSettled {
+		if current.Value == "" && value != "" {
+			current.Value, current.Note, current.UpdatedAt = value, note, now.UTC()
+			answers[askID] = current
+		}
+		return answers[askID], nil
+	}
+	if value == "" {
+		value = current.Value
+	}
+	answer := AskAnswer{AskID: askID, Value: value, Status: AnswerSettled, Note: note, UpdatedAt: now.UTC()}
+	answers[askID] = answer
+	return answer, nil
+}
+
 func (doc Document) AskOption(askID, value string) (Block, bool) {
 	if ask, ok := doc.Block(askID); ok && ask.Tag == "ask" {
 		for _, child := range ask.Children {

@@ -102,6 +102,37 @@ func (c *Client) Borrow(ids []string) error {
 	return c.call(context.Background(), "borrow", protocol.Args{IDs: ids}, nil)
 }
 
+// ConnectBrain sends the user's provider and key to the daemon, which keeps
+// the key in the Keychain; it waits for the check.
+func (c *Client) ConnectBrain(req application.BrainConnect) error {
+	return c.call(context.Background(), "connectBrain", protocol.Args{Brain: &req}, nil)
+}
+
+// UseBrainSource switches the language model.
+func (c *Client) UseBrainSource(id string) error {
+	return c.call(context.Background(), "useBrainSource", protocol.Args{ID: id}, nil)
+}
+
+// SetBrainModel switches a source's model.
+func (c *Client) SetBrainModel(sourceID, model string) error {
+	return c.call(context.Background(), "setBrainModel", protocol.Args{ID: sourceID, Text: model}, nil)
+}
+
+// PreviewVoice asks the daemon to speak a sample.
+func (c *Client) PreviewVoice(voice string) { go c.notify("previewVoice", protocol.Args{Text: voice}) }
+
+// InstallSpeechModel asks the daemon to install the speech model.
+func (c *Client) InstallSpeechModel() { go c.notify("installSpeechModel", protocol.Args{}) }
+
+// SetPage tells the daemon what the window shows; it does not wait.
+func (c *Client) SetPage(page domain.Page) {
+	go c.notify("setPage", protocol.Args{Page: &page})
+}
+
+func (c *Client) RemoveConnector(id domain.ConnectorID) error {
+	return c.call(context.Background(), "removeConnector", protocol.Args{ID: string(id)}, nil)
+}
+
 func (c *Client) UpdateSettings(change func(*application.Settings)) error {
 	if change == nil {
 		return nil

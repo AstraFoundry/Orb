@@ -102,12 +102,3 @@ func TestTurnAbandonedAndBlip(t *testing.T) {
 		t.Fatalf("blip state was kept: %+v", st)
 	}
 }
-
-func hasKind(ev []application.HearingEvent, k application.HearingEventKind) bool {
-	for _, e := range ev {
-		if e.Kind == k {
-			return true
-		}
-	}
-	return false
-}

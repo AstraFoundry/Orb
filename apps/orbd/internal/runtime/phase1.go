@@ -8,34 +8,56 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 
 	"orb.local/core/application"
+	"orb.local/core/domain"
 	"orb.local/desktop/infrastructure/acp"
 	"orb.local/orbd/infrastructure/borrow"
+	"orb.local/orbd/infrastructure/hearing"
 	"orb.local/orbd/infrastructure/keychain"
+	"orb.local/orbd/infrastructure/mcpicon"
 	"orb.local/orbd/infrastructure/skills"
+	"orb.local/orbd/infrastructure/speechmodel"
 )
 
 // openLegacy keeps direct-session controls, persisted UI settings, and skills
 // available while their command routes are being migrated.
-func openLegacy(ctx context.Context, dir string, log *slog.Logger, notify application.Notifier, st application.Store, keys *keychain.Store) (application.Orb, func(), error) {
+func openLegacy(ctx context.Context, dir string, log *slog.Logger, notify application.Notifier, st application.Store, keys *keychain.Store, speech *speechmodel.Store, ear *hearing.Ear, brains application.Brains, voices application.Voices) (*application.App, *borrow.Scanner, func(), error) {
 	agents := acp.New()
+	scanner := &borrow.Scanner{
+		DataDir: dir,
+		Keys:    keys,
+		Icons: &mcpicon.Loader{
+			Dir:      filepath.Join(dir, "connector-icons"),
+			Log:      log,
+			Registry: mcpicon.NewRegistry(),
+		},
+	}
 	deps := application.Deps{
 		Agents:           agents,
 		Store:            st,
 		Skills:           &skills.Service{DataDir: dir, Author: authorWithAgent(log)},
-		Borrowing:        &borrow.Scanner{DataDir: dir, Keys: keys},
+		Borrowing:        scanner,
+		Hearing:          ear,
+		SpeechModels:     speech,
+		Brains:           brains,
+		Voices:           voices,
 		Notifier:         notify,
 		Logger:           log,
 		ExternalTriggers: true,
 		SkipAgentProbe:   true,
 	}
 	app := application.New(deps)
+	if speech != nil {
+		speech.Publish = func(m domain.SpeechModel) { app.SetSpeechModel(m) }
+		app.SetSpeechModel(speech.Detect(ctx))
+	}
 	if err := app.Start(ctx); err != nil {
 		agents.Shutdown()
-		return nil, nil, fmt.Errorf("start engine: %w", err)
+		return nil, nil, nil, fmt.Errorf("start engine: %w", err)
 	}
-	return app, agents.Shutdown, nil
+	return app, scanner, agents.Shutdown, nil
 }
 
 // authorWithAgent writes a skill by handing its instructions to a mounted

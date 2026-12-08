@@ -12,6 +12,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/llm"
 	"orb.local/core/realtime"
+	"orb.local/orbd/infrastructure/hearing"
 	"orb.local/orbd/infrastructure/keychain"
 	"orb.local/orbd/infrastructure/realtime/cascade"
 	"orb.local/orbd/infrastructure/realtime/dashscope"
@@ -71,8 +72,14 @@ var nativeProviders = []nativeSpec{
 // Native providers win when configured. An explicit provider with no key, an
 // unknown name, and an empty selection with no configured native provider all
 // return cascade. cleanup releases provider resources; native providers hold
-// none until Open, and cascade.Provider.Close releases on-device speech.
+// none until Open. Cascade shares the daemon's hearing ear when SelectWith
+// is given one, and otherwise owns the ear it creates.
 func Select(ctx context.Context, settings application.Settings, fallbackModel llm.Model, keys SecretLookup, log *slog.Logger) (realtime.Provider, string, func()) {
+	return SelectWith(ctx, settings, fallbackModel, keys, log, nil)
+}
+
+// SelectWith is Select with the daemon's shared hearing ear.
+func SelectWith(ctx context.Context, settings application.Settings, fallbackModel llm.Model, keys SecretLookup, log *slog.Logger, ear *hearing.Ear) (realtime.Provider, string, func()) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -82,9 +89,9 @@ func Select(ctx context.Context, settings application.Settings, fallbackModel ll
 		if provider, id, ok := firstConfigured(ctx, settings, keys); ok {
 			return provider, id, func() {}
 		}
-		return cascadeProvider(fallbackModel)
+		return cascadeProvider(fallbackModel, ear)
 	case "cascade":
-		return cascadeProvider(fallbackModel)
+		return cascadeProvider(fallbackModel, ear)
 	default:
 		spec, known := findNative(choice)
 		if known {
@@ -93,7 +100,7 @@ func Select(ctx context.Context, settings application.Settings, fallbackModel ll
 			}
 		}
 		warnFallback(log, choice)
-		return cascadeProvider(fallbackModel)
+		return cascadeProvider(fallbackModel, ear)
 	}
 }
 
@@ -137,7 +144,11 @@ func lookupSecret(ctx context.Context, keys SecretLookup, ref, env string) strin
 	return strings.TrimSpace(os.Getenv(env))
 }
 
-func cascadeProvider(model llm.Model) (realtime.Provider, string, func()) {
+func cascadeProvider(model llm.Model, ear *hearing.Ear) (realtime.Provider, string, func()) {
+	if ear != nil {
+		provider := cascade.NewShared(model, ear)
+		return provider, provider.ID(), provider.Close
+	}
 	provider := cascade.New(model)
 	return provider, provider.ID(), provider.Close
 }

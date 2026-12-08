@@ -17,7 +17,7 @@ func New() *Speaker { return &Speaker{} }
 
 // Check reports that synthesis is unavailable.
 func (s *Speaker) Check() application.Dependency {
-	return application.Dependency{State: application.Unavailable, Detail: "No speech model is installed.", Progress: -1}
+	return application.Dependency{State: application.NotReady, Progress: -1}
 }
 
 // Speak reports that synthesis is macOS-only in this build.

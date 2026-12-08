@@ -43,6 +43,8 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 					return nil, err
 				}
 				return protocol.ScreenSnapshot{Image: data}, nil
+			case protocol.ActionPageTool:
+				return notify.app.runPageTool(action.Args)
 			case "notification.show":
 				var item domain.FeedItem
 				if err := json.Unmarshal(action.Args, &item); err != nil {

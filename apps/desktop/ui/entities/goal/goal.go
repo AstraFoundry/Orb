@@ -152,8 +152,10 @@ func Progress(cat copy.Catalog, g runtime.GoalSummary) string {
 	return cat.Format(copy.GoalProgress, g.Done(), len(g.Tasks))
 }
 
-// Now is one line on what matters in a goal right now: the branch that most
-// needs the user, with what it is doing; or how far the goal has come.
+// Now is one line on what matters in a goal right now: the branch that
+// needs the user, failed or runs, with what it is doing; "" when nothing
+// does. It never repeats the goal's status or progress, which show beside
+// it.
 func Now(cat copy.Catalog, g runtime.GoalSummary) string {
 	lead, ok := g.Lead()
 	if !ok {
@@ -162,13 +164,21 @@ func Now(cat copy.Catalog, g runtime.GoalSummary) string {
 		}
 		return ""
 	}
-	if runtime.TaskAttention(lead.Status) <= 1 {
-		return cat.Text(TaskWord(lead.Status)) + " · " + lead.Title
+	if runtime.TaskAttention(lead.Status) > 2 {
+		return ""
 	}
-	return Progress(cat, g)
+	if lead.Activity != "" {
+		return lead.Title + " · " + lead.Activity
+	}
+	return lead.Title
 }
 
-// Path is where a goal opens: its page in the feed, with the branches.
+// Path is where a goal opens: its page among the goals.
 func Path(g runtime.GoalSummary) string {
-	return "/feed/goal/" + string(g.ID)
+	return PathOf(g.ID)
+}
+
+// PathOf is where the goal id opens.
+func PathOf(id domain.GoalID) string {
+	return "/goals/" + string(id)
 }

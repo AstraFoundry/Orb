@@ -24,7 +24,7 @@ func previewStore(t *testing.T) *runtime.Store {
 
 func TestFeedOf(t *testing.T) {
 	f := FeedOf(previewStore(t))
-	if len(f.Posts) != 5 || len(f.Goals) == 0 {
+	if len(f.Posts) != 6 || len(f.Goals) == 0 {
 		t.Fatalf("posts %d goals %d", len(f.Posts), len(f.Goals))
 	}
 	lead := f.Posts[0]

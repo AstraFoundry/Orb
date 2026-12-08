@@ -66,7 +66,7 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 			if b.Pressed() {
 				b.Scale(0.94, 0.94)
 			}
-			b.Transition(ui.ElementTransition{Animation: &theme.Appear, Enter: &ui.Motion{Scale: 0.6, Opacity: 0}, Exit: &ui.Motion{Scale: 0.6, Opacity: 0}})
+			b.Transition(ui.ElementTransition{Animation: &theme.Fade, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}})
 			b.Children(func() { ui.Icon(c, icons.ArrowUp).Size(18, 18) })
 		}
 	})

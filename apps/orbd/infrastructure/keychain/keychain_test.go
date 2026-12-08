@@ -56,7 +56,24 @@ func TestWriteUsesOrbService(t *testing.T) {
 	}
 }
 
-func TestLookupRoutesProfileRefs(t *testing.T) {
+func TestDeleteUsesOrbService(t *testing.T) {
+	var got []string
+	s := &Store{Run: func(ctx context.Context, name string, args ...string) (string, string, error) {
+		got = append([]string(nil), args...)
+		return "", "The specified item could not be found in the keychain.", errors.New("exit status 44")
+	}}
+	if err := s.Delete(context.Background(), "mcp/context7/API_KEY"); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(got, "\x00")
+	for _, part := range []string{"delete-generic-password", "-s", Service, "-a", "mcp/context7/API_KEY"} {
+		if !strings.Contains(joined, part) {
+			t.Fatalf("args missing %q: %q", part, got)
+		}
+	}
+}
+
+func TestLookupUsesOrbService(t *testing.T) {
 	var services []string
 	s := &Store{Run: func(ctx context.Context, name string, args ...string) (string, string, error) {
 		for i := 0; i < len(args)-1; i++ {
@@ -66,14 +83,55 @@ func TestLookupRoutesProfileRefs(t *testing.T) {
 		}
 		return "secret\n", "", nil
 	}}
-	for _, ref := range []string{DeepSeekKeyRef, OpenAIAccount} {
+	for _, ref := range []string{"brain/deepseek", OpenAIAccount} {
 		value, err := s.Lookup(context.Background(), ref)
 		if err != nil || value != "secret" {
 			t.Fatalf("lookup %s: %q %v", ref, value, err)
 		}
 	}
-	if len(services) != 2 || services[0] != DeepSeekService || services[1] != Service {
+	if len(services) != 2 || services[0] != Service || services[1] != Service {
 		t.Fatalf("services = %q", services)
+	}
+}
+
+func TestReadServiceOmitsAccount(t *testing.T) {
+	var got []string
+	s := &Store{Run: func(ctx context.Context, name string, args ...string) (string, string, error) {
+		got = append([]string(nil), args...)
+		return "migrated-key\n", "", nil
+	}}
+	value, err := s.ReadService(context.Background(), DeepSeekService)
+	if err != nil || value != "migrated-key" {
+		t.Fatalf("read service: %q %v", value, err)
+	}
+	joined := strings.Join(got, " ")
+	if !strings.Contains(joined, "find-generic-password -s "+DeepSeekService+" -w") {
+		t.Fatalf("args = %q", got)
+	}
+	if strings.Contains(joined, " -a ") {
+		t.Fatalf("service read pinned an account: %q", got)
+	}
+}
+
+func TestExistsAndAttributesOmitPassword(t *testing.T) {
+	var calls [][]string
+	s := &Store{Run: func(ctx context.Context, name string, args ...string) (string, string, error) {
+		calls = append(calls, append([]string(nil), args...))
+		return "attributes:\n    \"acct\"<blob>=\"cloud-polish\"\n", "", nil
+	}}
+	ok, err := s.Exists(context.Background(), "Arion", "cloud-polish/deepseek")
+	if err != nil || !ok {
+		t.Fatalf("exists: %v %v", ok, err)
+	}
+	dump, err := s.Attributes(context.Background(), "Arion", "cloud-polish")
+	if err != nil || !strings.Contains(dump, "cloud-polish") {
+		t.Fatalf("attributes: %q %v", dump, err)
+	}
+	for _, args := range calls {
+		joined := strings.Join(args, " ")
+		if strings.Contains(joined, " -w") || strings.Contains(joined, " -g") {
+			t.Fatalf("password flag in %q", args)
+		}
 	}
 }
 

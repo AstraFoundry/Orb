@@ -99,6 +99,7 @@ type voiceRun struct {
 	playing  bool
 	playDone chan playbackResult
 	dialogue []llm.Message
+	cascade  bool
 }
 
 func (c *voiceRun) Close() error {
@@ -129,6 +130,7 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 		if call == nil {
 			return
 		}
+		e.setLive(nil)
 		call.cancel()
 		if call.audio {
 			_ = e.audio.Stop()
@@ -154,6 +156,10 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 			e.setVoice(domain.VoiceOff, "", "Orb could not open the voice session.")
 			return false
 		}
+		e.setLive(call)
+		if !call.cascade {
+			e.injectPage(call, true)
+		}
 		events, playback = call.Events(), call.playDone
 		if audio {
 			e.setVoice(domain.VoiceListening, "", "")
@@ -173,6 +179,9 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 			}
 		case text := <-e.input:
 			if open(e.wantMic()) {
+				if !call.cascade {
+					e.injectPage(call, true)
+				}
 				err := call.SendText(text)
 				if errors.Is(err, realtime.ErrInputBusy) {
 					_ = call.Interrupt()
@@ -220,10 +229,13 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 	ctx, cancel := context.WithCancel(e.ctx)
 	// Optional tools stay out of the fixed voice prompt (qwen-audio-agent deep-dive §3).
 	quietFrom, quietUntil := settings.QuietFrom, settings.QuietUntil
+	tools := e.optionalVoiceTools(host, model, settings)
+	_, page := tools[toolLookAtPage]
 	opts := realtime.RuntimeOptions{
 		Owner:         owner,
 		Cwd:           settings.Workspace,
-		OptionalTools: e.optionalVoiceTools(host, model, settings),
+		OptionalTools: tools,
+		Profile:       voiceProfile(e.Orb.Snapshot(), page),
 		Arbitration:   realtime.DefaultArbitrationPolicy(),
 		QuietHours:    inQuietHours(quietFrom, quietUntil, time.Now()),
 		ShouldYield: func() bool {
@@ -236,7 +248,8 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		},
 	}
 	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice}
-	provider, id, cleanup := factory.Select(ctx, settings, model, &keychain.Store{}, e.log)
+	provider, id, cleanup := factory.SelectWith(ctx, settings, model, &keychain.Store{}, e.log, e.ear)
+	e.bindPage(provider)
 	r, err := openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
 	if err != nil && id != "cascade" {
 		if e.log != nil {
@@ -245,7 +258,8 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		if cleanup != nil {
 			cleanup()
 		}
-		fallback := cascade.New(model)
+		fallback := cascade.NewShared(model, e.ear)
+		e.bindPage(fallback)
 		provider, cleanup = fallback, fallback.Close
 		r, err = openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
 	}
@@ -256,7 +270,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		cancel()
 		return nil, fmt.Errorf("open voice session: %w", err)
 	}
-	call := &voiceRun{Runtime: r, ctx: ctx, cancel: cancel, cleanup: cleanup, audio: audio, playDone: make(chan playbackResult, 2)}
+	call := &voiceRun{Runtime: r, ctx: ctx, cancel: cancel, cleanup: cleanup, audio: audio, playDone: make(chan playbackResult, 2), cascade: provider.ID() == "cascade"}
 	if audio {
 		err := e.audio.Start(ctx, func(pcm []float32) {
 			_ = r.SendAudio(protocol.PCMFrame(protocol.AudioIn, pcm)[1:])
@@ -289,6 +303,20 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 			tools = map[string]realtime.ToolHandler{}
 		}
 		tools[contextindex.ToolName] = contextindex.RecallTool(e.store.ContextIndex())
+	}
+	if host != nil {
+		if tools == nil {
+			tools = map[string]realtime.ToolHandler{}
+		}
+		if e.pages == nil {
+			e.pages = newPageTools()
+		}
+		if e.pages.apply == nil {
+			e.pages.apply = e.SetPage
+		}
+		for name, handler := range e.pages.handlers(host) {
+			tools[name] = handler
+		}
 	}
 	return tools
 }
@@ -338,6 +366,9 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 			e.idle(call)
 		}
 	case realtime.TranscriptFinal:
+		if call != nil && !call.cascade {
+			e.injectPage(call, true)
+		}
 		e.userTurn(call, event.Text, false)
 	case realtime.ResponseStarted:
 		e.beginResponse(call, event)
@@ -532,4 +563,25 @@ func parseHM(s string) (int, bool) {
 		return 0, false
 	}
 	return h*60 + m, true
+}
+
+// voiceProfile is what the voice prompt states about this Orb: the model its
+// Main Agent runs on, the hands it may use now, and what it can see, so it
+// neither guesses nor denies them (realtime.BuildInstructions).
+func voiceProfile(st application.State, page bool) realtime.Profile {
+	p := realtime.Profile{Language: string(st.Settings.Language), Model: st.Settings.BrainModel, Screen: st.Settings.Visual, Page: page}
+	for _, a := range st.Agents {
+		if !a.Enabled {
+			continue
+		}
+		switch a.Availability {
+		// Agents still being probed count as hands: work handed off waits for
+		// one, and the prompt is fixed for the conversation.
+		case domain.AgentReady, domain.AgentProbing, domain.AgentUnknown, "":
+			p.Hands = append(p.Hands, a.Name)
+		case domain.AgentNeedsAuth:
+			p.SigningIn = append(p.SigningIn, a.Name)
+		}
+	}
+	return p
 }

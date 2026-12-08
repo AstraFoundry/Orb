@@ -1,0 +1,98 @@
+package app
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"orb.local/core/application"
+	"orb.local/core/domain"
+	"orb.local/desktop/ui/pages/plugins"
+)
+
+// TestPageTools drives the window as Orb would through its page tools
+// (ADR 013): what each page tells, and its tools carried out.
+func TestPageTools(t *testing.T) {
+	a, orb := newApp(application.English, "/feed/p-upload-race")
+	tt := ui.NewTester(a.View, 1280, 800)
+	frame := func() {
+		tt.Advance(time.Second)
+		tt.Frame()
+	}
+	run := func(name, args string) domain.PageToolResult {
+		t.Helper()
+		page := a.Store.Page()
+		res := a.Store.RunPageTool(domain.PageToolCall{Name: name, Args: json.RawMessage(args), Version: page.Version})
+		frame()
+		return res
+	}
+	tool := func(name string) (domain.PageTool, bool) {
+		for _, x := range a.Store.Page().Tools {
+			if x.Name == name {
+				return x, true
+			}
+		}
+		return domain.PageTool{}, false
+	}
+	frame()
+
+	// The Feed tells the open post with its ask, and Orb told the daemon.
+	page := a.Store.Page()
+	if page.Path != "/feed/p-upload-race" || !strings.Contains(string(page.Context), `"ask":"run-tests"`) {
+		t.Fatalf("feed page: %s %s", page.Path, page.Context)
+	}
+	if orb.Snapshot().Page.Version != page.Version {
+		t.Fatalf("the daemon has page %d, the window %d", orb.Snapshot().Page.Version, page.Version)
+	}
+	for _, name := range []string{"open", "filter", "answer_ask", "reply", "pin", "go_to"} {
+		if _, ok := tool(name); !ok {
+			t.Errorf("feed lacks %s", name)
+		}
+	}
+	if x, _ := tool("answer_ask"); x.Risk != domain.PageWrite {
+		t.Errorf("answer_ask risk %s", x.Risk)
+	}
+
+	// A call against an older page is refused.
+	if res := a.Store.RunPageTool(domain.PageToolCall{Name: "go_to", Args: json.RawMessage(`{"section":"home"}`), Version: page.Version + 5}); res.OK {
+		t.Fatal("a stale call ran")
+	}
+
+	// Answering the ask works as the tap does.
+	if res := run("answer_ask", `{"ask":"run-tests","option":"allow"}`); !res.OK {
+		t.Fatalf("answer_ask: %+v", res)
+	}
+	// The test store applies nothing on the main thread, so read the surface.
+	if d, _ := orb.Surfaces().GetDetail("post", "p-upload-race"); d.Answers["run-tests"].Value != "allow" {
+		t.Fatalf("answer not saved: %+v", d.Answers)
+	}
+
+	// Moving about: a goal, then Plugins and its tabs.
+	if res := run("go_to", `{"section":"goals"}`); !res.OK || a.Router.Path() != "/goals" {
+		t.Fatalf("go_to goals: %+v %s", res, a.Router.Path())
+	}
+	frame()
+	if res := run("open", `{"id":"g-dark-mode"}`); !res.OK || a.Router.Path() != "/goals/g-dark-mode" {
+		t.Fatalf("open goal: %+v %s", res, a.Router.Path())
+	}
+	frame()
+	if !strings.Contains(string(a.Store.Page().Context), `"branches"`) {
+		t.Fatalf("goal page: %s", a.Store.Page().Context)
+	}
+	run("go_to", `{"section":"plugins"}`)
+	frame()
+	if res := run("switch_tab", `{"tab":"connectors"}`); !res.OK || a.plugins.Tab != plugins.TabConnectors {
+		t.Fatalf("switch_tab: %+v", res)
+	}
+	if x, _ := tool("remove_connector"); x.Risk != domain.PageDestructive {
+		t.Errorf("remove_connector risk %s", x.Risk)
+	}
+	if res := run("remove_connector", `{"name":"playwright"}`); !res.OK || len(orb.Snapshot().Connectors) != 2 {
+		t.Fatalf("remove_connector: %+v", res)
+	}
+	if res := run("nope", `{}`); res.OK || res.Error == "" {
+		t.Fatal("an unknown tool ran")
+	}
+}

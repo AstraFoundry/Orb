@@ -1,17 +1,19 @@
-// Package feed is the feed page: every post and goal in a dense list beside
-// the one being read, with its document, its decisions and the agents'
-// comments. In the window the embedded web shell (package shell) draws it;
-// without one, as in tests and snapshots, the page draws itself natively
-// from the same surfaces.
+// Package feed draws Orb's two streams, each its own page of the window: the
+// Feed, the posts Orb wrote for the user, and the Goals, the outcomes Orb
+// works toward with their branches. Each is a dense list beside the one
+// being read, with its document, its decisions and the comments. In the
+// window the embedded web shell (package shell) draws them; without one, as
+// in tests and snapshots, the page draws itself natively from the same
+// surfaces.
 package feed
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
-	"orb.local/core/surface"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/entities/post"
 	"orb.local/desktop/ui/shared/copy"
@@ -30,15 +32,31 @@ const (
 	FilterIdeas
 )
 
-// State is the page's own state, kept by the app.
+// Section is which stream a page shows.
+type Section int
+
+const (
+	// Posts is the Feed: what Orb wrote for the user.
+	Posts Section = iota
+	// Goals are the outcomes Orb works toward.
+	Goals
+)
+
+// State is a page's own state, kept by the app: one for each section.
 type State struct {
-	Filter int
-	// Mode is 0 for posts, 1 for goals.
-	Mode     int
+	// Filter narrows the Feed's posts.
+	Filter   int
 	Selected runtime.SurfaceTarget
-	Draft    string
-	// ReplyTo is the thread the draft answers; empty for a new thread.
+	// Draft is what the composer holds for the post or goal shown and the
+	// thread it answers; ReplyTo is that thread, empty for a new one.
+	Draft   string
 	ReplyTo string
+	// drafts keeps unsent drafts by place (draftKey), so each stays where
+	// it was written; draftAt is the place Draft belongs to, and replyBy
+	// the thread each post or goal was answering.
+	drafts  map[string]string
+	replyBy map[string]string
+	draftAt string
 	focus   runtime.SurfaceTarget
 	// failed is the toast a failed change leaves for the next frame.
 	failed copy.Key
@@ -47,6 +65,7 @@ type State struct {
 
 // Props wire the page to navigation and to the post or goal the route names.
 type Props struct {
+	Section  Section
 	Navigate func(path string)
 	Focus    runtime.SurfaceTarget
 }
@@ -58,7 +77,6 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 		st.focus = props.Focus
 		if props.Focus.ID != "" {
 			st.Selected = props.Focus
-			st.Mode = pick(props.Focus.Kind == surface.Goal, 1, 0)
 			st.Filter = FilterAll
 		}
 	}
@@ -70,9 +88,13 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 	top := max(bar.Height, theme.TitleBar)
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).Height(top).FillWidth().PaddingStart(theme.Gutter).PaddingEnd(theme.DockReserve).AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
-			ui.Text(c, cat.Text(copy.FeedTitle)).FontSize(theme.Heading).FontWeight(600).TextColor(t.Text)
-			if n := store.FeedBadge(); n > 0 {
-				label := cat.Format(copy.FeedBlockingN, n)
+			title, n, waiting := copy.FeedTitle, store.FeedBadge(), copy.FeedBlockingN
+			if props.Section == Goals {
+				title, n, waiting = copy.NavGoals, store.GoalsBadge(), copy.GoalsWaitingN
+			}
+			ui.Text(c, cat.Text(title)).FontSize(theme.Heading).FontWeight(600).TextColor(t.Text)
+			if n > 0 {
+				label := cat.Format(waiting, n)
 				ui.Row(c).Gap(5).AlignItems(ui.Center).Label(label).Tooltip(label).Children(func() {
 					kit.Dot(c, t.Warning, 6)
 					ui.Text(c, itoa(n)).FontSize(theme.Caption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum")
@@ -87,7 +109,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			return
 		}
 		ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
-			master(c, t, store, cat, st)
+			master(c, t, store, cat, st, props.Section)
 			ui.Box(c).Width(1).FillHeight().Background(t.Border)
 			stage(c, t, store, cat, st, props)
 		})
@@ -139,27 +161,24 @@ func posts(store *runtime.Store, filter int) []runtime.SurfaceSummary {
 	return append(kept, muted...)
 }
 
-// master is the list column: posts or goals, the filters, and the rows.
-func master(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, st *State) {
+// master is the list column: the Feed's filters and posts, or the goals.
+func master(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, st *State, section Section) {
 	ui.Column(c).Width(theme.FeedWidth).FillHeight().Background(t.Sidebar).Children(func() {
-		ui.Column(c).Padding(12, 14, 8, 14).Gap(10).Children(func() {
-			kit.Segmented(c, &st.Mode, cat.Text(copy.FeedPosts), cat.Text(copy.FeedGoals))
-			if st.Mode == 0 {
-				ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-					for i, k := range []copy.Key{copy.FeedAll, copy.FeedBlocking, copy.FeedDelivered, copy.FeedWatching, copy.FeedIdeas} {
-						filterChip(c.Key(k), t, cat.Text(k), st.Filter == i, func() { st.Filter = i })
-					}
-				})
-			}
-		})
+		if section == Posts {
+			ui.Row(c).Padding(12, 14, 8, 14).Gap(2).AlignItems(ui.Center).Children(func() {
+				for i, k := range []copy.Key{copy.FeedAll, copy.FeedBlocking, copy.FeedDelivered, copy.FeedWatching, copy.FeedIdeas} {
+					filterChip(c.Key(k), t, cat.Text(k), st.Filter == i, func() { st.Filter = i })
+				}
+			})
+		}
 		ui.Scroll(c).Grow(1).FillWidth().Dividers(1, t.Hairline).Children(func() {
-			if st.Mode == 1 {
+			if section == Goals {
 				goals := store.Goals()
 				if len(goals) == 0 {
-					kit.EmptyNote(c, t, cat.Text(copy.FeedNoneHere), "")
+					kit.EmptyNote(c, t, cat.Text(copy.GoalNone), "")
 				}
 				for _, g := range goals {
-					goalRow(c.Key(g.Key), t, store, cat, g, st)
+					goalRow(c.Key(g.Key), t, cat, g, st)
 				}
 				return
 			}
@@ -210,7 +229,7 @@ func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 	muted := d.Delivery != nil && d.Delivery.Muted
 	pinned := d.Delivery != nil && d.Delivery.Pinned
 	ink := pick(muted, t.Faint, t.Text)
-	listRow(c, t, selected, rank, func() { st.Selected, st.ReplyTo = p.SurfaceTarget, "" }, func(hovered bool) {
+	listRow(c, t, selected, rank, func() { st.Selected = p.SurfaceTarget }, func(hovered bool) {
 		kind, icon := post.Kind(p.PostKind)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
 			ui.Icon(c, icon).Size(12, 12).TextColor(t.Muted)
@@ -227,6 +246,7 @@ func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 			ui.Text(c, why).FontSize(theme.Caption + 0.5).TextColor(pick(muted, t.Faint, t.Muted)).SingleLine().Ellipsis("…")
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Height(20).Children(func() {
+			draftMark(c, t, cat, st, p.SurfaceTarget)
 			if g, ok := store.Goal(p.GoalID); ok && p.GoalID != "" {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, icons.Target).Size(11, 11).TextColor(t.Faint)
@@ -252,11 +272,20 @@ func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 	})
 }
 
-func goalRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, g runtime.GoalSummary, st *State) {
+// draftMark says a list row has an unsent draft.
+func draftMark(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, target runtime.SurfaceTarget) {
+	if st.hasDrafts(target) {
+		ui.Text(c, cat.Text(copy.FeedDraft)).FontSize(theme.Caption - 0.5).FontWeight(500).TextColor(t.Muted).SingleLine()
+	}
+}
+
+// goalRow is a goal in the list: its status, title, the branch that matters
+// now, and how far it has come.
+func goalRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSummary, st *State) {
 	target := runtime.GoalTarget(g.ID)
 	statusKey, statusColor := goal.Status(t, g.Status)
 	selected := st.Selected == target
-	listRow(c, t, selected, statusColor, func() { st.Selected, st.ReplyTo = target, "" }, func(bool) {
+	listRow(c, t, selected, statusColor, func() { st.Selected = target }, func(bool) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
 			goal.Mark(c, t, g)
 			ui.Text(c, cat.Text(statusKey)).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
@@ -268,6 +297,7 @@ func goalRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 			ui.Text(c, p).FontSize(theme.Caption + 0.5).TextColor(t.Muted).SingleLine().Ellipsis("…")
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Height(20).Children(func() {
+			draftMark(c, t, cat, st, target)
 			if p := goal.Progress(cat, g); p != "" {
 				ui.Text(c, p).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
 			}
@@ -279,6 +309,64 @@ func goalRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 			}
 		})
 	})
+}
+
+func targetKey(t runtime.SurfaceTarget) string { return string(t.Kind) + ":" + t.ID }
+
+func draftKey(t runtime.SurfaceTarget, thread string) string { return targetKey(t) + "|" + thread }
+
+// syncDraft keeps each draft where it was written. When the post or goal
+// shown, or the thread answered, changes, the draft so far is put away
+// under its place and the new place's draft comes back; coming back to a
+// post or goal, the composer answers the thread it answered, if a draft
+// waits there.
+func (st *State) syncDraft(target runtime.SurfaceTarget) {
+	if st.drafts == nil {
+		st.drafts, st.replyBy = map[string]string{}, map[string]string{}
+	}
+	if st.draftAt != "" && !strings.HasPrefix(st.draftAt, targetKey(target)+"|") {
+		st.stash()
+		thread := st.replyBy[targetKey(target)]
+		st.ReplyTo = pick(st.drafts[draftKey(target, thread)] != "", thread, "")
+	}
+	at := draftKey(target, st.ReplyTo)
+	if at == st.draftAt {
+		return
+	}
+	st.stash()
+	st.replyBy[targetKey(target)] = st.ReplyTo
+	st.Draft, st.draftAt = st.drafts[at], at
+}
+
+func (st *State) stash() {
+	if st.draftAt == "" {
+		return
+	}
+	if strings.TrimSpace(st.Draft) != "" {
+		st.drafts[st.draftAt] = st.Draft
+	} else {
+		delete(st.drafts, st.draftAt)
+	}
+}
+
+// drafted reports whether an unsent draft waits for the thread of target
+// ("" for a new comment) other than the one in the composer.
+func (st *State) drafted(target runtime.SurfaceTarget, thread string) bool {
+	k := draftKey(target, thread)
+	return k != st.draftAt && st.drafts[k] != ""
+}
+
+// hasDrafts reports whether anything unsent waits on target.
+func (st *State) hasDrafts(target runtime.SurfaceTarget) bool {
+	if strings.HasPrefix(st.draftAt, targetKey(target)+"|") && strings.TrimSpace(st.Draft) != "" {
+		return true
+	}
+	for k, v := range st.drafts {
+		if v != "" && k != st.draftAt && strings.HasPrefix(k, targetKey(target)+"|") {
+			return true
+		}
+	}
+	return false
 }
 
 // do runs a change against the surfaces off the main thread, then reloads

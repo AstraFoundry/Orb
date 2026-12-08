@@ -4,10 +4,10 @@ CORE    := packages/core
 ORBD    := apps/orbd
 SNAP    ?= $(CURDIR)/.workspace/snap
 
-.PHONY: help run preview fresh build app check test vet snapshots icon models clean
+.PHONY: help run preview fresh build app check test vet snapshots icon models asr-runtime clean reset reset-data reset-models reset-secrets reset-all
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-11s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 run: ## Run Orb from source with the real core
 	cd $(DESKTOP) && go run .
@@ -47,8 +47,26 @@ snapshots: ## Render every screen to .workspace/snap
 icon: ## Render the app icon (ceramic Orb, orbit trace, two moons)
 	uv run --quiet --with numpy --with pillow --with scipy python scripts/icon/render_icon.py $(DESKTOP)/resources/icon.png
 
-models: ## Install the on-device speech models
+models: ## Install Silero and Kokoro (not the Qwen speech model)
 	./scripts/models.sh
+
+asr-runtime: ## Stage speech.cpp (needs network, cmake, and the macOS SDK)
+	./scripts/stage-asr-runtime.sh
+
+reset: ## Reset settings and onboarding; keep conversations, memory, plugins, models
+	./scripts/reset.sh config
+
+reset-data: ## Reset all Orb data except speech models (asks first; YES=1 skips)
+	./scripts/reset.sh data
+
+reset-models: ## Remove Orb's downloaded speech models; Arion's stay (asks first)
+	./scripts/reset.sh models
+
+reset-secrets: ## Remove Orb's API keys and connector secrets from Keychain (asks first)
+	./scripts/reset.sh secrets
+
+reset-all: ## Reset everything: data, models and Keychain items (asks first)
+	./scripts/reset.sh all
 
 clean: ## Remove build output
 	rm -rf $(DESKTOP)/build $(DESKTOP)/.mygo

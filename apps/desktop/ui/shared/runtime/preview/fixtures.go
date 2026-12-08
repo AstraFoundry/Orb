@@ -224,3 +224,41 @@ const postIdeaZH = `<post version="1" id="p-ci-check" topic="trigger:t-ci" kind=
 <option value="no">不用了</option>
 </ask>
 </post>`
+
+// The superagent's offer to take over another agent's setup: an ask in the
+// Feed, never a step the user has to go through (ADR 012).
+const postInheritEN = `<post version="1" id="p-inherit-claude" topic="inherit:claude" kind="idea" rank="speak">
+<headline>Bring over your Claude Code setup?</headline>
+<why>Orb can use what you already set up there.</why>
+<section title="Connectors">
+<ul><li><code>context7</code></li><li><code>deepwiki</code></li></ul>
+</section>
+<section title="Skills">
+<ul><li><code>frontend-design</code></li><li><code>gh-cli</code></li></ul>
+</section>
+<section title="Instructions">
+<ul><li><code>CLAUDE.md</code></li></ul>
+</section>
+<ask id="inherit" recommend="bring">
+<option value="bring">Bring it over</option>
+<option value="later">Not now</option>
+</ask>
+</post>`
+
+const postInheritZH = `<post version="1" id="p-inherit-claude" topic="inherit:claude" kind="idea" rank="speak">
+<headline>要把 Claude Code 的配置继承过来吗？</headline>
+<why>你在那里配好的，Orb 也可以直接用。</why>
+<section title="连接器">
+<ul><li><code>context7</code></li><li><code>deepwiki</code></li></ul>
+</section>
+<section title="技能">
+<ul><li><code>frontend-design</code></li><li><code>gh-cli</code></li></ul>
+</section>
+<section title="指令">
+<ul><li><code>CLAUDE.md</code></li></ul>
+</section>
+<ask id="inherit" recommend="bring">
+<option value="bring">继承过来</option>
+<option value="later">暂不</option>
+</ask>
+</post>`

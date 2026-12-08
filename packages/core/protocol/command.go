@@ -23,7 +23,13 @@ type Args struct {
 	IDs       []string                   `json:"ids,omitempty"`
 	Session   *application.OpenSession   `json:"session,omitempty"`
 	Settings  map[string]json.RawMessage `json:"settings,omitempty"`
+	Page      *domain.Page               `json:"page,omitempty"`
+	Brain     *application.BrainConnect  `json:"brain,omitempty"`
 }
+
+// ActionPageTool is the host action that runs a page tool in the window:
+// args domain.PageToolCall, result domain.PageToolResult (ADR 013).
+const ActionPageTool = "page.tool"
 
 // Dispatch translates an authenticated command into the unchanged UI facade.
 func Dispatch(ctx context.Context, orb application.Orb, call Call) (any, error) {
@@ -74,6 +80,29 @@ func Dispatch(ctx context.Context, orb application.Orb, call Call) (any, error) 
 		orb.ScanBorrowables()
 	case "borrow":
 		return nil, orb.Borrow(a.IDs)
+	case "connectBrain":
+		if a.Brain == nil {
+			return nil, fmt.Errorf("missing brain")
+		}
+		return nil, orb.ConnectBrain(*a.Brain)
+	case "setBrainModel":
+		return nil, orb.SetBrainModel(a.ID, a.Text)
+	case "useBrainSource":
+		return nil, orb.UseBrainSource(a.ID)
+	case "previewVoice":
+		orb.PreviewVoice(a.Text)
+		return nil, nil
+	case "installSpeechModel":
+		orb.InstallSpeechModel()
+		return nil, nil
+	case "setPage":
+		if a.Page == nil {
+			return nil, fmt.Errorf("missing page")
+		}
+		orb.SetPage(*a.Page)
+		return nil, nil
+	case "removeConnector":
+		return nil, orb.RemoveConnector(domain.ConnectorID(a.ID))
 	case "settings":
 		change, err := settingsChange(a.Settings)
 		if err != nil {

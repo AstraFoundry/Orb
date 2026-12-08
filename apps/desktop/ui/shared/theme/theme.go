@@ -191,14 +191,14 @@ func Apply(c *ui.Context) Tokens {
 // Motion curves and durations, from Sunbeam.
 var (
 	EaseOut    = ui.CubicBezier(0.22, 1, 0.36, 1)
-	EaseSpring = ui.CubicBezier(0.34, 1.4, 0.64, 1)
 	EaseInOut  = ui.CubicBezier(0.65, 0, 0.35, 1)
 	EaseDrawer = ui.CubicBezier(0.32, 0.72, 0, 1)
 
 	// Page moves a page in when the route changes.
 	Page = ui.Animation{Duration: 320 * time.Millisecond, Ease: EaseOut}
-	// Appear brings small things in: chips, cards, bubbles.
-	Appear = ui.Animation{Duration: 360 * time.Millisecond, Ease: EaseSpring}
+	// Fade is how things arrive and leave: a short fade in place, no rise,
+	// no scale, no bounce.
+	Fade = ui.Animation{Duration: 160 * time.Millisecond, Ease: EaseOut}
 	// Settle moves something already on screen to a new shape.
 	Settle = ui.Animation{Duration: 240 * time.Millisecond, Ease: EaseInOut}
 	// Quick answers input: hover and press.

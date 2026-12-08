@@ -109,7 +109,9 @@ func (c *client) RequestPermission(ctx context.Context, r sdk.RequestPermissionR
 	}
 	ev := gateway.Event{Kind: gateway.EvPermission, ToolID: string(r.ToolCall.ToolCallId)}
 	title, _ := r.ToolCall.Title.Value()
+	kind, _ := r.ToolCall.Kind.Value()
 	ev.ToolTitle = gateway.SafeDetail(title, 160)
+	ev.ToolKind = string(kind)
 	raw, _ := r.ToolCall.RawInput.Value()
 	var input map[string]json.RawMessage
 	if json.Unmarshal(raw, &input) == nil {

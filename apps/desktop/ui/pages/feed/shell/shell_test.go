@@ -2,6 +2,7 @@ package shell
 
 import (
 	"io/fs"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -59,5 +60,93 @@ func TestI18NKeysMatch(t *testing.T) {
 		if !en[k] {
 			t.Errorf("en lacks %q", k)
 		}
+	}
+}
+
+// TestMarkdownRenderer exercises render.js's markdown() with a minimal DOM shim
+// under node when node is available.
+func TestMarkdownRenderer(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	renderJS, err := fs.ReadFile(Assets, "render.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	harness := `
+const assert = require("assert");
+class Node {}
+class TextNode extends Node {
+  constructor(t) { super(); this.textContent = String(t); }
+  toHTML() { return this.textContent.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+}
+class Fragment extends Node {
+  constructor() { super(); this.children = []; }
+  append(...kids) { for (const k of kids) this.children.push(k instanceof Node ? k : new TextNode(k)); }
+  toHTML() { return this.children.map((c) => c.toHTML()).join(""); }
+}
+class Element extends Node {
+  constructor(tag) { super(); this.tag = tag; this.attrs = {}; this.dataset = {}; this.style = { setProperty: () => {} }; this.children = []; this._html = null; }
+  set className(v) { this.attrs.class = v; }
+  set textContent(v) { this.children = [new TextNode(v)]; }
+  set innerHTML(v) { this._html = v; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener() {}
+  append(...kids) { for (const k of kids) this.children.push(k instanceof Node ? k : new TextNode(k)); }
+  toHTML() {
+    const a = Object.entries(this.attrs).map(([k, v]) => " " + k + '="' + String(v).replace(/"/g, "&quot;") + '"').join("");
+    if (this.tag === "br" || this.tag === "hr") return "<" + this.tag + a + ">";
+    const inner = this._html !== null ? this._html : this.children.map((c) => c.toHTML()).join("");
+    return "<" + this.tag + a + ">" + inner + "</" + this.tag + ">";
+  }
+}
+global.Node = Node;
+global.ICONS = { code: "<svg/>", copy: "<svg/>", check: "<svg/>" };
+global.document = {
+  createElement: (tag) => new Element(tag),
+  createElementNS: (_, tag) => new Element(tag),
+  createTextNode: (t) => new TextNode(t),
+  createDocumentFragment: () => new Fragment(),
+};
+` + string(renderJS) + `
+const env = { T: (k) => k, copy: () => {} };
+const render = (s) => markdown(s, env).toHTML();
+
+// Inline formatting, @mentions, and underscore identifiers.
+assert.strictEqual(
+  render("Hi @codex, see **bold**, *em*, ~~old~~, \x60once_do\x60 and foo_bar_baz"),
+  '<p>Hi <span class="at">@codex</span>, see <strong>bold</strong>, <em>em</em>, <s>old</s>, <code>once_do</code> and foo_bar_baz</p>'
+);
+
+// Links, autolinks, and unsafe URL rejection.
+assert.strictEqual(
+  render("[docs](https://example.com/a_(b)) and https://orb.dev/x."),
+  '<p><a href="https://example.com/a_(b)">docs</a> and <a href="https://orb.dev/x">https://orb.dev/x</a>.</p>'
+);
+assert.strictEqual(
+  render("[bad](javascript:alert(1)) <script>x</script>"),
+  '<p>[bad](javascript:alert(1)) &lt;script&gt;x&lt;/script&gt;</p>'
+);
+
+// Code block with language and copy button, no @mention or HTML parsing inside.
+const codeHTML = render("~~~go\n// @codex <tag>\nfunc f() {}\n~~~");
+assert(codeHTML.includes('<span class="lang">go</span>'), codeHTML);
+assert(codeHTML.includes('<code>// @codex &lt;tag&gt;\nfunc f() {}</code>'), codeHTML);
+
+// Headings, blockquotes, lists, task lists, and GFM tables.
+assert.strictEqual(render("## Title\n\n> Quoted **note**"), '<h2>Title</h2><blockquote><p>Quoted <strong>note</strong></p></blockquote>');
+assert.strictEqual(
+  render("- [x] done\n- [ ] todo\n  - nested"),
+  '<ul><li class="task"><span class="md-check checked" aria-hidden="true"><span class="icon"><svg/></span></span>done</li><li class="task"><span class="md-check" aria-hidden="true"></span>todo<ul><li>nested</li></ul></li></ul>'
+);
+assert.strictEqual(
+  render("| Key | Val |\n| --- | ---: |\n| \x60a\x60 | 1 |"),
+  '<div class="table"><table><thead><tr><th>Key</th><th>Val</th></tr></thead><tbody><tr><td><code>a</code></td><td>1</td></tr></tbody></table></div>'
+);
+`
+	cmd := exec.Command(node, "-e", harness)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("markdown renderer test failed: %v\n%s", err, out)
 	}
 }

@@ -17,8 +17,8 @@ func TestLiveProviderToolRoundTrip(t *testing.T) {
 	}
 	keys := &keychain.Store{}
 	for _, profile := range []llm.Profile{
-		{ID: "deepseek", Kind: llm.OpenAICompatible, BaseURL: "https://api.deepseek.com", Model: "deepseek-flash", KeyRef: keychain.DeepSeekKeyRef},
-		{ID: "deepseek-thinking", Kind: llm.OpenAICompatible, BaseURL: "https://api.deepseek.com", Model: "deepseek-flash", KeyRef: keychain.DeepSeekKeyRef, Reasoning: true},
+		{ID: "deepseek", Kind: llm.OpenAICompatible, BaseURL: "https://api.deepseek.com", Model: "deepseek-flash", KeyRef: "brain/deepseek"},
+		{ID: "deepseek-thinking", Kind: llm.OpenAICompatible, BaseURL: "https://api.deepseek.com", Model: "deepseek-flash", KeyRef: "brain/deepseek", Reasoning: true},
 		{ID: "anthropic", Kind: llm.Anthropic, Model: os.Getenv("ORB_IT_ANTHROPIC_MODEL"), KeyRef: "brain/anthropic"},
 		{ID: "gemini", Kind: llm.Gemini, Model: os.Getenv("ORB_IT_GEMINI_MODEL"), KeyRef: "brain/gemini"},
 	} {

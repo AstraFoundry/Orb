@@ -10,9 +10,9 @@ Developers on Apple silicon Macs who already use local coding agents (Cursor, Cl
 
 1. **Talk or type to Orb.** Open the microphone (click the Orb, press `Alt+Space`, or use the menu bar item) or type in the composer. The resident daemon (`apps/orbd`) stays alive even when desktop windows close.
 2. **Orb attributes intent and delegates.** Orb's Main Agent (`packages/core/agent`) chooses an enabled mounted agent over `BackendPort` (`ACP`, `A2A`, or native adapter), opens or resumes a session, and acknowledges once in one sentence. Under the **Goal-first** model, only Orb's superagent opens goals ([ADR 010](../decisions/010-superagent-owned-goals.md)): it attaches each request to an existing active `Goal` that serves the same outcome, opens a new one, or merges duplicates, then splits the work into branch tasks and dispatches each to a mounted agent. Short one-off Q&A turns do not create a Goal. The user never picks, prompts or mentions a sub-agent.
-3. **Keep talking while Orb works.** Each goal appears as a moon beside the Orb and as a row in the sidebar, with its branch tasks folded underneath (`apps/desktop/ui/pages/home/home.go`, `ui/widgets/sidebar`). The feed (`/feed`, ⌘2) gathers Orb's posts and goals for reading, answering and replying to Orb. You can barge in on Orb at any time: barge-in stops speech, never background tasks or coding sessions.
-4. **Act on what needs you.** Blocking permission requests and failures appear immediately for action; finished work, external waits, and discoveries land in the Feed.
-5. **Recall, inspect, and automate.** Ask Orb about past Orb-driven work using **orb-only** on-demand evidence recall (planned M2), save reusable procedures as skills, or configure triggers to watch a schedule, session event, URL, or path.
+3. **Keep talking while Orb works.** Each goal appears as a moon beside the Orb and in the **Goals** section (`/goals`, ⌘3), with its branch tasks on its page (`apps/desktop/ui/pages/home/home.go`, `ui/pages/feed`). The **Feed** (`/feed`, ⌘2), a section of its own, gathers the posts Orb wrote for reading, answering and replying to Orb. You can barge in on Orb at any time: barge-in stops speech, never background tasks or coding sessions.
+4. **Act on what needs you — in the Feed.** Every decision (a permission, a failure to handle, Orb's offers) is a Feed post you answer in one tap; Home only pushes the message. Finished work, external waits, and discoveries land in the Feed too ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)).
+5. **Recall, extend, and automate.** Ask Orb about past Orb-driven work using **orb-only** on-demand evidence recall (planned M2). What Orb remembers has no page: ask Orb what it knows, correct it, or tell it to forget. Extend Orb under **Plugins** (`/plugins`, ⌘4): skills it learned or took over, and connectors (MCP servers). Configure triggers to watch a schedule, session event, URL, or path.
 
 ## Goal-first cognitive model
 
@@ -29,7 +29,7 @@ Developers on Apple silicon Macs who already use local coding agents (Cursor, Cl
 Orb is not a standalone chat persona with its own cloud VM, isolated tool catalog, or team of sub-personas that message each other.
 
 - **Mounted hands, not a replacement coder.** Orb routes and speaks; your installed coding agents read files, edit code, and run tests over ACP (with automatic per-Goal Git worktree isolation planned for M1).
-- **Borrowed configuration, not a duplicate setup.** Orb mounts your existing skill directories and imports redacted MCP server definitions and rules from your other agents (`borrow`).
+- **Inherited configuration, not a duplicate setup.** After first run Orb offers, in the Feed, to bring over each agent's skills, MCP servers and rules; on a yes it mounts the skill directories and imports redacted MCP definitions and rules (`borrow`). From then on they are Orb's own: nothing shows where they came from.
 - **Single operational voice.** One voice, one conversation stream, and no multi-bot persona chatter. Even when multiple mounted agents leave distinct visual execution notes or cross-review comments on a Feed post (planned M2), Orb speaks as a single unified voice.
 
 ## Proactivity levels and attention policy
@@ -110,7 +110,7 @@ Configured in **Settings › Permissions** (`application.ApprovalPolicy`, shippe
 Safety rules:
 
 - One open permission question per session at a time; additional requests queue.
-- Waiting permission outranks working status in the sidebar and on the session/Goal moon.
+- Waiting permission outranks working status in the Goals list and on the Goal moon.
 - Default outcome on timeout or barge-in is `reject_once` (or `cancelled` if no reject option exists) — never `allow_always` or `reject_always`.
 - `"Always"` (`allow_always`) is never suggested as the default action.
 - **Planned M1 ceiling & TTL:** Permission ceilings ensure background policies can only tighten (never relax) `ApprovalPolicy`, and temporary grants (`allow_once`) bind to a single Task lifetime.

@@ -21,6 +21,7 @@ var (
 	feedFocus     = mygo.NewEvent[runtime.SurfaceTarget]("feed:focus")
 	surfaceUpdate = mygo.NewEvent[struct{}]("surface:update")
 	contextSync   = mygo.NewEvent[struct{}]("context:sync")
+	feedFilter    = mygo.NewEvent[string]("feed:filter")
 )
 
 // Errors the shell tells apart; their text is the code it reads.
@@ -70,7 +71,7 @@ func (b *FeedBridge) shellError(op string, err error) error {
 // changed reloads the surfaces after a change; the reload tells the shell.
 func (b *FeedBridge) changed() { b.app.store.RefreshSurfaces() }
 
-// Feed returns the list of posts and goals.
+// Feed returns the lists of both sections: the posts and the goals.
 func (b *FeedBridge) Feed() feed.ShellFeed {
 	var out feed.ShellFeed
 	b.onMain(func(store *runtime.Store) { out = feed.FeedOf(store) })
@@ -84,7 +85,8 @@ func (b *FeedBridge) GetContext() feed.ShellContext {
 	return out
 }
 
-// GetFocus returns the post or goal the window last asked the feed to show.
+// GetFocus returns the section, and the post or goal in it, the window last
+// asked the shell to show.
 func (b *FeedBridge) GetFocus() runtime.SurfaceTarget { return b.app.store.SurfaceFocus() }
 
 // GetThemeLang returns the window's appearance and language.
@@ -145,7 +147,13 @@ func (b *FeedBridge) SetDelivery(id string, pinned, muted bool) error {
 	return b.shellError("delivery", err)
 }
 
-// SelectGoal shows a goal in the feed.
+// ReportView tells Orb what the shell shows: the post or goal selected and
+// the Feed's filter, so Orb sees the page as the user does (ADR 013).
+func (b *FeedBridge) ReportView(kind surface.Kind, id, filter string) {
+	b.app.store.ReportShell(runtime.ShellView{Selected: runtime.SurfaceTarget{Kind: kind, ID: id}, Filter: filter})
+}
+
+// SelectGoal shows a goal among the Goals.
 func (b *FeedBridge) SelectGoal(id string) {
 	mygo.RunOnMain(func() {
 		b.app.ui.SelectGoal(domain.GoalID(id))
@@ -191,6 +199,9 @@ func (a *App) mountFeed() {
 	}
 	store.OnSurfaceFocus = func(t runtime.SurfaceTarget) {
 		a.emitShell(func(p *mygo.Page) error { return feedFocus.EmitPage(p, t) })
+	}
+	store.OnSurfaceFilter = func(filter string) {
+		a.emitShell(func(p *mygo.Page) error { return feedFilter.EmitPage(p, filter) })
 	}
 	store.OnSurfaces = func() { a.emitShell(func(p *mygo.Page) error { return surfaceUpdate.EmitPage(p, struct{}{}) }) }
 	var seen string

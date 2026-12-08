@@ -47,8 +47,10 @@ type Permission struct {
 	ID     string // short, model- and card-facing
 	Title  string
 	Detail string // command, path or URL, secrets redacted
-	Agent  string // agent product name
-	At     time.Time
+	// Kind is the ACP tool kind (read, search, fetch, execute, …).
+	Kind  string
+	Agent string // agent product name
+	At    time.Time
 }
 
 // Grant is the user's answer to a permission.
@@ -103,6 +105,8 @@ type Task struct {
 type Event struct {
 	Task Task
 	Kind string // created, state, activity, permission, input, result
+	// Grant is set when this event settles a permission.
+	Grant Grant
 }
 
 // Manager is the single authority on task state.

@@ -36,6 +36,32 @@ func TestFlow(t *testing.T) {
 			if s == Microphone {
 				_ = orb.RequestMicrophone(context.Background())
 			}
+			if s == Thinking && lang == application.English {
+				// Arion's DeepSeek is offered; Use thinks with it.
+				tt.Frame()
+				if err := tt.Click(store.Copy().Text("brain.use")); err != nil {
+					t.Fatal(err)
+				}
+				for i := 0; i < 4; i++ {
+					tt.Advance(100 * time.Millisecond)
+					tt.Frame()
+				}
+				if !thinking(&runtime.Store{State: store.Orb.Snapshot()}) {
+					t.Fatalf("no model in use: %+v", store.Orb.Snapshot().BrainSources)
+				}
+				// A provider's page asks for its key.
+				p.brain.Provider = "openai"
+			}
+			if s == Hearing && lang == application.English {
+				// The download starts from the step; the preview reuses Arion's model.
+				tt.Frame()
+				if err := tt.Click(store.Copy().Format("onb.hear.download", bytesText(store.State.SpeechModel.SizeBytes))); err != nil {
+					t.Fatal(err)
+				}
+				if m := store.Orb.Snapshot().SpeechModel; m.State != "ready" || m.From != "arion" {
+					t.Fatalf("speech model after download: %+v", m)
+				}
+			}
 			for i := 0; i < 6; i++ {
 				store.Refresh()
 				tt.Advance(250 * time.Millisecond)

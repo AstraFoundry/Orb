@@ -6,7 +6,7 @@ Every package under `apps/desktop/ui` belongs to one of six FSD layers.
 
 Root of the main window (`apps/desktop/ui/app`). Owns the `ui.Router`, per-page state structs, route matching, and window-level overlays (`newtask.Render`, `sunbeam.Toasts`).
 
-- `ui/app` — routes `/`, `/feed`, `/feed/{post}`, `/feed/goal/{goal}`, `/session/{id}`, `/skills`, `/triggers`, `/memory`, `/settings`; ⌘1–⌘6 open Home, Feed, Skills, Triggers, Memory and Settings. The feed route is a router layout (`r.View`), so moving between posts keeps the page and its one web view.
+- `ui/app` — routes `/`, `/feed`, `/feed/{post}`, `/goals`, `/goals/{goal}`, `/session/{id}` (resolved to its goal), `/plugins`, `/triggers`, `/settings`; ⌘1–⌘6 open Home, Feed, Goals, Plugins, Triggers and Settings. The Feed and Goals routes are router layouts (`r.View`), so moving between posts or goals keeps the page and its web view; moving between the two sections fades, so only one page holds the view.
 
 ## `pages`
 
@@ -15,13 +15,13 @@ Full screens composed from widgets, features, entities, and shared primitives. P
 | Package | Route / window | Role |
 | --- | --- | --- |
 | `ui/pages/home` | `/` | Orb stage (a slot the window's one Orb sits over) with one moon per goal (`GoalMoon`), live captions, composer, and the feed rail |
-| `ui/pages/feed` | `/feed`, `/feed/{post}`, `/feed/goal/{goal}` | Master list of posts and goals beside the one being read. In the window it hosts the embedded web shell (`pages/feed/shell`) in `store.SurfaceView`; without a web view (tests, snapshots) it draws the same surfaces natively. `FeedOf` and `ContextOf` build what the shell's bridge returns |
+| `ui/pages/feed` | `/feed`, `/feed/{post}`, `/goals`, `/goals/{goal}` | The Feed and the Goals sections (`Props.Section`): the section's list beside the post or goal being read. In the window it hosts the embedded web shell (`pages/feed/shell`) in `store.SurfaceView`; without a web view (tests, snapshots) it draws the same surfaces natively. `FeedOf` and `ContextOf` build what the shell's bridge returns |
 | `ui/pages/session` | `/session/{id}` | Session header, plan card, streaming timeline, permission panel, and direct composer |
-| `ui/pages/skills` | `/skills` | Learn target field and list of web, app, CLI, and borrowed skills |
+| `ui/pages/plugins` | `/plugins` | Skills tab (learn field and skills) and Connectors tab (MCP servers) |
 | `ui/pages/triggers` | `/triggers` | Schedules, session triggers, URL/path watches, enable switches, and delete controls |
-| `ui/pages/memory` | `/memory` | Remembered facts and grouped borrowables (MCP, skills, rules) |
 | `ui/pages/settings` | `/settings` | Language, proactivity, approval policy, workspace, brain, mounted agents, and dependency health |
-| `ui/pages/onboarding` | Standalone 840 × 560 window | First-run six-step setup flow (Welcome, Microphone, Hands, Borrow, Speaking, Hello) |
+| `ui/pages/guide` | Flyout under System Settings | The privacy-consent guide card: what to do in the list above, and Orb's app to drag for lists that take a drop |
+| `ui/pages/onboarding` | Standalone 840 × 560 window | First-run six-step setup flow (Welcome, Microphone, Hearing, Hands, Speaking, Hello) |
 
 ## `widgets`
 
@@ -33,7 +33,7 @@ Self-contained composite UI blocks reused by pages or the app shell. Widgets may
 | `ui/widgets/captions` | Live conversation transcript with spoken/unspoken split, partial text, and action chips |
 | `ui/widgets/composer` | Flat pill input with optional mic toggle, send button, and stop-speaking button |
 | `ui/widgets/feed` | Home's feed rail: compact cards from `store.FeedCards()` (posts with the decisions of the feed items they cover, then uncovered items) and an Open Feed icon button |
-| `ui/widgets/sidebar` | Left navigation column: Orb status row, the Feed row with its blocking count, goals with their sessions (`GoalGroups`), sessions under no goal, and section links |
+| `ui/widgets/sidebar` | Left navigation column, one row per section: Orb status, Feed and Goals with what waits on the user, then Plugins, Triggers and Settings |
 
 ## `features`
 

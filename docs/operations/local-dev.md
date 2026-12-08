@@ -42,7 +42,7 @@ This runs:
 cd apps/desktop && ORB_SNAPSHOT=<dir> go test ./ui/... -run 'Snapshot|Flow' -count=1
 ```
 
-By default `make snapshots` writes PNGs to `.workspace/snap/`. To render a single main-window snapshot, set `ORB_SNAPSHOT_ONLY` (for example, `home`, `home-dark`, `home-zh`, `session`, `skills`, `triggers`, `memory`, `settings`).
+By default `make snapshots` writes PNGs to `.workspace/snap/`. To render a single main-window snapshot, set `ORB_SNAPSHOT_ONLY` (for example, `home`, `home-dark`, `home-zh`, `feed`, `goals`, `goal`, `plugins`, `plugins-connectors-zh`, `triggers`, `settings`).
 
 To regenerate `apps/desktop/resources/icon.png` from the Orb shader:
 
@@ -50,18 +50,23 @@ To regenerate `apps/desktop/resources/icon.png` from the Orb shader:
 make icon
 ```
 
-## On-device speech models (planned)
+## On-device speech
 
-`make models` points to `./scripts/models.sh` (planned; not yet in the repository).
+`make models` runs `./scripts/models.sh`. It installs Silero VAD and the multi-language Kokoro pack into `<data>/models` (`~/Library/Application Support/Orb/models`), copying from `.workspace/experiments/voice/models` when those files are already there. It does not download Qwen3-ASR.
 
-Once implemented, models live in `<data>/models` (`~/Library/Application Support/Orb/models`), covering:
+Orb hears with **Qwen3-ASR 1.7B Q8_0** (about **2.18 GB**, `Qwen3-ASR-1.7B-Q8_0.gguf`), run by a pinned speech.cpp worker with Metal. Onboarding installs it. Nothing is downloaded until the user asks.
 
-- Silero VAD ONNX (`silero_vad.onnx`)
-- Streaming Paraformer bilingual zh-en int8 (`sherpa-onnx`)
-- Smart Turn v3.2 CPU ONNX (`smart-turn-v3.2-cpu.onnx`, optional)
-- Kokoro English int8 (`kokoro-v1.0.int8.onnx` + `voices-v1.0.bin`) and sherpa multi-lang Kokoro v1.1 for Chinese
+If Arion is on this Mac, Orb reuses Arion's verified model in place when `~/Library/Application Support/Arion/models/qwen3-asr-1.7b-gguf-q8/.verified.json` names the same artifact and file digest and the file is the catalog size. The 2 GB file is hashed once; later starts remember that digest by path, size, and modification time under Orb's data directory. Orb does not copy it.
 
-During development, the voice packages fall back to reading cached models in `.workspace/experiments/voice/models` and Arion's read-only model directory (`~/Library/Application Support/Arion/models`).
+The worker is `speech` from speech.cpp **0.8.11**. Orb looks for its own bundle first (`Orb.app/Contents/Resources/asr/speech`, including the dev bundle), then `/Applications/Arion.app/Contents/Resources/asr/speech`.
+
+To build Orb's own worker (this clones speech.cpp, so it needs a network connection, CMake, and the macOS 14 SDK):
+
+```sh
+make asr-runtime
+```
+
+That writes `apps/desktop/resources/darwin-arm64/asr/speech` plus license files. `mygo` copies `resources/darwin-arm64` into the app the same way it copies `orbd`, so the binary is bundled at `Contents/Resources/asr/speech`. `make check` does not run this target.
 
 ## Microphone permission and macOS TCC attribution
 
@@ -77,6 +82,18 @@ make app
 
 If microphone permission was previously denied, reset it for testing or open **System Settings › Privacy & Security › Microphone** (onboarding's retry button opens that pane directly).
 
+## Resetting Orb
+
+`scripts/reset.sh` resets Orb on this Mac at one level. It stops Orb's app and daemon first: an open app would start the daemon again. Every level except `config` asks you to type `reset`; `YES=1` skips the question. `ORB_DATA_DIR` resets another data folder, and then only that folder's daemon is stopped.
+
+| Command | What it clears | What it keeps |
+| --- | --- | --- |
+| `make reset` | Settings, the onboarding flag, agent choices, model profiles (`models.json`), answered setup offers (`inherit.json`), `proactive.json`, window positions. Orb opens at onboarding again. | Conversations, goals, the Feed, memory, triggers, skills, connectors, speech models, Keychain items |
+| `make reset-data` | Everything in the data folder except `models/` | Speech models, Keychain items |
+| `make reset-models` | Orb's own `models/` (speech recognition and synthesis) | Arion's models, which Orb reuses again at onboarding |
+| `make reset-secrets` | Keychain items of service `si.astrafoundry.orb`: API keys and connector secrets | All files |
+| `make reset-all` | Data, models and Keychain items, plus the dev app's window state | Arion and its models |
+
 ## Environment variables
 
 | Variable | Effect |
@@ -85,7 +102,7 @@ If microphone permission was previously denied, reset it for testing or open **S
 | `ORB_LANG` | Sets initial UI language (`en` or `zh-Hans`, checked before `LC_ALL` and `LANG` in `bootstrap/app.go`). |
 | `ORB_PREVIEW` | Set to `1` to run the UI against the scripted preview Orb (`ui/shared/runtime/preview`). |
 | `ORB_FRESH` | Set to `1` (with `ORB_PREVIEW=1`) to start at first-run onboarding instead of the main window. |
-| `ORB_PATH` | Initial route for the main window (for example, `/`, `/session/s-codex`, `/skills`, `/triggers`, `/memory`, `/settings`). |
+| `ORB_PATH` | Initial route for the main window (for example, `/`, `/feed`, `/goals`, `/plugins`, `/triggers`, `/settings`). |
 | `ORB_SNAPSHOT` | Output directory for headless UI snapshot PNGs during `go test ./ui/...`. |
 | `ORB_SNAPSHOT_ONLY` | Filter a single snapshot name in `ui/app/app_test.go` (such as `home` or `home-dark`). |
 | `ORB_ICON` | Output file path for `TestAppIcon` in `ui/widgets/orb/icon_test.go`. |

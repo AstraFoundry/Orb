@@ -13,11 +13,13 @@ import (
 const (
 	// Service is the keychain service for secrets Orb owns.
 	Service = "si.astrafoundry.orb"
-	// DeepSeekService and DeepSeekAccount locate the shared DeepSeek API key.
-	// Orb reads that item and does not write it.
+	// DeepSeekService is the shared DeepSeek key's service. A one-time
+	// migration copies whichever account is stored there into Orb's own
+	// brain/deepseek item. The account is not fixed.
 	DeepSeekService = "codex-deepseek-api-key"
-	DeepSeekAccount = "steven"
-	// DeepSeekKeyRef selects the existing shared item in a model profile.
+	// DeepSeekKeyRef is the profile reference older builds used for that
+	// shared item. Migration rewrites it to brain/deepseek. Lookup does not
+	// read it.
 	DeepSeekKeyRef = "brain/deepseek-shared"
 	// OpenAIAccount is Orb's generic OpenAI-compatible API key.
 	OpenAIAccount = "brain/openai-compatible"
@@ -38,13 +40,46 @@ type Store struct {
 	Run Runner
 }
 
-// Lookup resolves an Orb account or the reserved reference to the shared
-// DeepSeek item. Profile selection never contains the credential itself.
+// Lookup resolves an account Orb owns. Profile selection never contains the
+// credential itself.
 func (s *Store) Lookup(ctx context.Context, ref string) (string, error) {
-	if ref == DeepSeekKeyRef {
-		return s.Read(ctx, DeepSeekService, DeepSeekAccount)
-	}
 	return s.Read(ctx, Service, ref)
+}
+
+// Exists reports whether a generic password is present. The password is not
+// read, so macOS does not prompt to reveal it.
+func (s *Store) Exists(ctx context.Context, service, account string) (bool, error) {
+	if service == "" || account == "" {
+		return false, fmt.Errorf("keychain: service and account are required")
+	}
+	_, _, err := s.exec(ctx, securityBin, "find-generic-password", "-s", service, "-a", account)
+	return err == nil, nil
+}
+
+// Attributes returns the keychain item's attribute dump. The password flag
+// is omitted, so the secret is not returned and macOS does not prompt.
+func (s *Store) Attributes(ctx context.Context, service, account string) (string, error) {
+	if service == "" || account == "" {
+		return "", fmt.Errorf("keychain: service and account are required")
+	}
+	stdout, stderr, err := s.exec(ctx, securityBin, "find-generic-password", "-s", service, "-a", account)
+	if err != nil {
+		return "", fmt.Errorf("keychain: read %s: %w", service, scrub(stderr, err, ""))
+	}
+	return stdout, nil
+}
+
+// ReadService returns the password of the first generic item for service.
+// No account is passed. The value is never logged from this package.
+func (s *Store) ReadService(ctx context.Context, service string) (string, error) {
+	if service == "" {
+		return "", fmt.Errorf("keychain: service is required")
+	}
+	stdout, stderr, err := s.exec(ctx, securityBin, "find-generic-password", "-s", service, "-w")
+	if err != nil {
+		return "", fmt.Errorf("keychain: read %s: %w", service, scrub(stderr, err, ""))
+	}
+	return strings.TrimRight(stdout, "\r\n"), nil
 }
 
 // Read returns the generic password for service and account.
@@ -77,6 +112,22 @@ func (s *Store) Write(ctx context.Context, account, secret string) error {
 		"add-generic-password", "-U", "-s", Service, "-a", account, "-w", secret)
 	if err != nil {
 		return fmt.Errorf("keychain: write %s: %w", account, scrub(stderr, err, secret))
+	}
+	return nil
+}
+
+// Delete removes a generic password Orb stored. A missing item is success.
+func (s *Store) Delete(ctx context.Context, account string) error {
+	if account == "" {
+		return fmt.Errorf("keychain: account is required")
+	}
+	_, stderr, err := s.exec(ctx, securityBin,
+		"delete-generic-password", "-s", Service, "-a", account)
+	if err != nil {
+		if strings.Contains(strings.ToLower(stderr), "could not be found") {
+			return nil
+		}
+		return fmt.Errorf("keychain: delete %s: %w", account, scrub(stderr, err, ""))
 	}
 	return nil
 }

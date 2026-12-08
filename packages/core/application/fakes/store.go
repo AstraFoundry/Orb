@@ -2,6 +2,7 @@ package fakes
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -305,10 +306,13 @@ func (s *SkillsPort) Load() ([]domain.Skill, error) {
 
 // Borrow is a Borrowing port.
 type Borrow struct {
-	mu    sync.Mutex
-	Items []domain.Borrowable
-	Err   error
-	Got   []domain.Borrowable
+	mu            sync.Mutex
+	Items         []domain.Borrowable
+	ConnectorRows []domain.Connector
+	Err           error
+	RemoveErr     error
+	Got           []domain.Borrowable
+	Removed       []domain.ConnectorID
 }
 
 func (b *Borrow) Scan(ctx context.Context) ([]domain.Borrowable, error) {
@@ -325,6 +329,38 @@ func (b *Borrow) Borrow(ctx context.Context, items []domain.Borrowable) error {
 	defer b.mu.Unlock()
 	b.Got = append([]domain.Borrowable(nil), items...)
 	return b.Err
+}
+
+func (b *Borrow) Connectors(ctx context.Context) ([]domain.Connector, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.Err != nil {
+		return nil, b.Err
+	}
+	return append([]domain.Connector(nil), b.ConnectorRows...), nil
+}
+
+func (b *Borrow) RemoveConnector(ctx context.Context, id domain.ConnectorID) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.Removed = append(b.Removed, id)
+	if b.RemoveErr != nil {
+		return b.RemoveErr
+	}
+	next := make([]domain.Connector, 0, len(b.ConnectorRows))
+	found := false
+	for _, c := range b.ConnectorRows {
+		if c.ID == id {
+			found = true
+			continue
+		}
+		next = append(next, c)
+	}
+	if !found {
+		return fmt.Errorf("that connector is gone")
+	}
+	b.ConnectorRows = next
+	return nil
 }
 
 // Watch is a Watcher. Set changes the fingerprint returned for a spec.

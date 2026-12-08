@@ -121,6 +121,75 @@ func TestPostComposerRepairsOrFallsBack(t *testing.T) {
 
 type taskSource func(func(task.Event)) func()
 
+func TestDecisionAskOnEmptyBody(t *testing.T) {
+	event, ok := proactiveNotice(domain.FeedItem{
+		ID: "feed-1", Kind: domain.FeedNeedsYou, Title: "Allow the write", TriggerID: "t-1",
+		Actions: []domain.FeedAction{
+			{ID: "deny", Label: "Deny"},
+			{ID: "allow", Label: "Allow", Kind: domain.FeedApprove, Primary: true},
+		},
+	})
+	if !ok || event.TopicKey != "feed:feed-1" || event.Text != "Allow the write" || event.Rank != domain.FeedBlocking {
+		t.Fatalf("notice = %+v ok=%v", event, ok)
+	}
+	if event.Ask == nil || event.Ask.ID != DecisionAskID || event.Ask.Recommend != "allow" || len(event.Ask.Options) != 2 ||
+		event.Ask.Options[0].Value != "deny" || event.Ask.Options[1].Label != "Allow" {
+		t.Fatalf("ask = %+v", event.Ask)
+	}
+	store := testStore(t, t.TempDir(), StoreOptions{})
+	detail, err := (&PostComposer{Store: store}).Compose(context.Background(), event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask, found := detail.Document.Block(DecisionAskID)
+	if !found || ask.Attrs["recommend"] != "allow" || len(ask.Children) != 2 ||
+		ask.Children[0].Attrs["value"] != "deny" || ask.Children[0].PlainText() != "Deny" ||
+		ask.Children[1].Attrs["value"] != "allow" {
+		t.Fatalf("document ask = %+v found=%v", ask, found)
+	}
+}
+
+func TestModelAskIsReplaced(t *testing.T) {
+	store := testStore(t, t.TempDir(), StoreOptions{})
+	composer := &PostComposer{Store: store, Model: modelFunc(func(context.Context, llm.Request) (<-chan llm.Delta, error) {
+		output := `<post><headline>Model wrote this</headline><p>A longer note.</p><ask id="other" recommend="no"><option value="no">No</option></ask></post>`
+		results := make(chan llm.Delta, 1)
+		results <- llm.Delta{Text: output, Done: true}
+		close(results)
+		return results, nil
+	})}
+	detail, err := composer.Compose(context.Background(), ComposeEvent{
+		ID: "1", TopicKey: "feed:feed-9", Headline: "Arm the check", Text: "Look at CI.",
+		Kind: domain.PostIdea, Rank: domain.FeedQuiet,
+		Ask: &ComposeAsk{ID: DecisionAskID, Recommend: "arm", Options: []AskOption{
+			{Value: "arm", Label: "Arm"}, {Value: "skip", Label: "Not now"},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Headline != "Model wrote this" {
+		t.Fatalf("headline = %q", detail.Headline)
+	}
+	if _, found := detail.Document.Block("other"); found {
+		t.Fatal("model ask was kept")
+	}
+	ask, found := detail.Document.Block(DecisionAskID)
+	if !found || ask.Attrs["recommend"] != "arm" || len(ask.Children) != 2 || ask.Children[1].Attrs["value"] != "skip" {
+		t.Fatalf("ask = %+v", ask)
+	}
+}
+
+func TestSuggestionNoticeCarriesAsk(t *testing.T) {
+	event, ok := proactiveNotice(domain.FeedItem{
+		ID: "feed-2", Kind: domain.FeedSuggestion, Title: "Check CI", Body: "Each morning.",
+		Actions: []domain.FeedAction{{ID: "arm", Label: "Arm", Kind: domain.FeedAccept, Primary: true}},
+	})
+	if !ok || event.Kind != domain.PostIdea || event.Ask == nil || event.Ask.Recommend != "arm" {
+		t.Fatalf("notice = %+v ok=%v", event, ok)
+	}
+}
+
 func (s taskSource) Subscribe(callback func(task.Event)) func() { return s(callback) }
 
 func TestPostComposerSubscribesToSources(t *testing.T) {

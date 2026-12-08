@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -39,21 +40,21 @@ type State struct {
 // under the pointer, and listening on a click. The window sets its size.
 func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
 	s := store.State
-	goals := store.Goals()
+	ms := moons(store)
 	return orb.Props{
 		Size:   OrbSize,
 		Phase:  s.Voice.Phase,
 		Levels: store.Orb.Levels,
-		Moons:  Moons(goals),
+		Moons:  moonsOf(ms),
 		Hover:  &st.hover,
 		Label:  store.Copy().Text(copy.OrbToggleListen),
 		OnToggle: func() {
 			store.Orb.Listen(s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "")
 		},
 		OnMoon: func(key string) {
-			for _, g := range goals {
-				if g.Key == key {
-					props.Navigate(goal.Path(g))
+			for _, m := range ms {
+				if m.Key == key {
+					props.Navigate(goal.Path(m.goal))
 				}
 			}
 		},
@@ -89,10 +90,8 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 						}
 					case domain.ActionCreatedTrigger:
 						props.Navigate("/triggers")
-					case domain.ActionRanSkill, domain.ActionLearnedSkill:
-						props.Navigate("/skills")
-					case domain.ActionRemembered, domain.ActionBorrowed:
-						props.Navigate("/memory")
+					case domain.ActionRanSkill, domain.ActionLearnedSkill, domain.ActionBorrowed:
+						props.Navigate("/plugins")
 					}
 				},
 			})
@@ -123,24 +122,33 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 		slot := ui.Box(c).Size(OrbSize*1.9, OrbSize*1.32).AccessHidden(true)
 		st.Slot = slot.LayoutBounds()
 		ui.Row(c).Height(24).AlignItems(ui.Center).Children(func() {
-			statusLine(c, t, cat, s, goals, st.hover, props)
+			statusLine(c, t, cat, s, goals, moons(store), st.hover, props)
 		})
 	})
 }
 
-var fade = ui.ElementTransition{Duration: 200 * time.Millisecond, Enter: &ui.Motion{Opacity: 0, Y: 3}, Exit: &ui.Motion{Opacity: 0}, ExitDuration: 100 * time.Millisecond}
+var fade = ui.ElementTransition{Duration: 200 * time.Millisecond, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}, ExitDuration: 100 * time.Millisecond}
 
-func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState, goals []runtime.GoalSummary, hover string, props Props) {
+func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState, goals []runtime.GoalSummary, ms []moon, hover string, props Props) {
 	if hover != "" {
-		for _, g := range goals {
-			if g.Key != hover {
+		for _, m := range ms {
+			if m.Key != hover {
 				continue
 			}
+			g := m.goal
 			ui.Row(c.Key("hover" + hover)).Gap(8).AlignItems(ui.Center).Transition(fade).Children(func() {
 				goal.Mark(c, t, g)
+				if m.Mark.SVG != nil {
+					ui.Text(c, m.Label).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine()
+					ui.Text(c, "·").FontSize(theme.Body).TextColor(t.Faint)
+				}
 				ui.Text(c, g.Title).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine().MaxWidth(320).Ellipsis("…")
-				if p := goal.Now(cat, g); p != "" {
-					ui.Text(c, p).FontSize(theme.Body).TextColor(t.Muted).SingleLine().MaxWidth(320).Ellipsis("…")
+				line := m.branch
+				if line == "" {
+					line = goal.Now(cat, g)
+				}
+				if line != "" {
+					ui.Text(c, line).FontSize(theme.Body).TextColor(t.Muted).SingleLine().MaxWidth(280).Ellipsis("…")
 				}
 			})
 			return
@@ -230,29 +238,59 @@ func greeting(cat copy.Catalog) string {
 	return cat.Text(copy.GreetingEvening)
 }
 
-// Moons are the goals that are live or unread, one moon each, at most seven.
-func Moons(goals []runtime.GoalSummary) []orb.Moon {
-	var moons []orb.Moon
-	for _, g := range goals {
-		if m, ok := GoalMoon(g); ok {
-			moons = append(moons, m)
-		}
-		if len(moons) == 7 {
-			break
-		}
-	}
-	return moons
+// moon is one of the Orb's moons and the goal it opens.
+type moon struct {
+	orb.Moon
+	goal   runtime.GoalSummary
+	branch string
 }
 
-// GoalMoon is a goal's moon; false for a goal that is settled and read.
-func GoalMoon(g runtime.GoalSummary) (orb.Moon, bool) {
-	waiting := g.Attention() <= 1
-	working := g.Working()
-	done := !waiting && !working && g.Unread() > 0
-	if !waiting && !working && !done {
-		return orb.Moon{}, false
+// moons are the hands at work around the Orb: one moon per agent with a
+// branch running or waiting on the user, wearing its mark, its badge saying
+// whether it waits; then goals that finished unread. At most seven. Clicking
+// a moon opens the goal; the user still talks only to Orb.
+func moons(store *runtime.Store) []moon {
+	var out []moon
+	seen := map[domain.AgentID]int{}
+	for _, g := range store.Goals() {
+		for _, task := range g.Tasks {
+			running := task.Status == domain.GoalTaskRunning
+			waiting := task.Status == domain.GoalTaskNeedsYou
+			if task.AgentID == "" || !running && !waiting {
+				continue
+			}
+			if i, ok := seen[task.AgentID]; ok {
+				// One moon per agent; a waiting branch wins.
+				if waiting && !out[i].Waiting {
+					out[i].Waiting, out[i].Working, out[i].goal, out[i].branch = true, false, g, task.Title
+				}
+				continue
+			}
+			seen[task.AgentID] = len(out)
+			out = append(out, moon{
+				Moon: orb.Moon{Key: "agent:" + string(task.AgentID), Mark: agent.Mark(task.AgentID),
+					Label: agent.Name(store.State.Agents, task.AgentID), Working: running && !waiting, Waiting: waiting},
+				goal: g, branch: task.Title,
+			})
+		}
 	}
-	return orb.Moon{Key: g.Key, Label: g.Title, Working: working && !waiting, Waiting: waiting, Done: done}, true
+	for _, g := range store.Goals() {
+		if !g.Working() && g.Attention() > 1 && g.Unread() > 0 {
+			out = append(out, moon{Moon: orb.Moon{Key: g.Key, Label: g.Title, Done: true}, goal: g})
+		}
+	}
+	if len(out) > 7 {
+		out = out[:7]
+	}
+	return out
+}
+
+func moonsOf(ms []moon) []orb.Moon {
+	out := make([]orb.Moon, len(ms))
+	for i, m := range ms {
+		out[i] = m.Moon
+	}
+	return out
 }
 
 type runtimeState = application.State
@@ -261,7 +299,7 @@ type runtimeState = application.State
 // empty; choosing one says it.
 func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
 	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(2).Padding(36, theme.Gutter, 0, theme.Gutter).Children(func() {
-		for i, k := range []copy.Key{copy.Suggest1, copy.Suggest2, copy.Suggest3} {
+		for _, k := range []copy.Key{copy.Suggest1, copy.Suggest2, copy.Suggest3} {
 			text := cat.Text(k)
 			e := ui.ButtonBase(c.Key(k)).Height(28).PaddingX(4).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 				OnClick(func() { store.Orb.Say(text) })
@@ -273,8 +311,7 @@ func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.C
 			if e.Pressed() {
 				e.Scale(0.98, 0.98)
 			}
-			e.Transition(ui.ElementTransition{Animation: &ui.Animation{Duration: 380 * time.Millisecond, Ease: theme.EaseSpring, Delay: time.Duration(120+i*70) * time.Millisecond},
-				Enter: &ui.Motion{Y: 6, Opacity: 0}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
+			e.Transition(kit.Enter)
 			e.Children(func() { ui.Text(c, "“"+text+"”").FontSize(theme.Body + 1) })
 		}
 	})

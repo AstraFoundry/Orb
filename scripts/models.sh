@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Copy or download Orb's voice models into ~/Library/Application Support/Orb/models.
+# Copy or download Silero VAD and Kokoro into ~/Library/Application Support/Orb/models.
+# Qwen3-ASR is not fetched here: onboarding installs it, or Orb reuses Arion's copy.
 # Files already present are left in place. A copy from this repo's
 # .workspace/experiments/voice/models wins over a download.
 set -euo pipefail
@@ -51,9 +52,6 @@ copy_file() {
 copy_file "silero_vad.onnx" \
 	"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 
-copy_tree "sherpa-onnx-streaming-paraformer-bilingual-zh-en/encoder.int8.onnx" \
-	"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-paraformer-bilingual-zh-en.tar.bz2"
-
 copy_tree "kokoro-int8-multi-lang-v1_1/model.int8.onnx" \
 	"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2"
 
@@ -66,9 +64,6 @@ verify() {
 }
 
 verify "silero_vad.onnx"
-verify "sherpa-onnx-streaming-paraformer-bilingual-zh-en/encoder.int8.onnx"
-verify "sherpa-onnx-streaming-paraformer-bilingual-zh-en/decoder.int8.onnx"
-verify "sherpa-onnx-streaming-paraformer-bilingual-zh-en/tokens.txt"
 verify "kokoro-int8-multi-lang-v1_1/model.int8.onnx"
 verify "kokoro-int8-multi-lang-v1_1/voices.bin"
 verify "kokoro-int8-multi-lang-v1_1/tokens.txt"

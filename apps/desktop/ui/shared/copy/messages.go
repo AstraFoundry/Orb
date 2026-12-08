@@ -6,12 +6,9 @@ const (
 
 	// Navigation.
 	NavHome     Key = "nav.home"
-	NavSkills   Key = "nav.skills"
+	NavPlugins  Key = "nav.plugins"
 	NavTriggers Key = "nav.triggers"
-	NavMemory   Key = "nav.memory"
 	NavSettings Key = "nav.settings"
-	NavMore     Key = "nav.more"
-	NavLess     Key = "nav.less"
 	NavFeed     Key = "nav.feed"
 	NavGoals    Key = "nav.goals"
 
@@ -26,6 +23,7 @@ const (
 	GoalRequests        Key = "goal.requests"
 	GoalNone            Key = "goal.none"
 	GoalPlanning        Key = "goal.planning"
+	GoalsWaitingN       Key = "goal.waiting-n"
 	TaskQueued          Key = "task.queued"
 	TaskRunning         Key = "task.running"
 	TaskNeedsYou        Key = "task.needs-you"
@@ -70,8 +68,6 @@ const (
 	FeedDeny         Key = "feed.deny"
 	FeedOpen         Key = "feed.open"
 	FeedRefresh      Key = "feed.refresh"
-	FeedPosts        Key = "feed.posts"
-	FeedGoals        Key = "feed.goals"
 	FeedAll          Key = "feed.all"
 	FeedBlocking     Key = "feed.blocking"
 	FeedDelivered    Key = "feed.deliverables"
@@ -84,6 +80,9 @@ const (
 	FeedNoComments   Key = "feed.no-comments"
 	FeedCommentHint  Key = "feed.comment-hint"
 	FeedReply        Key = "feed.reply"
+	FeedAskWaiting   Key = "feed.ask-waiting"
+	FeedAskExpired   Key = "feed.ask-expired"
+	FeedDraft        Key = "feed.draft"
 	FeedAskReview    Key = "feed.ask-review"
 	FeedAskReviewD   Key = "feed.ask-review.d"
 	FeedReviewAsk    Key = "feed.review-ask"
@@ -98,6 +97,7 @@ const (
 	FeedUnmute       Key = "feed.unmute"
 	FeedFile         Key = "feed.file"
 	FeedFilesN       Key = "feed.files-n"
+	FeedMoreFilesN   Key = "feed.more-files-n"
 	FeedBlockingN    Key = "feed.blocking-n"
 	FeedCopied       Key = "feed.copied"
 	KindDeliverable  Key = "kind.deliverable"
@@ -131,20 +131,27 @@ const (
 	AgentRescan    Key = "agent.rescan"
 
 	// Skills.
-	SkillsTitle       Key = "skills.title"
-	SkillsLead        Key = "skills.lead"
-	SkillsLearnHint   Key = "skills.learn-hint"
-	SkillsLearn       Key = "skills.learn"
-	SkillsEmpty       Key = "skills.empty"
-	SkillsEmptyDetail Key = "skills.empty-detail"
-	SkillLearning     Key = "skill.learning"
-	SkillFailed       Key = "skill.failed"
-	SkillFrom         Key = "skill.from"
-	SkillDelete       Key = "skill.delete"
-	SkillKindWeb      Key = "skill.kind.web"
-	SkillKindApp      Key = "skill.kind.app"
-	SkillKindCLI      Key = "skill.kind.cli"
-	SkillKindBorrowed Key = "skill.kind.borrowed"
+	GuideMicrophone       Key = "guide.microphone"
+	GuideScreenRecording  Key = "guide.screen-recording"
+	GuideDrag             Key = "guide.drag"
+	GuideMicrophoneHost   Key = "guide.microphone-host"
+	PluginsSkills         Key = "plugins.skills"
+	PluginsConnectors     Key = "plugins.connectors"
+	ConnectorsEmpty       Key = "connectors.empty"
+	ConnectorsEmptyDetail Key = "connectors.empty-detail"
+	ConnectorLocal        Key = "connector.local"
+	ConnectorRemote       Key = "connector.remote"
+	ConnectorRemove       Key = "connector.remove"
+	SkillsLearnHint       Key = "skills.learn-hint"
+	SkillsLearn           Key = "skills.learn"
+	SkillsEmpty           Key = "skills.empty"
+	SkillsEmptyDetail     Key = "skills.empty-detail"
+	SkillLearning         Key = "skill.learning"
+	SkillFailed           Key = "skill.failed"
+	SkillDelete           Key = "skill.delete"
+	SkillKindWeb          Key = "skill.kind.web"
+	SkillKindApp          Key = "skill.kind.app"
+	SkillKindCLI          Key = "skill.kind.cli"
 
 	// Triggers.
 	TriggersTitle       Key = "triggers.title"
@@ -160,22 +167,6 @@ const (
 	TriggerWhenFailed   Key = "trigger.when-failed"
 	TriggerWatching     Key = "trigger.watching"
 	TriggerOff          Key = "trigger.off"
-
-	// Memory.
-	MemoryTitle       Key = "memory.title"
-	MemoryFacts       Key = "memory.facts"
-	MemoryFactsEmpty  Key = "memory.facts-empty"
-	MemoryBorrowed    Key = "memory.borrowed"
-	MemoryBorrowedNo  Key = "memory.borrowed-none"
-	MemoryForget      Key = "memory.forget"
-	MemoryScan        Key = "memory.scan"
-	BorrowMCP         Key = "borrow.mcp"
-	BorrowSkill       Key = "borrow.skill"
-	BorrowRule        Key = "borrow.rule"
-	BorrowAction      Key = "borrow.action"
-	BorrowDone        Key = "borrow.done"
-	BorrowConflict    Key = "borrow.conflict"
-	BorrowFoundDetail Key = "borrow.found-detail"
 
 	// Settings.
 	SettingsTitle       Key = "settings.title"
@@ -196,6 +187,24 @@ const (
 	BrainDeepSeek       Key = "brain.deepseek"
 	BrainCompatible     Key = "brain.compatible"
 	BrainLocal          Key = "brain.local"
+	BrainOpenAI         Key = "brain.openai"
+	BrainAnthropic      Key = "brain.anthropic"
+	BrainGoogle         Key = "brain.google"
+	BrainOpenRouter     Key = "brain.openrouter"
+	BrainAnthropicLike  Key = "brain.anthropic-compatible"
+	BrainInUse          Key = "brain.in-use"
+	BrainUse            Key = "brain.use"
+	BrainFromArion      Key = "brain.from-arion"
+	BrainAdd            Key = "brain.add"
+	BrainKey            Key = "brain.key"
+	BrainModelField     Key = "brain.model"
+	BrainBaseURL        Key = "brain.base-url"
+	BrainConnect        Key = "brain.connect"
+	BrainChecking       Key = "brain.checking"
+	BrainBack           Key = "brain.back"
+	VoicePlay           Key = "voice.play"
+	OnbVoiceTitle       Key = "onb.voice.title"
+	OnbVoiceLead        Key = "onb.voice.lead"
 	SettingsVoice       Key = "settings.voice"
 	SettingsQuiet       Key = "settings.quiet"
 	SettingsHealth      Key = "settings.health"
@@ -219,7 +228,6 @@ const (
 	VisualLive          Key = "visual.live"
 	VisualOnDemandD     Key = "visual.on-demand.d"
 	VisualLiveD         Key = "visual.live.d"
-	SettingsLibrary     Key = "settings.library"
 	DaemonDown          Key = "daemon.down"
 	LangEnglish         Key = "lang.en"
 	LangChinese         Key = "lang.zh"
@@ -237,12 +245,18 @@ const (
 	OnbMicGranted     Key = "onb.mic.granted"
 	OnbMicDenied      Key = "onb.mic.denied"
 	OnbMicTry         Key = "onb.mic.try"
+	OnbHearTitle      Key = "onb.hear.title"
+	OnbHearLead       Key = "onb.hear.lead"
+	OnbHearDownload   Key = "onb.hear.download"
+	OnbHearReused     Key = "onb.hear.reused"
+	OnbHearReady      Key = "onb.hear.ready"
+	OnbHearVerifying  Key = "onb.hear.verifying"
+	OnbHearProgress   Key = "onb.hear.progress"
+	OnbHearBackground Key = "onb.hear.background"
+	OnbHearRetry      Key = "onb.hear.retry"
 	OnbHandsTitle     Key = "onb.hands.title"
 	OnbHandsLead      Key = "onb.hands.lead"
 	OnbHandsNone      Key = "onb.hands.none"
-	OnbBorrowTitle    Key = "onb.borrow.title"
-	OnbBorrowLead     Key = "onb.borrow.lead"
-	OnbBorrowNone     Key = "onb.borrow.none"
 	OnbBrainTitle     Key = "onb.brain.title"
 	OnbBrainLead      Key = "onb.brain.lead"
 	OnbBrainFound     Key = "onb.brain.found"
@@ -268,15 +282,15 @@ const (
 var en = map[Key]string{
 	AppName: "Orb",
 
-	NavHome: "Orb", NavSkills: "Skills", NavTriggers: "Triggers", NavMemory: "Memory", NavSettings: "Settings",
-	NavMore: "Show more", NavLess: "Show less",
+	NavHome: "Orb", NavPlugins: "Plugins", NavTriggers: "Triggers", NavSettings: "Settings",
 	NavFeed: "Feed", NavGoals: "Goals",
 
 	GoalActive: "In progress", GoalNeedsYou: "Needs you", GoalWaitingExternal: "Waiting on others",
 	GoalCompleted: "Done", GoalArchived: "Archived",
 	GoalProgress: "%d of %d done", GoalBranches: "Branches", GoalRequests: "You asked",
 	GoalNone: "Tell Orb what you want done. It opens a goal and splits the work.", GoalPlanning: "Orb is planning the branches",
-	TaskQueued: "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
+	GoalsWaitingN: "%d goals need you",
+	TaskQueued:    "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
 	TaskDone: "Done", TaskFailed: "Failed", TaskCancelled: "Cancelled",
 
 	OrbToggleListen: "Orb — click to start or stop listening",
@@ -292,11 +306,11 @@ var en = map[Key]string{
 
 	FeedTitle: "Feed", FeedEmpty: "Nothing needs you", FeedEmptyDetail: "Finished work, Orb's questions and anything you asked it to watch land here.",
 	FeedDismiss: "Dismiss", FeedAllow: "Allow", FeedDeny: "Deny",
-	FeedOpen: "Open Feed", FeedRefresh: "Refresh", FeedPosts: "Posts", FeedGoals: "Goals",
+	FeedOpen: "Open Feed", FeedRefresh: "Refresh",
 	FeedAll: "All", FeedBlocking: "Blocking", FeedDelivered: "Deliverables", FeedWatching: "Watch", FeedIdeas: "Ideas",
 	FeedNoneHere: "Nothing in this view", FeedPick: "Pick a post to read it here",
 	FeedComments: "Comments", FeedCommentsN: "%d comments", FeedNoComments: "No comments yet",
-	FeedCommentHint: "Reply to Orb", FeedReply: "Reply",
+	FeedCommentHint: "Reply to Orb", FeedReply: "Reply", FeedAskWaiting: "Waiting on you", FeedAskExpired: "No longer needed", FeedDraft: "Draft",
 	FeedAskReview:  "Ask review",
 	FeedAskReviewD: "Orb has this checked against its evidence. Reviews only run when you ask.",
 	FeedReviewAsk:  "Please review this against its evidence.",
@@ -304,7 +318,7 @@ var en = map[Key]string{
 	FeedFailed:       "That didn't go through. Try again.",
 	FeedNotDelivered: "Saved, but Orb didn't get it. Try again.",
 	FeedPin:          "Pin", FeedUnpin: "Unpin", FeedMute: "Mute", FeedUnmute: "Unmute",
-	FeedFile: "1 file", FeedFilesN: "%d files", FeedBlockingN: "%d waiting on you",
+	FeedFile: "1 file", FeedFilesN: "%d files", FeedMoreFilesN: "+%d more", FeedBlockingN: "%d waiting on you",
 	FeedCopied:      "Copied",
 	KindDeliverable: "Deliverable", KindBrief: "Brief", KindWatch: "Watch", KindIdea: "Idea", KindGoal: "Goal",
 	RankBlocking: "Blocking", RankSpeak: "Worth a look", RankQuiet: "Quiet",
@@ -316,23 +330,22 @@ var en = map[Key]string{
 	AgentReady: "Ready", AgentProbing: "Checking…", AgentNeedsAuth: "Needs sign-in", AgentMissing: "Not installed",
 	AgentBroken: "Not working", AgentUnknown: "Not checked", AgentRescan: "Check again",
 
-	SkillsTitle: "Skills", SkillsLead: "Websites, apps and tools Orb can use for you.",
+	GuideMicrophone:     "Find it in the list above and switch it on. Scroll down if the list is long.",
+	GuideMicrophoneHost: "Orb runs from this app, so macOS lists it instead: switch it on above.", GuideScreenRecording: "Switch Orb on in the list above, then reopen Orb.",
+	GuideDrag:     "Drag Orb into the list above, or switch it on if it's already there.",
+	PluginsSkills: "Skills", PluginsConnectors: "Connectors",
+	ConnectorsEmpty: "No connectors yet", ConnectorsEmptyDetail: "Ask Orb to connect an app or a service, like Linear or GitHub.",
+	ConnectorLocal: "Local", ConnectorRemote: "Remote", ConnectorRemove: "Remove",
 	SkillsLearnHint: "A website address or an app", SkillsLearn: "Learn",
 	SkillsEmpty: "No skills yet", SkillsEmptyDetail: "Give Orb a website or an app and it turns it into commands it can call.",
-	SkillLearning: "Learning…", SkillFailed: "Couldn't learn this", SkillFrom: "From %s", SkillDelete: "Remove",
-	SkillKindWeb: "Website", SkillKindApp: "App", SkillKindCLI: "Command", SkillKindBorrowed: "Borrowed",
+	SkillLearning: "Learning…", SkillFailed: "Couldn't learn this", SkillDelete: "Remove",
+	SkillKindWeb: "Website", SkillKindApp: "App", SkillKindCLI: "Command",
 
 	TriggersTitle: "Triggers", TriggersLead: "What Orb does on its own, and when.",
 	TriggersEmpty: "No triggers yet", TriggersEmptyDetail: "Ask Orb to check something every morning, or to tell you when a task finishes.",
 	TriggerByOrb: "Set up by Orb", TriggerNext: "Next %s", TriggerLast: "Last %s", TriggerDelete: "Remove",
 	TriggerWhenFinished: "When a task finishes", TriggerWhenWaiting: "When a goal needs you", TriggerWhenFailed: "When a task fails",
 	TriggerWatching: "Watching %s", TriggerOff: "Off",
-
-	MemoryTitle: "Memory", MemoryFacts: "What Orb remembers", MemoryFactsEmpty: "Tell Orb something worth remembering and it shows up here.",
-	MemoryBorrowed: "Borrowed from your agents", MemoryBorrowedNo: "Nothing found in your other agents' settings.",
-	MemoryForget: "Forget", MemoryScan: "Look again",
-	BorrowMCP: "Tool servers", BorrowSkill: "Skills", BorrowRule: "Instructions", BorrowAction: "Borrow",
-	BorrowDone: "Borrowed", BorrowConflict: "Same name as %s", BorrowFoundDetail: "%d found in %s",
 
 	SettingsTitle: "Settings", SettingsLanguage: "Language", SettingsProactivity: "Speaking up",
 	ProactivityQuiet: "Quiet", ProactivityBalanced: "Balanced", ProactivityEager: "Eager",
@@ -342,6 +355,10 @@ var en = map[Key]string{
 	SettingsApproval:  "Agent permissions", ApprovalAsk: "Always ask", ApprovalReads: "Allow reads",
 	ApprovalD:         "Allow reads lets agents read, search and fetch on their own; Orb asks you before anything else.",
 	SettingsWorkspace: "Default folder", SettingsBrain: "Thinking", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI-compatible", BrainLocal: "On this Mac",
+	BrainOpenAI: "OpenAI", BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic-compatible",
+	BrainInUse: "In use", BrainUse: "Use", BrainFromArion: "Set up in Arion", BrainAdd: "Connect a model", BrainKey: "API key",
+	BrainModelField: "Model", BrainBaseURL: "Endpoint", BrainConnect: "Connect", BrainChecking: "Checking…", BrainBack: "Back",
+	VoicePlay: "Listen", OnbVoiceTitle: "Choose Orb's voice", OnbVoiceLead: "Orb speaks on this Mac. You can change it in Settings.",
 	SettingsVoice: "Voice", SettingsQuiet: "Quiet hours", SettingsHealth: "Status",
 	HealthMic: "Microphone", HealthHearing: "Hearing", HealthBrain: "Thinking", HealthVoice: "Voice",
 	HealthReady: "Ready", HealthPreparing: "Preparing", HealthNotReady: "Not ready", HealthUnavailable: "Unavailable",
@@ -350,13 +367,21 @@ var en = map[Key]string{
 	SettingsVisual: "Seeing the screen", VisualOff: "Off", VisualOnDemand: "When asked", VisualLive: "Always",
 	VisualOnDemandD: "Orb looks at the screen only when you ask about it.",
 	VisualLiveD:     "Orb keeps a low-rate view of the screen while you talk.",
-	SettingsLibrary: "Memory library",
 	DaemonDown:      "Orb's runtime isn't running. Reconnecting…",
 
 	OnbContinue: "Continue", OnbBack: "Back", OnbSkip: "Skip", OnbFinish: "Say hello",
 	OnbWelcomeTitle:   "One voice for all your agents",
 	OnbWelcomeLead:    "Talk to Orb. It turns what you ask into goals, hands the work to the coding agents on your Mac, and tells you when it's done.",
 	OnbMicTitle:       "Let Orb hear you",
+	OnbHearTitle:      "Let Orb understand you",
+	OnbHearLead:       "Orb recognizes speech on this Mac with Qwen3-ASR, Chinese and English mixed.",
+	OnbHearDownload:   "Download · %s",
+	OnbHearReused:     "Using the speech model Arion already has on this Mac. Nothing to download.",
+	OnbHearReady:      "Ready, on this Mac.",
+	OnbHearVerifying:  "Checking the download…",
+	OnbHearProgress:   "%s of %s",
+	OnbHearBackground: "Go on; it keeps downloading.",
+	OnbHearRetry:      "Try again",
 	OnbMicLead:        "Speech is recognized on this Mac. You can talk over Orb at any time.",
 	OnbMicAllow:       "Allow microphone",
 	OnbMicGranted:     "Say something",
@@ -365,9 +390,7 @@ var en = map[Key]string{
 	OnbHandsTitle:     "Your agents become Orb's hands",
 	OnbHandsLead:      "Orb hands work to these agents and follows it up for you.",
 	OnbHandsNone:      "No coding agents found yet. Orb can still talk, watch and remember.",
-	OnbBorrowTitle:    "Borrow what you've already set up",
-	OnbBorrowLead:     "Tool servers and skills from your agents, ready for Orb to use. Secrets stay in your keychain.",
-	OnbBorrowNone:     "Nothing to borrow yet.",
+
 	OnbBrainTitle:     "How Orb thinks",
 	OnbBrainLead:      "Orb needs a fast model to keep up with conversation. Your agents keep using their own.",
 	OnbBrainFound:     "Found a DeepSeek key in your keychain",
@@ -384,15 +407,15 @@ var en = map[Key]string{
 var zh = map[Key]string{
 	AppName: "Orb",
 
-	NavHome: "Orb", NavSkills: "技能", NavTriggers: "触发器", NavMemory: "记忆", NavSettings: "设置",
-	NavMore: "显示更多", NavLess: "收起",
+	NavHome: "Orb", NavPlugins: "插件", NavTriggers: "触发器", NavSettings: "设置",
 	NavFeed: "动态", NavGoals: "目标",
 
 	GoalActive: "进行中", GoalNeedsYou: "等你处理", GoalWaitingExternal: "等待外部",
 	GoalCompleted: "已完成", GoalArchived: "已归档",
 	GoalProgress: "已完成 %d/%d", GoalBranches: "分支任务", GoalRequests: "你的请求",
 	GoalNone: "告诉 Orb 你想完成什么，它会建立目标并拆分任务。", GoalPlanning: "Orb 正在拆分任务",
-	TaskQueued: "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
+	GoalsWaitingN: "%d 个目标等你处理",
+	TaskQueued:    "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
 	TaskDone: "已完成", TaskFailed: "失败", TaskCancelled: "已取消",
 
 	OrbToggleListen: "Orb — 点击开始或停止聆听",
@@ -408,11 +431,11 @@ var zh = map[Key]string{
 
 	FeedTitle: "动态", FeedEmpty: "暂时没有需要你的事", FeedEmptyDetail: "完成的工作、Orb 的提问和你让它盯着的东西，都会出现在这里。",
 	FeedDismiss: "忽略", FeedAllow: "允许", FeedDeny: "拒绝",
-	FeedOpen: "打开动态详情", FeedRefresh: "刷新", FeedPosts: "帖子", FeedGoals: "目标",
+	FeedOpen: "打开动态详情", FeedRefresh: "刷新",
 	FeedAll: "全部", FeedBlocking: "阻塞", FeedDelivered: "交付", FeedWatching: "关注", FeedIdeas: "想法",
 	FeedNoneHere: "这个视图里没有内容", FeedPick: "选一条帖子在这里阅读",
 	FeedComments: "评论", FeedCommentsN: "%d 条评论", FeedNoComments: "还没有评论",
-	FeedCommentHint: "回复 Orb", FeedReply: "回复",
+	FeedCommentHint: "回复 Orb", FeedReply: "回复", FeedAskWaiting: "等你决定", FeedAskExpired: "已不需要", FeedDraft: "草稿",
 	FeedAskReview:  "请求评审",
 	FeedAskReviewD: "Orb 会对照证据检查这条内容。只有你请求时才会评审。",
 	FeedReviewAsk:  "请对照证据评审这条内容。",
@@ -420,7 +443,7 @@ var zh = map[Key]string{
 	FeedFailed:       "没有发送成功，请再试一次。",
 	FeedNotDelivered: "已保存，但 Orb 没有收到，请再试一次。",
 	FeedPin:          "置顶", FeedUnpin: "取消置顶", FeedMute: "静音", FeedUnmute: "取消静音",
-	FeedFile: "1 个文件", FeedFilesN: "%d 个文件", FeedBlockingN: "%d 件等你处理",
+	FeedFile: "1 个文件", FeedFilesN: "%d 个文件", FeedMoreFilesN: "另 %d 个", FeedBlockingN: "%d 件等你处理",
 	FeedCopied:      "已复制",
 	KindDeliverable: "交付", KindBrief: "简报", KindWatch: "关注", KindIdea: "想法", KindGoal: "目标",
 	RankBlocking: "阻塞", RankSpeak: "值得一看", RankQuiet: "安静",
@@ -432,23 +455,22 @@ var zh = map[Key]string{
 	AgentReady: "可用", AgentProbing: "检查中…", AgentNeedsAuth: "需要登录", AgentMissing: "未安装",
 	AgentBroken: "无法使用", AgentUnknown: "未检查", AgentRescan: "重新检查",
 
-	SkillsTitle: "技能", SkillsLead: "Orb 能替你使用的网站、应用和工具。",
+	GuideMicrophone:     "在上方列表里找到它并打开开关，列表较长时向下滚动。",
+	GuideMicrophoneHost: "Orb 从这个应用启动，macOS 把权限记在它名下：在上方列表里打开它。", GuideScreenRecording: "在上方列表里打开 Orb 的开关，然后重新打开 Orb。",
+	GuideDrag:     "把 Orb 拖到上方列表里；如果已经在列表中，打开它的开关。",
+	PluginsSkills: "技能", PluginsConnectors: "连接器",
+	ConnectorsEmpty: "还没有连接器", ConnectorsEmptyDetail: "让 Orb 连接一个应用或服务，比如 Linear 或 GitHub。",
+	ConnectorLocal: "本地", ConnectorRemote: "远程", ConnectorRemove: "移除",
 	SkillsLearnHint: "网址或应用", SkillsLearn: "学习",
 	SkillsEmpty: "还没有技能", SkillsEmptyDetail: "给 Orb 一个网站或应用，它会把它变成可以调用的命令。",
-	SkillLearning: "学习中…", SkillFailed: "没能学会", SkillFrom: "来自 %s", SkillDelete: "移除",
-	SkillKindWeb: "网站", SkillKindApp: "应用", SkillKindCLI: "命令", SkillKindBorrowed: "借用",
+	SkillLearning: "学习中…", SkillFailed: "没能学会", SkillDelete: "移除",
+	SkillKindWeb: "网站", SkillKindApp: "应用", SkillKindCLI: "命令",
 
 	TriggersTitle: "触发器", TriggersLead: "Orb 会自己做的事，以及什么时候做。",
 	TriggersEmpty: "还没有触发器", TriggersEmptyDetail: "让 Orb 每天早上检查点什么，或者在任务完成时告诉你。",
 	TriggerByOrb: "Orb 设置的", TriggerNext: "下次 %s", TriggerLast: "上次 %s", TriggerDelete: "移除",
 	TriggerWhenFinished: "任务完成时", TriggerWhenWaiting: "目标需要你时", TriggerWhenFailed: "任务失败时",
 	TriggerWatching: "关注 %s", TriggerOff: "已关闭",
-
-	MemoryTitle: "记忆", MemoryFacts: "Orb 记得的事", MemoryFactsEmpty: "告诉 Orb 值得记住的事，就会出现在这里。",
-	MemoryBorrowed: "从你的助手借来的", MemoryBorrowedNo: "在其他助手的设置里没有找到可借用的内容。",
-	MemoryForget: "忘掉", MemoryScan: "重新查找",
-	BorrowMCP: "工具服务", BorrowSkill: "技能", BorrowRule: "说明", BorrowAction: "借用",
-	BorrowDone: "已借用", BorrowConflict: "与 %s 同名", BorrowFoundDetail: "在 %[2]s 找到 %[1]d 个",
 
 	SettingsTitle: "设置", SettingsLanguage: "语言", SettingsProactivity: "主动程度",
 	ProactivityQuiet: "安静", ProactivityBalanced: "适中", ProactivityEager: "积极",
@@ -458,6 +480,10 @@ var zh = map[Key]string{
 	SettingsApproval:  "助手权限", ApprovalAsk: "每次询问", ApprovalReads: "允许读取",
 	ApprovalD:         "允许读取：助手可以自行读取、搜索和抓取；其他操作 Orb 都会先问你。",
 	SettingsWorkspace: "默认文件夹", SettingsBrain: "思考", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI 兼容", BrainLocal: "本机",
+	BrainOpenAI: "OpenAI", BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic 兼容",
+	BrainInUse: "正在使用", BrainUse: "使用", BrainFromArion: "Arion 里已配好", BrainAdd: "连接模型", BrainKey: "API 密钥",
+	BrainModelField: "模型", BrainBaseURL: "接口地址", BrainConnect: "连接", BrainChecking: "正在检查…", BrainBack: "返回",
+	VoicePlay: "试听", OnbVoiceTitle: "选一个声音", OnbVoiceLead: "Orb 在这台 Mac 上说话，之后可以在设置里改。",
 	SettingsVoice: "声音", SettingsQuiet: "免打扰时段", SettingsHealth: "状态",
 	HealthMic: "麦克风", HealthHearing: "听写", HealthBrain: "思考", HealthVoice: "声音",
 	HealthReady: "就绪", HealthPreparing: "准备中", HealthNotReady: "未就绪", HealthUnavailable: "不可用",
@@ -466,13 +492,21 @@ var zh = map[Key]string{
 	SettingsVisual: "看屏幕", VisualOff: "关闭", VisualOnDemand: "问到时", VisualLive: "持续",
 	VisualOnDemandD: "只在你问到屏幕时才看一眼。",
 	VisualLiveD:     "通话时以低帧率持续看着屏幕。",
-	SettingsLibrary: "记忆库",
 	DaemonDown:      "Orb 的后台运行时没有在运行，正在重连…",
 
 	OnbContinue: "继续", OnbBack: "返回", OnbSkip: "跳过", OnbFinish: "打个招呼",
 	OnbWelcomeTitle:   "一个声音，指挥你所有的助手",
 	OnbWelcomeLead:    "和 Orb 说话。它把你的请求变成目标，把工作交给你 Mac 上的编程助手，完成后告诉你。",
 	OnbMicTitle:       "让 Orb 听见你",
+	OnbHearTitle:      "让 Orb 听懂你",
+	OnbHearLead:       "Orb 用 Qwen3-ASR 在这台 Mac 上识别语音，中英混说也能听准。",
+	OnbHearDownload:   "下载 · %s",
+	OnbHearReused:     "已复用本机 Arion 的语音模型，无需下载。",
+	OnbHearReady:      "已就绪，在本机运行。",
+	OnbHearVerifying:  "正在校验…",
+	OnbHearProgress:   "%s / %s",
+	OnbHearBackground: "可以继续，下载会在后台完成。",
+	OnbHearRetry:      "重试",
 	OnbMicLead:        "语音在这台 Mac 上识别。你随时可以打断 Orb。",
 	OnbMicAllow:       "允许使用麦克风",
 	OnbMicGranted:     "说点什么试试",
@@ -481,9 +515,7 @@ var zh = map[Key]string{
 	OnbHandsTitle:     "你的助手，就是 Orb 的手",
 	OnbHandsLead:      "Orb 会把工作交给这些助手，并替你跟进。",
 	OnbHandsNone:      "还没找到编程助手。Orb 依然可以对话、关注和记忆。",
-	OnbBorrowTitle:    "借用你已经配置好的",
-	OnbBorrowLead:     "来自你助手的工具服务和技能，Orb 可以直接用。密钥留在钥匙串里。",
-	OnbBorrowNone:     "暂时没有可借用的。",
+
 	OnbBrainTitle:     "Orb 用什么思考",
 	OnbBrainLead:      "Orb 需要一个够快的模型才能跟上对话。你的助手继续用它们自己的。",
 	OnbBrainFound:     "在钥匙串里找到了 DeepSeek 密钥",

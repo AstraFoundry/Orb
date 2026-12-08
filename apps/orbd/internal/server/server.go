@@ -283,6 +283,11 @@ func (s *Server) current() *peer {
 	return s.host
 }
 
+// Connected reports whether a desktop host currently holds the session.
+func (s *Server) Connected() bool {
+	return s != nil && s.current() != nil
+}
+
 func (s *Server) Action(ctx context.Context, name string, args any) (json.RawMessage, error) {
 	return s.actionOn(ctx, s.current(), name, args)
 }

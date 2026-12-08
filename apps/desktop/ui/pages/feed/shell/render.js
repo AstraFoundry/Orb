@@ -36,7 +36,7 @@ function icon(name) {
 const INLINE = new Set(["b", "i", "u", "s", "code", "a", "br", "evidence"]);
 
 // Doc renders one detail. env carries what the document reaches outside
-// itself: copy, evidence pills, and the bridge's actions.
+// itself: copy, sessions, marks, and the bridge's actions.
 class Doc {
   constructor(detail, env) {
     this.d = detail;
@@ -472,4 +472,358 @@ function flowchart(source) {
     svg.append(g);
   }
   return svg;
+}
+
+// ---- Markdown (for comments) ----
+
+const MD_FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/;
+const MD_HEADING = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*#*\s*$/;
+const MD_HR = /^ {0,3}(?:[-*_]\s*){3,}$/;
+const MD_QUOTE = /^ {0,3}>\s?(.*)$/;
+const MD_UL = /^(\s*)([-*+])\s+(.*)$/;
+const MD_OL = /^(\s*)(\d+)\.\s+(.*)$/;
+const MD_TASK = /^\[([ xX])\]\s+(.*)$/;
+const MD_TABLE_SEP = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$|^\s*\|\s*:?-{3,}:?\s*\|\s*$/;
+const MD_SAFE_URL = /^(?:https?:\/\/|mailto:)/i;
+
+// markdown renders CommonMark + GFM tables/strikethrough/tasks + @mentions
+// strictly as DOM nodes (no innerHTML).
+function markdown(text, env) {
+  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  const frag = document.createDocumentFragment();
+  for (const node of mdBlocks(lines, env)) frag.append(node);
+  return frag;
+}
+
+function mdSplitRow(line) {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  const cells = [];
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "\\" && s[i + 1] === "|") { cur += "|"; i++; }
+    else if (s[i] === "|") { cells.push(cur.trim()); cur = ""; }
+    else cur += s[i];
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+function mdIsTable(lines, i) {
+  return i + 1 < lines.length && lines[i].includes("|") && MD_TABLE_SEP.test(lines[i + 1]);
+}
+
+function mdIsBlockStart(lines, i) {
+  const line = lines[i];
+  return MD_FENCE.test(line) || MD_HEADING.test(line) || MD_HR.test(line) ||
+    MD_QUOTE.test(line) || MD_UL.test(line) || MD_OL.test(line) || mdIsTable(lines, i);
+}
+
+function mdBlocks(lines, env) {
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+
+    // Fenced code block.
+    const fence = MD_FENCE.exec(line);
+    if (fence) {
+      const ch = fence[1][0], len = fence[1].length;
+      const lang = fence[2].trim().split(/\s+/)[0] || "";
+      const close = new RegExp(`^ {0,3}${ch}{${len},}\\s*$`);
+      const body = [];
+      i++;
+      while (i < lines.length && !close.test(lines[i])) { body.push(lines[i]); i++; }
+      if (i < lines.length) i++;
+      const code = body.join("\n");
+      const T = env?.T || ((k) => k);
+      out.push(h("div", { class: "card-code" },
+        h("div", { class: "bar" }, icon("code"), h("span", { class: "lang", text: lang }),
+          env?.copy ? h("button", { class: "ghost", tip: T("copy"), "aria-label": T("copy"), onclick: () => env.copy(code) }, icon("copy")) : null),
+        h("pre", null, h("code", { text: code }))));
+      continue;
+    }
+
+    // Heading.
+    const head = MD_HEADING.exec(line);
+    if (head) {
+      out.push(h("h" + head[1].length, null, mdInline(head[2] || "", env)));
+      i++;
+      continue;
+    }
+
+    // Horizontal rule.
+    if (MD_HR.test(line)) {
+      out.push(h("hr"));
+      i++;
+      continue;
+    }
+
+    // Blockquote.
+    if (MD_QUOTE.test(line)) {
+      const inner = [];
+      while (i < lines.length && MD_QUOTE.test(lines[i])) {
+        inner.push(MD_QUOTE.exec(lines[i])[1]);
+        i++;
+      }
+      out.push(h("blockquote", null, mdBlocks(inner, env)));
+      continue;
+    }
+
+    // GFM pipe table.
+    if (mdIsTable(lines, i)) {
+      const headers = mdSplitRow(lines[i]);
+      const aligns = mdSplitRow(lines[i + 1]).map((c) => {
+        const l = c.startsWith(":"), r = c.endsWith(":");
+        return l && r ? "center" : r ? "right" : l ? "left" : null;
+      });
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        rows.push(mdSplitRow(lines[i]));
+        i++;
+      }
+      out.push(h("div", { class: "table" }, h("table", null,
+        h("thead", null, h("tr", null, headers.map((c, k) => h("th", { style: aligns[k] ? { "text-align": aligns[k] } : null }, mdInline(c, env))))),
+        rows.length ? h("tbody", null, rows.map((row) => h("tr", null,
+          headers.map((_, k) => h("td", { style: aligns[k] ? { "text-align": aligns[k] } : null }, mdInline(row[k] || "", env)))))) : null)));
+      continue;
+    }
+
+    // Ordered / unordered list (with nested indentation and task checkboxes).
+    const ul = MD_UL.exec(line), ol = ul ? null : MD_OL.exec(line);
+    if (ul || ol) {
+      const { el, next } = mdList(lines, i, env);
+      out.push(el);
+      i = next;
+      continue;
+    }
+
+    // Paragraph: consecutive lines joined with <br>.
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !mdIsBlockStart(lines, i)) {
+      para.push(lines[i]);
+      i++;
+    }
+    const p = h("p");
+    para.forEach((l, idx) => {
+      if (idx > 0) p.append(h("br"));
+      for (const n of mdInline(l, env)) p.append(n);
+    });
+    out.push(p);
+  }
+  return out;
+}
+
+function mdList(lines, start, env) {
+  const firstUL = MD_UL.exec(lines[start]);
+  const ordered = !firstUL;
+  const first = firstUL || MD_OL.exec(lines[start]);
+  const baseIndent = first[1].length;
+  const list = h(ordered ? "ol" : "ul", ordered && first[2] !== "1" ? { start: first[2] } : null);
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      if (i + 1 < lines.length) {
+        const nextM = ordered ? MD_OL.exec(lines[i + 1]) : MD_UL.exec(lines[i + 1]);
+        if (nextM && nextM[1].length === baseIndent) { i++; continue; }
+      }
+      break;
+    }
+    const m = ordered ? MD_OL.exec(line) : MD_UL.exec(line);
+    if (!m || m[1].length !== baseIndent) break;
+    i++;
+    let content = m[3];
+    const nested = [];
+    while (i < lines.length && lines[i].trim()) {
+      const subUL = MD_UL.exec(lines[i]), subOL = MD_OL.exec(lines[i]);
+      const sub = subUL || subOL;
+      if (sub && sub[1].length > baseIndent) { nested.push(lines[i]); i++; continue; }
+      if (sub && sub[1].length <= baseIndent) break;
+      const lead = /^(\s+)/.exec(lines[i]);
+      if (lead && lead[1].length > baseIndent) {
+        if (nested.length) nested.push(lines[i]);
+        else content += "\n" + lines[i].trim();
+        i++;
+        continue;
+      }
+      break;
+    }
+    const task = !ordered ? MD_TASK.exec(content) : null;
+    const li = h("li", task ? { class: "task" } : null);
+    if (task) {
+      const checked = task[1] !== " ";
+      li.append(h("span", { class: "md-check" + (checked ? " checked" : ""), "aria-hidden": "true" }, checked ? icon("check") : null));
+      content = task[2];
+    }
+    content.split("\n").forEach((part, idx) => {
+      if (idx > 0) li.append(h("br"));
+      for (const n of mdInline(part, env)) li.append(n);
+    });
+    if (nested.length) {
+      const strip = nested.reduce((min, l) => Math.min(min, /^(\s*)/.exec(l)[1].length), Infinity);
+      for (const b of mdBlocks(nested.map((l) => l.slice(strip)), env)) li.append(b);
+    }
+    list.append(li);
+  }
+  return { el: list, next: i };
+}
+
+function mdFindClose(s, start, delim, wordBoundary) {
+  let i = start;
+  while (i <= s.length - delim.length) {
+    if (s[i] === "\\") { i += 2; continue; }
+    if (s[i] === "`") {
+      let n = 1;
+      while (s[i + n] === "`") n++;
+      const end = s.indexOf("`".repeat(n), i + n);
+      if (end >= 0) { i = end + n; continue; }
+    }
+    if (s.startsWith(delim, i) && i > start && !/\s/.test(s[i - 1])) {
+      if (!wordBoundary || !/[A-Za-z0-9]/.test(s[i + delim.length] || "")) return i;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function mdParseLink(s, start) {
+  let depth = 0, i = start + 1;
+  while (i < s.length) {
+    if (s[i] === "\\") { i += 2; continue; }
+    if (s[i] === "`") {
+      let n = 1;
+      while (s[i + n] === "`") n++;
+      const end = s.indexOf("`".repeat(n), i + n);
+      if (end >= 0) { i = end + n; continue; }
+    }
+    if (s[i] === "[") depth++;
+    else if (s[i] === "]") {
+      if (depth === 0) break;
+      depth--;
+    }
+    i++;
+  }
+  if (i >= s.length || s[i + 1] !== "(") return null;
+  const label = s.slice(start + 1, i);
+  let j = i + 2, pDepth = 0;
+  while (j < s.length) {
+    if (s[j] === "\\") { j += 2; continue; }
+    if (s[j] === "(") pDepth++;
+    else if (s[j] === ")") {
+      if (pDepth === 0) break;
+      pDepth--;
+    }
+    j++;
+  }
+  if (j >= s.length) return null;
+  let dest = s.slice(i + 2, j).trim();
+  const titleM = /\s+(?:"[^"]*"|'[^']*')$/.exec(dest);
+  if (titleM) dest = dest.slice(0, titleM.index).trim();
+  if (dest.startsWith("<") && dest.endsWith(">")) dest = dest.slice(1, -1);
+  return { label, href: dest, end: j + 1 };
+}
+
+function mdInline(text, env, inLink = false) {
+  const s = String(text || "");
+  const out = [];
+  let buf = "";
+  const flush = () => { if (buf) { out.push(document.createTextNode(buf)); buf = ""; } };
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+
+    // Backslash escape for ASCII punctuation.
+    if (ch === "\\" && i + 1 < s.length && /[\\`*_{}[\]()#+\-.!~|>]/.test(s[i + 1])) {
+      buf += s[i + 1];
+      i += 2;
+      continue;
+    }
+
+    // Inline code span.
+    if (ch === "`") {
+      let n = 1;
+      while (s[i + n] === "`") n++;
+      const end = s.indexOf("`".repeat(n), i + n);
+      if (end >= 0) {
+        flush();
+        let inner = s.slice(i + n, end);
+        if (inner.length >= 2 && inner.startsWith(" ") && inner.endsWith(" ") && /\S/.test(inner)) {
+          inner = inner.slice(1, -1);
+        }
+        out.push(h("code", { text: inner }));
+        i = end + n;
+        continue;
+      }
+    }
+
+    // Link: [label](url).
+    if (ch === "[" && !inLink) {
+      const link = mdParseLink(s, i);
+      if (link && MD_SAFE_URL.test(link.href)) {
+        flush();
+        out.push(h("a", { href: link.href, tip: link.href }, mdInline(link.label, env, true)));
+        i = link.end;
+        continue;
+      }
+    }
+
+    // Bold + italic, bold, italic, strikethrough.
+    if (ch === "*" || ch === "_" || ch === "~") {
+      const prev = s[i - 1] || "";
+      const wb = ch === "_";
+      if (!wb || !/[A-Za-z0-9]/.test(prev)) {
+        const delims = ch === "~" ? ["~~"] : [ch + ch + ch, ch + ch, ch];
+        let matched = false;
+        for (const d of delims) {
+          if (!s.startsWith(d, i) || s.length <= i + d.length || /\s/.test(s[i + d.length])) continue;
+          const close = mdFindClose(s, i + d.length, d, wb);
+          if (close < 0) continue;
+          flush();
+          const inner = mdInline(s.slice(i + d.length, close), env, inLink);
+          if (d === "~~") out.push(h("s", null, inner));
+          else if (d.length === 3) out.push(h("strong", null, h("em", null, inner)));
+          else if (d.length === 2) out.push(h("strong", null, inner));
+          else out.push(h("em", null, inner));
+          i = close + d.length;
+          matched = true;
+          break;
+        }
+        if (matched) continue;
+      }
+    }
+
+    // Autolink: bare http(s)://...
+    if (!inLink && ch === "h" && (s.startsWith("https://", i) || s.startsWith("http://", i))) {
+      const m = /^https?:\/\/[^\s<>]+/.exec(s.slice(i));
+      if (m) {
+        let url = m[0];
+        while (/[.,;:!?'"\]]$/.test(url)) url = url.slice(0, -1);
+        while (url.endsWith(")") && (url.match(/\(/g) || []).length < (url.match(/\)/g) || []).length) url = url.slice(0, -1);
+        flush();
+        out.push(h("a", { href: url, tip: url, text: url }));
+        i += url.length;
+        continue;
+      }
+    }
+
+    // @mention (not preceded by email/word chars).
+    if (ch === "@" && !/[A-Za-z0-9._%+-]/.test(s[i - 1] || "")) {
+      const m = /^@[a-zA-Z0-9][\w-]{0,63}/.exec(s.slice(i));
+      if (m) {
+        flush();
+        out.push(h("span", { class: "at", text: m[0] }));
+        i += m[0].length;
+        continue;
+      }
+    }
+
+    buf += ch;
+    i++;
+  }
+  flush();
+  return out;
 }

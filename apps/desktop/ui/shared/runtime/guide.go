@@ -1,0 +1,36 @@
+package runtime
+
+import (
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+)
+
+// GuidePane is a System Settings privacy list the user puts Orb on by hand.
+type GuidePane string
+
+const (
+	GuideMicrophone      GuidePane = "microphone"
+	GuideScreenRecording GuidePane = "screen-recording"
+	GuideAccessibility   GuidePane = "accessibility"
+)
+
+// Takes reports whether the pane's list takes an app dropped on it; the
+// microphone list only lists apps that asked, to be switched on.
+func (p GuidePane) Takes() bool { return p == GuideAccessibility || p == GuideScreenRecording }
+
+// Guide is the card that floats under System Settings while the user gives
+// Orb a privacy consent. Main thread.
+type Guide struct {
+	// Pane is the list guided; empty while no guide is open.
+	Pane GuidePane
+	// App is Orb's .app as file data, for the lists that take a drop.
+	App transfer.Data
+	// Name and Icon are the entry to look for in the list, as the list
+	// shows it ("Orb.app"). Host is set when Orb runs outside its own .app
+	// (go run from a terminal): macOS then lists the app it runs from.
+	Name string
+	Icon ui.ImageSource
+	Host bool
+	// Shown counts the times the guide appeared, so it enters each time.
+	Shown int
+}

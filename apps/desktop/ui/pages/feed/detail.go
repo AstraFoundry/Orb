@@ -22,7 +22,8 @@ const readWidth = 640
 // stage is the detail column: the selected post or goal, its comments, and
 // the composer under them.
 func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, st *State, props Props) {
-	target := selection(store, st)
+	target := selection(store, st, props.Section)
+	st.syncDraft(target)
 	d, ok := store.Detail(target)
 	var g runtime.GoalSummary
 	if target.Kind == surface.Goal {
@@ -40,7 +41,7 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 			ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(26, 36, 36, 36).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(readWidth).Gap(16).Children(func() {
 					if ok {
-						r.header(g)
+						r.header()
 						r.body()
 					} else {
 						r.derived(g)
@@ -63,8 +64,8 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 
 // selection is the selected post or goal, or the list's first while
 // nothing in it is selected.
-func selection(store *runtime.Store, st *State) runtime.SurfaceTarget {
-	if st.Mode == 1 {
+func selection(store *runtime.Store, st *State, section Section) runtime.SurfaceTarget {
+	if section == Goals {
 		goals := store.Goals()
 		for _, g := range goals {
 			if st.Selected.Kind == surface.Goal && string(g.ID) == st.Selected.ID {
@@ -100,7 +101,7 @@ type doc struct {
 	target runtime.SurfaceTarget
 }
 
-func (r *doc) header(g runtime.GoalSummary) {
+func (r *doc) header() {
 	c, t, cat, d := r.c, r.t, r.cat, r.d
 	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		if d.Kind == surface.Goal {
@@ -113,13 +114,10 @@ func (r *doc) header(g runtime.GoalSummary) {
 			if d.Rank == domain.FeedBlocking {
 				pill(c, t, func() { kit.Dot(c, rank, 6) }, cat.Text(rankKey), "", nil)
 			}
+			// The goal the post serves opens among the goals.
 			if gd, ok := r.store.Detail(runtime.GoalTarget(d.GoalID)); ok && d.GoalID != "" {
-				tip := ""
-				if gd.Worktree != nil {
-					tip = gd.Worktree.Branch
-				}
-				pill(c, t, func() { ui.Icon(c, icons.Target).Size(12, 12).TextColor(t.Muted) }, gd.Headline, tip, func() {
-					r.st.Mode, r.st.Selected = 1, gd.SurfaceTarget
+				pill(c, t, func() { ui.Icon(c, icons.Target).Size(12, 12).TextColor(t.Muted) }, gd.Headline, "", func() {
+					r.props.Navigate(goal.PathOf(d.GoalID))
 				})
 			}
 		}
@@ -133,16 +131,14 @@ func (r *doc) header(g runtime.GoalSummary) {
 		}
 	})
 	ui.Text(c, d.Headline).Font(theme.DisplayFont).FontSize(theme.Display).FontWeight(400).LetterSpacing(-0.015).LineHeight(1.2).TextColor(t.Text)
+	// How far a goal has come heads its branches, not the page.
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(-6, 0, 0, 0).Children(func() {
-		if p := goal.Progress(cat, g); p != "" && d.Kind == surface.Goal {
-			ui.Text(c, p).FontSize(theme.Caption + 0.5).TextColor(t.Muted).SingleLine()
-			ui.Text(c, "·").FontSize(theme.Caption).TextColor(t.Faint)
-		}
 		ui.Text(c, kit.Since(cat, d.UpdatedAt)).Font(theme.MonoFont).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum")
 	})
 }
 
-// pill is a quiet header pill; clickable when onClick is set.
+// pill is a quiet header pill; clickable when onClick is set, and then it
+// goes elsewhere, as its arrow says.
 func pill(c *ui.Context, t theme.Tokens, lead func(), label, tip string, onClick func()) {
 	var e ui.Element
 	if onClick != nil {
@@ -160,6 +156,9 @@ func pill(c *ui.Context, t theme.Tokens, lead func(), label, tip string, onClick
 	e.Children(func() {
 		lead()
 		ui.Text(c, label).FontSize(theme.Caption).FontWeight(500).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(220)
+		if onClick != nil {
+			ui.Icon(c, icons.ArrowUpRight).Size(11, 11).TextColor(t.Faint)
+		}
 	})
 }
 
@@ -180,9 +179,6 @@ func (r *doc) derived(g runtime.GoalSummary) {
 		pill(c, t, func() { kit.Dot(c, color, 6) }, cat.Text(key), "", nil)
 	})
 	ui.Text(c, g.Title).Font(theme.DisplayFont).FontSize(theme.Display).FontWeight(400).LetterSpacing(-0.015).LineHeight(1.2).TextColor(t.Text)
-	if p := goal.Progress(cat, g); p != "" {
-		ui.Text(c, p).FontSize(theme.Body).TextColor(t.Muted)
-	}
 }
 
 // branches lists the goal's branch tasks as Orb split them: each with what
@@ -226,12 +222,6 @@ func (r *doc) branch(c *ui.Context, row runtime.TaskRow) {
 			}
 			if line != "" {
 				ui.Text(c, line).FontSize(theme.Caption + 0.5).TextColor(t.Muted).LineHeight(1.45).MaxLines(3).Ellipsis("…")
-			}
-			if task.Branch != "" {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.GitBranch).Size(11, 11).TextColor(t.Faint)
-					ui.Text(c, task.Branch).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).SingleLine().Ellipsis("…")
-				})
 			}
 		})
 		ui.Text(c, cat.Text(goal.TaskWord(task.Status))).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
@@ -650,43 +640,67 @@ func evidenceRefs(b surface.Block) []domain.EvidenceRef {
 	return out
 }
 
-// evidence is a row of pills, "branch · #span", each opening the goal the
-// branch serves; the files it touched are in its tooltip.
+// evidence is a row of pills, one for each piece of work a claim rests on:
+// the branch that did it and the files it touched, in plain sight. A pill
+// opens the goal the branch serves only from another page; on that goal's
+// own page, where the branch is listed, it is a plain label.
 func (r *doc) evidence(c *ui.Context, refs []domain.EvidenceRef) {
 	ui.Row(c).FillWidth().Gap(6).Wrap().Children(func() {
 		for i, ref := range refs {
-			evidencePill(c.Key(i), r.t, r.store, r.cat, ref, r.props.Navigate)
+			evidencePill(c.Key(i), r.t, r.store, r.cat, ref, r.target, r.props.Navigate)
 		}
 	})
 }
 
-func evidencePill(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, ref domain.EvidenceRef, navigate func(string)) {
+func evidencePill(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, ref domain.EvidenceRef, here runtime.SurfaceTarget, navigate func(string)) {
 	title, path := cat.Text(copy.AppName), ""
 	if g, task, ok := store.GoalOfSession(ref.SessionID); ok {
-		title, path = g.Title, goal.Path(g)
+		title = g.Title
 		if task.Title != "" {
 			title = task.Title
 		}
+		if here != runtime.GoalTarget(g.ID) {
+			path = goal.Path(g)
+		}
 	}
-	span := "#" + strconv.Itoa(ref.EntryStart)
-	if ref.EntryEnd > ref.EntryStart {
-		span += "–" + strconv.Itoa(ref.EntryEnd)
+	files := evidenceFiles(cat, ref.FilePaths)
+	label := title
+	if files != "" {
+		label += " · " + files
 	}
-	e := ui.ButtonBase(c).Height(24).PaddingX(9).Gap(6).Radius(12).AlignItems(ui.Center).Border(1, t.Border).Label(title + " " + span)
-	if len(ref.FilePaths) > 0 {
-		e.Tooltip(strings.Join(ref.FilePaths, "\n"))
-	}
+	var e ui.Element
 	if path != "" {
-		e.Cursor(ui.CursorPointer).OnClick(func() { navigate(path) })
+		e = ui.ButtonBase(c).Cursor(ui.CursorPointer).OnClick(func() { navigate(path) })
 		if e.Hovered() {
 			e.Background(t.FlatFace)
 		}
+	} else {
+		e = ui.Row(c)
 	}
+	e.Height(24).PaddingX(9).Gap(6).Radius(12).AlignItems(ui.Center).Border(1, t.Border).Label(label)
 	e.Children(func() {
-		ui.Text(c, title).FontSize(theme.Caption).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(180)
-		ui.Text(c, "·").FontSize(theme.Caption).TextColor(t.Faint)
-		ui.Text(c, span).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Muted)
+		ui.Icon(c, icons.GitBranch).Size(11, 11).TextColor(t.Faint)
+		ui.Text(c, title).FontSize(theme.Caption).TextColor(t.Text).SingleLine().Ellipsis("…").MaxWidth(220)
+		if files != "" {
+			ui.Text(c, "·").FontSize(theme.Caption).TextColor(t.Faint)
+			ui.Text(c, files).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Muted).SingleLine().Ellipsis("…").MaxWidth(220)
+		}
+		if path != "" {
+			ui.Icon(c, icons.ArrowUpRight).Size(11, 11).TextColor(t.Faint)
+		}
 	})
+}
+
+// evidenceFiles names the files a piece of work touched: the first by its
+// path, then how many more.
+func evidenceFiles(cat copy.Catalog, paths []string) string {
+	switch len(paths) {
+	case 0:
+		return ""
+	case 1:
+		return paths[0]
+	}
+	return paths[0] + " " + cat.Format(copy.FeedMoreFilesN, len(paths)-1)
 }
 
 func (r *doc) askReview() {

@@ -2,81 +2,58 @@ package runtime
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"orb.local/core/application"
 	"orb.local/core/llm"
+	"orb.local/orbd/infrastructure/brain"
 	"orb.local/orbd/infrastructure/keychain"
-	models "orb.local/orbd/infrastructure/llm"
 )
 
-func modelRegistry(ctx context.Context, dir string, settings application.Settings, keys *keychain.Store) (llm.Registry, llm.Model, error) {
-	profiles, err := readProfiles(ctx, dir, settings, keys)
-	if err != nil {
-		return nil, nil, err
-	}
-	registry, err := models.NewRegistry(profiles, keys, nil)
-	if err != nil {
-		return nil, nil, err
-	}
-	id := settings.BrainProfile
-	if id == "" && len(profiles) != 0 {
-		id = profiles[0].ID
-	}
-	model, err := registry.Model(id)
-	return registry, model, err
-}
-
-func readProfiles(ctx context.Context, dir string, settings application.Settings, keys *keychain.Store) ([]llm.Profile, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, "models.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		profile, err := defaultProfile(ctx, settings, keys)
-		return []llm.Profile{profile}, err
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read model profiles: %w", err)
-	}
-	var profiles []llm.Profile
-	if err := json.Unmarshal(raw, &profiles); err != nil {
-		return nil, fmt.Errorf("decode model profiles: %w", err)
-	}
-	return profiles, nil
-}
-
-func defaultProfile(ctx context.Context, settings application.Settings, keys *keychain.Store) (llm.Profile, error) {
-	profile := llm.Profile{ID: "default", Kind: llm.OpenAICompatible, Model: settings.BrainModel, BaseURL: settings.BrainBaseURL}
+// legacyProfiles keeps a brain the user configured before models.json:
+// a local server, or an OpenAI-compatible endpoint. The default DeepSeek
+// settings are not a configured brain; that key is migrated separately.
+func legacyProfiles(ctx context.Context, settings application.Settings, keys *keychain.Store) ([]llm.Profile, error) {
 	switch settings.Brain {
 	case application.BrainLocal:
-		if profile.BaseURL == "" {
-			profile.BaseURL = "http://127.0.0.1:8080/v1"
+		base := settings.BrainBaseURL
+		if base == "" {
+			base = "http://127.0.0.1:8080/v1"
 		}
-		if profile.Model == "" {
-			profile.Model = "local"
+		profile, err := brain.ProfileFor("local", settings.BrainModel, base)
+		if err != nil {
+			return nil, err
 		}
+		return []llm.Profile{profile}, nil
 	case application.BrainOpenAICompatible:
-		if profile.Model == "" {
-			profile.Model = "gpt-4o-mini"
-		}
-		if profile.BaseURL == "" {
-			base, err := keys.Lookup(ctx, keychain.OpenAIBaseAccount)
+		base := settings.BrainBaseURL
+		if base == "" {
+			saved, err := keys.Lookup(ctx, keychain.OpenAIBaseAccount)
 			if err != nil {
-				return llm.Profile{}, fmt.Errorf("read brain endpoint: %w", err)
+				return nil, fmt.Errorf("read brain endpoint: %w", err)
 			}
-			profile.BaseURL = base
+			base = saved
 		}
-		profile.KeyRef = keychain.OpenAIAccount
+		profile, err := brain.ProfileFor("openai-compatible", settings.BrainModel, base)
+		if err != nil {
+			return nil, err
+		}
+		return []llm.Profile{profile}, nil
 	default:
-		if profile.BaseURL == "" {
-			profile.BaseURL = "https://api.deepseek.com"
-			profile.KeyRef = keychain.DeepSeekKeyRef
-		}
-		if profile.Model == "" {
-			profile.Model = "deepseek-flash"
-		}
+		return nil, nil
 	}
-	return profile, nil
+}
+
+func applyBrainSettings(s *application.Settings, profile llm.Profile) {
+	s.BrainProfile = profile.ID
+	s.BrainModel = profile.Model
+	s.BrainBaseURL = profile.BaseURL
+	switch brain.ProviderOf(profile) {
+	case "deepseek":
+		s.Brain = application.BrainDeepSeek
+	case "local":
+		s.Brain = application.BrainLocal
+	case "openai-compatible":
+		s.Brain = application.BrainOpenAICompatible
+	}
 }

@@ -448,6 +448,78 @@ func (s *Store) Detail(target Target) (Detail, error) {
 	return s.detail(target)
 }
 
+// PostByTopic returns the post stored under a topic key.
+func (s *Store) PostByTopic(topic string) (Detail, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	items, err := s.list(contract.Post)
+	if err != nil {
+		return Detail{}, err
+	}
+	for _, item := range items {
+		if item.TopicKey == topic {
+			return s.detail(item.Target)
+		}
+	}
+	return Detail{}, fs.ErrNotExist
+}
+
+// PutTopicPost creates or replaces the post for a topic. reopenAsk clears a
+// settled answer so a changed offer can be answered again.
+func (s *Store) PutTopicPost(topic string, source []byte, reopenAsk string) (Detail, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	items, err := s.list(contract.Post)
+	if err != nil {
+		return Detail{}, err
+	}
+	var target Target
+	found := false
+	for _, item := range items {
+		if item.TopicKey == topic {
+			target = item.Target
+			found = true
+			break
+		}
+	}
+	if !found {
+		target = topicTarget("", topic)
+		if _, err := s.createDocument(target, source); err != nil {
+			return Detail{}, err
+		}
+		return s.detail(target)
+	}
+	doc, err := contract.Parse(source)
+	if err != nil {
+		return Detail{}, err
+	}
+	if err := bindDocument(&doc, target); err != nil {
+		return Detail{}, err
+	}
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return Detail{}, err
+	}
+	defer root.Close()
+	if _, err := s.saveDocument(root, target, doc); err != nil {
+		return Detail{}, err
+	}
+	if reopenAsk != "" {
+		answers := make(contract.Answers)
+		if err := readState(root, "answers.json", &answers); err != nil {
+			return Detail{}, err
+		}
+		if _, ok := answers[reopenAsk]; ok {
+			delete(answers, reopenAsk)
+			if err := writeState(root, "answers.json", answers); err != nil {
+				return Detail{}, err
+			}
+			s.publish(Update{Target: target, Type: "answer"})
+		}
+	}
+	return readDetail(root, target)
+}
+
 func (s *Store) detail(target Target) (Detail, error) {
 	root, err := s.openTarget(target, false)
 	if err != nil {

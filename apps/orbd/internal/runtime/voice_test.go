@@ -237,6 +237,13 @@ func (settingsOrb) ProbeAgents()                                     {}
 func (settingsOrb) EnableAgent(domain.AgentID, bool) error           { return nil }
 func (settingsOrb) ScanBorrowables()                                 {}
 func (settingsOrb) Borrow([]string) error                            { return nil }
+func (settingsOrb) RemoveConnector(domain.ConnectorID) error         { return nil }
+func (settingsOrb) SetPage(domain.Page)                              {}
+func (settingsOrb) InstallSpeechModel()                              {}
+func (settingsOrb) ConnectBrain(application.BrainConnect) error      { return nil }
+func (settingsOrb) UseBrainSource(string) error                      { return nil }
+func (settingsOrb) SetBrainModel(string, string) error               { return nil }
+func (settingsOrb) PreviewVoice(string)                              {}
 func (settingsOrb) UpdateSettings(func(*application.Settings)) error { return nil }
 func (settingsOrb) CompleteOnboarding()                              {}
 func (settingsOrb) RequestMicrophone(context.Context) error          { return nil }

@@ -20,6 +20,24 @@ import (
 	"orb.local/core/task"
 )
 
+// DecisionAskID is the ask on a feed decision post. Option values are the
+// feed item's action IDs, in order.
+const DecisionAskID = "decision"
+
+// AskOption is one choice on a deterministic ask block.
+type AskOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// ComposeAsk is appended to a post after composition so the choices do not
+// depend on the language model.
+type ComposeAsk struct {
+	ID        string      `json:"id"`
+	Recommend string      `json:"recommend,omitempty"`
+	Options   []AskOption `json:"options"`
+}
+
 // ComposeEvent is a normalized delivery or external update. Keep ID stable
 // across retries and provide a shared TopicKey to coalesce related events.
 type ComposeEvent struct {
@@ -34,6 +52,7 @@ type ComposeEvent struct {
 	AgentID      domain.AgentID
 	Role         domain.CommentRole
 	EvidenceRefs []domain.EvidenceRef
+	Ask          *ComposeAsk `json:"ask,omitempty"`
 }
 
 type PostComposer struct {
@@ -45,6 +64,9 @@ type PostComposer struct {
 	// Routing hooks can associate native events with their Goal and topic.
 	RouteTask      func(task.Event, *ComposeEvent)
 	RouteProactive func(domain.FeedItem, *ComposeEvent)
+	// Skip keeps a feed item from becoming a post. Goal-branch permissions
+	// are answered on the goal; Home still shows the item.
+	Skip func(domain.FeedItem) bool
 
 	indexMu sync.Mutex
 }
@@ -88,6 +110,9 @@ func (c *PostComposer) Run(ctx context.Context, tasks TaskEvents, proactive Proa
 	}
 	if proactive != nil {
 		stop := proactive(func(item domain.FeedItem) {
+			if c.Skip != nil && c.Skip(item) {
+				return
+			}
 			if event, ok := proactiveNotice(item); ok {
 				if c.RouteProactive != nil {
 					c.RouteProactive(item, &event)
@@ -144,12 +169,24 @@ func taskNotice(event task.Event) (ComposeEvent, bool) {
 }
 
 func proactiveNotice(item domain.FeedItem) (ComposeEvent, bool) {
-	if item.ID == "" || !item.ResolvedAt.IsZero() || strings.TrimSpace(item.Body) == "" {
+	if item.ID == "" || !item.ResolvedAt.IsZero() {
+		return ComposeEvent{}, false
+	}
+	ask := decisionAsk(item)
+	text := strings.TrimSpace(item.Body)
+	if text == "" && ask != nil {
+		text = strings.TrimSpace(item.Title)
+	}
+	if text == "" && ask != nil && len(ask.Options) > 0 {
+		text = strings.TrimSpace(ask.Options[0].Label)
+	}
+	if text == "" {
 		return ComposeEvent{}, false
 	}
 	event := ComposeEvent{ID: "proactive:" + string(item.ID), TopicKey: "feed:" + string(item.ID),
-		Headline: item.Title, Text: item.Body, Kind: domain.PostBrief, Rank: domain.FeedQuiet, Role: domain.CommentWatcher}
-	if item.TriggerID != "" {
+		Headline: strings.TrimSpace(item.Title), Text: text, Kind: domain.PostBrief, Rank: domain.FeedQuiet,
+		Role: domain.CommentWatcher, Ask: ask}
+	if item.TriggerID != "" && ask == nil {
 		event.TopicKey = "trigger:" + string(item.TriggerID)
 	}
 	switch item.Kind {
@@ -164,6 +201,33 @@ func proactiveNotice(item domain.FeedItem) (ComposeEvent, bool) {
 		return ComposeEvent{}, false
 	}
 	return event, true
+}
+
+func decisionAsk(item domain.FeedItem) *ComposeAsk {
+	if item.Kind != domain.FeedNeedsYou && item.Kind != domain.FeedSuggestion {
+		return nil
+	}
+	ask := &ComposeAsk{ID: DecisionAskID}
+	seen := map[string]bool{}
+	for _, action := range item.Actions {
+		value := action.ID
+		label := strings.TrimSpace(action.Label)
+		if value == "" || strings.TrimSpace(value) != value || label == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		ask.Options = append(ask.Options, AskOption{Value: value, Label: label})
+		if action.Primary && ask.Recommend == "" {
+			ask.Recommend = value
+		}
+	}
+	if len(ask.Options) == 0 {
+		return nil
+	}
+	if ask.Recommend != "" && !seen[ask.Recommend] {
+		ask.Recommend = ""
+	}
+	return ask
 }
 
 func (c *PostComposer) Compose(ctx context.Context, event ComposeEvent) (Detail, error) {
@@ -337,6 +401,7 @@ func eventDocument(event ComposeEvent) contract.Document {
 			"goal": string(ref.GoalID), "session": string(ref.SessionID), "seq": seq, "files": strings.Join(ref.FilePaths, ","),
 		}})
 	}
+	applyAsk(&doc, event.Ask)
 	return doc
 }
 
@@ -356,7 +421,7 @@ func (c *PostComposer) tryModel(ctx context.Context, target Target, event Compos
 			return nil
 		}
 		if failure == nil {
-			source, feedback := c.checkDraft(target, raw, attrs)
+			source, feedback := c.checkDraft(target, raw, attrs, event.Ask)
 			if source != nil {
 				return source
 			}
@@ -368,7 +433,7 @@ func (c *PostComposer) tryModel(ctx context.Context, target Target, event Compos
 	return nil
 }
 
-func (c *PostComposer) checkDraft(target Target, raw string, attrs map[string]string) ([]byte, error) {
+func (c *PostComposer) checkDraft(target Target, raw string, attrs map[string]string, ask *ComposeAsk) ([]byte, error) {
 	doc, err := contract.Parse([]byte(raw))
 	if err != nil {
 		return nil, err
@@ -379,6 +444,7 @@ func (c *PostComposer) checkDraft(target Target, raw string, attrs map[string]st
 	for key, value := range attrs {
 		doc.Attrs[key] = value
 	}
+	applyAsk(&doc, ask)
 	issues, err := c.Store.checkDocument(target, doc)
 	if err != nil {
 		return nil, err
@@ -391,6 +457,40 @@ func (c *PostComposer) checkDraft(target Target, raw string, attrs map[string]st
 		return nil, fmt.Errorf("orb-check issues: %s", feedback)
 	}
 	return contract.Serialize(doc)
+}
+
+func applyAsk(doc *contract.Document, ask *ComposeAsk) {
+	if doc == nil || ask == nil || len(ask.Options) == 0 {
+		return
+	}
+	block := contract.Block{Tag: "ask", ID: ask.ID}
+	if block.ID == "" {
+		block.ID = DecisionAskID
+	}
+	if ask.Recommend != "" {
+		block.Attrs = map[string]string{"recommend": ask.Recommend}
+	}
+	for _, opt := range ask.Options {
+		block.Children = append(block.Children, contract.Block{
+			Tag: "option", Attrs: map[string]string{"value": opt.Value}, Text: opt.Label,
+		})
+	}
+	doc.Blocks = append(withoutAsks(doc.Blocks), block)
+}
+
+func withoutAsks(blocks []contract.Block) []contract.Block {
+	if len(blocks) == 0 {
+		return blocks
+	}
+	out := make([]contract.Block, 0, len(blocks))
+	for _, block := range blocks {
+		if block.Tag == "ask" {
+			continue
+		}
+		block.Children = withoutAsks(block.Children)
+		out = append(out, block)
+	}
+	return out
 }
 
 func streamDraft(ctx context.Context, model llm.Model, messages []llm.Message) (string, error) {

@@ -23,6 +23,8 @@ type State struct {
 	Feed     []domain.FeedItem
 	Triggers []domain.Trigger
 	Skills   []domain.Skill
+	// Connectors are the tool servers (MCP) Orb can use.
+	Connectors []domain.Connector
 	// Borrowables is the last scan of other agents' configuration.
 	Borrowables []domain.Borrowable
 	Facts       []domain.Fact
@@ -37,6 +39,14 @@ type State struct {
 	Daemon   Dependency
 	Settings Settings
 	Health   Health
+	// BrainSources are the language models Orb can think with: connected in
+	// Orb or found set up in Arion. Voices are the voices it can speak in.
+	BrainSources []domain.BrainSource
+	Voices       []domain.VoiceOption
+	// SpeechModel is the recognition model and how its install stands.
+	SpeechModel domain.SpeechModel
+	// Page is what the user has open in the window, as SetPage last told.
+	Page domain.Page
 	// Onboarded is set once the user finished first-run setup.
 	Onboarded bool
 }
@@ -165,4 +175,13 @@ type OpenSession struct {
 	// Prompt is the first message; Title defaults to a summary of it.
 	Prompt string
 	Title  string
+}
+
+// BrainConnect is what the user enters to connect a language model. Key is
+// write-only: it goes to the Keychain and never comes back in State.
+type BrainConnect struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model,omitempty"`
+	BaseURL  string `json:"base_url,omitempty"`
+	Key      string `json:"key,omitempty"`
 }

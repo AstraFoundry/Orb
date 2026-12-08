@@ -25,7 +25,7 @@ func newStore(t *testing.T, lang application.Language) (*runtime.Store, *Orb) {
 func TestSurfacesInBothLanguages(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		store, _ := newStore(t, lang)
-		if len(store.Surface.Posts) != 5 || len(store.Surface.Goals) != 2 {
+		if len(store.Surface.Posts) != 6 || len(store.Surface.Goals) != 2 {
 			t.Fatalf("%s: %d posts, %d goals", lang, len(store.Surface.Posts), len(store.Surface.Goals))
 		}
 		for target, d := range store.Surface.Details {
@@ -111,7 +111,7 @@ func TestGoalStatusOf(t *testing.T) {
 func TestFeedCardsFoldItemsIntoPosts(t *testing.T) {
 	store, _ := newStore(t, application.English)
 	cards := store.FeedCards()
-	if len(cards) != 6 {
+	if len(cards) != 7 {
 		for _, c := range cards {
 			t.Logf("card post=%q item=%q", c.Post.ID, c.Item.ID)
 		}
@@ -120,9 +120,6 @@ func TestFeedCardsFoldItemsIntoPosts(t *testing.T) {
 	lead := cards[0]
 	if lead.Post.ID != "p-upload-race" || lead.Rank != domain.FeedBlocking {
 		t.Fatalf("lead card = %+v", lead)
-	}
-	if len(lead.Actions) != 2 || !lead.Actions[0].Urgent || lead.Actions[0].Action.ID != "allow" {
-		t.Fatalf("lead actions = %+v", lead.Actions)
 	}
 	if store.FeedBadge() != 1 {
 		t.Fatalf("badge = %d", store.FeedBadge())

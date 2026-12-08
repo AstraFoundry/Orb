@@ -30,51 +30,76 @@ Use `kit.EmptyNote(c, t, state, next)` when a list or panel has nothing to show 
 
 - First line: what is missing (`theme.Body`, weight 500, `t.Text`).
 - Second line (optional): the next step (`theme.Body`, `t.Muted`, 1.5 line height).
-- Left-aligned with 20 × 16 DIP padding inside a flat card or column. Used for an empty feed, empty skills, empty triggers, empty facts, empty borrowables, and an empty session.
+- Left-aligned with 20 × 16 DIP padding inside a flat card or column. Used for an empty feed, empty skills, empty connectors and empty triggers.
 
 ## Feed rail anatomy (`ui/widgets/feed`)
 
-Home's right rail previews `store.FeedCards()`: each post, carrying the decisions of the feed items it covers (same topic `feed:{id}`, same trigger, or a session of its goal), then the feed items no post covers. Blocking first, then worth a look, then quiet; muted posts stay out. The header is the `Feed` title, the card count, and a ghost `ArrowUpRight` button (tooltip "Open Feed") to `/feed`.
+Home's right rail pushes the messages in `store.FeedCards()`: each post (a feed item it covers — same topic `feed:{id}`, same trigger, or a session of its goal — raises it to blocking when it waits on the user), then the feed items no post covers. Home asks nothing: the cards only tell, and every decision is answered in the Feed ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)). Blocking first, then worth a look, then quiet; muted posts stay out. The header is the `Feed` title, the card count, and a ghost `ArrowUpRight` button (tooltip "Open Feed") to `/feed`.
 
 Each card is a flat `kit.Card` (14 DIP padding, `kit.Enter` transition):
 
 1. **Header row:** a 6 DIP `Warning` dot when blocking, the lead agent's mark (or the kind icon), the post kind or item source in `Caption` `t.Muted`, and a relative time — or, for a bare item on hover, a ghost dismiss (`X`).
 2. **Headline:** `Heading` weight 500, max 2 lines.
 3. **Why:** the post's `<why>` (or first takeaway), one line in `t.Muted`.
-4. **Actions and comments (optional):** pill buttons 28 DIP tall. A decision that waits on the user is in ink, since yellow is reserved for the Orb on Home: the primary action filled (`t.Text` on `t.Canvas`), the others outlined. Other actions use `t.FlatFace`. A comment count pill sits at the end, its tooltip the full count.
-5. **Click:** a post opens `/feed/{post}`; an item about work Orb handed off opens the goal its branch serves, and names that goal as its source instead of the agent.
+4. **Comments (optional):** a quiet comment count. There are no action buttons.
+5. **Click:** a post opens `/feed/{post}`; an item about work Orb handed off opens the goal its branch serves, and names that goal as its source instead of the agent; any other item opens the Feed.
 
-## Feed page anatomy (`ui/pages/feed`)
+## Feed and Goals page anatomy (`ui/pages/feed`)
 
-A master-detail reader under the `Feed` title bar (blocking count with a `Warning` dot, ghost Refresh).
+The Feed (`/feed`) and the Goals (`/goals`) are two sections of the window ([ADR 011](../decisions/011-feed-and-goals-as-separate-sections.md)), drawn by the same package with `Props.Section` and a `feed.State` each. Each is a master-detail reader under its title bar: `Feed` or `Goals`, what waits on the user counted beside a `Warning` dot, and a ghost Refresh. Neither has a switch to the other; the sidebar switches sections.
 
-- **Master list (340 DIP, `t.Sidebar`):** a Posts/Goals segmented switch; for posts, filter chips All / Blocking / Deliverables / Watch / Ideas. Rows carry a 3 DIP rank bar (`Warning` blocking, `t.Text` worth a look, `t.Border` quiet; for goals, the status color), the kind icon and word, a tabular time (full date in the tooltip), a 2-line headline, a 1-line why (goals: the branch that needs the user, or "2 of 5 done"), the post's goal, a comment count, and on hover ghost pin/mute buttons. Muted posts sink to the end and fade.
-- **Stage (640 DIP reading width):** kind, rank and goal pills (the goal pill opens the goal; its tooltip is the branch), pin/mute ghosts, the headline in Fraunces, progress (goals) and time, then the LiteXML document:
+- **Master list (340 DIP, `t.Sidebar`):**
+  - Feed rows: filter chips All / Blocking / Deliverables / Watch / Ideas head the list. Each row carries a 3 DIP rank bar (`Warning` blocking, `t.Text` worth a look, `t.Border` quiet), the kind icon and word, a tabular time (full date in the tooltip), a 2-line headline, a 1-line why, the post's goal, a comment count, and on hover ghost pin/mute buttons. Muted posts sink to the end and fade.
+  - Goal rows: a bar in the status color, the status word and time, the title, and the branch that matters now with what it is doing (`goal.Now`, empty when nothing needs the user, failed or runs). Then "2 of 5 done" and the git branch. No word repeats on a row.
+- **Stage (640 DIP reading width):** kind, rank and goal pills (the goal pill opens the goal among the Goals and carries an ↗), pin/mute ghosts, the headline in Fraunces, and time, then the LiteXML document:
   - `why` as a bar-led strip, `takeaways` as a flat list, `section` with a `SectionTitle`, `p`/`ul`/`ol`, bordered `table`.
   - `codeblock` in a flat mono card with a copy ghost; `diff` as a stat pill (`+N`/`−N`, files, branch).
   - `chart` drawn from ChartSpec v1 (bar, line, area, pie, scatter) in ink and semantic colors, with values in the tooltip.
   - `mermaid` as a card with its source.
   - `details` as a disclosure; `steps` as a numbered list.
   - `ask` as option chips. The recommended option has a dot, with "Recommended" in its tooltip. Once answered, the chosen chip stays marked and the others stop taking clicks.
-  - `evidence` as pills, "branch title · #entries", that open the goal the branch serves; the touched files are in the tooltip.
-  - A goal then lists its **Branches** (status mark, title, what it is doing or what it came to, its git branch; a branch's own branches indented under it, status word at the right) and **You asked** (the requests Orb folded into the goal, quoted, with when).
-- **Comments:** threads one level deep (Xiaohongshu style). A root comment shows avatar, author, role pill, time, the quoted passage (click to scroll to it), text, evidence and Reply; replies sit in a flat box indented under it. Work Orb handed off comments as executor, reviewer or watcher, authored "Orb · <branch title>" with Orb's own avatar; the agent behind it is never named.
-- **Composer:** reply/quote context, the field ("Reply to Orb"), an ink send button once there is text, and an outlined **Ask review** pill. Its tooltip says reviews only run when asked. Every reply and review request goes to Orb, which picks any reviewer; there is no `@mention` picker.
+  - `evidence` as pills, "branch title · first file +N more", in plain sight. A pill opens the goal its branch serves, with an ↗, only from another page; on that goal's own page it is a plain label.
+  - A goal then lists its **Branches**, headed by "2 of 4 done", the goal's only progress line. Each branch shows its status mark, title, what it is doing or what it came to, and its status word at the right; a branch's own branches are indented under it. **You asked** follows: the requests Orb folded into the goal, quoted, with when.
+- **Decisions** ([ADR 014](../decisions/014-decisions-in-goal-comments.md)): a comment from Orb can carry an ask (`FeedComment.Ask`) — what a branch wants, its literal command as code, and the agent's options. The oldest pending one is pinned above the composer as a raised card (who asks, the question, the command, the option chips, and Reply to answer in words in its thread); it is the one place to act. The comment in the list shows only where it stands: "Waiting on you", the chosen answer with a check, or "No longer needed".
+- **Comments:** threads one level deep (Xiaohongshu style). A root comment shows avatar, author, role pill, time, the quoted passage (click to scroll to it), text and evidence; replies sit in a flat box indented under it. **Reply** sits at the right of a comment's header and shows only while the pointer is on the comment, or in ink on the thread being answered. A thread with an unsent draft shows **· Draft** there instead, and clicking it takes the draft up again. Work Orb handed off comments as executor, reviewer or watcher, authored "Orb · <branch title>" with Orb's own avatar; the agent behind it is never named.
+- **Drafts stay where they were written:** what the user typed and has not sent is kept per post or goal and per thread (a new comment is its own place). Answering another thread, closing the reply, or opening another post or goal stashes it instead of carrying it along. Coming back to a post or goal brings back the thread it was answering if a draft waits there, and list rows with an unsent draft say **Draft**.
+- **Composer:** one box, the field, with no band or rule around it (the page fades under it); reply/quote context, the field ("Reply to Orb"), an ink send button once there is text, and an outlined **Ask review** pill. Its tooltip says reviews only run when asked. Every reply and review request goes to Orb, which picks any reviewer; there is no `@mention` picker.
 - **Failures:** a change that fails shows a toast: "That didn't go through", or "Saved, but Orb didn't get it" when orbd saved the comment but could not hand it to Orb.
 
-## Feed web shell (`ui/pages/feed/shell`)
+## Feed and Goals web shell (`ui/pages/feed/shell`)
 
-In the window, the feed page hosts one `*mygo.WebView` (`store.SurfaceView`) showing the embedded shell: plain HTML, CSS and JavaScript (`index.html`, `style.css`, `icons.js`, `i18n.js`, `render.js`, `app.js`) served by `mygo.SetFrontend(shell.Frontend())` at `mygo://localhost/`, with Orb's fonts under `fonts/`. It mirrors the native page above with richer interaction: selecting a passage offers "Comment" to quote it; `j`/`k` move through the list; `r` focuses the composer; the mermaid card draws flowcharts offline with a source toggle and copy.
+In the window, both the Feed and the Goals pages host one `*mygo.WebView` (`store.SurfaceView`) showing the embedded shell: plain HTML, CSS and JavaScript (`index.html`, `style.css`, `icons.js`, `i18n.js`, `render.js`, `app.js`) served by `mygo.SetFrontend(shell.Frontend())` at `mygo://localhost/`, with Orb's fonts under `fonts/`. It mirrors the native page above with richer interaction: selecting a passage offers "Comment" to quote it; `j`/`k` move through the list; `r` focuses the composer; the mermaid card draws flowcharts offline with a source toggle and copy.
 
 - **Transport:** every read and change is `mygo.call("FeedBridge.<Method>")` — `Feed`, `GetDetail`, `PostComment`, `PostAnswer`, `AskReview`, `SetDelivery`, `SelectGoal`, `CopyText`, `OpenURL`, `GetThemeLang`, `GetContext`, `GetFocus`, `Asset`. The page never fetches orbd itself: its CSP sets `connect-src 'none'`, and orbd's `sameOrigin` check would refuse its POSTs.
-- **Events from Go:** `theme:sync` (dark flag, language, and `theme.Tokens.CSS()` custom properties), `feed:focus` (the route's post or goal), `surface:update` (after a reload), `context:sync` (a goal's branches changed). `GetContext` maps each session carrying a branch to its goal and branch title, so evidence and comments can be named without naming agents.
+- **Events from Go:** `theme:sync` (dark flag, language, and `theme.Tokens.CSS()` custom properties), `feed:focus` (the route's section, as kind `post` or `goal`, and the post or goal it names, if any; the shell remembers each section's selection), `surface:update` (after a reload), `context:sync` (a goal's branches changed). `GetContext` maps each session carrying a branch to its goal and branch title, so evidence and comments can be named without naming agents.
 - **Errors:** the bridge returns only `not-delivered` or `failed`; the shell shows its own localized toast. Causes go to the log.
 - **Assets:** images arrive as data URLs; dynamic HTML assets load in an `<iframe sandbox="allow-scripts">` from orbd's sandbox route, whose URL carries the token in its query. The token never appears as text.
 - **Copy:** the shell's `I18N` dictionary mirrors the `Feed*` keys in `ui/shared/copy` in `en` and `zh-Hans`; `shell_test.go` checks both languages have the same keys.
 
-## Sidebar goals (`ui/widgets/sidebar`)
+## Sidebar (`ui/widgets/sidebar`)
 
-The **Goals** section lists the goals Orb's superagent opened, most urgent first (`Store.Goals()`), at most six before "Show more". A row is the goal's status mark, its title, and a tabular `done/total`; the tooltip says what matters now (`goal.Now`). Clicking opens `/feed/goal/{id}` and unfolds the goal's branches: status mark, title, and under it what the branch is doing (or, when it needs the user or failed, that word first); settled branches drop the second line and fade. Branches of branches sit 14 DIP further in. There is no per-agent "new task" button and no list of loose sessions; ⌘N focuses Orb's composer on Home. Sessions are not pages: a link to `/session/{id}` resolves to the goal its branch serves.
+The sidebar is navigation only, one row per section: Orb (with its voice phase), **Feed**, and **Goals**, then Plugins, Triggers and Settings at the foot ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)). Memory has no page. The Feed and Goals rows count what waits on the user (`Store.FeedBadge`, `Store.GoalsBadge`) beside a `Warning` dot. No row folds, and no list some page already shows appears here; goals and their branches live in the Goals section. There is no per-agent "new task" button and no list of loose sessions; ⌘N focuses Orb's composer on Home. Sessions are not pages: a link to `/session/{id}` resolves to `/goals/{goal}`, the goal its branch serves.
+
+## Page tools (ADR 013)
+
+Every page of the main window tells Orb what it shows and what Orb may do there (`Tools(...)` in each page package; `app.declarePage` adds `go_to`). A new control on a page either gets a page tool, with its risk (`read`, `write`, `destructive`), or a note on why it is not one. Context is compact JSON in plain ids and words, never secrets. A tool does exactly what the control does: same provider call, same refresh, same toast-free failure (its error is the agent's to say).
+
+## System Settings guide (`ui/pages/guide`, `bootstrap/guide.go`)
+
+When Orb sends the user to a System Settings privacy list, it opens the list with a borderless, nonactivating card under the Settings window, ported from Arion. The card hangs from the menu bar icon (`mygo.NewFlyout` with `Tray`).
+
+- **Where it sits:** under the Settings window, lined up with the pane beside the 230 DIP sidebar, as wide as the pane (360 DIP at least), inside the display's work area. Where the window reaches the bottom of the screen, the card overlaps its foot. It follows the window at 30 fps by reading the window server (`infrastructure/macos.FindSettingsWindow`, no Accessibility trust needed), and hides while System Settings is not in front.
+- **What it says:** an up arrow, one line and a close ghost, over a tray (48 DIP) holding the very entry to look for, drawn as the list draws it: the app's Finder icon and its name with `.app` (112 DIP tall in all). The entry is Orb's own .app or, run outside one (`go run` from a terminal), the first ancestor app (`infrastructure/macos.ResponsibleApp`), which is the app macOS asks the consent for; the line then says so. The Microphone list only lists apps that asked, so its card says to find the entry and switch it on, scrolling down a long list. Lists that take a drop (Accessibility, Screen Recording) make the tray's app draggable (`DragData` of the bundle, `CursorGrab`, half-faded while dragging).
+- **Before it opens:** if Orb never asked for the microphone (status not determined), there is no entry to find: the button asks instead, and the system prompt both answers and adds Orb to the list.
+- **When it goes:** once the consent is given (`AVCaptureDevice`, `CGPreflightScreenCaptureAccess`, `AXIsProcessTrusted`), it closes and brings back the Orb window that asked. For the microphone it also asks Orb to recheck. It also closes when the user closes it, when System Settings quits or never opens (10 s), or when another guide replaces it. It fades in each time it appears.
+
+## Plugins page (`ui/pages/plugins`)
+
+What Orb can use, under the `Plugins` title with a two-way segmented control for the tabs:
+
+- **Skills:** the learn field (a website address or an app; drop a file onto it), then each skill's kind icon, name, a badge for what it drives (Website, App, Command; none for a plain instruction skill), description, commands as mono chips, a learning shimmer or a failure line, and a trash ghost on hover.
+- **Connectors:** each MCP server by its own icon, per MCP's icon protocol (`serverInfo.icons`: `src`, `mimeType`, `sizes`, `theme`; `entities/connector`). Orb shows an icon drawn for the window's appearance before one for either and never one for the other, then a scalable one, else the smallest at least twice the tile size. It only renders base64 `data:` PNG, JPEG, WebP or SVG whose bytes match the type, with no script or `foreignObject` in an SVG; anything else falls back to a plug. The tile is half-opaque when the connector is off. Then the server's name, a `Local` (stdio) or `Remote` badge, the redacted command or URL in mono, and a remove ghost on hover. Empty: "No connectors yet · Ask Orb to connect an app or a service".
+- Nothing shows where a skill or connector came from ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)).
 
 ## Onboarding anatomy (`ui/pages/onboarding`)
 
@@ -83,5 +108,5 @@ Standalone non-resizable 840 × 560 window with `TitleBarHidden`:
 - **Left art pane (320 DIP):** Motion-blurred night-sky photograph (`ui/shared/assets/night.jpg`), bottom ink scrim gradient, and the Orb (132 DIP) rendered in dark scheme (`sunbeam.Scheme(c, true, ...)`) as the single solid focal surface. The Orb responds live: it wakes when microphone permission is granted and grows a moon for each ready, enabled agent found on the Hands step.
 - **Right content pane (grow, 44 DIP inset, 420 DIP content width):**
   - Top bar (draggable): animated progress stepper pills on the left, `EN` / `中文` segmented language switch on the right.
-  - Step body (6 steps): `Welcome` → `Microphone` (requests OS permission, or opens System Settings if denied) → `Hands` (probes local agents with staggered spring entrance and enable switches) → `Borrow` (scans and selects other agents' MCP/skills/rules) → `Speaking` (proactivity radio cards) → `Hello` (dependency health summary).
-  - Footer: `Back` ghost button on the left (after Welcome), `Continue` / `Skip` / `Borrow · N` / `Start talking` primary button on the right.
+  - Step body (6 steps): `Welcome` → `Microphone` (requests OS permission; if denied, **Open System Settings** opens the Microphone list with the settings guide under it, see below) → `Hearing` (the speech model, Qwen3-ASR 1.7B run by speech.cpp as Arion runs it: a card with the model and, by `State.SpeechModel`, a **Download · 2.0 GB** button, a progress bar with "Go on; it keeps downloading", a checking bar, ready, or the problem with **Try again**. When Arion is on this Mac its verified model is reused in place and the card says so; nothing downloads) → `Hands` (probes local agents, rows fading in as they are found, with enable switches) → `Speaking` (proactivity radio cards) → `Hello` (dependency health summary). Taking over other agents' setup is not a step: Orb offers it in the Feed afterwards.
+  - Footer: `Back` ghost button on the left (after Welcome), `Continue` / `Skip` / `Start talking` primary button on the right.

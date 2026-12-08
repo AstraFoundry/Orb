@@ -31,9 +31,9 @@ behind an env flag (`ORB_IT=1`) that runs against the real thing on this Mac.
 - Concurrency: facade methods return fast; long work in goroutines with `context` cancellation. State
   changes go through one hub that coalesces notifications to subscribers.
 - Logging: `log/slog`, structured, never log secrets, audio or transcripts at info level.
-- Secrets live in the macOS keychain. DeepSeek: service `codex-deepseek-api-key`, account `steven`
-  (read via `/usr/bin/security find-generic-password -s … -a … -w`); Orb's own entries use service
-  `si.astrafoundry.orb`.
+- Secrets live in the macOS keychain. Orb's service is `si.astrafoundry.orb`, accounts
+  `brain/<provider>`. A one-time migration copies service `codex-deepseek-api-key` (any account) into
+  `brain/deepseek` when Orb has no brain yet. Listing another app's item omits `-w`.
 - Data dir: `~/Library/Application Support/Orb` (override `ORB_DATA_DIR` for tests). Models:
   `<data>/models` (fall back to reading `~/code/orb/.workspace/experiments/voice/models` and Arion's model dir
   during development).
@@ -59,7 +59,10 @@ behind an env flag (`ORB_IT=1`) that runs against the real thing on this Mac.
   v1, resume via `session/load` when advertised, permission questions queued one per session, default
   reject on timeout/barge-in. Catalog from `acp-and-local-agents.md` §4. Gemini CLI is a dead mount (agy).
 - **Feed** (P0): operational items only — needs-you (permission), session finished, session failed, watch
-  fired, learned/borrowed. Speak only results, decisions and failures.
+  fired, learned/borrowed. Needs-you and suggestion items are Feed posts with a deterministic ask;
+  answering that ask runs the same action as `Act`. Inheritance replaces the onboarding borrow step:
+  Orb posts one offer per origin and borrows only after the user chooses `bring`. Speak only results,
+  decisions and failures.
 - **Triggers** (P1): schedule (cron, local zone), session event, watch-url, watch-path; unchanged-content
   suppression via fingerprints; triggers Orb creates itself start **disabled** ("observe") and appear as a
   feed suggestion the user accepts.

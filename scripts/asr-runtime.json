@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "speech": {
+    "version": "0.8.11",
+    "repository": "https://github.com/nyosegawa/speech.cpp.git",
+    "revision": "c4bdcd0e751bd29460cb1353e6d54499828a1d90"
+  },
+  "platforms": {
+    "darwin-arm64": {
+      "architecture": "arm64",
+      "minimumMacOS": "14.0",
+      "metal": true,
+      "metalEmbedded": true
+    }
+  }
+}

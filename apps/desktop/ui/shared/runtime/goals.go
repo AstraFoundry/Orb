@@ -317,27 +317,18 @@ func taskStatus(s domain.SessionStatus) domain.GoalTaskStatus {
 	return domain.GoalTaskDone
 }
 
-// FeedCard is one card of the feed preview: a post, with the actions of the
-// feed items it stands for, or a feed item no post covers yet.
+// FeedCard is one message Home pushes: a post, or a feed item no post
+// covers yet. It only tells; every decision is answered in the Feed.
 type FeedCard struct {
-	Post    SurfaceSummary  // set for a post (Post.ID != "")
-	Item    domain.FeedItem // set for an uncovered feed item (Item.ID != "")
-	Rank    domain.FeedRank
-	Actions []FeedCardAction
-	At      time.Time
-}
-
-// FeedCardAction is a feed item's action offered on a card.
-type FeedCardAction struct {
-	Item   domain.FeedID
-	Action domain.FeedAction
-	// Urgent actions wait on the user (a permission).
-	Urgent bool
+	Post SurfaceSummary  // set for a post (Post.ID != "")
+	Item domain.FeedItem // set for an uncovered feed item (Item.ID != "")
+	Rank domain.FeedRank
+	At   time.Time
 }
 
 // FeedCards merges posts and feed items: an item a post mirrors (by topic,
-// trigger, or a session of the post's goal) folds into that post, bringing
-// its decisions along; the rest stand alone. Blocking first, then worth a
+// trigger, or a session of the post's goal) folds into that post, raising
+// it to blocking when it waits on the user; the rest stand alone. Blocking first, then worth a
 // look, then quiet; muted posts stay out.
 func (s *Store) FeedCards() []FeedCard {
 	posts := s.PrioritizedPosts()
@@ -375,23 +366,13 @@ func (s *Store) FeedCards() []FeedCard {
 		return 0, false
 	}
 	for _, it := range s.State.Feed {
-		decision := it.Kind == domain.FeedNeedsYou || it.Kind == domain.FeedSuggestion
 		if i, ok := covering(it); ok {
-			if decision {
-				for _, a := range it.Actions {
-					cards[i].Actions = append(cards[i].Actions, FeedCardAction{Item: it.ID, Action: a, Urgent: it.Kind == domain.FeedNeedsYou})
-				}
-			}
 			if it.Kind == domain.FeedNeedsYou {
 				cards[i].Rank = domain.FeedBlocking
 			}
 			continue
 		}
-		card := FeedCard{Item: it, Rank: itemRank(it), At: it.CreatedAt}
-		for _, a := range it.Actions {
-			card.Actions = append(card.Actions, FeedCardAction{Item: it.ID, Action: a, Urgent: it.Kind == domain.FeedNeedsYou})
-		}
-		cards = append(cards, card)
+		cards = append(cards, FeedCard{Item: it, Rank: itemRank(it), At: it.CreatedAt})
 	}
 	slices.SortStableFunc(cards, func(a, b FeedCard) int {
 		if ra, rb := RankOrder(a.Rank), RankOrder(b.Rank); ra != rb {
@@ -417,6 +398,17 @@ func (s *Store) FeedBadge() int {
 	n := 0
 	for _, c := range s.FeedCards() {
 		if c.Rank == domain.FeedBlocking {
+			n++
+		}
+	}
+	return n
+}
+
+// GoalsBadge counts the goals that wait on the user.
+func (s *Store) GoalsBadge() int {
+	n := 0
+	for _, g := range s.Goals() {
+		if g.Waiting() {
 			n++
 		}
 	}

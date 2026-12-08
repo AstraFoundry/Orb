@@ -1,0 +1,229 @@
+package runtime
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"orb.local/core/application"
+	"orb.local/core/domain"
+	contract "orb.local/core/surface"
+	"orb.local/core/task"
+	"orb.local/orbd/infrastructure/surface"
+)
+
+type granted struct {
+	id    task.ID
+	perm  string
+	grant task.Grant
+}
+
+type fakePerms struct {
+	calls []granted
+	err   error
+}
+
+func (f *fakePerms) RespondPermission(_ context.Context, id task.ID, permissionID string, grant task.Grant) error {
+	f.calls = append(f.calls, granted{id: id, perm: permissionID, grant: grant})
+	return f.err
+}
+
+func TestDecisionCommentAndAnswers(t *testing.T) {
+	ctx := context.Background()
+	store, book, goalID := decisionFixture(t)
+	perms := &fakePerms{}
+	d := newDecisions(book, store, perms)
+	d.language = func() application.Language { return application.SimplifiedChinese }
+	d.approval = func() application.ApprovalPolicy { return application.AskAlways }
+	target := surface.Target{Kind: contract.Goal, ID: string(goalID)}
+
+	line := `echo "=== Claude Code 版本 ===" && claude --version`
+	ev := permissionEvent("task-1", "sess-1", "perm-1", "execute", line)
+	next, skip := d.Handle(ctx, ev)
+	if skip {
+		t.Fatal("ask policy allowed a command")
+	}
+	if next.Task.Permission.Title != "想运行 claude --version 查看版本" {
+		t.Fatalf("activity %q", next.Task.Permission.Title)
+	}
+	posts, err := store.List(contract.Post)
+	if err != nil || len(posts) != 0 {
+		t.Fatalf("feed posts = %+v %v", posts, err)
+	}
+	detail, err := store.Detail(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comment := detail.Comments.Threads[0].Comments[0]
+	ask := comment.Ask
+	if ask == nil || ask.ID != "perm-1" || ask.Detail != line || ask.Recommended != "allow-once" {
+		t.Fatalf("ask %+v", ask)
+	}
+	if len(ask.Options) != 3 || ask.Options[0].Value != "allow-once" || ask.Options[1].Label != "这个目标始终允许" || ask.Options[2].Value != "reject" {
+		t.Fatalf("options %+v", ask.Options)
+	}
+	if !strings.Contains(comment.Text, "claude --version") || strings.Contains(comment.Text, "echo ") {
+		t.Fatalf("body %q", comment.Text)
+	}
+	notices := d.Notices()
+	if len(notices) != 1 || notices[0].SessionID != "sess-1" || notices[0].Kind != domain.FeedNeedsYou || len(notices[0].Actions) != 0 {
+		t.Fatalf("notice %+v", notices)
+	}
+	if !d.skipFeedPost(ctx, notices[0]) {
+		t.Fatal("goal permission would become a feed post")
+	}
+
+	if handled, err := d.Words(ctx, target, comment.ID, "先看看输出"); handled || err != nil {
+		t.Fatalf("steering handled %v %v", handled, err)
+	}
+	if handled, err := d.Words(ctx, target, comment.ID, "可以但只跑一次"); !handled || err != nil {
+		t.Fatalf("words %v %v", handled, err)
+	}
+	if len(perms.calls) != 1 || perms.calls[0].grant != task.GrantTask || perms.calls[0].perm != "perm-1" {
+		t.Fatalf("grant %+v", perms.calls)
+	}
+	detail, _ = store.Detail(target)
+	settled := findComment(detail, comment.ID)
+	if settled.Ask == nil || settled.Ask.Answered != "allow-once" {
+		t.Fatalf("settled %+v", settled.Ask)
+	}
+	if !commentText(detail, "好，已允许一次。") {
+		t.Fatalf("reply missing in %+v", detail.Comments)
+	}
+}
+
+func TestDecisionTapAlwaysVoiceAndExpiry(t *testing.T) {
+	ctx := context.Background()
+	store, book, goalID := decisionFixture(t)
+	perms := &fakePerms{}
+	d := newDecisions(book, store, perms)
+	d.approval = func() application.ApprovalPolicy { return application.AskAlways }
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	d.now = func() time.Time { return at }
+	target := surface.Target{Kind: contract.Goal, ID: string(goalID)}
+
+	_, skip := d.Handle(ctx, permissionEvent("task-w", "sess-1", "perm-w", "execute", "rm -rf /tmp/x"))
+	if skip {
+		t.Fatal("write was allowed")
+	}
+	if _, err := d.Answer(ctx, target, "perm-w", "allow-always"); err != nil {
+		t.Fatal(err)
+	}
+	if perms.calls[0].grant != task.GrantTask {
+		t.Fatalf("always still grants the task once: %+v", perms.calls)
+	}
+	detail, _ := store.Detail(target)
+	if !commentText(detail, "Allowed for this goal.") {
+		t.Fatalf("outcome missing")
+	}
+
+	next, skip := d.Handle(ctx, permissionEvent("task-2", "sess-1", "perm-2", "execute", "git commit -m x"))
+	if !skip || len(perms.calls) != 2 || perms.calls[1].perm != "perm-2" {
+		t.Fatalf("goal grant skip %v calls %+v title %q", skip, perms.calls, next.Task.Permission.Title)
+	}
+	at = at.Add(7 * time.Hour)
+
+	_, skip = d.Handle(ctx, permissionEvent("task-v", "sess-1", "perm-v", "execute", "make install"))
+	if skip {
+		t.Fatal("expired goal grant still allowed the command")
+	}
+	d.Handle(ctx, task.Event{Kind: "permission", Grant: task.GrantTask, Task: task.Task{ID: "task-v", Sessions: []string{"sess-1"}}})
+	detail, _ = store.Detail(target)
+	voice := findComment(detail, "d-perm-v")
+	if voice.Ask == nil || voice.Ask.Answered != "allow-once" {
+		t.Fatalf("voice %+v", voice.Ask)
+	}
+	if !commentText(detail, "You allowed it in the conversation.") {
+		t.Fatal("voice note missing")
+	}
+
+	_, _ = d.Handle(ctx, permissionEvent("task-x", "sess-1", "perm-x", "execute", "sudo reboot"))
+	d.Handle(ctx, task.Event{Kind: "state", Task: task.Task{ID: "task-x", Sessions: []string{"sess-1"}}})
+	detail, _ = store.Detail(target)
+	expired := findComment(detail, "d-perm-x")
+	if expired.Ask == nil || !expired.Ask.Expired || expired.Ask.Answered != "" {
+		t.Fatalf("expired %+v", expired.Ask)
+	}
+	if len(d.Notices()) != 0 {
+		t.Fatalf("notices left %+v", d.Notices())
+	}
+}
+
+func TestAllowReadsLeavesANote(t *testing.T) {
+	ctx := context.Background()
+	store, book, goalID := decisionFixture(t)
+	perms := &fakePerms{}
+	d := newDecisions(book, store, perms)
+	d.language = func() application.Language { return application.SimplifiedChinese }
+	d.approval = func() application.ApprovalPolicy { return application.AllowReads }
+	target := surface.Target{Kind: contract.Goal, ID: string(goalID)}
+
+	line := `echo "=== Claude Code 版本 ===" && claude --version`
+	_, skip := d.Handle(ctx, permissionEvent("task-r", "sess-1", "perm-r", "execute", line))
+	if !skip || len(perms.calls) != 1 || perms.calls[0].grant != task.GrantTask {
+		t.Fatalf("skip %v calls %+v", skip, perms.calls)
+	}
+	detail, err := store.Detail(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Comments.Threads) != 1 || detail.Comments.Threads[0].Comments[0].Ask != nil {
+		t.Fatalf("read note %+v", detail.Comments)
+	}
+	if detail.Comments.Threads[0].Comments[0].Text != "已允许只读命令：`claude --version`" {
+		t.Fatalf("note %q", detail.Comments.Threads[0].Comments[0].Text)
+	}
+	posts, _ := store.List(contract.Post)
+	if len(posts) != 0 || len(d.Notices()) != 0 {
+		t.Fatalf("posts %v notices %v", posts, d.Notices())
+	}
+}
+
+func decisionFixture(t *testing.T) (*surface.Store, *surface.GoalBook, domain.GoalID) {
+	t.Helper()
+	store, err := surface.NewStore(t.TempDir(), surface.StoreOptions{EvidenceExists: func(domain.EvidenceRef) bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := surface.NewGoalBook(store, nil)
+	goal, err := book.Open(context.Background(), owner, "列出本机可用的编码代理与模型", "List the coding agents on this machine.", "list them")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.UpsertTask(context.Background(), owner, domain.GoalTask{
+		GoalID: goal.ID, Title: "scan", AgentID: "claude", SessionID: "sess-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return store, book, goal.ID
+}
+
+func permissionEvent(id, session, perm, kind, line string) task.Event {
+	return task.Event{Kind: "permission", Task: task.Task{
+		ID: task.ID(id), Sessions: []string{session},
+		Permission: &task.Permission{ID: perm, Kind: kind, Title: line, Detail: line},
+	}}
+}
+
+func findComment(detail surface.Detail, id string) contract.Comment {
+	for _, thread := range detail.Comments.Threads {
+		for _, comment := range thread.Comments {
+			if comment.ID == id {
+				return comment
+			}
+		}
+	}
+	return contract.Comment{}
+}
+
+func commentText(detail surface.Detail, text string) bool {
+	for _, thread := range detail.Comments.Threads {
+		for _, comment := range thread.Comments {
+			if comment.Text == text {
+				return true
+			}
+		}
+	}
+	return false
+}

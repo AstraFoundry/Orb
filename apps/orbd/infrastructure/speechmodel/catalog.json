@@ -1,0 +1,37 @@
+{
+  "id": "qwen3-asr-1.7b-gguf-q8",
+  "name": "Qwen3-ASR 1.7B",
+  "purpose": "chunked-asr",
+  "kind": "qwen3-asr-gguf",
+  "runtime": {
+    "engine": "speech.cpp",
+    "version": "0.8.11"
+  },
+  "source": {
+    "format": "files",
+    "url": "https://huggingface.co/sakasegawa/Qwen3-ASR-1.7B-GGUF/tree/81e2423d24073cdeeccb5951df16accc89e075a2",
+    "release": "81e2423d24073cdeeccb5951df16accc89e075a2",
+    "sha256": "9e8094699c59b25b41ff20fbe35a63952e1b0edd02738f9d0285ad51d78440e8",
+    "sizeBytes": 2176109216
+  },
+  "license": {
+    "model": "Apache-2.0",
+    "runtime": "MIT",
+    "reference": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B"
+  },
+  "audio": {
+    "sampleRate": 16000,
+    "channels": 1
+  },
+  "files": {
+    "model": {
+      "url": "https://huggingface.co/sakasegawa/Qwen3-ASR-1.7B-GGUF/resolve/81e2423d24073cdeeccb5951df16accc89e075a2/Qwen3-ASR-1.7B-Q8_0.gguf",
+      "member": "Qwen3-ASR-1.7B-Q8_0.gguf",
+      "sha256": "5f219b78a1d9c3b9e97da27708b36f8a0bc1bfc1650b541c0a6dbaf87c9a62d0",
+      "sizeBytes": 2176109216
+    }
+  },
+  "mirrors": {
+    "huggingface.co": ["hf-mirror.com"]
+  }
+}

@@ -7,7 +7,7 @@ func TestHearingAndKokoroResolveFromWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Encoder == "" || h.Decoder == "" || h.Tokens == "" || h.Silero == "" {
+	if h.Silero == "" {
 		t.Fatalf("hearing paths incomplete: %+v", h)
 	}
 	k, err := Kokoro()

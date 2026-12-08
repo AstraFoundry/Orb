@@ -15,17 +15,14 @@ import (
 )
 
 const (
-	paraformerDir = "sherpa-onnx-streaming-paraformer-bilingual-zh-en"
-	sileroName    = "silero_vad.onnx"
-	kokoroDir     = "kokoro-int8-multi-lang-v1_1"
+	sileroName = "silero_vad.onnx"
+	kokoroDir  = "kokoro-int8-multi-lang-v1_1"
 )
 
-// HearingPaths are the streaming Paraformer and Silero files.
+// HearingPaths is the Silero voice-activity model. Recognition itself is
+// Qwen3-ASR, installed separately.
 type HearingPaths struct {
-	Encoder string
-	Decoder string
-	Tokens  string
-	Silero  string
+	Silero string
 }
 
 // KokoroPaths is the sherpa multi-lang Kokoro v1.1 int8 pack.
@@ -41,16 +38,13 @@ type KokoroPaths struct {
 	RuleFsts string
 }
 
-// Hearing resolves the recognizer files.
+// Hearing resolves the Silero voice-activity file.
 func Hearing() (HearingPaths, error) {
-	enc, ok1 := find(filepath.Join(paraformerDir, "encoder.int8.onnx"))
-	dec, ok2 := find(filepath.Join(paraformerDir, "decoder.int8.onnx"))
-	tok, ok3 := find(filepath.Join(paraformerDir, "tokens.txt"))
-	vad, ok4 := find(sileroName)
-	if !ok1 || !ok2 || !ok3 || !ok4 {
+	vad, ok := find(sileroName)
+	if !ok {
 		return HearingPaths{}, errors.New("Speech recognition models are not installed.")
 	}
-	return HearingPaths{Encoder: enc, Decoder: dec, Tokens: tok, Silero: vad}, nil
+	return HearingPaths{Silero: vad}, nil
 }
 
 // Kokoro resolves the multi-lang text-to-speech pack.

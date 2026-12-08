@@ -31,6 +31,15 @@ type Server struct {
 	Token   string
 	Context context.Context
 	OnReply func(ctx context.Context, target Target, text, mentionAgent string) error
+	// OnAsk carries out a feed or inheritance choice before the answer is stored.
+	// handled is false when this topic is not one of those asks.
+	OnAsk func(ctx context.Context, target Target, askID, value string) (handled bool, err error)
+	// OnCommentAsk settles a decision that lives on a comment (ADR 014).
+	// handled is false when askID is not one of those.
+	OnCommentAsk func(ctx context.Context, target Target, askID, value string) (handled bool, err error)
+	// OnCommentWords reads a reply in a decision thread. handled is true when
+	// the words were the answer, so they are not also sent on as steering.
+	OnCommentWords func(ctx context.Context, target Target, parentID, text string) (handled bool, err error)
 }
 
 // ReplyInfo identifies the persisted interaction that prompted OnReply.
@@ -206,6 +215,17 @@ func (s *Server) postComment(w http.ResponseWriter, req *http.Request, target Ta
 		s.dispatchReview(w, req, http.StatusCreated, target, input.Text, comment)
 		return
 	}
+	if s.OnCommentWords != nil && input.ParentID != "" {
+		handled, err := s.OnCommentWords(req.Context(), target, input.ParentID, input.Text)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"saved": comment, "error": "Saved, but the answer failed."})
+			return
+		}
+		if handled {
+			writeJSON(w, http.StatusCreated, comment)
+			return
+		}
+	}
 	s.dispatch(w, req, http.StatusCreated, target, input.Text, agent, comment)
 }
 
@@ -253,12 +273,78 @@ func (s *Server) postAnswer(w http.ResponseWriter, req *http.Request, target Tar
 	if input.Status == "" {
 		input.Status = contract.AnswerSubmitted
 	}
+	if input.Status == contract.AnswerSubmitted && s.OnCommentAsk != nil {
+		handled, err := s.OnCommentAsk(req.Context(), target, askID, input.Value)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "The action failed."})
+			return
+		}
+		if handled {
+			writeJSON(w, http.StatusOK, map[string]string{"askId": askID, "value": input.Value, "status": "settled"})
+			return
+		}
+	}
+	if input.Status == contract.AnswerSubmitted && s.OnAsk != nil {
+		detail, err := s.Store.Detail(target)
+		if err != nil {
+			writeResult(w, 0, nil, err)
+			return
+		}
+		if decisionTopic(detail.TopicKey) {
+			if _, ok := detail.Document.AskOption(askID, input.Value); ok {
+				s.answerDecision(w, req, target, detail, askID, input.Value)
+				return
+			}
+		}
+	}
 	answer, changed, err := s.Store.saveAnswer(target, askID, input.Value, input.Status)
 	if err != nil || !changed || answer.Status != contract.AnswerSubmitted {
 		writeResult(w, http.StatusOK, answer, err)
 		return
 	}
 	s.dispatch(w, req, http.StatusOK, target, fmt.Sprintf("Answer to %s: %s", askID, answer.Value), "", answer)
+}
+
+func decisionTopic(topic string) bool {
+	return strings.HasPrefix(topic, "feed:") || strings.HasPrefix(topic, "inherit:")
+}
+
+func (s *Server) answerDecision(w http.ResponseWriter, req *http.Request, target Target, detail Detail, askID, value string) {
+	current := detail.Answers[askID]
+	if current.Status == contract.AnswerSettled {
+		if current.Value != "" && current.Value != value {
+			writeResult(w, 0, nil, fmt.Errorf("%w: the answer already left draft", contract.ErrConflict))
+			return
+		}
+		if current.Value == "" && value != "" {
+			answer, _, err := s.Store.RecordSettled(target, askID, value, "Done.")
+			writeResult(w, http.StatusOK, answer, err)
+			return
+		}
+		writeResult(w, http.StatusOK, current, nil)
+		return
+	}
+	if current.Status == contract.AnswerSubmitted && current.Value == value {
+		answer, _, err := s.Store.RecordSettled(target, askID, value, "Done.")
+		writeResult(w, http.StatusOK, answer, err)
+		return
+	}
+	handled, err := s.OnAsk(req.Context(), target, askID, value)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": "The action failed."})
+		return
+	}
+	if !handled {
+		answer, changed, err := s.Store.saveAnswer(target, askID, value, contract.AnswerSubmitted)
+		if err != nil || !changed || answer.Status != contract.AnswerSubmitted {
+			writeResult(w, http.StatusOK, answer, err)
+			return
+		}
+		s.dispatch(w, req, http.StatusOK, target, fmt.Sprintf("Answer to %s: %s", askID, answer.Value), "", answer)
+		return
+	}
+	answer, _, err := s.Store.RecordSettled(target, askID, value, "Done.")
+	writeResult(w, http.StatusOK, answer, err)
 }
 
 func (s *Server) dispatch(w http.ResponseWriter, req *http.Request, status int, target Target, text, agent string, result any) {

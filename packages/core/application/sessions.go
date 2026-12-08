@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"orb.local/core/domain"
+	"orb.local/core/task"
 )
 
 func (a *App) OpenSession(req OpenSession) (domain.SessionID, error) {
@@ -313,7 +314,7 @@ func (a *App) onPermission(ev AgentEvent) {
 }
 
 func (a *App) autoAllow(sess domain.Session, req domain.PermissionRequest) bool {
-	if a.Snapshot().Settings.Approval != AllowReads || !readOnlyKind(req.Kind) {
+	if a.Snapshot().Settings.Approval != AllowReads || !task.ReadOnly(req.Kind, req.Title, req.Detail) {
 		return false
 	}
 	opt, ok := optionForChoice(req.Options, "allow_once")
@@ -341,7 +342,7 @@ func (a *App) onTurnEnded(ev AgentEvent) {
 		if failed {
 			s.Status = domain.SessionFailed
 			if s.Problem == "" {
-				s.Problem = "The agent refused."
+				s.Problem = Phrase(a.Snapshot().Settings.Language, "The agent refused.", "助手拒绝了。")
 			}
 			return
 		}
@@ -366,9 +367,9 @@ func (a *App) onTurnEnded(ev AgentEvent) {
 }
 
 func (a *App) onFailed(ev AgentEvent) {
-	msg := "The session failed."
+	msg := Phrase(a.Snapshot().Settings.Language, "The session failed.", "这次会话失败了。")
 	if ev.Err != nil && strings.TrimSpace(ev.Err.Error()) != "" {
-		msg = oneLine(ev.Err)
+		msg = UserText(a.Snapshot().Settings.Language, oneLine(ev.Err))
 	}
 	a.appendEntry(ev.Session, domain.Entry{
 		At: a.now(), Kind: domain.EntryStatus, Text: msg,
@@ -474,9 +475,9 @@ func permissionLine(lang Language, agent, title string) string {
 }
 
 func (a *App) failSession(id domain.SessionID, err error) {
-	msg := oneLine(err)
+	msg := UserText(a.Snapshot().Settings.Language, oneLine(err))
 	if msg == "" {
-		msg = "The session failed."
+		msg = Phrase(a.Snapshot().Settings.Language, "The session failed.", "这次会话失败了。")
 	}
 	sess := a.withSession(id, func(s *domain.Session) {
 		s.Status = domain.SessionFailed
@@ -702,15 +703,6 @@ func (a *App) markLive(id domain.SessionID, on bool) {
 		return
 	}
 	delete(a.live, id)
-}
-
-func readOnlyKind(kind string) bool {
-	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "read", "search", "fetch", "think":
-		return true
-	default:
-		return false
-	}
 }
 
 func optionForChoice(opts []domain.PermissionOption, choice string) (domain.PermissionOption, bool) {

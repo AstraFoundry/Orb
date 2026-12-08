@@ -23,8 +23,8 @@ func TestSpeechRoundTrip(t *testing.T) {
 	defer spk.Close()
 	ear := hearing.New()
 	defer ear.Close()
-	if ear.Check().State != application.Ready {
-		t.Fatal(ear.Check().Detail)
+	if ear.Check(context.Background()).State != application.Ready {
+		t.Fatal(ear.Check(context.Background()).Detail)
 	}
 	cases := []struct {
 		text string

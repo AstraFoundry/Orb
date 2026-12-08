@@ -218,6 +218,30 @@ func TestAnswerStateMachine(t *testing.T) {
 	if err != nil || answer.Status != AnswerSettled {
 		t.Fatalf("settlement = %+v, %v", answer, err)
 	}
+	again, err := answers.RecordSettled("next", "", "Again", now)
+	if err != nil || again.Value != "review" || again.Status != AnswerSettled {
+		t.Fatalf("repeat settlement = %+v, %v", again, err)
+	}
+}
+
+func TestRecordSettledWithoutSubmission(t *testing.T) {
+	answers := make(Answers)
+	now := time.Now()
+	if _, err := answers.RecordSettled("decision", "", "", now); err == nil {
+		t.Fatal("settled without a note")
+	}
+	dismissed, err := answers.RecordSettled("decision", "", "Dismissed.", now)
+	if err != nil || dismissed.Status != AnswerSettled || dismissed.Value != "" {
+		t.Fatalf("dismiss = %+v, %v", dismissed, err)
+	}
+	chosen, err := answers.RecordSettled("decision", "allow", "Done.", now)
+	if err != nil || chosen.Value != "allow" || chosen.Note != "Done." {
+		t.Fatalf("filled value = %+v, %v", chosen, err)
+	}
+	kept, err := answers.RecordSettled("decision", "deny", "Later.", now)
+	if err != nil || kept.Value != "allow" {
+		t.Fatalf("overwrote a settled choice: %+v, %v", kept, err)
+	}
 }
 
 func TestPromptBudgets(t *testing.T) {

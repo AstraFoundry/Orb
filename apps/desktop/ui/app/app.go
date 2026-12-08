@@ -3,6 +3,8 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -11,11 +13,11 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/core/surface"
+	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/pages/feed"
 	"orb.local/desktop/ui/pages/home"
-	"orb.local/desktop/ui/pages/memory"
+	"orb.local/desktop/ui/pages/plugins"
 	"orb.local/desktop/ui/pages/settings"
-	"orb.local/desktop/ui/pages/skills"
 	"orb.local/desktop/ui/pages/triggers"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/kit"
@@ -30,10 +32,10 @@ import (
 type App struct {
 	Store    *runtime.Store
 	Router   *ui.Router
-	sidebar  sidebar.State
 	home     home.State
 	feed     feed.State
-	skills   skills.State
+	goals    feed.State
+	plugins  plugins.State
 	settings settings.State
 }
 
@@ -47,22 +49,21 @@ func New(store *runtime.Store, path string) *App {
 	return &App{Store: store, Router: r}
 }
 
-// Navigate shows a page. A post or goal of the feed is focused even when
-// its page already shows, since the feed may have moved on since; opening a
-// goal marks what its branches turned up as seen.
+// Navigate shows a page. A post of the Feed or a goal of the Goals is
+// focused even when its page already shows, since the shell may have moved
+// on since; opening a goal marks what its branches turned up as seen.
 func (a *App) Navigate(path string) {
 	// Sessions are Orb's bookkeeping, not pages: a link to one shows the
 	// goal its branch serves.
 	if id, ok := strings.CutPrefix(path, "/session/"); ok {
 		path = "/"
 		if g, _, found := a.Store.GoalOfSession(domain.SessionID(id)); found {
-			path = "/feed/goal/" + string(g.ID)
+			path = goal.Path(g)
 		}
 	}
-	if rest, ok := strings.CutPrefix(path, "/feed/"); ok {
-		focus := feedFocus(rest)
+	if focus, ok := surfaceFocus(path); ok {
 		a.Store.FocusSurface(focus)
-		if focus.Kind == surface.Goal {
+		if focus.Kind == surface.Goal && focus.ID != "" {
 			if g, ok := a.Store.Goal(domain.GoalID(focus.ID)); ok {
 				for _, s := range g.Sessions {
 					if s.Unread > 0 {
@@ -78,20 +79,24 @@ func (a *App) Navigate(path string) {
 	a.Router.Push(path)
 }
 
-// SelectGoal shows a goal in the feed.
-func (a *App) SelectGoal(id domain.GoalID) { a.Navigate("/feed/goal/" + string(id)) }
+// SelectGoal shows a goal among the goals.
+func (a *App) SelectGoal(id domain.GoalID) { a.Navigate(goal.PathOf(id)) }
 
-// feedFocus reads the post or goal a feed path names: "{post}" or
-// "goal/{goal}".
-func feedFocus(rest string) runtime.SurfaceTarget {
-	rest = strings.Trim(rest, "/")
-	if id, ok := strings.CutPrefix(rest, "goal/"); ok {
-		return runtime.SurfaceTarget{Kind: surface.Goal, ID: id}
+// surfaceFocus reads the stream a path shows and the post or goal it names:
+// "/feed" or "/feed/{post}", "/goals" or "/goals/{goal}". The ID is empty
+// when the path names the stream alone.
+func surfaceFocus(path string) (runtime.SurfaceTarget, bool) {
+	for _, s := range []struct {
+		prefix string
+		kind   surface.Kind
+	}{{"/feed", surface.Post}, {"/goals", surface.Goal}} {
+		rest, ok := strings.CutPrefix(path, s.prefix)
+		if !ok || rest != "" && rest[0] != '/' {
+			continue
+		}
+		return runtime.SurfaceTarget{Kind: s.kind, ID: strings.Trim(rest, "/")}, true
 	}
-	if rest == "" {
-		return runtime.SurfaceTarget{}
-	}
-	return runtime.PostTarget(rest)
+	return runtime.SurfaceTarget{}, false
 }
 
 // View builds the window.
@@ -104,7 +109,7 @@ func (a *App) View(c *ui.Context) {
 	frame := root.LayoutBounds()
 	a.shortcuts(root)
 	root.Children(func() {
-		sidebar.Render(c, t, store, &a.sidebar, sidebar.Props{
+		sidebar.Render(c, t, store, sidebar.Props{
 			Path:     a.Router.Path(),
 			Navigate: a.Navigate,
 		})
@@ -117,23 +122,16 @@ func (a *App) View(c *ui.Context) {
 					home.Render(c, t, store, &a.home, home.Props{Navigate: a.Navigate})
 				case r.Match("/feed/{rest...}"):
 					r.Title(cat.Text(copy.FeedTitle))
-					focus := feedFocus(r.Param("rest"))
-					if focus.ID != "" && focus != store.SurfaceFocus() {
-						store.FocusSurface(focus)
-					}
-					feed.Render(c, t, store, &a.feed, feed.Props{Navigate: a.Navigate, Focus: focus})
-					// As a layout the feed stays, with its web view, while
-					// the path names another post: it has no pages inside.
-					r.View(c, func(*ui.Route) {}).Grow(0).Height(0)
-				case r.Match("/skills"):
-					r.Title(cat.Text(copy.SkillsTitle))
-					skills.Render(c, t, store, &a.skills)
+					a.stream(c, t, r, feed.Posts, &a.feed)
+				case r.Match("/goals/{rest...}"):
+					r.Title(cat.Text(copy.NavGoals))
+					a.stream(c, t, r, feed.Goals, &a.goals)
+				case r.Match("/plugins"):
+					r.Title(cat.Text(copy.NavPlugins))
+					plugins.Render(c, t, store, &a.plugins)
 				case r.Match("/triggers"):
 					r.Title(cat.Text(copy.TriggersTitle))
 					triggers.Render(c, t, store)
-				case r.Match("/memory"):
-					r.Title(cat.Text(copy.MemoryTitle))
-					memory.Render(c, t, store)
 				case r.Match("/settings"):
 					r.Title(cat.Text(copy.SettingsTitle))
 					settings.Render(c, t, store, &a.settings)
@@ -143,6 +141,7 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
+	a.declarePage()
 	a.orb(c, t, frame)
 	// When the host loses the runtime, say so quietly at the top; it reconnects on its own.
 	if d := store.State.Daemon; d.State == application.NotReady || d.State == application.Unavailable {
@@ -157,11 +156,69 @@ func (a *App) View(c *ui.Context) {
 	// Away from the stage, the conversation rides along in the capsule.
 	if path := a.Router.Path(); path != "/" && voicepill.Active(store.State.Voice.Phase) {
 		ui.Column(c.Key("voice")).Absolute().Left(theme.SidebarWidth).Right(0).Bottom(84).AlignItems(ui.Center).
-			Transition(ui.ElementTransition{Animation: &theme.Appear, Exit: &ui.Motion{Opacity: 0, Y: 8}}).Children(func() {
+			Transition(ui.ElementTransition{Animation: &theme.Fade, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}}).Children(func() {
 			voicepill.Render(c, store, 560, false, func() { a.Navigate("/") })
 		})
 	}
 	sunbeam.Toasts(c, cat.Text(copy.Close))
+}
+
+// stream shows the Feed or the Goals. Both draw in the one web view of the
+// shell, which follows the section the focus names; pages across fade, so
+// only one of them holds the view at a time.
+func (a *App) stream(c *ui.Context, t theme.Tokens, r *ui.Route, section feed.Section, st *feed.State) {
+	store := a.Store
+	focus, _ := surfaceFocus(r.Path())
+	if focus != store.SurfaceFocus() {
+		store.FocusSurface(focus)
+	}
+	feed.Render(c, t, store, st, feed.Props{Section: section, Navigate: a.Navigate, Focus: focus})
+	// As a layout the page stays, with its web view, while the path names
+	// another post or goal: it has no pages inside.
+	r.View(c, func(*ui.Route) {}).Grow(0).Height(0)
+}
+
+// sections are where go_to goes, by name.
+var sections = map[string]string{"home": "/", "feed": "/feed", "goals": "/goals", "plugins": "/plugins", "triggers": "/triggers", "settings": "/settings"}
+
+// declarePage tells Orb what the window shows and what it may do there
+// (ADR 013): the page's own context and tools, and go_to on every page.
+func (a *App) declarePage() {
+	store, path := a.Store, a.Router.Path()
+	var d runtime.PageDecl
+	switch focus, ok := surfaceFocus(path); {
+	case ok && focus.Kind == surface.Goal:
+		d = feed.Tools(store, &a.goals, feed.Props{Section: feed.Goals, Navigate: a.Navigate, Focus: focus})
+	case ok:
+		d = feed.Tools(store, &a.feed, feed.Props{Section: feed.Posts, Navigate: a.Navigate, Focus: focus})
+	case path == "/plugins":
+		d = plugins.Tools(store, &a.plugins)
+	case path == "/triggers":
+		d = triggers.Tools(store)
+	case path == "/settings":
+		d = settings.Tools(store)
+	default:
+		d = home.Tools(store)
+	}
+	d.Actions = append(d.Actions, runtime.PageAction{
+		Tool: domain.PageTool{Name: "go_to", Risk: domain.PageRead,
+			Description: "Show another part of Orb's window.",
+			Parameters: runtime.Schema([]string{"section"}, map[string]any{
+				"section": runtime.Str("Where to go.", "home", "feed", "goals", "plugins", "triggers", "settings")})},
+		Run: func(raw json.RawMessage) (string, error) {
+			var args struct{ Section string }
+			if err := runtime.Args(raw, &args); err != nil {
+				return "", err
+			}
+			to, ok := sections[args.Section]
+			if !ok {
+				return "", fmt.Errorf("no section %q", args.Section)
+			}
+			a.Navigate(to)
+			return "Showing " + args.Section + ".", nil
+		},
+	})
+	store.DeclarePage(path, d)
 }
 
 // dockFlight is how the Orb flies between the stage and its dock: quick,
@@ -222,15 +279,15 @@ func pick[T any](cond bool, x, y T) T {
 }
 
 // shortcuts: ⌘N asks Orb for something new on Home; ⌘1 Home, ⌘2 Feed,
-// ⌘3 Skills, ⌘4 Triggers, ⌘5 Memory and ⌘6 Settings; ⌘, opens settings
-// too; Escape stops Orb speaking.
+// ⌘3 Goals, ⌘4 Plugins, ⌘5 Triggers and ⌘6 Settings, in the sidebar's
+// order; ⌘, opens settings too; Escape stops Orb speaking.
 func (a *App) shortcuts(root ui.Element) {
 	store := a.Store
 	if root.Shortcut(ui.Cmd, ui.KeyN) {
 		a.Navigate("/")
 		a.home.Composer.Focus()
 	}
-	for i, p := range []string{"/", "/feed", "/skills", "/triggers", "/memory", "/settings"} {
+	for i, p := range []string{"/", "/feed", "/goals", "/plugins", "/triggers", "/settings"} {
 		if root.Shortcut(ui.Cmd, ui.Key1+ui.Key(i)) {
 			a.Navigate(p)
 		}

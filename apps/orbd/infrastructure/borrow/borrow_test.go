@@ -259,6 +259,11 @@ func (m *memKeys) Write(ctx context.Context, account, secret string) error {
 	return nil
 }
 
+func (m *memKeys) Delete(ctx context.Context, account string) error {
+	delete(m.m, account)
+	return nil
+}
+
 func keys(m map[string]domain.Borrowable) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

@@ -38,14 +38,9 @@ type engine struct {
 func New() *Speaker { return &Speaker{} }
 
 // Check reports whether Kokoro is on disk, or macOS say can be used instead.
+// Detail is a name, or empty when nothing can speak.
 func (s *Speaker) Check() application.Dependency {
-	if _, err := models.Kokoro(); err == nil {
-		return application.Dependency{State: application.Ready, Detail: "Kokoro multi-lang · on device", Progress: -1}
-	}
-	if _, err := exec.LookPath("say"); err == nil {
-		return application.Dependency{State: application.Ready, Detail: "macOS say", Progress: -1}
-	}
-	return application.Dependency{State: application.Unavailable, Detail: "No speech model is installed.", Progress: -1}
+	return InstalledVoice("", application.English)
 }
 
 // Warm loads the English and Chinese Kokoro instances so the first Speak

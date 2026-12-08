@@ -14,7 +14,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
+	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/orbd/infrastructure/datapath"
 )
@@ -33,6 +35,11 @@ type Scanner struct {
 	DataDir string
 	// Keys receives secret values during Borrow. Scan never calls it.
 	Keys SecretWriter
+	// Icons, when set, fills each connector's icons while listing them.
+	// Nil skips the MCP handshake; tests leave it nil.
+	Icons IconSource
+
+	mu sync.Mutex
 }
 
 type mcpRecord struct {
@@ -71,6 +78,8 @@ type foundItem struct {
 // Scan lists configuration Orb can register. Summaries never contain secret
 // values. IDs are stable for the same file, kind, origin, and name.
 func (s *Scanner) Scan(ctx context.Context) ([]domain.Borrowable, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	found, err := s.collect(ctx)
 	if err != nil {
 		return nil, err
@@ -87,6 +96,8 @@ func (s *Scanner) Scan(ctx context.Context) ([]domain.Borrowable, error) {
 // si.astrafoundry.orb. The JSON file keeps key names and redacted args.
 // Skills and rules are referenced by path and are not copied.
 func (s *Scanner) Borrow(ctx context.Context, items []domain.Borrowable) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	found, err := s.collect(ctx)
 	if err != nil {
 		return err
@@ -103,6 +114,10 @@ func (s *Scanner) Borrow(ctx context.Context, items []domain.Borrowable) error {
 		}
 		chosen = append(chosen, f)
 	}
+	return s.writeChosen(ctx, chosen)
+}
+
+func (s *Scanner) writeChosen(ctx context.Context, chosen []foundItem) error {
 	for _, f := range chosen {
 		for _, sec := range f.secrets {
 			if s.Keys == nil {
@@ -596,6 +611,10 @@ func (s *Scanner) merge(chosen []foundItem) error {
 			return fmt.Errorf("borrow: unknown kind %s", f.item.Kind)
 		}
 	}
+	return writeBorrowed(path, file)
+}
+
+func writeBorrowed(path string, file borrowedFile) error {
 	body, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return fmt.Errorf("borrow: %w", err)
@@ -725,7 +744,4 @@ func clip(s string, n int) string {
 	return string(r[:n])
 }
 
-var _ interface {
-	Scan(context.Context) ([]domain.Borrowable, error)
-	Borrow(context.Context, []domain.Borrowable) error
-} = (*Scanner)(nil)
+var _ application.Borrowing = (*Scanner)(nil)

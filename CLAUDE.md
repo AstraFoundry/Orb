@@ -11,6 +11,15 @@
 2. **Respect ownership boundaries.** Check who owns the path before editing it.
 3. **Fix causes, not symptoms.** Investigate unexpected behavior before adding recovery logic. Do not hide failures behind silent defaults or bypasses.
 4. **Never commit secrets.** API keys, OAuth tokens, and borrowed credentials live in the macOS keychain. Never write them into source files, fixtures, logs, or documentation.
+5. **Reuse the better reference implementation; do not hand-write a weaker one.**
+   - **When a reference applies:** a reference project already solves the problem. References include AstraFoundry's Arion (`~/code/Arion`) and its libraries (Republic for model providers, speech.cpp workers, the Sunbeam design system), Qwen Live Harness, and the clones under `.workspace/refs/`.
+   - **When to reuse:** its solution is better (more complete, tested, already adopted, or kept up to date).
+   - **How to reuse it:**
+     - depend on the shared library at the version the reference pins;
+     - otherwise port its code, catalog or protocol, keeping its behavior and tests.
+   - **Before choosing:** read the reference first and compare. Hand-write only when no reference covers the problem or Orb's needs genuinely differ.
+   - **Record the decision:** name the reference and why (reused, ported, or deliberately different) in the code comment or ADR.
+   - **What not to copy:** a reference's known risks (for example, a credential flow the research flags) or code whose license forbids it.
 
 ---
 

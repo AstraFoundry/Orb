@@ -9,7 +9,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
+	"orb.local/core/surface"
 	"orb.local/desktop/ui/pages/home"
+	"orb.local/desktop/ui/pages/plugins"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/runtime/preview"
@@ -36,10 +38,43 @@ func TestPagesBuild(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		a, _ := newApp(lang, "/")
 		tt := ui.NewTester(a.View, 1280, 800)
-		for _, p := range []string{"/", "/session/s-codex", "/feed/goal/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/feed/goal/g-upload-race", "/feed/missing", "/skills", "/triggers", "/memory", "/settings"} {
+		for _, p := range []string{"/", "/session/s-codex", "/goals/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/goals/g-upload-race", "/goals", "/goals/missing", "/feed/missing", "/feed", "/plugins", "/memory", "/triggers", "/settings"} {
 			a.Navigate(p)
 			tt.Advance(time.Second)
 			tt.Frame()
+		}
+	}
+}
+
+// TestSectionsAreSeparate checks that the Feed and the Goals are two pages,
+// each telling the shell its own section, and that links to work Orb handed
+// off land on the goal it serves.
+func TestSectionsAreSeparate(t *testing.T) {
+	a, _ := newApp(application.English, "/")
+	tt := ui.NewTester(a.View, 1280, 800)
+	for _, step := range []struct {
+		path, shown string
+		focus       runtime.SurfaceTarget
+	}{
+		{"/feed", "/feed", runtime.SurfaceTarget{Kind: surface.Post}},
+		{"/goals", "/goals", runtime.SurfaceTarget{Kind: surface.Goal}},
+		{"/feed/p-upload-race", "/feed/p-upload-race", runtime.PostTarget("p-upload-race")},
+		{"/goals/g-dark-mode", "/goals/g-dark-mode", runtime.GoalTarget("g-dark-mode")},
+		{"/session/s-codex", "/goals/g-upload-race", runtime.GoalTarget("g-upload-race")},
+	} {
+		a.Navigate(step.path)
+		tt.Advance(time.Second)
+		tt.Frame()
+		if got := a.Router.Path(); got != step.shown {
+			t.Errorf("%s shows %s, want %s", step.path, got, step.shown)
+		}
+		if got := a.Store.SurfaceFocus(); got != step.focus {
+			t.Errorf("%s focuses %+v, want %+v", step.path, got, step.focus)
+		}
+	}
+	for _, p := range []string{"/feeds", "/goalsx", "/plugins"} {
+		if _, ok := surfaceFocus(p); ok {
+			t.Errorf("%s read as a stream", p)
 		}
 	}
 }
@@ -61,11 +96,13 @@ func TestSnapshots(t *testing.T) {
 		{"feed", "/feed/p-upload-race", application.English, false},
 		{"feed-dark", "/feed/p-upload-race", application.English, true},
 		{"feed-zh", "/feed/p-upload-race", application.SimplifiedChinese, false},
-		{"goal", "/feed/goal/g-upload-race", application.English, false},
-		{"goal-zh-dark", "/feed/goal/g-dark-mode", application.SimplifiedChinese, true},
-		{"skills", "/skills", application.English, false},
+		{"goals", "/goals", application.English, false},
+		{"goal", "/goals/g-upload-race", application.English, false},
+		{"goal-zh-dark", "/goals/g-dark-mode", application.SimplifiedChinese, true},
+		{"plugins", "/plugins", application.English, false},
+		{"plugins-connectors-zh", "/plugins", application.SimplifiedChinese, false},
+		{"plugins-connectors-dark", "/plugins", application.English, true},
 		{"triggers", "/triggers", application.English, false},
-		{"memory", "/memory", application.SimplifiedChinese, false},
 		{"settings", "/settings", application.English, false},
 		{"home-empty", "/", application.English, false},
 	}
@@ -75,6 +112,9 @@ func TestSnapshots(t *testing.T) {
 			continue
 		}
 		a, _ := newApp(p.lang, p.path)
+		if p.name == "plugins-connectors-zh" || p.name == "plugins-connectors-dark" {
+			a.plugins.Tab = plugins.TabConnectors
+		}
 		if p.name == "home-empty" {
 			_ = a.Store.Orb.UpdateSettings(func(*application.Settings) {})
 		}
@@ -120,7 +160,7 @@ func TestOrbFlight(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, leg := range []struct{ name, path string }{{"out", "/skills"}, {"back", "/"}} {
+	for _, leg := range []struct{ name, path string }{{"out", "/plugins"}, {"back", "/"}} {
 		a.Navigate(leg.path)
 		for i := range 8 {
 			tt.Advance(60 * time.Millisecond)

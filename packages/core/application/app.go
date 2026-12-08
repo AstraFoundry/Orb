@@ -35,10 +35,17 @@ type Deps struct {
 	Audio     AudioDuplex
 	Skills    Skills
 	Borrowing Borrowing
-	Watcher   Watcher
-	Notifier  Notifier
-	Clock     Clock
-	Logger    *slog.Logger
+	// SpeechModels installs the speech recognition model; nil where the
+	// host has no installer (tests, the preview).
+	SpeechModels SpeechModels
+	// Brains connects and switches language models; Voices previews voices.
+	// Nil where the host has none.
+	Brains   Brains
+	Voices   Voices
+	Watcher  Watcher
+	Notifier Notifier
+	Clock    Clock
+	Logger   *slog.Logger
 	// WatchEvery is how often watch triggers are polled. Zero means 5 minutes.
 	WatchEvery time.Duration
 	// ExternalTriggers delegates scheduling to the resident runtime.
@@ -360,6 +367,12 @@ func (a *App) load() error {
 	}
 	st.Facts = facts
 
+	if connectors, err := a.readConnectors(); err != nil {
+		a.warn("connectors", "err", err)
+	} else {
+		st.Connectors = connectors
+	}
+
 	if a.deps.Agents != nil {
 		prefs, err := a.deps.Store.AgentPrefs()
 		if err != nil {
@@ -488,29 +501,36 @@ func (a *App) refreshHealth(ctx context.Context) {
 	h.Brain = a.brainHealth(ctx)
 	h.Microphone = portHealth(ctx, a.deps.Audio)
 	h.Hearing = portHealth(ctx, a.deps.Hearing)
-	h.Voice = portHealth(ctx, a.deps.Speech)
+	h.Voice = a.voiceHealth(ctx)
 	a.hub.update(func(st *State) { st.Health = h })
 }
 
 func (a *App) brainHealth(ctx context.Context) Dependency {
 	if a.deps.Brain == nil {
-		return Dependency{State: Unavailable, Detail: "No language model.", Progress: -1}
+		return Dependency{State: NotReady, Progress: -1}
 	}
 	return a.deps.Brain.Check(ctx)
 }
 
+func (a *App) voiceHealth(ctx context.Context) Dependency {
+	if a.deps.Speech == nil {
+		return Dependency{State: NotReady, Progress: -1}
+	}
+	return portHealth(ctx, a.deps.Speech)
+}
+
 func portHealth(ctx context.Context, port any) Dependency {
 	if port == nil {
-		return Dependency{State: Unavailable, Detail: "Not configured.", Progress: -1}
+		return Dependency{State: Unavailable, Progress: -1}
 	}
 	if c, ok := port.(Checker); ok {
 		return c.Check(ctx)
 	}
 	if r, ok := port.(ReadyProbe); ok {
 		if err := r.Ready(ctx); err != nil {
-			return Dependency{State: Unavailable, Detail: oneLine(err), Progress: -1}
+			return Dependency{State: Unavailable, Progress: -1}
 		}
-		return Dependency{State: Ready, Detail: "Ready", Progress: -1}
+		return Dependency{State: Ready, Progress: -1}
 	}
 	return Dependency{State: NotReady, Progress: -1}
 }
@@ -519,20 +539,21 @@ func (a *App) RequestMicrophone(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	lang := a.Snapshot().Settings.Language
 	if a.deps.Audio == nil {
-		return fmt.Errorf("there is no microphone")
+		return fmt.Errorf("%s", Phrase(lang, "there is no microphone", "没有麦克风。"))
 	}
 	ask, ok := a.deps.Audio.(MicrophoneRequester)
 	if !ok {
-		return fmt.Errorf("this device cannot ask for the microphone")
+		return fmt.Errorf("%s", Phrase(lang, "this device cannot ask for the microphone", "这台设备不能请求麦克风权限。"))
 	}
 	checked := a.now()
 	if err := ask.RequestMicrophone(ctx); err != nil {
 		a.hub.update(func(st *State) {
-			st.Health.Microphone = Dependency{State: Unavailable, Detail: oneLine(err), Progress: -1}
+			st.Health.Microphone = Dependency{State: Unavailable, Progress: -1}
 			st.Health.CheckedAt = checked
 		})
-		return err
+		return fmt.Errorf("%s", UserText(lang, oneLine(err)))
 	}
 	a.hub.update(func(st *State) {
 		st.Health.Microphone = Dependency{State: Ready, Detail: "Microphone", Progress: -1}
@@ -620,7 +641,7 @@ func (a *App) setVoiceProblem(gen int64, problem string) {
 		}
 		st.Voice.Phase = domain.VoiceOff
 		st.Voice.Partial = ""
-		st.Voice.Problem = problem
+		st.Voice.Problem = UserText(st.Settings.Language, problem)
 	})
 }
 

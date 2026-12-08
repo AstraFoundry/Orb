@@ -10,8 +10,11 @@ func cloneState(in State) State {
 	out.Feed = cloneFeed(in.Feed)
 	out.Triggers = append([]domain.Trigger(nil), in.Triggers...)
 	out.Skills = cloneSkills(in.Skills)
+	out.Connectors = cloneConnectors(in.Connectors)
 	out.Borrowables = append([]domain.Borrowable(nil), in.Borrowables...)
 	out.Facts = append([]domain.Fact(nil), in.Facts...)
+	out.Page.Tools = append([]domain.PageTool(nil), in.Page.Tools...)
+	out.Page.Context = append([]byte(nil), in.Page.Context...)
 	return out
 }
 
@@ -139,4 +142,19 @@ func cloneTool(t *domain.ToolCall) *domain.ToolCall {
 		cp.Diffs = append([]domain.FileDiff(nil), t.Diffs...)
 	}
 	return &cp
+}
+
+func cloneConnectors(in []domain.Connector) []domain.Connector {
+	if in == nil {
+		return nil
+	}
+	out := make([]domain.Connector, len(in))
+	for i, k := range in {
+		k.Icons = append([]domain.Icon(nil), k.Icons...)
+		for j := range k.Icons {
+			k.Icons[j].Sizes = append([]string(nil), k.Icons[j].Sizes...)
+		}
+		out[i] = k
+	}
+	return out
 }

@@ -111,7 +111,7 @@ func (m *Runtime) RespondPermission(ctx context.Context, id ID, permissionID str
 
 	snapshot := m.finishRequestLocked(t, req, err)
 	m.mu.Unlock()
-	m.emit(Event{Task: snapshot, Kind: "permission"})
+	m.emit(Event{Task: snapshot, Kind: "permission", Grant: grant})
 	if err == nil && grant != GrantReject {
 		m.flushApprovals(scope{snapshot.Owner, snapshot.ConversationID})
 	}
@@ -211,7 +211,7 @@ func (m *Runtime) autoApprove(id ID, req *request) {
 	if !m.taskGrantActive(t) && !m.sessionGrant(t) {
 		snapshot := m.finishRequestLocked(t, req, ErrRequest)
 		m.mu.Unlock()
-		m.emit(Event{Task: snapshot, Kind: "permission"})
+		m.emit(Event{Task: snapshot, Kind: "permission", Grant: GrantReject})
 		return
 	}
 	m.mu.Unlock()
@@ -219,7 +219,11 @@ func (m *Runtime) autoApprove(id ID, req *request) {
 	m.mu.Lock()
 	snapshot := m.finishRequestLocked(t, req, err)
 	m.mu.Unlock()
-	m.emit(Event{Task: snapshot, Kind: "permission"})
+	grant := GrantReject
+	if err == nil {
+		grant = GrantTask
+	}
+	m.emit(Event{Task: snapshot, Kind: "permission", Grant: grant})
 }
 
 func (m *Runtime) sendPermission(ctx context.Context, req *request, selected string) error {
@@ -294,7 +298,7 @@ func (t *runtimeTask) refreshRequests() {
 		switch {
 		case event.Kind == gateway.EvPermission && t.Permission == nil:
 			t.Permission = &Permission{ID: req.id, Title: gateway.SafeDetail(event.ToolTitle, 160),
-				Detail: gateway.SafeDetail(event.Text, 500), Agent: req.dst.agent, At: event.At}
+				Detail: gateway.SafeDetail(event.Text, 500), Kind: event.ToolKind, Agent: req.dst.agent, At: event.At}
 		case event.Kind == gateway.EvInput && t.Input == nil:
 			t.Input = &InputRequest{ID: req.id, Question: gateway.SafeDetail(event.Text, 500), At: event.At}
 			for _, choice := range event.Options {

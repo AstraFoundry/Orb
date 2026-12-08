@@ -8,14 +8,12 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
 	"orb.local/core/contextindex"
 	"orb.local/core/domain"
 	"orb.local/core/gateway"
-	"orb.local/core/proactive"
 	contract "orb.local/core/surface"
 	"orb.local/core/task"
 	"orb.local/orbd/infrastructure/store"
@@ -188,43 +186,6 @@ func collectRefFiles(refs []domain.EvidenceRef) []string {
 		}
 	}
 	return files
-}
-
-func proactiveFeedSource(ctx context.Context, sched *proactive.Scheduler) surface.ProactiveEvents {
-	if sched == nil {
-		return nil
-	}
-	return func(fn func(domain.FeedItem)) func() {
-		done := make(chan struct{})
-		var once sync.Once
-		stop := func() {
-			once.Do(func() { close(done) })
-		}
-		go func() {
-			seen := make(map[domain.FeedID]struct{})
-			for {
-				changed := sched.Changed()
-				for _, item := range sched.Snapshot().Feed {
-					if item.ID == "" || !item.ResolvedAt.IsZero() {
-						continue
-					}
-					if _, ok := seen[item.ID]; ok {
-						continue
-					}
-					seen[item.ID] = struct{}{}
-					fn(item)
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-done:
-					return
-				case <-changed:
-				}
-			}
-		}()
-		return stop
-	}
 }
 
 func startSurfaceMCP(surfaceStore *surface.Store, agentIDs []string) (map[string]sdk.McpServer, func(), error) {

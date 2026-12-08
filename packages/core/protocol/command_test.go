@@ -28,6 +28,16 @@ func TestDispatchPreservesAClosedListen(t *testing.T) {
 	}
 }
 
+func TestDispatchRemoveConnector(t *testing.T) {
+	orb := &recordOrb{}
+	if _, err := Dispatch(context.Background(), orb, Call{Method: "removeConnector", Args: Args{ID: "mcp:claude:context7"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(orb.calls) != 1 || orb.calls[0] != "removeConnector:mcp:claude:context7" {
+		t.Fatalf("calls: %v", orb.calls)
+	}
+}
+
 func TestDispatchSettingsAndUnknownCommand(t *testing.T) {
 	orb := &recordOrb{settings: application.Settings{Language: application.English, Voice: "af_sarah"}}
 	before := orb.settings
@@ -100,7 +110,18 @@ func (o *recordOrb) ProbeAgents()                         {}
 func (o *recordOrb) EnableAgent(domain.AgentID, bool) error {
 	return nil
 }
-func (o *recordOrb) ScanBorrowables()                        {}
-func (o *recordOrb) Borrow([]string) error                   { return nil }
+func (o *recordOrb) ScanBorrowables()                            {}
+func (o *recordOrb) Borrow([]string) error                       { return nil }
+func (o *recordOrb) SetPage(domain.Page)                         {}
+func (o *recordOrb) InstallSpeechModel()                         {}
+func (o *recordOrb) ConnectBrain(application.BrainConnect) error { return nil }
+func (o *recordOrb) UseBrainSource(string) error                 { return nil }
+func (o *recordOrb) SetBrainModel(string, string) error          { return nil }
+func (o *recordOrb) PreviewVoice(string)                         {}
+
+func (o *recordOrb) RemoveConnector(id domain.ConnectorID) error {
+	o.calls = append(o.calls, "removeConnector:"+string(id))
+	return nil
+}
 func (o *recordOrb) CompleteOnboarding()                     {}
 func (o *recordOrb) RequestMicrophone(context.Context) error { return nil }

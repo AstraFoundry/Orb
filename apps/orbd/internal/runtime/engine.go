@@ -21,10 +21,16 @@ import (
 	"orb.local/core/perception"
 	"orb.local/core/proactive"
 	"orb.local/core/task"
+	"orb.local/orbd/infrastructure/asr"
+	"orb.local/orbd/infrastructure/borrow"
+	"orb.local/orbd/infrastructure/brain"
 	"orb.local/orbd/infrastructure/gateway/acp"
+	"orb.local/orbd/infrastructure/hearing"
 	"orb.local/orbd/infrastructure/keychain"
 	memoryDisk "orb.local/orbd/infrastructure/memory"
 	proactiveDisk "orb.local/orbd/infrastructure/proactive"
+	"orb.local/orbd/infrastructure/speech"
+	"orb.local/orbd/infrastructure/speechmodel"
 	"orb.local/orbd/infrastructure/store"
 	"orb.local/orbd/infrastructure/surface"
 	"orb.local/orbd/internal/server"
@@ -42,13 +48,26 @@ type engine struct {
 	sessions     *gateway.SessionRegistry
 	keys         *keychain.Store
 	models       llm.Registry
+	slot         *modelSlot
 	memory       *memoryDisk.Markdown
 	observe      *perception.Context
 	scheduler    *proactive.Scheduler
 	lookout      *proactive.Lookout
 	consolidator *memory.Consolidator
 	surfaces     *surface.Store
+	goals        *surface.GoalBook
+	decisions    *decisions
+	scanner      *borrow.Scanner
+	offers       *borrow.Offer
+	settler      *feedSettler
+	feedWake     chan struct{}
+	inheritMu    sync.Mutex
+	inheriting   bool
 	audio        application.AudioDuplex
+	ear          *hearing.Ear
+	pages        *pageTools
+	live         *voiceRun
+	pageShown    string
 
 	mu        sync.Mutex
 	voice     domain.Voice
@@ -92,16 +111,33 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		return nil, fmt.Errorf("import runtime journals: %w", err)
 	}
 	keys := &keychain.Store{}
-	base, stopLegacy, err := openLegacy(ctx, dir, log, notify, st.Legacy(), keys)
+	slot := &modelSlot{}
+	modelsSvc := &brain.Service{Dir: dir, Keys: keys, Log: log}
+	modelsSvc.Rebuild = func(ctx context.Context, profiles []llm.Profile, active string) error {
+		return slot.install(profiles, active, keys, nil)
+	}
+	modelsSvc.Legacy = func(ctx context.Context, settings application.Settings) ([]llm.Profile, error) {
+		return legacyProfiles(ctx, settings, keys)
+	}
+	voices := &speech.Preview{Speaker: speech.New(), Audio: audio, Log: log}
+	recognizer := speechmodel.Open(dir)
+	ear := hearing.New()
+	ear.Models = recognizer
+	ear.Log = log
+	base, scanner, stopLegacy, err := openLegacy(ctx, dir, log, notify, st.Legacy(), keys, recognizer, ear, modelsSvc, voices)
 	if err != nil {
 		return nil, err
 	}
 	*release = append(*release, stopLegacy)
-	settings := base.Snapshot().Settings
-	profiles, model, err := modelRegistry(ctx, dir, settings, keys)
-	if err != nil {
+	modelsSvc.Publish = func(sources []domain.BrainSource) { base.SetBrainSources(sources) }
+	modelsSvc.Apply = func(profile llm.Profile) error {
+		return base.UpdateSettings(func(s *application.Settings) { applyBrainSettings(s, profile) })
+	}
+	base.SetVoices(speech.Catalog())
+	if err := modelsSvc.Boot(ctx, base.Snapshot().Settings); err != nil {
 		return nil, fmt.Errorf("configure model registry: %w", err)
 	}
+	settings := base.Snapshot().Settings
 	sessions, err := gateway.NewSessionRegistry(ctx, st)
 	if err != nil {
 		return nil, err
@@ -169,7 +205,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		return ""
 	}
 	main, err := agent.New(agent.Config{
-		Model: model, Gateway: enabled, Sessions: sessions, Memory: memory.Service{Store: libraries},
+		Model: slot, Gateway: enabled, Sessions: sessions, Memory: memory.Service{Store: libraries},
 		ContextIndex: st.ContextIndex(), Goals: goalBook,
 		Perception: func(_, _ string) string { return observations.Render(time.Now()) },
 	})
@@ -183,14 +219,17 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		return nil, err
 	}
 	*release = append(*release, manager.Close)
+	var surfaceSrv *surface.Server
 	if host != nil {
-		host.Surface = &surface.Server{
+		surfaceSrv = &surface.Server{
 			Store:   surfaceStore,
 			Token:   host.Token,
 			Context: ctx,
 			OnReply: surfaceReplyHandler(manager, surfaceStore),
 		}
+		host.Surface = surfaceSrv
 	}
+	settler := &feedSettler{store: surfaceStore}
 	scheduler, err := proactive.New(ctx, proactive.Config{
 		Store: proactiveDisk.StateFile{Dir: dir, Legacy: st}, Tasks: manager, Owner: owner,
 		Watcher: &proactiveDisk.Watcher{DataDir: dir},
@@ -201,9 +240,13 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	}
 	composer := &surface.PostComposer{
 		Store: surfaceStore,
-		Model: model,
+		Model: slot,
 		OnIndexed: func(idxCtx context.Context, detail surface.Detail) error {
-			return indexSurfaceDetail(idxCtx, st.ContextIndex(), detail)
+			if err := indexSurfaceDetail(idxCtx, st.ContextIndex(), detail); err != nil {
+				return err
+			}
+			settler.Flush()
+			return nil
 		},
 	}
 	lookout, err := proactive.NewLookout(proactive.LookoutConfig{
@@ -234,40 +277,90 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	if err != nil {
 		return nil, err
 	}
+	offers := &borrow.Offer{
+		Scanner: scanner, Surfaces: surfaceStore,
+		Language: func() string { return string(base.Snapshot().Settings.Language) },
+		AgentName: func(id domain.AgentID) string {
+			for _, command := range acp.Commands() {
+				if command.ID == string(id) && command.Name != "" {
+					return command.Name
+				}
+			}
+			for _, agent := range base.Snapshot().Agents {
+				if agent.ID == id && agent.Name != "" {
+					return agent.Name
+				}
+			}
+			if id == "" {
+				return "agent"
+			}
+			return string(id)
+		},
+		Instructions: memoryInstructions{mem: memory.Service{Store: libraries}},
+		OnError:      func(err error) { log.Warn("inheritance", "err", err) },
+	}
+	dec := newDecisions(goalBook, surfaceStore, manager)
+	lang := func() application.Language { return base.Snapshot().Settings.Language }
+	slot.language = lang
+	recognizer.Language = lang
+	dec.approval = func() application.ApprovalPolicy { return base.Snapshot().Settings.Approval }
+	dec.language = lang
+	dec.log = log
 	e := &engine{
-		Orb: base, ctx: ctx, log: log, store: st, tasks: manager, catalog: catalog, sessions: sessions, keys: keys, models: profiles,
-		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, audio: audio,
+		Orb: base, ctx: ctx, log: log, store: st, tasks: manager, catalog: catalog, sessions: sessions, keys: keys, models: slot, slot: slot,
+		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, goals: goalBook,
+		decisions: dec, scanner: scanner,
+		offers: offers, settler: settler, feedWake: make(chan struct{}, 1), audio: audio, ear: ear,
 		voice: domain.Voice{Phase: domain.VoiceOff}, listeners: make(map[uint64]func()),
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
+		pages: newPageTools(),
+	}
+	if surfaceSrv != nil {
+		surfaceSrv.OnAsk = e.answerAsk
+		surfaceSrv.OnCommentAsk = e.decisions.Answer
+		surfaceSrv.OnCommentWords = e.decisions.Words
+	}
+	composer.Skip = func(item domain.FeedItem) bool {
+		return e.decisions.skipFeedPost(ctx, item)
+	}
+	if base.Snapshot().Onboarded {
+		e.kickInherit()
 	}
 	consolidator := &memory.Consolidator{
 		Memory:    memory.Service{Store: libraries},
-		Model:     model,
+		Model:     slot,
 		ShouldRun: func() bool { return !e.wantMic() && !e.hasActiveTasks() },
 	}
 	e.consolidator = consolidator
-	*release = append(*release, base.Subscribe(e.changed), catalog.Subscribe(observations.ObserveAgent),
+	ear.Terms = func() []string {
+		st := e.Snapshot()
+		return asr.Hotwords(st.Agents, st.Settings.BrainModel)
+	}
+	*release = append(*release, ear.Close, base.Subscribe(e.changed), catalog.Subscribe(observations.ObserveAgent),
 		manager.Subscribe(func(ev task.Event) {
-			e.changed()
-			if err := goalBook.ObserveTask(ctx, owner, ev); err != nil && ctx.Err() == nil {
-				log.Warn("sync goal branch", "err", err)
+			next, skip := e.decisions.Handle(ctx, ev)
+			if !skip {
+				if err := goalBook.ObserveTask(ctx, owner, next); err != nil && ctx.Err() == nil {
+					log.Warn("sync goal branch", "err", err)
+				}
 			}
 			if err := scheduler.ObserveTask(ctx, ev); err != nil && ctx.Err() == nil {
 				log.Warn("observe proactive task", "err", err)
 			}
+			e.changed()
 		}),
 	)
 	var workers sync.WaitGroup
 	workers.Go(func() { scheduler.Run(ctx) })
 	workers.Go(func() {
-		if err := composer.Run(ctx, manager, proactiveFeedSource(ctx, scheduler)); err != nil && ctx.Err() == nil {
+		if err := composer.Run(ctx, manager, e.feedEvents(ctx)); err != nil && ctx.Err() == nil {
 			log.Warn("surface composer stopped", "err", err)
 		}
 	})
 	workers.Go(func() { lookout.Run(ctx) })
 	workers.Go(func() { consolidator.Run(ctx) })
 	workers.Go(func() { e.probe(ctx) })
-	workers.Go(func() { e.voiceLoop(host, model) })
+	workers.Go(func() { e.voiceLoop(host, slot) })
 	*release = append(*release, workers.Wait)
 	return e, nil
 }
@@ -384,6 +477,9 @@ func (e *engine) Snapshot() application.State {
 	}
 	agents := e.catalog.Agents()
 	base.Agents = projectAgents(base.Agents, agents, e.store.AgentPrefs)
+	for i := range base.Agents {
+		base.Agents[i].Problem = application.UserText(base.Settings.Language, base.Agents[i].Problem)
+	}
 	var bindings []gateway.SessionBinding
 	for _, agent := range agents {
 		for _, binding := range e.sessions.Sessions(agent.ID) {
@@ -408,9 +504,14 @@ func (e *engine) Snapshot() application.State {
 		return base.Triggers[i].CreatedAt.After(base.Triggers[j].CreatedAt)
 	})
 	base.Feed = append(base.Feed, state.Feed...)
+	if e.decisions != nil {
+		base.Feed = append(e.decisions.Notices(), base.Feed...)
+	}
 	sort.SliceStable(base.Feed, func(i, j int) bool {
 		return base.Feed[i].CreatedAt.After(base.Feed[j].CreatedAt)
 	})
+	base.Health.Brain = brainDependency(e.slot)
+	base.Health.Voice = speech.InstalledVoice(base.Settings.Voice, base.Settings.Language)
 	return application.ProjectRuntime(base, voice, e.tasks.List(), e.models.Profiles(), names, bindings)
 }
 
@@ -456,7 +557,7 @@ func (e *engine) probe(ctx context.Context) {
 func (e *engine) RequestMicrophone(ctx context.Context) error {
 	mic, ok := e.audio.(application.MicrophoneRequester)
 	if !ok {
-		return errors.New("Microphone is unavailable.")
+		return errors.New(application.Phrase(e.Snapshot().Settings.Language, "Microphone is unavailable.", "麦克风不可用。"))
 	}
 	err := mic.RequestMicrophone(ctx)
 	e.mu.Lock()
@@ -482,8 +583,13 @@ func (e *engine) DeleteTrigger(id domain.TriggerID) error {
 }
 
 func (e *engine) Dismiss(id domain.FeedID) {
-	if err := e.scheduler.Dismiss(e.ctx, id); err != nil {
-		e.Orb.Dismiss(id)
+	if e.decisions != nil {
+		e.decisions.Dismiss(id)
+	}
+	e.resolveFeedItem(id)
+	if e.settler != nil {
+		e.settler.Note(id, "")
+		e.settler.Flush()
 	}
 	e.changed()
 }

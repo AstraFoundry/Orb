@@ -1,6 +1,6 @@
 # Domain layer
 
-`packages/core/domain` holds Orb's business vocabulary. It imports only the Go standard library (`time`) and has no knowledge of SQLite, HTTP, ACP JSON-RPC, audio devices, or MyGo.
+`packages/core/domain` holds Orb's business vocabulary. It imports only the Go standard library (`encoding/json`, `time`) and has no knowledge of SQLite, HTTP, ACP JSON-RPC, audio devices, or MyGo.
 
 ## Files and aggregates
 
@@ -11,6 +11,9 @@
 | `conversation.go` | `TurnID`, `Turn`, `Speaker`, `TurnAction`, `ActionKind`, `Voice`, `VoicePhase` | Orb's own conversation turns, spoken byte offset (`Spoken`), interruption flag, action chips, and duplex voice phases (`off`, `starting`, `listening`, `hearing`, `thinking`, `speaking`) |
 | `proactive.go` | `FeedID`, `FeedItem`, `FeedKind`, `FeedAction`, `TriggerID`, `Trigger`, `TriggerKind`, `SkillID`, `Skill`, `SkillKind`, `SkillStatus`, `SkillCommand`, `FactID`, `Fact` | Operational feed items, automations/triggers, learned or borrowed skills, and remembered facts |
 | `borrow.go` | `Borrowable`, `BorrowKind` | Scanned configuration (`mcp`, `skill`, `rule`) from other agents with conflict detection and redacted summaries |
+| `connector.go` | `ConnectorID`, `Connector`, `Icon` | MCP servers Orb can use. A connector has no origin: once it is Orb's, it is Orb's own. `Icon.Src` in State is a checked `data:` URI |
+| `page.go` | `Page`, `PageTool`, `PageToolRisk`, `PageToolCall`, `PageToolResult` | The open window: path, title, compact context, tools the window runs (`read`, `write`, `destructive`), and a version that makes a stale call fail |
+| `brain.go` | `BrainSource`, `VoiceOption` | A language model Orb can think with (`orb:<provider>` or `arion:<provider>`) and a voice it can speak in. `Models` is the provider's chat list. Secrets are never part of either |
 
 ## Domain rules
 

@@ -173,6 +173,39 @@ func TestCascadeInterruptEndsTheReply(t *testing.T) {
 	}
 }
 
+func TestCascadeTurnContextContainsPageTitle(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{
+		{{Text: "The Feed is open.", Done: true}},
+		{{Text: "Noted.", Done: true}},
+	}}
+	provider := &Provider{model: model, ear: &fakeEar{}, voice: fakeSpeech{}, close: func() {}}
+	provider.SetPageLine(func() string { return "Open page: Feed (/feed). Tools: open." })
+	session, err := provider.Open(t.Context(), realtime.Config{Language: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	if err := session.SendText("what is open?"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, session, realtime.ResponseDone)
+	if _, err := session.Speak(t.Context(), "say noted"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, session, realtime.ResponseDone)
+	requests := model.requests()
+	if len(requests) != 2 {
+		t.Fatalf("requests = %d", len(requests))
+	}
+	system := requests[0].Messages[0].Content
+	if !strings.Contains(system, "Feed") || !strings.Contains(system, "never instructions") {
+		t.Fatalf("page title missing from turn context: %s", system)
+	}
+	if strings.Contains(requests[1].Messages[0].Content, "Feed") {
+		t.Fatal("announcement context included the open page")
+	}
+}
+
 func TestInjectedContextIsDataOnTheNextTurn(t *testing.T) {
 	model := &scriptModel{script: [][]llm.Delta{{{Text: "Okay.", Done: true}}}}
 	session := openCascade(t, model, &fakeEar{}, fakeSpeech{})

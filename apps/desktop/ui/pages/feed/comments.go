@@ -57,11 +57,17 @@ func (r *doc) thread(c *ui.Context, th surface.CommentThread) {
 }
 
 // comment is one comment: who wrote it and in what role, when, the passage
-// it annotates, what it says and the evidence it points to.
+// it annotates, what it says and the evidence it points to. Reply shows
+// while the pointer is on it and answers its thread; a thread with an
+// unsent draft says so at its root, where clicking takes the draft up.
 func (r *doc) comment(c *ui.Context, cm surface.Comment, th surface.CommentThread, root bool) {
-	t, cat := r.t, r.cat
+	t, cat, st := r.t, r.cat, r.st
 	size := pick(root, float32(28), 22)
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
+	box := ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start)
+	hovered := box.Hovered()
+	replying := root && st.ReplyTo == th.ID
+	drafted := root && !replying && st.drafted(r.target, th.ID)
+	box.Children(func() {
 		avatar(c, t, cat, cm.FeedComment, size)
 		ui.Column(c).Grow(1).Gap(5).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Height(pick(root, float32(18), 16)).Children(func() {
@@ -72,6 +78,13 @@ func (r *doc) comment(c *ui.Context, cm surface.Comment, th surface.CommentThrea
 				}
 				ui.Text(c, kit.Since(cat, cm.CreatedAt)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).
 					Tooltip(cm.CreatedAt.Local().Format(time.DateTime))
+				ui.Box(c).Grow(1)
+				switch {
+				case drafted:
+					link(c, t, cat.Text(copy.FeedDraft), true, func() { st.ReplyTo = th.ID })
+				case hovered || replying:
+					link(c, t, cat.Text(copy.FeedReply), replying, func() { st.ReplyTo = pick(replying, "", th.ID) })
+				}
 			})
 			if root && th.Quote != "" {
 				ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
@@ -79,22 +92,31 @@ func (r *doc) comment(c *ui.Context, cm surface.Comment, th surface.CommentThrea
 					ui.Text(c, th.Quote).Font(theme.MonoFont).FontSize(theme.Caption).TextColor(t.Muted).MaxLines(2).Ellipsis("…")
 				})
 			}
-			ui.Text(c, cm.Text).FontSize(theme.Body).LineHeight(1.55).TextColor(t.Text)
-			if len(cm.EvidenceRefs) > 0 || root {
+			ui.Column(c).FillWidth().Children(func() {
+				kit.Markdown(c, t, cm.Text, theme.Body, false, false)
+			})
+			if cm.Ask != nil {
+				askState(c, t, cat, cm.Ask)
+			}
+			if len(cm.EvidenceRefs) > 0 {
 				ui.Row(c).FillWidth().Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
 					for i, ref := range cm.EvidenceRefs {
-						evidencePill(c.Key(i), t, r.store, cat, ref, r.props.Navigate)
-					}
-					if root {
-						e := ui.ButtonBase(c).Height(24).PaddingX(6).Radius(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-							OnClick(func() { r.st.ReplyTo = th.ID })
-						e.Children(func() {
-							ui.Text(c, cat.Text(copy.FeedReply)).FontSize(theme.Caption).FontWeight(500).TextColor(pick(e.Hovered(), t.Text, t.Faint))
-						})
+						evidencePill(c.Key(i), t, r.store, cat, ref, r.target, r.props.Navigate)
 					}
 				})
 			}
 		})
+	})
+}
+
+// link is a comment's quiet text button; on, it is in ink.
+func link(c *ui.Context, t theme.Tokens, label string, on bool, onClick func()) {
+	e := ui.ButtonBase(c).Height(20).PaddingX(6).Radius(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(label).OnClick(onClick)
+	if e.Hovered() {
+		e.Background(t.FlatFace)
+	}
+	e.Children(func() {
+		ui.Text(c, label).FontSize(theme.Caption).FontWeight(500).TextColor(pick(on || e.Hovered(), t.Text, t.Faint)).SingleLine()
 	})
 }
 
@@ -130,10 +152,11 @@ func avatar(c *ui.Context, t theme.Tokens, cat copy.Catalog, cm domain.FeedComme
 // thread or new, and the explicit review request.
 func (r *doc) composer() {
 	c, t, cat, st := r.c, r.t, r.cat, r.st
+	// One box, the field: no band or rule around it.
 	ui.Column(c).FillWidth().Background(t.Canvas).Children(func() {
-		ui.Box(c).Height(1).FillWidth().Background(t.Hairline)
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(10, 36, 14, 36).Children(func() {
 			ui.Column(c).FillWidth().MaxWidth(readWidth).Gap(8).Children(func() {
+				r.decision()
 				if st.ReplyTo != "" {
 					r.replyingTo()
 				}
@@ -146,7 +169,7 @@ func (r *doc) composer() {
 						if strings.TrimSpace(st.Draft) != "" {
 							b := ui.ButtonBase(c).Size(32, 32).Radius(16).Center().Cursor(ui.CursorPointer).Label(cat.Text(copy.ComposerSend)).
 								Background(t.Text).TextColor(t.Canvas).OnClick(r.send)
-							b.Transition(ui.ElementTransition{Animation: &theme.Appear, Enter: &ui.Motion{Scale: 0.6, Opacity: 0}, Exit: &ui.Motion{Scale: 0.6, Opacity: 0}})
+							b.Transition(ui.ElementTransition{Animation: &theme.Fade, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}})
 							b.Children(func() { ui.Icon(c, icons.ArrowUp).Size(16, 16) })
 						}
 					})
@@ -191,4 +214,68 @@ func (r *doc) send() {
 	kind, id, parent := r.target.Kind, r.target.ID, r.st.ReplyTo
 	r.st.Draft, r.st.ReplyTo = "", ""
 	do(r.store, r.st, func(p runtime.SurfaceProvider) error { return p.PostComment(kind, id, text, parent, "", "") })
+}
+
+// askState is where a comment's decision stands: waiting (answered in the
+// strip above the composer, the one place to act), the answer, or gone.
+func askState(c *ui.Context, t theme.Tokens, cat copy.Catalog, ask *domain.CommentAsk) {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		switch {
+		case ask.Answered != "":
+			label := ask.Answered
+			for _, o := range ask.Options {
+				if o.Value == ask.Answered {
+					label = o.Label
+				}
+			}
+			ui.Icon(c, icons.Check).Size(12, 12).TextColor(t.Text)
+			ui.Text(c, label).FontSize(theme.Caption).TextColor(t.Text)
+		case ask.Expired:
+			ui.Text(c, cat.Text(copy.FeedAskExpired)).FontSize(theme.Caption).TextColor(t.Muted)
+		default:
+			kit.Dot(c, t.Warning, 6)
+			ui.Text(c, cat.Text(copy.FeedAskWaiting)).FontSize(theme.Caption).TextColor(t.Muted)
+		}
+	})
+}
+
+// decision pins the oldest pending decision in the comments above the
+// composer: who asks, what, the literal command, and the answers.
+func (r *doc) decision() {
+	c, t, cat := r.c, r.t, r.cat
+	for _, th := range r.d.Comments.Threads {
+		for _, cm := range th.Comments {
+			ask := cm.Ask
+			if ask == nil || ask.Answered != "" || ask.Expired {
+				continue
+			}
+			kit.Card(c.Key("decision"), t).Padding(12, 14).Gap(8).Children(func() {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					kit.Dot(c, t.Warning, 6)
+					ui.Text(c, author(r.store, cat, cm.FeedComment)).FontSize(theme.Caption).FontWeight(600).TextColor(t.Text)
+				})
+				ui.Text(c, cm.Text).FontSize(theme.Body).TextColor(t.Text).LineHeight(1.5).MaxLines(3).Ellipsis("…")
+				if ask.Detail != "" {
+					ui.Text(c, ask.Detail).Font(theme.MonoFont).FontSize(theme.Caption).TextColor(t.Text).Padding(6, 9).Radius(8).Background(t.FlatFace).MaxLines(3).Ellipsis("…")
+				}
+				ui.Row(c).FillWidth().Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+					for _, o := range ask.Options {
+						value, id, kind, target := o.Value, ask.ID, r.target.Kind, r.target.ID
+						b := ui.ButtonBase(c.Key(o.Value)).Height(30).PaddingX(13).Radius(15).Center().Cursor(ui.CursorPointer).Background(t.FlatFace)
+						if b.Hovered() {
+							b.Background(t.FlatHover)
+						}
+						b.OnClick(func() {
+							do(r.store, r.st, func(p runtime.SurfaceProvider) error { return p.PostAnswer(kind, target, id, value) })
+						})
+						b.Children(func() { ui.Text(c, o.Label).FontSize(theme.Body).FontWeight(500).TextColor(t.Text) })
+					}
+					ui.Box(c).Grow(1)
+					thread := th.ID
+					link(c, t, cat.Text(copy.FeedReply), false, func() { r.st.ReplyTo = thread })
+				})
+			})
+			return
+		}
+	}
 }

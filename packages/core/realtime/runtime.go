@@ -20,6 +20,9 @@ type RuntimeOptions struct {
 	RecoverOlder  bool
 	Cwd           string
 	OptionalTools map[string]ToolHandler
+	// Profile is what the voice prompt states about this Orb: its model,
+	// its hands, whether it sees the screen and its own window.
+	Profile Profile
 	// Arbitration is the full-duplex barge-in policy. The zero value flushes
 	// playback on SpeechStarted immediately.
 	Arbitration ArbitrationPolicy
@@ -76,7 +79,9 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 		options.RecoverOlder = true
 	}
 	personalization := strings.TrimSpace(cfg.Instructions)
-	cfg.Instructions = Instructions
+	profile := options.Profile
+	profile.Tasks = tasks != nil
+	cfg.Instructions = BuildInstructions(profile)
 	if personalization != "" {
 		cfg.Instructions += "\n\nUser personalization:\n" + personalization
 	}
@@ -600,7 +605,7 @@ func (c *conversation) startTool(ev Event) {
 		clear(c.calls)
 	}
 	c.calls[ev.CallID] = true
-	c.waiting = append(c.waiting, toolRequest{Event: ev, origin: c.origin, permissions: c.permissions, consent: c.consent, queuedAt: time.Now()})
+	c.waiting = append(c.waiting, toolRequest{Event: ev, origin: c.origin, permissions: c.permissions, consent: c.consent, turnID: c.turn, queuedAt: time.Now()})
 	c.nextTool()
 }
 

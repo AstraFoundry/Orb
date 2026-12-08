@@ -15,13 +15,13 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
-// Enter is the shared arrival of an element: it rises 8 DIPs and fades in
-// on Sunbeam's spring. Exit collapses it and fades it out, faster.
+// Enter is the shared arrival of an element: a short fade in place. Nothing
+// rises, scales or bounces in; leaving, it fades and its room closes.
 var Enter = ui.ElementTransition{
-	Animation:    &theme.Appear,
-	Enter:        &ui.Motion{Y: 8, Opacity: 0, Scale: 0.98},
-	Exit:         &ui.Motion{Opacity: 0, Collapse: true, Scale: 0.98},
-	ExitDuration: 180 * time.Millisecond,
+	Animation:    &theme.Fade,
+	Enter:        &ui.Motion{Opacity: 0},
+	Exit:         &ui.Motion{Opacity: 0, Collapse: true},
+	ExitDuration: 140 * time.Millisecond,
 }
 
 // PageTitle is a page's one display line, in Fraunces, with an optional
