@@ -34,6 +34,8 @@ function icon(name) {
 }
 
 const INLINE = new Set(["b", "i", "u", "s", "code", "a", "br", "evidence"]);
+// Asks already drawn in this window, keyed kind:id:block.
+const shownAsks = new Set();
 
 // Doc renders one detail. env carries what the document reaches outside
 // itself: copy, sessions, marks, and the bridge's actions.
@@ -201,9 +203,14 @@ class Doc {
     const answer = this.d.answers?.[b.id];
     const options = (b.children || []).filter((o) => o.tag === "option");
     const question = (b.text || "").trim();
-    const row = h("div", { class: "options" });
+    // The page redraws on every store update; only an unanswered ask seen for
+    // the first time plays its entrance.
+    const key = this.d.kind + ":" + this.d.id + ":" + b.id;
+    const enter = !answer && !shownAsks.has(key);
+    shownAsks.add(key);
+    const row = h("div", { class: "options" + (enter ? " enter" : "") });
     const card = h("div", { class: "ask", "data-block": b.id }, question ? h("div", { class: "q", text: question }) : null, row);
-    for (const o of options) {
+    for (const [i, o] of options.entries()) {
       const value = o.attrs?.value || "";
       const chosen = answer && answer.value === value;
       const rec = !answer && b.attrs?.recommend === value;
@@ -220,6 +227,7 @@ class Doc {
           });
         },
       }, chosen ? icon("check") : rec ? h("i", { class: "rec" }) : null, (o.text || "").trim());
+      btn.style.setProperty("--i", i);
       row.append(btn);
     }
     if (answer) row.append(h("span", { class: "state", text: T("answered") }));

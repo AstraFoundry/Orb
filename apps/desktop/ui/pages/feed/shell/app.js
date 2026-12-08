@@ -432,11 +432,12 @@ function branches(row) {
     return box;
   }
   box.append(h("div", { class: "branch-list" }, list.map((t) => {
-    const line = (t.status === "done" || t.status === "failed" || t.status === "cancelled") && t.outcome ? t.outcome : t.activity;
+    // Go words the line: why a queued branch waits, else its outcome or activity.
+    const line = t.line ?? ((t.status === "done" || t.status === "failed" || t.status === "cancelled") && t.outcome ? t.outcome : t.activity);
     return h("div", { class: "branch " + t.status, style: { "--depth": String(Math.min(t.depth || 0, 3)) } },
       h("i", { class: "status " + t.status }),
       h("span", null, h("div", { class: "t", text: t.title }), line ? h("div", { class: "a", text: line }) : null),
-      h("span", { class: "s", text: T("task." + t.status) }));
+      h("span", { class: "s" }, h("span", { text: T("task." + t.status) }), t.attempt ? h("span", { class: "try", text: t.attempt }) : null));
   })));
   return box;
 }

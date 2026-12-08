@@ -216,15 +216,16 @@ func (r *doc) branch(c *ui.Context, row runtime.TaskRow) {
 		ui.Column(c).Grow(1).Gap(3).Children(func() {
 			ui.Text(c, task.Title).FontSize(theme.Body).FontWeight(500).TextColor(pick(task.Status == domain.GoalTaskCancelled, t.Faint, t.Text)).
 				LineHeight(1.4).MaxLines(2).Ellipsis("…")
-			line := task.Activity
-			if task.Status.Settled() && task.Outcome != "" {
-				line = task.Outcome
-			}
-			if line != "" {
+			if line := goal.Line(cat, row); line != "" {
 				ui.Text(c, line).FontSize(theme.Caption + 0.5).TextColor(t.Muted).LineHeight(1.45).MaxLines(3).Ellipsis("…")
 			}
 		})
-		ui.Text(c, cat.Text(goal.TaskWord(task.Status))).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
+		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
+			ui.Text(c, cat.Text(goal.TaskWord(task.Status))).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
+			if attempt := goal.Attempt(cat, task); attempt != "" {
+				ui.Text(c, attempt).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
+			}
+		})
 	})
 }
 

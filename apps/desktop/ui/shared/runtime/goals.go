@@ -124,10 +124,16 @@ func (g GoalSummary) Done() int {
 	return n
 }
 
-// TaskRow is a branch task with how deep it branches off the goal.
+// TaskRow is a branch task with how deep it branches off the goal and,
+// while it has not started, the branches it waits for.
 type TaskRow struct {
 	Task  domain.GoalTask
 	Depth int
+	// Waits are the titles of prerequisite branches still queued or running.
+	Waits []string
+	// Stuck are the titles of prerequisite branches that failed or were
+	// cancelled: the branch cannot start until one is retried.
+	Stuck []string
 }
 
 // TaskRows lists the goal's branches as a tree: each branch, then its own
@@ -154,7 +160,11 @@ func (g GoalSummary) TaskRows() []TaskRow {
 			return
 		}
 		seen[t.ID] = true
-		rows = append(rows, TaskRow{Task: t, Depth: depth})
+		row := TaskRow{Task: t, Depth: depth}
+		if t.Status == domain.GoalTaskQueued {
+			row.Waits, row.Stuck = g.blockers(t)
+		}
+		rows = append(rows, row)
 		for _, child := range children[t.ID] {
 			walk(child, depth+1)
 		}
@@ -163,6 +173,25 @@ func (g GoalSummary) TaskRows() []TaskRow {
 		walk(t, 0)
 	}
 	return rows
+}
+
+// blockers splits t's unfinished prerequisites into those still on their
+// way and those that failed or were cancelled.
+func (g GoalSummary) blockers(t domain.GoalTask) (waits, stuck []string) {
+	for _, id := range t.DependsOn {
+		dep, ok := g.Task(id)
+		if !ok {
+			continue
+		}
+		switch {
+		case dep.Status == domain.GoalTaskDone:
+		case dep.Status == domain.GoalTaskFailed || dep.Status == domain.GoalTaskCancelled:
+			stuck = append(stuck, dep.Title)
+		default:
+			waits = append(waits, dep.Title)
+		}
+	}
+	return waits, stuck
 }
 
 // Task finds a branch of the goal.

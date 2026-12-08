@@ -5,6 +5,8 @@
 package goal
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/shared/copy"
@@ -150,6 +152,46 @@ func Progress(cat copy.Catalog, g runtime.GoalSummary) string {
 		return ""
 	}
 	return cat.Format(copy.GoalProgress, g.Done(), len(g.Tasks))
+}
+
+// Line is the one line under a branch: why a queued branch has not
+// started, else the outcome of a settled one, else what it is doing.
+func Line(cat copy.Catalog, row runtime.TaskRow) string {
+	task := row.Task
+	switch {
+	case len(row.Stuck) > 0:
+		return cat.Format(copy.GoalStuckOn, titles(cat, row.Stuck))
+	case len(row.Waits) > 0:
+		return cat.Format(copy.GoalWaitsFor, titles(cat, row.Waits))
+	case task.Status.Settled() && task.Outcome != "":
+		return task.Outcome
+	}
+	return task.Activity
+}
+
+// Attempt names a branch's try when Orb has run it more than once; "" for
+// the first try.
+func Attempt(cat copy.Catalog, task domain.GoalTask) string {
+	if task.Attempt < 2 {
+		return ""
+	}
+	return cat.Format(copy.GoalAttempt, task.Attempt)
+}
+
+// titles quotes branch titles as a list in the catalog's language.
+func titles(cat copy.Catalog, list []string) string {
+	quoted := make([]string, len(list))
+	for i, title := range list {
+		if cat.Zh() {
+			quoted[i] = "「" + title + "」"
+		} else {
+			quoted[i] = "“" + title + "”"
+		}
+	}
+	if cat.Zh() {
+		return strings.Join(quoted, "、")
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // Now is one line on what matters in a goal right now: the branch that

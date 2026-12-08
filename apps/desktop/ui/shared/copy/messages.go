@@ -44,6 +44,9 @@ const (
 	GoalRequests        Key = "goal.requests"
 	GoalNone            Key = "goal.none"
 	GoalPlanning        Key = "goal.planning"
+	GoalWaitsFor        Key = "goal.waitsFor"
+	GoalStuckOn         Key = "goal.stuckOn"
+	GoalAttempt         Key = "goal.attempt"
 	GoalsWaitingN       Key = "goal.waiting-n"
 	TaskQueued          Key = "task.queued"
 	TaskRunning         Key = "task.running"
@@ -327,6 +330,7 @@ var en = map[Key]string{
 	GoalCompleted: "Done", GoalArchived: "Archived",
 	GoalProgress: "%d of %d done", GoalBranches: "Branches", GoalRequests: "You asked",
 	GoalNone: "Tell Orb what you want done. It opens a goal and splits the work.", GoalPlanning: "Orb is planning the branches",
+	GoalWaitsFor: "Starts after %s", GoalStuckOn: "Held: %s did not finish", GoalAttempt: "Try %d",
 	GoalsWaitingN: "%d goals need you",
 	TaskQueued:    "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
 	TaskDone: "Done", TaskFailed: "Failed", TaskCancelled: "Cancelled",
@@ -463,6 +467,7 @@ var zh = map[Key]string{
 	GoalCompleted: "已完成", GoalArchived: "已归档",
 	GoalProgress: "已完成 %d/%d", GoalBranches: "分支任务", GoalRequests: "你的请求",
 	GoalNone: "告诉 Orb 你想完成什么，它会建立目标并拆分任务。", GoalPlanning: "Orb 正在拆分任务",
+	GoalWaitsFor: "等%s完成后开始", GoalStuckOn: "暂停：%s没有完成", GoalAttempt: "第 %d 次",
 	GoalsWaitingN: "%d 个目标等你处理",
 	TaskQueued:    "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
 	TaskDone: "已完成", TaskFailed: "失败", TaskCancelled: "已取消",

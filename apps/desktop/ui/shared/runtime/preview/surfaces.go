@@ -74,7 +74,7 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 					CreatedAt: ago(6 * time.Minute), UpdatedAt: ago(5 * time.Minute)},
 				{ID: "t-fix", GoalID: g, Title: pick("Guard the double close in the retry loop", "修复重试循环里的重复关闭"), Status: domain.GoalTaskNeedsYou,
 					Activity: pick("Wants to run the upload tests", "想运行上传测试"),
-					AgentID:  "codex", SessionID: "s-codex", Branch: "orb/upload-race-a1b2",
+					AgentID:  "codex", SessionID: "s-codex", Branch: "orb/upload-race-a1b2", Attempt: 2,
 					CreatedAt: ago(5 * time.Minute), UpdatedAt: ago(40 * time.Second)},
 				{ID: "t-regress", GoalID: g, ParentID: "t-fix", Title: pick("Add a regression test for the double close", "为重复关闭加回归测试"),
 					Status: domain.GoalTaskQueued, DependsOn: []domain.GoalTaskID{"t-fix"},

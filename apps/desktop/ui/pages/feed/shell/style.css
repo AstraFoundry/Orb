@@ -22,6 +22,8 @@
   --t-caption: 11.5px; --t-body: 13px; --t-heading: 15px; --t-lead: 17px; --t-display: 28px;
   --r-control: 10px; --r-card: 14px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --duration-enter: 260ms;
   --master: 340px; --measure: 640px;
 }
 
@@ -217,9 +219,13 @@ details > .inner { padding: 8px 0 0 19px; }
 .steps b.title { display: block; font-weight: 600; margin-top: 2px; }
 .steps .text { color: var(--muted); line-height: 1.5; }
 
-.ask { margin: 16px 0; padding: 14px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--border); user-select: none; -webkit-user-select: none; }
+/* An ask is its choices alone: no card around them. A new ask's choices
+   spring in from the right, one after another (Sunbeam: small things
+   appearing ride the spring; transform and opacity only). */
+.ask { margin: 16px 0; user-select: none; -webkit-user-select: none; }
 .ask .q { margin-bottom: 10px; font-weight: 500; }
 .ask .options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ask .options.enter .option { animation: slide-in var(--duration-enter) var(--ease-spring) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
 .option { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border-radius: 15px; background: var(--flat); font-weight: 500; transition: background .15s var(--ease), transform .1s; }
 .option:hover:not(:disabled) { background: var(--flat-hover); }
 .option:active:not(:disabled) { transform: scale(.97); }
@@ -248,7 +254,8 @@ button.ref:hover { background: var(--flat); }
 .branch .status { margin-top: 5px; }
 .branch .t { font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .branch .a { margin-top: 2px; font-size: var(--t-caption); line-height: 1.45; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.branch .s { font-size: var(--t-caption); color: var(--muted); white-space: nowrap; }
+.branch .s { display: grid; justify-items: end; gap: 2px; font-size: var(--t-caption); color: var(--muted); white-space: nowrap; }
+.branch .s .try { font: 400 10.5px var(--font-mono); color: var(--faint); }
 .branch.cancelled .t { color: var(--faint); }
 .planning { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .request { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; }
@@ -366,5 +373,6 @@ button.ref:hover { background: var(--flat); }
 .toast .dot { width: 8px; height: 8px; border-radius: 4px; }
 
 @keyframes fade { from { opacity: 0; } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(28px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -52,6 +52,11 @@ type ShellTask struct {
 	Activity string                `json:"activity,omitempty"`
 	Outcome  string                `json:"outcome,omitempty"`
 	Branch   string                `json:"branch,omitempty"`
+	// Line is the one line under the branch, in the user's language: why it
+	// has not started, what it came to, or what it is doing.
+	Line string `json:"line,omitempty"`
+	// Attempt names a retried branch's try ("Try 2"); empty on the first.
+	Attempt string `json:"attempt,omitempty"`
 }
 
 // ShellRequest is a user request Orb folded into a goal.
@@ -90,7 +95,8 @@ func FeedOf(store *runtime.Store) ShellFeed {
 		for _, r := range g.TaskRows() {
 			t := r.Task
 			row.Tasks = append(row.Tasks, ShellTask{ID: t.ID, Depth: r.Depth, Title: t.Title, Status: t.Status,
-				Activity: t.Activity, Outcome: t.Outcome, Branch: t.Branch})
+				Activity: t.Activity, Outcome: t.Outcome, Branch: t.Branch,
+				Line: goal.Line(cat, r), Attempt: goal.Attempt(cat, t)})
 		}
 		for _, q := range g.Requests {
 			row.Requests = append(row.Requests, ShellRequest{Text: q.Text, At: q.At})
