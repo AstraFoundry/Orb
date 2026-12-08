@@ -31,7 +31,15 @@ var (
 func Catalog(ctx context.Context, profile core.Profile, key string, client *http.Client) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, CatalogTimeout)
 	defer cancel()
-	provider, err := open(profile, key, client, CatalogTimeout)
+	var (
+		provider *republic.Provider
+		err      error
+	)
+	if identify(profile) == "chatgpt" {
+		provider, _, _, err = openCodex(ctx, profile, key, client, CatalogTimeout)
+	} else {
+		provider, err = open(profile, key, client, CatalogTimeout)
+	}
 	if err != nil {
 		return nil, classifyList(err, key)
 	}
@@ -55,7 +63,15 @@ func Catalog(ctx context.Context, profile core.Profile, key string, client *http
 func Probe(ctx context.Context, profile core.Profile, key string, client *http.Client) error {
 	ctx, cancel := context.WithTimeout(ctx, CatalogTimeout)
 	defer cancel()
-	provider, err := open(profile, key, client, CatalogTimeout)
+	var (
+		provider *republic.Provider
+		err      error
+	)
+	if identify(profile) == "chatgpt" {
+		provider, _, _, err = openCodex(ctx, profile, key, client, CatalogTimeout)
+	} else {
+		provider, err = open(profile, key, client, CatalogTimeout)
+	}
 	if err != nil {
 		return classifyProbe(err, key)
 	}
@@ -65,7 +81,10 @@ func Probe(ctx context.Context, profile core.Profile, key string, client *http.C
 		return classifyProbe(err, key)
 	}
 	format, dialect := wireOf(chat)
-	opts := republic.Options{"max_tokens": 1}
+	opts := republic.Options{}
+	if dialect != "codex" && profile.Kind != core.Codex {
+		opts["max_tokens"] = 1
+	}
 	if format == "chat" && dialect == "deepseek" && deepseekHost(profile.BaseURL) {
 		opts["extra_body"] = map[string]any{"thinking": map[string]any{"type": "disabled"}}
 	}
@@ -160,12 +179,14 @@ func identify(profile core.Profile) string {
 			rest = "deepseek"
 		}
 		switch rest {
-		case "deepseek", "openai", "anthropic", "google", "openrouter",
+		case "chatgpt", "deepseek", "dashscope", "openai", "anthropic", "google", "openrouter",
 			"openai-compatible", "anthropic-compatible", "local":
 			return rest
 		}
 	}
 	switch profile.Kind {
+	case core.Codex:
+		return "chatgpt"
 	case core.Gemini:
 		return "google"
 	case core.Anthropic:
@@ -275,6 +296,9 @@ func checkBase(raw string) error {
 func classifyList(err error, key string) error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, ErrKeyRejected) || errors.Is(err, ErrUnreachable) || errors.Is(err, ErrNoCatalog) || errors.Is(err, ErrModelMissing) {
+		return err
 	}
 	if key != "" && strings.Contains(err.Error(), key) {
 		return ErrKeyRejected

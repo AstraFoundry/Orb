@@ -13,6 +13,7 @@ const (
 	OpenAICompatible Kind = "openai-compatible"
 	Anthropic        Kind = "anthropic"
 	Gemini           Kind = "gemini"
+	Codex            Kind = "codex"
 )
 
 // Profile selects a model. KeyRef names where the key lives (a keychain

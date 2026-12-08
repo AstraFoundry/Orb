@@ -106,7 +106,6 @@ Latency classes describe how each engine can deliver output. Causal streaming ca
 
 ## Decision needed
 
-- Approve Qwen3-ASR 1.7B and Kokoro as the local defaults, and set the download and memory limits for the supported Macs.
-- Choose the first BYOK ASR and TTS providers and the cloud realtime provider to validate first.
-- Decide whether to pursue official ChatGPT sign-in for the text brain and support Alibaba Token Plan keys at launch.
-- Approve cloud audio consent, status and fallback behavior, including how Orb handles offline mode and cloud billing changes.
+- **Decided ([ADR 016](../decisions/016-unified-models-and-qwen3-tts.md)):** Qwen3-ASR 1.7B (with 0.6B optional) and Qwen3-TTS 0.6B (with 1.7B, Kokoro, and macOS `say` fallback) are the local defaults on `speech.cpp 0.8.11`; DashScope Qwen3-ASR / Qwen3-TTS and OpenAI / OpenAI-compatible endpoints are the first BYOK speech routes; all four capabilities (LLM, ASR, TTS, Realtime) live under a top-level **Models** section (`/models`).
+- Decide whether to pursue official ChatGPT sign-in for the text brain and support Alibaba Token Plan keys specifically.
+- Complete live Mandarin/English acceptance benchmarks across low and typical memory tiers.

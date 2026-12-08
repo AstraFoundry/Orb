@@ -13,6 +13,7 @@ import (
 // A non-empty list uses DefaultModel instead (Arion's fast tier).
 const (
 	modelDeepSeek  = "deepseek-flash"
+	modelDashScope = "qwen-plus"
 	modelOpenAI    = "gpt-6.2-sol"
 	modelAnthropic = "claude-sonnet-5-5"
 	modelGemini    = "gemini-3.8-flash"
@@ -33,7 +34,9 @@ type spec struct {
 
 var providers = []spec{
 	{ID: "deepseek", Kind: llm.OpenAICompatible, DefaultModel: modelDeepSeek, FixedBase: "https://api.deepseek.com"},
+	{ID: "dashscope", Kind: llm.OpenAICompatible, DefaultModel: modelDashScope, FixedBase: "https://dashscope.aliyuncs.com/compatible-mode/v1"},
 	{ID: "openai", Kind: llm.OpenAICompatible, DefaultModel: modelOpenAI, FixedBase: "https://api.openai.com/v1"},
+	{ID: "chatgpt", Kind: llm.Codex, DefaultModel: modelOpenAI, FixedBase: "https://chatgpt.com/backend-api/codex"},
 	{ID: "anthropic", Kind: llm.Anthropic, DefaultModel: modelAnthropic},
 	{ID: "google", Kind: llm.Gemini, DefaultModel: modelGemini},
 	{ID: "openrouter", Kind: llm.OpenAICompatible, DefaultModel: modelRouter, FixedBase: "https://openrouter.ai/api/v1"},
@@ -62,8 +65,12 @@ func Label(provider string) string {
 	switch provider {
 	case "deepseek":
 		return "DeepSeek"
+	case "dashscope":
+		return "Qwen (DashScope)"
 	case "openai":
 		return "OpenAI"
+	case "chatgpt":
+		return "ChatGPT (OAuth)"
 	case "anthropic":
 		return "Anthropic"
 	case "google":
@@ -94,6 +101,8 @@ func ProviderOf(p llm.Profile) string {
 		}
 	}
 	switch p.Kind {
+	case llm.Codex:
+		return "chatgpt"
 	case llm.Gemini:
 		return "google"
 	case llm.Anthropic:
@@ -108,6 +117,8 @@ func ProviderOf(p llm.Profile) string {
 		return "local"
 	case host == "api.deepseek.com" || strings.HasSuffix(host, ".deepseek.com"):
 		return "deepseek"
+	case host == "dashscope.aliyuncs.com" || host == "dashscope-intl.aliyuncs.com" || host == "dashscope-us.aliyuncs.com":
+		return "dashscope"
 	case host == "api.openai.com":
 		return "openai"
 	case host == "openrouter.ai" || strings.HasSuffix(host, ".openrouter.ai"):
@@ -139,7 +150,7 @@ func ProfileFor(provider, model, base string) (llm.Profile, error) {
 		model = s.DefaultModel
 	}
 	base = strings.TrimSpace(base)
-	if s.FixedBase != "" {
+	if s.FixedBase != "" && (s.ID != "dashscope" || base == "") {
 		base = s.FixedBase
 	}
 	if s.NeedsBase {

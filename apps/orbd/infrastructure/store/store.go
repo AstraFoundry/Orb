@@ -86,9 +86,9 @@ func restrict(path string) {
 func (s *Store) LoadSettings() (application.Settings, bool, error) {
 	var out application.Settings
 	err := s.db.QueryRow(`SELECT language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until,
-		realtime, realtime_model, brain_profile, visual, memory_library FROM settings WHERE id = 1`).Scan(
+		realtime, realtime_model, brain_profile, visual, memory_library, asr_source, asr_model, tts_source, tts_model FROM settings WHERE id = 1`).Scan(
 		&out.Language, &out.Proactivity, &out.Approval, &out.Workspace, &out.Brain, &out.BrainModel, &out.BrainBaseURL, &out.Voice, &out.HoldToTalk, &out.QuietFrom, &out.QuietUntil,
-		&out.Realtime, &out.RealtimeModel, &out.BrainProfile, &out.Visual, &out.MemoryLibrary,
+		&out.Realtime, &out.RealtimeModel, &out.BrainProfile, &out.Visual, &out.MemoryLibrary, &out.ASRSource, &out.ASRModel, &out.TTSSource, &out.TTSModel,
 	)
 	if err == sql.ErrNoRows {
 		return application.Settings{}, false, nil
@@ -101,8 +101,8 @@ func (s *Store) LoadSettings() (application.Settings, bool, error) {
 
 func (s *Store) SaveSettings(in application.Settings) error {
 	_, err := s.db.Exec(`INSERT INTO settings(id, language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until,
-		realtime, realtime_model, brain_profile, visual, memory_library)
-		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		realtime, realtime_model, brain_profile, visual, memory_library, asr_source, asr_model, tts_source, tts_model)
+		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			language = excluded.language,
 			proactivity = excluded.proactivity,
@@ -119,9 +119,13 @@ func (s *Store) SaveSettings(in application.Settings) error {
 			realtime_model = excluded.realtime_model,
 			brain_profile = excluded.brain_profile,
 			visual = excluded.visual,
-			memory_library = excluded.memory_library`,
+			memory_library = excluded.memory_library,
+			asr_source = excluded.asr_source,
+			asr_model = excluded.asr_model,
+			tts_source = excluded.tts_source,
+			tts_model = excluded.tts_model`,
 		string(in.Language), string(in.Proactivity), string(in.Approval), in.Workspace, string(in.Brain), in.BrainModel, in.BrainBaseURL, in.Voice, in.HoldToTalk, in.QuietFrom, in.QuietUntil,
-		in.Realtime, in.RealtimeModel, in.BrainProfile, in.Visual, in.MemoryLibrary,
+		in.Realtime, in.RealtimeModel, in.BrainProfile, in.Visual, in.MemoryLibrary, in.ASRSource, in.ASRModel, in.TTSSource, in.TTSModel,
 	)
 	if err != nil {
 		return fmt.Errorf("store: settings: %w", err)

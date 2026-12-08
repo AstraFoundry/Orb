@@ -69,9 +69,15 @@ type Store struct {
 	lastProgress time.Time
 }
 
-// Open returns an installer rooted at Orb's data directory.
+// Open returns an installer rooted at Orb's data directory for the default
+// Qwen3-ASR 1.7B model.
 func Open(dataDir string) *Store {
 	return &Store{DataDir: dataDir}
+}
+
+// OpenArtifact returns an installer for a specific pinned catalog artifact.
+func OpenArtifact(dataDir string, art Artifact) *Store {
+	return &Store{DataDir: dataDir, Artifact: art}
 }
 
 // Install implements application.SpeechModels. It returns immediately.
@@ -106,6 +112,10 @@ func (s *Store) Detect(ctx context.Context) domain.SpeechModel {
 		return m
 	}
 	if m, path, ok := s.accept(s.ownDir(), "orb"); ok {
+		s.remember(path, m)
+		return m
+	}
+	if m, path, ok := s.acceptSpeechCache(); ok {
 		s.remember(path, m)
 		return m
 	}
@@ -227,6 +237,31 @@ func (s *Store) arionDir() string {
 
 func (s *Store) ownDir() string {
 	return filepath.Join(s.DataDir, "models", s.art().ID)
+}
+
+// acceptSpeechCache reuses a file previously pulled by the speech.cpp CLI into
+// ~/Library/Caches/speech.cpp/models when its size and SHA-256 match the catalog.
+func (s *Store) acceptSpeechCache() (domain.SpeechModel, string, bool) {
+	s.verify.Lock()
+	defer s.verify.Unlock()
+	art := s.art()
+	home, err := os.UserHomeDir()
+	if err != nil || art.File == "" || art.SHA256 == "" {
+		return domain.SpeechModel{}, "", false
+	}
+	path := filepath.Join(home, "Library", "Caches", "speech.cpp", "models", art.File)
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != art.Size {
+		return domain.SpeechModel{}, "", false
+	}
+	sum, ok := s.cachedDigest(path, info)
+	if !ok || sum != art.SHA256 {
+		return domain.SpeechModel{}, "", false
+	}
+	ready := s.blank(domain.SpeechModelReady)
+	ready.From = "orb"
+	ready.Done, ready.Total = art.Size, art.Size
+	return ready, path, true
 }
 
 func (s *Store) remember(path string, m domain.SpeechModel) {

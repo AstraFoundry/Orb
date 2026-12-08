@@ -48,6 +48,9 @@ type Config struct {
 	Voice        string
 	Instructions string // the fixed voice prompt plus user personalization
 	Tools        []Tool
+	// TextOnly opens a session for typed turns without microphone capture,
+	// speech recognition, or speech synthesis.
+	TextOnly bool
 }
 
 // Tool is a frontend tool; Parameters is a JSON Schema.

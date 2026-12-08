@@ -374,7 +374,11 @@ func (c *Client) actions(p *connection, actions <-chan protocol.Envelope) {
 func (c *Client) id() string { return strconv.FormatUint(c.next.Add(1), 10) }
 
 func (c *Client) call(ctx context.Context, method string, args protocol.Args, result any) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	return c.callTimeout(ctx, 30*time.Second, method, args, result)
+}
+
+func (c *Client) callTimeout(ctx context.Context, timeout time.Duration, method string, args protocol.Args, result any) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	id := c.id()
 	waiter := make(chan protocol.Envelope, 1)

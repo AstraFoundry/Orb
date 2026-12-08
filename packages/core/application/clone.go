@@ -15,6 +15,11 @@ func cloneState(in State) State {
 	out.Facts = append([]domain.Fact(nil), in.Facts...)
 	out.Page.Tools = append([]domain.PageTool(nil), in.Page.Tools...)
 	out.Page.Context = append([]byte(nil), in.Page.Context...)
+	out.BrainSources = cloneBrainSources(in.BrainSources)
+	out.Voices = append([]domain.VoiceOption(nil), in.Voices...)
+	out.ASRSources = cloneSpeechSources(in.ASRSources)
+	out.TTSSources = cloneSpeechSources(in.TTSSources)
+	out.RealtimeSources = cloneSpeechSources(in.RealtimeSources)
 	return out
 }
 
@@ -155,6 +160,31 @@ func cloneConnectors(in []domain.Connector) []domain.Connector {
 			k.Icons[j].Sizes = append([]string(nil), k.Icons[j].Sizes...)
 		}
 		out[i] = k
+	}
+	return out
+}
+
+func cloneBrainSources(in []domain.BrainSource) []domain.BrainSource {
+	if in == nil {
+		return nil
+	}
+	out := make([]domain.BrainSource, len(in))
+	for i, s := range in {
+		s.Models = append([]string(nil), s.Models...)
+		out[i] = s
+	}
+	return out
+}
+
+func cloneSpeechSources(in []domain.SpeechSource) []domain.SpeechSource {
+	if in == nil {
+		return nil
+	}
+	out := make([]domain.SpeechSource, len(in))
+	for i, s := range in {
+		s.Models = append([]string(nil), s.Models...)
+		s.Voices = append([]domain.VoiceOption(nil), s.Voices...)
+		out[i] = s
 	}
 	return out
 }

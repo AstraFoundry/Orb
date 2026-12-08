@@ -28,3 +28,42 @@ type VoiceOption struct {
 	// Language is the language the voice reads best: "en" or "zh-Hans".
 	Language string
 }
+
+// ModelKind identifies a speech or voice model category in the Models section.
+type ModelKind string
+
+const (
+	ModelKindASR      ModelKind = "asr"
+	ModelKindTTS      ModelKind = "tts"
+	ModelKindRealtime ModelKind = "realtime"
+)
+
+// SpeechSource is one ASR, TTS, or Realtime provider Orb can use: an on-device
+// model (managed via speech.cpp, Kokoro, or macOS say), a cloud provider
+// connected in Orb, or a provider key already saved for another capability.
+// Secrets never appear here.
+type SpeechSource struct {
+	// ID is stable: "local:qwen3-tts-0.6b", "orb:dashscope", "shared:dashscope".
+	ID       string
+	Kind     ModelKind
+	Provider string // "local", "dashscope", "openai", "gemini", "openai-compatible"
+	Model    string
+	// BaseURL is the regional or custom endpoint when applicable.
+	BaseURL string
+	// Region is "cn" (Beijing), "intl" (Singapore), or empty.
+	Region string
+	// From is "local", "orb", "arion", or "shared".
+	From        string
+	InUse       bool
+	Recommended bool
+	Models      []string
+	Voice       string
+	Voices      []VoiceOption
+
+	// Local model installation status (used when Provider == "local").
+	State     SpeechModelState
+	SizeBytes int64
+	Done      int64
+	Total     int64
+	Problem   string
+}

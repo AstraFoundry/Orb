@@ -117,7 +117,13 @@ func (o *recordOrb) InstallSpeechModel()                         {}
 func (o *recordOrb) ConnectBrain(application.BrainConnect) error { return nil }
 func (o *recordOrb) UseBrainSource(string) error                 { return nil }
 func (o *recordOrb) SetBrainModel(string, string) error          { return nil }
-func (o *recordOrb) PreviewVoice(string)                         {}
+func (o *recordOrb) ConnectSpeech(application.SpeechConnect) error {
+	return nil
+}
+func (o *recordOrb) UseSpeechSource(domain.ModelKind, string) error           { return nil }
+func (o *recordOrb) SelectSpeechModel(domain.ModelKind, string, string) error { return nil }
+func (o *recordOrb) InstallModel(domain.ModelKind, string) error              { return nil }
+func (o *recordOrb) PreviewVoice(string)                                      {}
 
 func (o *recordOrb) RemoveConnector(id domain.ConnectorID) error {
 	o.calls = append(o.calls, "removeConnector:"+string(id))

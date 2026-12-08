@@ -47,7 +47,9 @@ func New(lang application.Language, fresh bool) *Orb {
 		Voice:     domain.Voice{Phase: domain.VoiceListening},
 		Settings: application.Settings{
 			Language: lang, Proactivity: application.Balanced, Approval: application.AllowReads,
-			Workspace: "~/code", Brain: application.BrainDeepSeek, BrainModel: "deepseek-flash", Voice: "af_sarah",
+			Workspace: "~/code", Brain: application.BrainDeepSeek, BrainModel: "deepseek-flash", Voice: "vivian",
+			ASRSource: "local:qwen3-asr-1.7b", ASRModel: "qwen3-asr-1.7b",
+			TTSSource: "local:qwen3-tts-0.6b", TTSModel: "qwen3-tts-0.6b",
 			Realtime: "cascade", BrainProfile: "deepseek-flash", Visual: "on-demand", MemoryLibrary: "Personal",
 		},
 		BrainProfiles: []string{"deepseek-flash", "qwen3.6-plus", "claude-sonnet-5.5", "ollama · qwen3.5-14b"},
@@ -55,9 +57,9 @@ func New(lang application.Language, fresh bool) *Orb {
 		Daemon:        application.Dependency{State: application.Ready, Progress: -1},
 		Health: application.Health{
 			Microphone: application.Dependency{State: application.Ready, Detail: "MacBook Pro Microphone", Progress: -1},
-			Hearing:    application.Dependency{State: application.Ready, Detail: "Paraformer zh-en · on device", Progress: -1},
+			Hearing:    application.Dependency{State: application.Ready, Detail: "Qwen3-ASR 1.7B · on device", Progress: -1},
 			Brain:      application.Dependency{State: application.Ready, Detail: "DeepSeek · deepseek-flash", Progress: -1},
-			Voice:      application.Dependency{State: application.Ready, Detail: "Kokoro · on device", Progress: -1},
+			Voice:      application.Dependency{State: application.Ready, Detail: "Qwen3-TTS 0.6B · on device", Progress: -1},
 			CheckedAt:  now,
 		},
 		Agents: []domain.Agent{
@@ -80,6 +82,9 @@ func New(lang application.Language, fresh bool) *Orb {
 	o.st.BrainSources = []domain.BrainSource{{ID: "arion:deepseek", Provider: "deepseek", Model: "deepseek-flash", From: "arion", Models: previewModels("deepseek")}}
 	// A fresh Mac has no speech model yet; a set-up one has it ready.
 	o.st.SpeechModel = domain.SpeechModel{ID: "qwen3-asr-1.7b-gguf-q8", Name: "Qwen3-ASR 1.7B", SizeBytes: 2176109216, State: domain.SpeechModelMissing}
+	o.st.ASRSources = previewASRSources(!fresh)
+	o.st.TTSSources = previewTTSSources(!fresh)
+	o.st.RealtimeSources = previewRealtimeSources()
 	if fresh {
 		o.surfaces = &Surfaces{orb: o, entries: map[runtime.SurfaceTarget]*entry{}, subs: map[int]func(runtime.SurfaceTarget){}}
 		o.st.Voice.Phase = domain.VoiceOff
@@ -595,9 +600,9 @@ func (o *Orb) DeleteSkill(id domain.SkillID) error {
 	return nil
 }
 
-// ConnectBrain accepts any non-empty key and thinks with it.
+// ConnectBrain accepts any non-empty key (or ChatGPT OAuth) and thinks with it.
 func (o *Orb) ConnectBrain(req application.BrainConnect) error {
-	if strings.TrimSpace(req.Key) == "" && req.Provider != "local" {
+	if strings.TrimSpace(req.Key) == "" && req.Provider != "local" && req.Provider != "chatgpt" {
 		return fmt.Errorf("Enter the API key.")
 	}
 	model := req.Model
@@ -652,7 +657,7 @@ func (o *Orb) SetBrainModel(sourceID, model string) error {
 // previewModels is what a provider lists, as Republic would return it.
 func previewModels(provider string) []string {
 	switch provider {
-	case "openai":
+	case "openai", "chatgpt":
 		return []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.2-luna"}
 	case "anthropic":
 		return []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"}
@@ -667,7 +672,7 @@ func (o *Orb) PreviewVoice(string) {}
 
 func defaultModel(provider string) string {
 	switch provider {
-	case "openai":
+	case "openai", "chatgpt":
 		return "gpt-6.2-sol"
 	case "anthropic":
 		return "claude-sonnet-5-5"
@@ -683,6 +688,8 @@ func providerName(p string) string {
 	switch p {
 	case "openai":
 		return "OpenAI"
+	case "chatgpt":
+		return "ChatGPT (OAuth)"
 	case "anthropic":
 		return "Anthropic"
 	case "google":
@@ -700,6 +707,196 @@ func (o *Orb) InstallSpeechModel() {
 	o.update(func(st *application.State) {
 		st.SpeechModel.State, st.SpeechModel.From, st.SpeechModel.Problem = domain.SpeechModelReady, "arion", ""
 	})
+}
+
+// ConnectSpeech accepts any non-empty key in preview mode and activates it.
+func (o *Orb) ConnectSpeech(req application.SpeechConnect) error {
+	if strings.TrimSpace(req.Key) == "" {
+		return fmt.Errorf("Enter the API key.")
+	}
+	model := req.Model
+	if model == "" {
+		model = previewSpeechDefault(req.Kind, req.Provider)
+	}
+	o.update(func(st *application.State) {
+		list := speechSlice(st, req.Kind)
+		id := "orb:" + req.Provider
+		found := false
+		for i := range *list {
+			(*list)[i].InUse = (*list)[i].ID == id
+			if (*list)[i].ID == id {
+				(*list)[i].Model = model
+				(*list)[i].Region = req.Region
+				found = true
+			}
+		}
+		if !found {
+			*list = append(*list, domain.SpeechSource{
+				ID: id, Kind: req.Kind, Provider: req.Provider, Model: model,
+				BaseURL: req.BaseURL, Region: req.Region, From: "orb", InUse: true,
+				Models: previewSpeechModels(req.Kind, req.Provider),
+				Voices: previewSpeechVoices(req.Provider),
+				State:  domain.SpeechModelReady,
+			})
+		}
+	})
+	return nil
+}
+
+// UseSpeechSource switches the active source for kind in preview mode.
+func (o *Orb) UseSpeechSource(kind domain.ModelKind, id string) error {
+	found := false
+	o.update(func(st *application.State) {
+		list := speechSlice(st, kind)
+		for i := range *list {
+			(*list)[i].InUse = (*list)[i].ID == id
+			if (*list)[i].InUse {
+				found = true
+			}
+		}
+	})
+	if !found {
+		return fmt.Errorf("That source is not set up.")
+	}
+	return nil
+}
+
+// SelectSpeechModel switches a connected source's model in preview mode.
+func (o *Orb) SelectSpeechModel(kind domain.ModelKind, sourceID, model string) error {
+	o.update(func(st *application.State) {
+		list := speechSlice(st, kind)
+		for i := range *list {
+			if (*list)[i].ID == sourceID {
+				(*list)[i].Model = model
+			}
+		}
+	})
+	return nil
+}
+
+// InstallModel marks a local ASR or TTS model as ready in preview mode.
+func (o *Orb) InstallModel(kind domain.ModelKind, id string) error {
+	o.update(func(st *application.State) {
+		list := speechSlice(st, kind)
+		for i := range *list {
+			if (*list)[i].ID == id {
+				(*list)[i].State = domain.SpeechModelReady
+				(*list)[i].Done = (*list)[i].SizeBytes
+				(*list)[i].Total = (*list)[i].SizeBytes
+			}
+		}
+	})
+	return nil
+}
+
+func speechSlice(st *application.State, kind domain.ModelKind) *[]domain.SpeechSource {
+	switch kind {
+	case domain.ModelKindASR:
+		return &st.ASRSources
+	case domain.ModelKindTTS:
+		return &st.TTSSources
+	default:
+		return &st.RealtimeSources
+	}
+}
+
+func previewASRSources(ready bool) []domain.SpeechSource {
+	state := domain.SpeechModelMissing
+	from := "local"
+	if ready {
+		state = domain.SpeechModelReady
+		from = "arion"
+	}
+	return []domain.SpeechSource{
+		{ID: "local:qwen3-asr-1.7b", Kind: domain.ModelKindASR, Provider: "local", Model: "qwen3-asr-1.7b", From: from, InUse: true, Recommended: true, State: state, SizeBytes: 2176109216},
+		{ID: "local:qwen3-asr-0.6b", Kind: domain.ModelKindASR, Provider: "local", Model: "qwen3-asr-0.6b", From: "local", State: domain.SpeechModelMissing, SizeBytes: 841502336},
+		{ID: "shared:deepseek", Kind: domain.ModelKindASR, Provider: "deepseek", Model: "deepseek-asr", From: "shared", Models: []string{"deepseek-asr"}, State: domain.SpeechModelReady},
+	}
+}
+
+func previewTTSSources(ready bool) []domain.SpeechSource {
+	state := domain.SpeechModelMissing
+	if ready {
+		state = domain.SpeechModelReady
+	}
+	qwenVoices := []domain.VoiceOption{
+		{ID: "vivian", Name: "Vivian", Language: "zh-Hans"},
+		{ID: "serena", Name: "Serena", Language: "zh-Hans"},
+		{ID: "ryan", Name: "Ryan", Language: "en"},
+	}
+	return []domain.SpeechSource{
+		{ID: "local:qwen3-tts-0.6b", Kind: domain.ModelKindTTS, Provider: "local", Model: "qwen3-tts-0.6b", From: "local", InUse: true, Recommended: true, State: state, SizeBytes: 1213534464, Voice: "vivian", Voices: qwenVoices},
+		{ID: "local:qwen3-tts-1.7b", Kind: domain.ModelKindTTS, Provider: "local", Model: "qwen3-tts-1.7b", From: "local", State: domain.SpeechModelMissing, SizeBytes: 2287780352, Voices: qwenVoices},
+		{ID: "local:kokoro", Kind: domain.ModelKindTTS, Provider: "local", Model: "kokoro-v1.1", From: "local", State: state, SizeBytes: 147000000},
+		{ID: "local:macos-say", Kind: domain.ModelKindTTS, Provider: "local", Model: "macos-say", From: "local", State: domain.SpeechModelReady},
+		{ID: "shared:deepseek", Kind: domain.ModelKindTTS, Provider: "deepseek", Model: "deepseek-tts", From: "shared", Models: []string{"deepseek-tts"}, Voices: previewSpeechVoices("deepseek"), State: domain.SpeechModelReady},
+	}
+}
+
+func previewRealtimeSources() []domain.SpeechSource {
+	return []domain.SpeechSource{
+		{ID: "local:cascade", Kind: domain.ModelKindRealtime, Provider: "local", Model: "cascade", From: "local", InUse: true, Recommended: true, State: domain.SpeechModelReady},
+	}
+}
+
+func previewSpeechDefault(kind domain.ModelKind, provider string) string {
+	list := previewSpeechModels(kind, provider)
+	if len(list) > 0 {
+		return list[0]
+	}
+	return ""
+}
+
+func previewSpeechModels(kind domain.ModelKind, provider string) []string {
+	switch kind {
+	case domain.ModelKindASR:
+		switch provider {
+		case "deepseek":
+			return []string{"deepseek-asr"}
+		case "dashscope":
+			return []string{"qwen3-asr-flash", "qwen3-asr-flash-realtime"}
+		default:
+			return []string{"gpt-transcribe", "gpt-4o-mini-transcribe"}
+		}
+	case domain.ModelKindTTS:
+		switch provider {
+		case "deepseek":
+			return []string{"deepseek-tts"}
+		case "dashscope":
+			return []string{"qwen3-tts-flash", "qwen3-tts-flash-realtime", "qwen-tts"}
+		default:
+			return []string{"gpt-4o-mini-tts", "tts-1"}
+		}
+	default:
+		switch provider {
+		case "dashscope":
+			return []string{"qwen-omni-turbo-realtime", "qwen3.5-omni-plus-realtime"}
+		case "gemini":
+			return []string{"gemini-4-live", "gemini-3.8-live"}
+		default:
+			return []string{"gpt-realtime-2.1", "gpt-realtime-2.1-mini"}
+		}
+	}
+}
+
+func previewSpeechVoices(provider string) []domain.VoiceOption {
+	switch provider {
+	case "deepseek":
+		return []domain.VoiceOption{
+			{ID: "stella", Name: "Stella", Language: "zh-Hans"},
+			{ID: "tide", Name: "Tide", Language: "en"},
+		}
+	case "dashscope":
+		return []domain.VoiceOption{
+			{ID: "Cherry", Name: "Cherry", Language: "zh-Hans"},
+			{ID: "Serena", Name: "Serena", Language: "zh-Hans"},
+			{ID: "Ethan", Name: "Ethan", Language: "en"},
+		}
+	}
+	return []domain.VoiceOption{
+		{ID: "alloy", Name: "Alloy", Language: "en"},
+		{ID: "coral", Name: "Coral", Language: "en"},
+	}
 }
 
 // SetPage records the open page.

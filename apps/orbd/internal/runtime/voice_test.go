@@ -220,30 +220,34 @@ func (settingsOrb) Say(string)                    {}
 func (settingsOrb) OpenSession(application.OpenSession) (domain.SessionID, error) {
 	return "", nil
 }
-func (settingsOrb) Prompt(domain.SessionID, string) error            { return nil }
-func (settingsOrb) Cancel(domain.SessionID) error                    { return nil }
-func (settingsOrb) Close(domain.SessionID) error                     { return nil }
-func (settingsOrb) Answer(domain.SessionID, string, string) error    { return nil }
-func (settingsOrb) Timeline(domain.SessionID) []domain.Entry         { return nil }
-func (settingsOrb) MarkRead(domain.SessionID)                        {}
-func (settingsOrb) Act(domain.FeedID, string) error                  { return nil }
-func (settingsOrb) Dismiss(domain.FeedID)                            {}
-func (settingsOrb) EnableTrigger(domain.TriggerID, bool) error       { return nil }
-func (settingsOrb) DeleteTrigger(domain.TriggerID) error             { return nil }
-func (settingsOrb) Learn(string) error                               { return nil }
-func (settingsOrb) DeleteSkill(domain.SkillID) error                 { return nil }
-func (settingsOrb) Forget(domain.FactID) error                       { return nil }
-func (settingsOrb) ProbeAgents()                                     {}
-func (settingsOrb) EnableAgent(domain.AgentID, bool) error           { return nil }
-func (settingsOrb) ScanBorrowables()                                 {}
-func (settingsOrb) Borrow([]string) error                            { return nil }
-func (settingsOrb) RemoveConnector(domain.ConnectorID) error         { return nil }
-func (settingsOrb) SetPage(domain.Page)                              {}
-func (settingsOrb) InstallSpeechModel()                              {}
-func (settingsOrb) ConnectBrain(application.BrainConnect) error      { return nil }
-func (settingsOrb) UseBrainSource(string) error                      { return nil }
-func (settingsOrb) SetBrainModel(string, string) error               { return nil }
-func (settingsOrb) PreviewVoice(string)                              {}
-func (settingsOrb) UpdateSettings(func(*application.Settings)) error { return nil }
-func (settingsOrb) CompleteOnboarding()                              {}
-func (settingsOrb) RequestMicrophone(context.Context) error          { return nil }
+func (settingsOrb) Prompt(domain.SessionID, string) error                    { return nil }
+func (settingsOrb) Cancel(domain.SessionID) error                            { return nil }
+func (settingsOrb) Close(domain.SessionID) error                             { return nil }
+func (settingsOrb) Answer(domain.SessionID, string, string) error            { return nil }
+func (settingsOrb) Timeline(domain.SessionID) []domain.Entry                 { return nil }
+func (settingsOrb) MarkRead(domain.SessionID)                                {}
+func (settingsOrb) Act(domain.FeedID, string) error                          { return nil }
+func (settingsOrb) Dismiss(domain.FeedID)                                    {}
+func (settingsOrb) EnableTrigger(domain.TriggerID, bool) error               { return nil }
+func (settingsOrb) DeleteTrigger(domain.TriggerID) error                     { return nil }
+func (settingsOrb) Learn(string) error                                       { return nil }
+func (settingsOrb) DeleteSkill(domain.SkillID) error                         { return nil }
+func (settingsOrb) Forget(domain.FactID) error                               { return nil }
+func (settingsOrb) ProbeAgents()                                             {}
+func (settingsOrb) EnableAgent(domain.AgentID, bool) error                   { return nil }
+func (settingsOrb) ScanBorrowables()                                         {}
+func (settingsOrb) Borrow([]string) error                                    { return nil }
+func (settingsOrb) RemoveConnector(domain.ConnectorID) error                 { return nil }
+func (settingsOrb) SetPage(domain.Page)                                      {}
+func (settingsOrb) InstallSpeechModel()                                      {}
+func (settingsOrb) ConnectBrain(application.BrainConnect) error              { return nil }
+func (settingsOrb) UseBrainSource(string) error                              { return nil }
+func (settingsOrb) SetBrainModel(string, string) error                       { return nil }
+func (settingsOrb) ConnectSpeech(application.SpeechConnect) error            { return nil }
+func (settingsOrb) UseSpeechSource(domain.ModelKind, string) error           { return nil }
+func (settingsOrb) SelectSpeechModel(domain.ModelKind, string, string) error { return nil }
+func (settingsOrb) InstallModel(domain.ModelKind, string) error              { return nil }
+func (settingsOrb) PreviewVoice(string)                                      {}
+func (settingsOrb) UpdateSettings(func(*application.Settings)) error         { return nil }
+func (settingsOrb) CompleteOnboarding()                                      {}
+func (settingsOrb) RequestMicrophone(context.Context) error                  { return nil }

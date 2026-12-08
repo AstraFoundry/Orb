@@ -3,11 +3,14 @@ package brain
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,8 +64,9 @@ func TestProfileDefaults(t *testing.T) {
 			t.Fatalf("detail %q", Detail(got))
 		}
 	}
-	if _, err := ProfileFor("chatgpt", "", ""); !errors.Is(err, errProvider) {
-		t.Fatalf("chatgpt: %v", err)
+	got, err := ProfileFor("chatgpt", "", "")
+	if err != nil || got.Kind != llm.Codex || got.KeyRef != "brain/chatgpt" {
+		t.Fatalf("chatgpt: %+v err=%v", got, err)
 	}
 }
 
@@ -302,13 +306,79 @@ func TestBootKeepsTheModelWhenTheListCannotBeRead(t *testing.T) {
 	}
 }
 
-func TestConnectRejectsChatGPT(t *testing.T) {
+func TestConnectChatGPTOAuthFlow(t *testing.T) {
+	idToken := fakeJWT(map[string]any{
+		"email": "user@example.com",
+		"https://api.openai.com/auth": map[string]any{
+			"chatgpt_account_id": "acct-123",
+		},
+	})
+	var gotOriginator, gotAccount string
+	codexSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotOriginator = r.Header.Get("originator")
+		gotAccount = r.Header.Get("ChatGPT-Account-Id")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"models":[{"slug":"gpt-6.2-luna","display_name":"GPT 6.2 Luna","visibility":"list"},{"slug":"gpt-6.2-sol","display_name":"GPT 6.2 Sol","visibility":"list"},{"slug":"internal-hidden","visibility":"hide"}]}`)
+	}))
+	defer codexSrv.Close()
+
+	oauthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/oauth/token" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"access_token":"at-1","refresh_token":"rt-1","id_token":"`+idToken+`"}`)
+	}))
+	defer oauthSrv.Close()
+
+	dir := t.TempDir()
 	keys := &memoryKeychain{items: map[string]string{}, serviceSecret: map[string]string{}, attr: map[string]string{}}
-	svc := testService(t.TempDir(), keys)
-	err := svc.Connect(context.Background(), application.BrainConnect{Provider: "chatgpt", Key: "refresh"})
-	if !errors.Is(err, errChatGPT) || len(keys.calls()) != 0 {
-		t.Fatalf("%v calls %d", err, len(keys.calls()))
+	svc := testService(dir, keys)
+	svc.OAuthIssuer = oauthSrv.URL
+	svc.OAuthListen = "127.0.0.1:0"
+	svc.ProbeBase = func(p string) string {
+		if p == "chatgpt" {
+			return codexSrv.URL
+		}
+		return ""
 	}
+	svc.OpenBrowser = func(raw string) error {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return err
+		}
+		redir := u.Query().Get("redirect_uri")
+		state := u.Query().Get("state")
+		go func() {
+			resp, err := http.Get(redir + "?code=auth-code-1&state=" + url.QueryEscape(state))
+			if err == nil {
+				_ = resp.Body.Close()
+			}
+		}()
+		return nil
+	}
+
+	if err := svc.Connect(context.Background(), application.BrainConnect{Provider: "chatgpt"}); err != nil {
+		t.Fatalf("Connect chatgpt: %v", err)
+	}
+	if gotOriginator != "orb" || gotAccount != "acct-123" {
+		t.Fatalf("codex headers: originator=%q account=%q", gotOriginator, gotAccount)
+	}
+	stored := keys.items["si.astrafoundry.orb\x00brain/chatgpt"]
+	if !strings.Contains(stored, `"refresh_token":"rt-1"`) || strings.Contains(stored, "at-1") {
+		t.Fatalf("unexpected keychain item (must store refresh_token, never access_token): %q", stored)
+	}
+	profiles, err := ReadProfiles(dir)
+	if err != nil || len(profiles) != 1 || profiles[0].ID != "chatgpt" || profiles[0].Model != "gpt-6.2-luna" {
+		t.Fatalf("profiles = %+v err=%v", profiles, err)
+	}
+}
+
+func fakeJWT(claims map[string]any) string {
+	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none","typ":"JWT"}`))
+	body, _ := json.Marshal(claims)
+	return hdr + "." + base64.RawURLEncoding.EncodeToString(body) + ".sig"
 }
 
 func TestArionListingDoesNotReadPasswords(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/pages/home"
+	"orb.local/desktop/ui/pages/models"
 	"orb.local/desktop/ui/pages/plugins"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
@@ -38,7 +39,7 @@ func TestPagesBuild(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		a, _ := newApp(lang, "/")
 		tt := ui.NewTester(a.View, 1280, 800)
-		for _, p := range []string{"/", "/session/s-codex", "/goals/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/goals/g-upload-race", "/goals", "/goals/missing", "/feed/missing", "/feed", "/plugins", "/memory", "/triggers", "/settings"} {
+		for _, p := range []string{"/", "/session/s-codex", "/goals/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/goals/g-upload-race", "/goals", "/goals/missing", "/feed/missing", "/feed", "/models", "/plugins", "/memory", "/triggers", "/settings"} {
 			a.Navigate(p)
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -99,6 +100,11 @@ func TestSnapshots(t *testing.T) {
 		{"goals", "/goals", application.English, false},
 		{"goal", "/goals/g-upload-race", application.English, false},
 		{"goal-zh-dark", "/goals/g-dark-mode", application.SimplifiedChinese, true},
+		{"models-llm", "/models", application.English, false},
+		{"models-asr", "/models", application.English, false},
+		{"models-tts", "/models", application.English, false},
+		{"models-tts-zh", "/models", application.SimplifiedChinese, false},
+		{"models-realtime", "/models", application.English, false},
 		{"plugins", "/plugins", application.English, false},
 		{"plugins-connectors-zh", "/plugins", application.SimplifiedChinese, false},
 		{"plugins-connectors-dark", "/plugins", application.English, true},
@@ -112,6 +118,15 @@ func TestSnapshots(t *testing.T) {
 			continue
 		}
 		a, _ := newApp(p.lang, p.path)
+		if p.name == "models-asr" {
+			a.models.Tab = models.TabASR
+		}
+		if p.name == "models-tts" || p.name == "models-tts-zh" {
+			a.models.Tab = models.TabTTS
+		}
+		if p.name == "models-realtime" {
+			a.models.Tab = models.TabRealtime
+		}
 		if p.name == "plugins-connectors-zh" || p.name == "plugins-connectors-dark" {
 			a.plugins.Tab = plugins.TabConnectors
 		}

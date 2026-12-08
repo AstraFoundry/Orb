@@ -20,20 +20,28 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 		s.emit(ctx, realtime.Event{Kind: kind, ResponseID: r.id, Text: text})
 	}
 	event(realtime.ResponseStarted, "")
-	clauses := make(chan string, 4)
-	spoken := make(chan error, 1)
-	go func() { spoken <- s.synthesize(ctx, r.id, clauses) }()
-	writeClause := func(text string) error {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case clauses <- text:
-			return nil
+	var clauses chan string
+	var spoken chan error
+	writeClause := func(string) error { return nil }
+	if !s.cfg.TextOnly {
+		clauses = make(chan string, 4)
+		spoken = make(chan error, 1)
+		go func() { spoken <- s.synthesize(ctx, r.id, clauses) }()
+		writeClause = func(text string) error {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case clauses <- text:
+				return nil
+			}
 		}
 	}
 	complete, err := s.complete(ctx, r, messages, announcement, event, writeClause)
-	close(clauses)
-	speechErr := <-spoken
+	var speechErr error
+	if clauses != nil {
+		close(clauses)
+		speechErr = <-spoken
+	}
 	switch {
 	case ctx.Err() != nil:
 		s.emit(ctx, realtime.Event{Kind: realtime.ResponseDone, ResponseID: r.id, Interrupted: true})

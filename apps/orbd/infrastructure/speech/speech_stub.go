@@ -25,6 +25,11 @@ func (s *Speaker) Speak(context.Context, string, application.Language, string) (
 	return nil, errors.New("No speech model is installed.")
 }
 
+// SpeakSystem reports that macOS say is unavailable on this OS.
+func (s *Speaker) SpeakSystem(context.Context, string, application.Language) (<-chan []float32, error) {
+	return nil, errors.New("No speech model is installed.")
+}
+
 // Warm reports that synthesis is macOS-only in this build.
 func (s *Speaker) Warm(context.Context) error {
 	return errors.New("No speech model is installed.")

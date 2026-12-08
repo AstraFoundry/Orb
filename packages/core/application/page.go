@@ -65,3 +65,50 @@ func (a *App) SetVoices(v []domain.VoiceOption) {
 func (a *App) SetSpeechModel(m domain.SpeechModel) {
 	a.hub.update(func(st *State) { st.SpeechModel = m })
 }
+
+// ConnectSpeech connects a cloud ASR, TTS, or Realtime provider through the
+// SpeechSources port.
+func (a *App) ConnectSpeech(req SpeechConnect) error {
+	if a.deps.SpeechSources == nil {
+		return fmt.Errorf("%s", Phrase(a.Snapshot().Settings.Language, "Speech models cannot be set up here.", "这里还不能设置语音模型。"))
+	}
+	return a.deps.SpeechSources.Connect(a.ctx(), req)
+}
+
+// UseSpeechSource switches the active ASR, TTS, or Realtime source.
+func (a *App) UseSpeechSource(kind domain.ModelKind, id string) error {
+	if a.deps.SpeechSources == nil {
+		return fmt.Errorf("%s", Phrase(a.Snapshot().Settings.Language, "Speech models cannot be set up here.", "这里还不能设置语音模型。"))
+	}
+	return a.deps.SpeechSources.Use(a.ctx(), kind, id)
+}
+
+// SelectSpeechModel switches a connected ASR, TTS, or Realtime source's model.
+func (a *App) SelectSpeechModel(kind domain.ModelKind, sourceID, model string) error {
+	if a.deps.SpeechSources == nil {
+		return fmt.Errorf("%s", Phrase(a.Snapshot().Settings.Language, "Speech models cannot be set up here.", "这里还不能设置语音模型。"))
+	}
+	return a.deps.SpeechSources.SetModel(a.ctx(), kind, sourceID, model)
+}
+
+// InstallModel installs an on-device ASR or TTS model in the background.
+func (a *App) InstallModel(kind domain.ModelKind, id string) error {
+	if a.deps.SpeechSources == nil {
+		return fmt.Errorf("%s", Phrase(a.Snapshot().Settings.Language, "Speech models cannot be set up here.", "这里还不能设置语音模型。"))
+	}
+	return a.deps.SpeechSources.Install(kind, id)
+}
+
+// SetSpeechSources publishes the ASR, TTS, or Realtime sources in State.
+func (a *App) SetSpeechSources(kind domain.ModelKind, sources []domain.SpeechSource) {
+	a.hub.update(func(st *State) {
+		switch kind {
+		case domain.ModelKindASR:
+			st.ASRSources = sources
+		case domain.ModelKindTTS:
+			st.TTSSources = sources
+		case domain.ModelKindRealtime:
+			st.RealtimeSources = sources
+		}
+	})
+}

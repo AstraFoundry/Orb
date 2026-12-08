@@ -32,6 +32,12 @@ type Service struct {
 	// Application Support directory. Tests set them.
 	ArionService string
 	ArionSupport string
+	// OAuthIssuer, OAuthListen, and OpenBrowser override the ChatGPT PKCE
+	// sign-in flow in tests. Empty uses auth.openai.com, 127.0.0.1:1455, and
+	// the system browser.
+	OAuthIssuer string
+	OAuthListen string
+	OpenBrowser func(string) error
 
 	Rebuild func(ctx context.Context, profiles []llm.Profile, active string) error
 	Apply   func(llm.Profile) error
@@ -95,7 +101,7 @@ func (s *Service) Connect(ctx context.Context, req application.BrainConnect) err
 
 func (s *Service) connect(ctx context.Context, req application.BrainConnect) error {
 	if req.Provider == "chatgpt" {
-		return errChatGPT
+		return s.connectChatGPT(ctx, req)
 	}
 	profile, err := ProfileFor(req.Provider, req.Model, req.BaseURL)
 	if err != nil {
@@ -149,6 +155,57 @@ func (s *Service) connect(ctx context.Context, req application.BrainConnect) err
 	return s.activate(profiles, lists, profile.ID)
 }
 
+func (s *Service) connectChatGPT(ctx context.Context, req application.BrainConnect) error {
+	profile, err := ProfileFor("chatgpt", req.Model, req.BaseURL)
+	if err != nil {
+		return err
+	}
+	cred, err := signInChatGPT(ctx, s.OAuthIssuer, s.OAuthListen, s.Client, s.OpenBrowser)
+	if err != nil {
+		return formatOAuthErr(err)
+	}
+	rawCred, err := models.MarshalChatGPTCredential(cred)
+	if err != nil {
+		return errKeySave
+	}
+	check := profile
+	if s.ProbeBase != nil {
+		if over := s.ProbeBase("chatgpt"); over != "" {
+			check.BaseURL = over
+		}
+	}
+	listed, err := s.listed(ctx, check, rawCred, false)
+	if err != nil {
+		return err
+	}
+	chosen, err := pick("chatgpt", req.Model, listed)
+	if err != nil {
+		return err
+	}
+	profile.Model = chosen
+	if err := s.Keys.Write(ctx, profile.KeyRef, rawCred); err != nil {
+		return errKeySave
+	}
+	profiles, lists, err := readCatalog(s.Dir)
+	if err != nil {
+		return errSave
+	}
+	profiles = Merge(profiles, profile)
+	if lists == nil {
+		lists = map[string][]string{}
+	}
+	lists[profile.ID] = listed
+	if err := writeCatalog(s.Dir, profiles, lists); err != nil {
+		return errSave
+	}
+	if s.Rebuild != nil {
+		if err := s.Rebuild(ctx, profiles, profile.ID); err != nil {
+			return errSave
+		}
+	}
+	return s.activate(profiles, lists, profile.ID)
+}
+
 // Use thinks with a listed source. An Arion source is copied into Orb's
 // keychain once, after the user chooses it, and from then on it is Orb's.
 func (s *Service) Use(ctx context.Context, id string) error {
@@ -158,7 +215,7 @@ func (s *Service) Use(ctx context.Context, id string) error {
 	if !ok {
 		return errNotSetup
 	}
-	if provider == "chatgpt" {
+	if from == "arion" && provider == "chatgpt" {
 		return errChatGPT
 	}
 	if from == "arion" {

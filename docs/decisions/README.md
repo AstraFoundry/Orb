@@ -29,5 +29,6 @@ Write an ADR when a decision:
 | [`013-open-page-as-orb-tools.md`](013-open-page-as-orb-tools.md) | The open page is Orb's tools (AG-UI frontend tools) | Accepted |
 | [`014-decisions-in-goal-comments.md`](014-decisions-in-goal-comments.md) | Decisions live where the work lives: Orb triages, then asks in the goal's comments | Accepted |
 | [`015-model-providers-through-republic.md`](015-model-providers-through-republic.md) | Language models through Republic, as Arion does; models picked from the provider's list | Accepted |
+| [`016-unified-models-and-qwen3-tts.md`](016-unified-models-and-qwen3-tts.md) | Unified Models section (LLM, ASR, TTS, Realtime) and Qwen3-TTS local & cloud support | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

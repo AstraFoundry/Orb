@@ -81,10 +81,22 @@ func canonicalVoice(voice string, lang application.Language) string {
 }
 
 func findVoice(id string) (domain.VoiceOption, bool) {
-	id = strings.ToLower(strings.TrimSpace(id))
-	for _, opt := range Catalog() {
-		if opt.ID == id {
-			return opt, true
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return domain.VoiceOption{}, false
+	}
+	for _, list := range [][]domain.VoiceOption{
+		QwenLocalVoices(),
+		DeepSeekVoices(),
+		DashScopeVoices(),
+		OpenAIVoices(),
+		Catalog(),
+		MacOSVoices(),
+	} {
+		for _, opt := range list {
+			if strings.EqualFold(opt.ID, id) {
+				return opt, true
+			}
 		}
 	}
 	return domain.VoiceOption{}, false

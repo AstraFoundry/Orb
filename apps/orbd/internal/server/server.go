@@ -44,6 +44,7 @@ type peer struct {
 	conn         *websocket.Conn
 	capabilities []string
 	mu           sync.Mutex
+	writeMu      sync.Mutex
 	pending      map[string]chan protocol.Envelope
 }
 
@@ -217,6 +218,26 @@ func (s *Server) read(p *peer, commands chan<- protocol.Envelope) {
 }
 
 func (s *Server) commands(p *peer, queue <-chan protocol.Envelope) {
+	var async sync.WaitGroup
+	defer async.Wait()
+	run := func(e protocol.Envelope, call protocol.Call, err error) bool {
+		var result any
+		if err == nil {
+			result, err = protocol.Dispatch(p.ctx, s.Orb, call)
+		}
+		reply, packErr := protocol.Pack(protocol.Result, e.ID, result)
+		if packErr != nil {
+			err = packErr
+		}
+		if err != nil {
+			reply.Error = err.Error()
+		}
+		if err := p.write(reply); err != nil {
+			_ = p.conn.CloseNow()
+			return false
+		}
+		return true
+	}
 	for {
 		select {
 		case <-p.ctx.Done():
@@ -226,19 +247,13 @@ func (s *Server) commands(p *peer, queue <-chan protocol.Envelope) {
 				return
 			}
 			call, err := protocol.Decode[protocol.Call](e)
-			var result any
-			if err == nil {
-				result, err = protocol.Dispatch(p.ctx, s.Orb, call)
+			if err == nil && call.Method == "connectBrain" && call.Args.Brain != nil && call.Args.Brain.Provider == "chatgpt" {
+				// Browser OAuth waits for the user; run off the command loop so
+				// other UI commands remain responsive while signing in.
+				async.Go(func() { _ = run(e, call, nil) })
+				continue
 			}
-			reply, packErr := protocol.Pack(protocol.Result, e.ID, result)
-			if packErr != nil {
-				err = packErr
-			}
-			if err != nil {
-				reply.Error = err.Error()
-			}
-			if err := p.write(reply); err != nil {
-				_ = p.conn.CloseNow()
+			if !run(e, call, err) {
 				return
 			}
 		}
@@ -343,12 +358,16 @@ func (p *peer) send(kind, id string, payload any) error {
 }
 
 func (p *peer) write(e protocol.Envelope) error {
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
 	ctx, cancel := context.WithTimeout(p.ctx, 3*time.Second)
 	defer cancel()
 	return wsjson.Write(ctx, p.conn, e)
 }
 
 func (p *peer) binary(data []byte) error {
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
 	ctx, cancel := context.WithTimeout(p.ctx, 3*time.Second)
 	defer cancel()
 	return p.conn.Write(ctx, websocket.MessageBinary, data)

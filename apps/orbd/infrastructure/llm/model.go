@@ -37,7 +37,19 @@ func (m *model) Stream(ctx context.Context, request core.Request) (<-chan core.D
 	if err != nil {
 		return nil, err
 	}
-	provider, err := open(m.profile, key, m.client, 0)
+	var (
+		provider  *republic.Provider
+		codexAuth *republic.TokenAuth
+		codexCred ChatGPTCredential
+	)
+	if identify(m.profile) == "chatgpt" {
+		provider, codexAuth, codexCred, err = openCodex(ctx, m.profile, key, m.client, 0)
+		if err == nil {
+			m.persistCodex(ctx, codexAuth, codexCred, key)
+		}
+	} else {
+		provider, err = open(m.profile, key, m.client, 0)
+	}
 	if err != nil {
 		return nil, scrub(err, key)
 	}
@@ -58,8 +70,33 @@ func (m *model) Stream(ctx context.Context, request core.Request) (<-chan core.D
 		return nil, scrub(err, key)
 	}
 	out := make(chan core.Delta, 16)
-	go m.read(ctx, provider, stream, format, key, out)
+	go func() {
+		m.read(ctx, provider, stream, format, key, out)
+		if codexAuth != nil {
+			m.persistCodex(context.Background(), codexAuth, codexCred, key)
+		}
+	}()
 	return out, nil
+}
+
+func (m *model) persistCodex(ctx context.Context, auth *republic.TokenAuth, cred ChatGPTCredential, originalRaw string) {
+	if auth == nil || m.profile.KeyRef == "" {
+		return
+	}
+	writer, ok := m.secrets.(interface {
+		Write(context.Context, string, string) error
+	})
+	if !ok {
+		return
+	}
+	if refresh, _ := auth.Token()["refresh_token"].(string); refresh != "" {
+		cred.RefreshToken = refresh
+	}
+	raw, err := MarshalChatGPTCredential(cred)
+	if err != nil || raw == originalRaw {
+		return
+	}
+	_ = writer.Write(ctx, m.profile.KeyRef, raw)
 }
 
 func (m *model) credential(ctx context.Context) (string, error) {
@@ -130,7 +167,7 @@ func (m *model) read(ctx context.Context, provider *republic.Provider, stream *r
 
 func requestOptions(profile core.Profile, format, dialect string, request core.Request) republic.Options {
 	opts := republic.Options{}
-	if request.MaxTokens > 0 {
+	if request.MaxTokens > 0 && dialect != "codex" && profile.Kind != core.Codex {
 		opts["max_tokens"] = request.MaxTokens
 	}
 	if len(request.Tools) > 0 {

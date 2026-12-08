@@ -21,11 +21,13 @@ var unsuited = []string{"preview", "exp", "realtime", "audio", "tts", "image", "
 // contain. Earlier tiers win.
 var tiers = map[string][][]string{
 	"openai":               {{"luna"}, {"mini"}},
+	"chatgpt":              {{"luna"}, {"mini"}, {"gpt"}},
 	"openai-compatible":    {{"luna"}, {"mini"}},
 	"anthropic":            {{"haiku"}},
 	"anthropic-compatible": {{"haiku"}},
 	"google":               {{"flash-lite"}, {"flash"}},
 	"deepseek":             {{"flash"}, {"deepseek-chat"}},
+	"dashscope":            {{"qwen-flash"}, {"qwen-turbo"}, {"qwen-plus"}, {"qwen"}},
 	"openrouter":           {{"openai/", "luna"}, {"anthropic/", "haiku"}, {"deepseek/", "flash"}, {"google/", "flash-lite"}},
 }
 

@@ -31,6 +31,7 @@ import (
 	proactiveDisk "orb.local/orbd/infrastructure/proactive"
 	"orb.local/orbd/infrastructure/speech"
 	"orb.local/orbd/infrastructure/speechmodel"
+	"orb.local/orbd/infrastructure/speechregistry"
 	"orb.local/orbd/infrastructure/store"
 	"orb.local/orbd/infrastructure/surface"
 	"orb.local/orbd/internal/server"
@@ -65,6 +66,8 @@ type engine struct {
 	inheriting   bool
 	audio        application.AudioDuplex
 	ear          *hearing.Ear
+	speechReg    *speechregistry.Service
+	ttsRouter    *speech.Router
 	pages        *pageTools
 	live         *voiceRun
 	pageShown    string
@@ -119,12 +122,22 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	modelsSvc.Legacy = func(ctx context.Context, settings application.Settings) ([]llm.Profile, error) {
 		return legacyProfiles(ctx, settings, keys)
 	}
-	voices := &speech.Preview{Speaker: speech.New(), Audio: audio, Log: log}
 	recognizer := speechmodel.Open(dir)
+	speechReg := &speechregistry.Service{
+		Dir:        dir,
+		Keys:       keys,
+		Log:        log,
+		ASRPrimary: recognizer,
+	}
+	ttsRouter := speech.NewRouter(speechReg.ResolveTTS, log)
+	*release = append(*release, ttsRouter.Close)
+	voices := &speech.Preview{Speaker: ttsRouter, Audio: audio, Log: log}
 	ear := hearing.New()
 	ear.Models = recognizer
+	ear.ResolveLocalStore = speechReg.ResolveLocalASR
+	ear.ResolveCloud = speechReg.ResolveCloudASR
 	ear.Log = log
-	base, scanner, stopLegacy, err := openLegacy(ctx, dir, log, notify, st.Legacy(), keys, recognizer, ear, modelsSvc, voices)
+	base, scanner, stopLegacy, err := openLegacy(ctx, dir, log, notify, st.Legacy(), keys, recognizer, ear, modelsSvc, voices, speechReg)
 	if err != nil {
 		return nil, err
 	}
@@ -133,9 +146,15 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	modelsSvc.Apply = func(profile llm.Profile) error {
 		return base.UpdateSettings(func(s *application.Settings) { applyBrainSettings(s, profile) })
 	}
-	base.SetVoices(speech.Catalog())
+	speechReg.Settings = func() application.Settings { return base.Snapshot().Settings }
+	speechReg.Apply = base.UpdateSettings
+	speechReg.Publish = base.SetSpeechSources
+	speechReg.Voices = base.SetVoices
 	if err := modelsSvc.Boot(ctx, base.Snapshot().Settings); err != nil {
 		return nil, fmt.Errorf("configure model registry: %w", err)
+	}
+	if err := speechReg.Boot(ctx); err != nil {
+		return nil, fmt.Errorf("configure speech registry: %w", err)
 	}
 	settings := base.Snapshot().Settings
 	sessions, err := gateway.NewSessionRegistry(ctx, st)
@@ -311,6 +330,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, goals: goalBook,
 		decisions: dec, scanner: scanner,
 		offers: offers, settler: settler, feedWake: make(chan struct{}, 1), audio: audio, ear: ear,
+		speechReg: speechReg, ttsRouter: ttsRouter,
 		voice: domain.Voice{Phase: domain.VoiceOff}, listeners: make(map[uint64]func()),
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
 		pages: newPageTools(),
@@ -511,7 +531,14 @@ func (e *engine) Snapshot() application.State {
 		return base.Feed[i].CreatedAt.After(base.Feed[j].CreatedAt)
 	})
 	base.Health.Brain = brainDependency(e.slot)
-	base.Health.Voice = speech.InstalledVoice(base.Settings.Voice, base.Settings.Language)
+	if e.ear != nil {
+		base.Health.Hearing = e.ear.Check(e.ctx)
+	}
+	if e.speechReg != nil {
+		base.Health.Voice = e.speechReg.CheckTTS(e.ctx, base.Settings)
+	} else {
+		base.Health.Voice = speech.InstalledVoice(base.Settings.Voice, base.Settings.Language)
+	}
 	return application.ProjectRuntime(base, voice, e.tasks.List(), e.models.Profiles(), names, bindings)
 }
 

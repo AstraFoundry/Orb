@@ -2,6 +2,7 @@ package hearing
 
 import (
 	"context"
+	"errors"
 	"math"
 	"sync"
 	"testing"
@@ -28,12 +29,17 @@ func TestCheckStates(t *testing.T) {
 	ready := &Ear{
 		ModelState: func() domain.SpeechModel { return domain.SpeechModel{State: domain.SpeechModelReady} },
 		Locate:     func() string { return "" },
+		CheckVAD:   func() error { return nil },
 	}
 	if got := ready.Check(context.Background()); got.State != application.NotReady || got.Detail != "" {
 		t.Fatalf("%+v", got)
 	}
 	ready.Locate = func() string { return "/bin/echo" }
 	if got := ready.Check(context.Background()); got.State != application.Ready || got.Detail != "Qwen3-ASR 1.7B · on device" {
+		t.Fatalf("%+v", got)
+	}
+	ready.CheckVAD = func() error { return errors.New("missing") }
+	if got := ready.Check(context.Background()); got.State != application.NotReady || got.Detail != "Silero VAD missing" {
 		t.Fatalf("%+v", got)
 	}
 }

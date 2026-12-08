@@ -43,6 +43,11 @@ type State struct {
 	// Orb or found set up in Arion. Voices are the voices it can speak in.
 	BrainSources []domain.BrainSource
 	Voices       []domain.VoiceOption
+	// ASRSources, TTSSources, and RealtimeSources are the speech and realtime
+	// sources shown in the Models section (local and cloud).
+	ASRSources      []domain.SpeechSource
+	TTSSources      []domain.SpeechSource
+	RealtimeSources []domain.SpeechSource
 	// SpeechModel is the recognition model and how its install stands.
 	SpeechModel domain.SpeechModel
 	// Page is what the user has open in the window, as SetPage last told.
@@ -118,6 +123,12 @@ type Settings struct {
 	// "gemini") and its model; providers with no key fall back to cascade.
 	Realtime      string
 	RealtimeModel string
+	// ASRSource and ASRModel select the speech recognition source and model.
+	ASRSource string
+	ASRModel  string
+	// TTSSource and TTSModel select the speech synthesis source and model.
+	TTSSource string
+	TTSModel  string
 	// BrainProfile names the llm.Profile the Main Agent runs on (BYOK).
 	BrainProfile string
 	// Visual is how Orb sees the screen: "off", "on-demand" or "live".
@@ -184,4 +195,16 @@ type BrainConnect struct {
 	Model    string `json:"model,omitempty"`
 	BaseURL  string `json:"base_url,omitempty"`
 	Key      string `json:"key,omitempty"`
+}
+
+// SpeechConnect is what the user enters to connect a cloud ASR, TTS, or
+// Realtime provider. Key is write-only: it goes to the Keychain and never
+// comes back in State.
+type SpeechConnect struct {
+	Kind     domain.ModelKind `json:"kind"`
+	Provider string           `json:"provider"`
+	Model    string           `json:"model,omitempty"`
+	BaseURL  string           `json:"base_url,omitempty"`
+	Region   string           `json:"region,omitempty"`
+	Key      string           `json:"key,omitempty"`
 }

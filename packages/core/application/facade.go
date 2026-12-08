@@ -96,6 +96,20 @@ type Orb interface {
 	// reports progress. It does nothing once the model is ready.
 	InstallSpeechModel()
 
+	// ConnectSpeech checks a cloud ASR, TTS, or Realtime provider key, stores
+	// it in the Keychain, and publishes the source. Keys never enter State.
+	ConnectSpeech(req SpeechConnect) error
+	// UseSpeechSource switches the active ASR, TTS, or Realtime source to one
+	// listed in State. A shared source copies its key into this capability's
+	// Keychain entry when chosen.
+	UseSpeechSource(kind domain.ModelKind, id string) error
+	// SelectSpeechModel switches a connected ASR, TTS, or Realtime source to
+	// another model from its list.
+	SelectSpeechModel(kind domain.ModelKind, sourceID, model string) error
+	// InstallModel installs a downloadable on-device ASR or TTS model in the
+	// background. Progress appears on the source in State.
+	InstallModel(kind domain.ModelKind, id string) error
+
 	// RequestMicrophone asks the OS for microphone permission.
 	RequestMicrophone(ctx context.Context) error
 }

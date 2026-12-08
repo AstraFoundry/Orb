@@ -6,7 +6,6 @@ package onboarding
 
 import (
 	"context"
-	"fmt"
 	"os/exec"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/features/brain"
+	"orb.local/desktop/ui/features/speechsetup"
 	"orb.local/desktop/ui/shared/assets"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -40,7 +40,6 @@ type Step int
 const (
 	Welcome Step = iota
 	Microphone
-	Hearing
 	Thinking
 	Voice
 	Hands
@@ -61,11 +60,21 @@ type Page struct {
 	asking    bool
 	micErr    error
 	brain     brain.State
+	voiceTab  int // 0 = ASR, 1 = TTS, 2 = Live (Realtime)
+	asr       speechsetup.State
+	tts       speechsetup.State
+	realtime  speechsetup.State
 }
 
 // New makes the flow.
 func New(store *runtime.Store, done func()) *Page {
-	return &Page{Store: store, Done: done}
+	return &Page{
+		Store:    store,
+		Done:     done,
+		asr:      speechsetup.State{Compact: true},
+		tts:      speechsetup.State{Compact: true},
+		realtime: speechsetup.State{Compact: true},
+	}
 }
 
 // View builds the onboarding window.
@@ -98,6 +107,9 @@ func (p *Page) View(c *ui.Context) {
 					sunbeam.GhostButton(c, cat.Text(copy.OnbBack)).OnClick(func() {
 						// A provider's page goes back to the list first.
 						if p.step == Thinking && p.brain.Back() {
+							return
+						}
+						if p.step == Voice && p.voiceState().Back() {
 							return
 						}
 						p.move(-1)
@@ -168,59 +180,38 @@ func thinking(store *runtime.Store) bool {
 	return false
 }
 
-// voices are the voices Orb can speak in, each with a sample to hear;
-// choosing one sets it.
-func voices(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
-	chosen := store.State.Settings.Voice
-	list := store.State.Voices
-	listed := false
-	for _, v := range list {
-		listed = listed || v.ID == chosen
+func (p *Page) voiceKindState() (domain.ModelKind, *speechsetup.State) {
+	switch p.voiceTab {
+	case 1:
+		return domain.ModelKindTTS, &p.tts
+	case 2:
+		return domain.ModelKindRealtime, &p.realtime
+	default:
+		return domain.ModelKindASR, &p.asr
 	}
-	if chosen == "af_sarah" {
-		// The speech pack has no af_sarah; it speaks as Maple.
-		chosen, listed = "af_maple", true
-	}
-	if !listed && len(list) > 0 {
-		chosen = list[0].ID
-		for _, v := range list {
-			if string(store.State.Settings.Language) == v.Language {
-				chosen = v.ID
-				break
-			}
-		}
-	}
-	ui.Column(c).Width(Content).Gap(8).Children(func() {
-		for _, v := range list {
-			on := v.ID == chosen
-			e := ui.ButtonBase(c.Key(v.ID)).FillWidth().Height(48).PaddingX(14).Gap(12).Radius(theme.RadiusCard).AlignItems(ui.Center).
-				Cursor(ui.CursorPointer).Role(ui.RoleRadio).Checked(on).Label(v.Name).Background(t.Card)
-			e.Border(1, e.AnimateColor("edge", pickColor(on, t.Text, t.Border), theme.Quick))
-			id := v.ID
-			e.OnClick(func() {
-				_ = store.Orb.UpdateSettings(func(x *application.Settings) { x.Voice = id })
-				store.Orb.PreviewVoice(id)
-			})
-			e.Children(func() {
-				ring := ui.Box(c).Size(16, 16).Radius(8).Border(1.5, pickColor(on, t.Text, t.Border)).Center()
-				ring.Children(func() {
-					if on {
-						ui.Box(c).Size(8, 8).Radius(4).Background(t.Text)
-					}
-				})
-				ui.Text(c, v.Name).FontSize(theme.Body + 1).TextColor(t.Text).Grow(1)
-				ui.Text(c, langName(cat, v.Language)).FontSize(theme.Caption).TextColor(t.Muted)
-				kit.Ghost(c.Key("play"), t, icons.AudioLines, cat.Text(copy.VoicePlay)).OnClick(func() { store.Orb.PreviewVoice(id) })
-			})
-		}
-	})
 }
 
-func langName(cat copy.Catalog, lang string) string {
-	if lang == "zh-Hans" {
-		return "中文"
-	}
-	return "English"
+func (p *Page) voiceState() *speechsetup.State {
+	_, st := p.voiceKindState()
+	return st
+}
+
+// voice lets the user configure on-device or cloud ASR, TTS, or Live speech
+// providers during onboarding using the same flow as the Thinking step.
+func (p *Page) voice(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
+	kind, st := p.voiceKindState()
+	ui.Column(c).Width(Content + 12).Gap(12).AlignItems(ui.Start).Children(func() {
+		kit.Segmented(c, &p.voiceTab,
+			cat.Text(copy.ModelsTabASR),
+			cat.Text(copy.ModelsTabTTS),
+			cat.Text(copy.OnbVoiceTabLive),
+		).Label(cat.Text(copy.SettingsVoice))
+		ui.Scroll(c.Key(p.voiceTab)).Width(Content + 12).MaxHeight(252).Children(func() {
+			ui.Column(c).Width(Content).Children(func() {
+				speechsetup.Render(c, t, store, kind, st)
+			})
+		})
+	})
 }
 
 func micReady(store *runtime.Store) bool {
@@ -309,9 +300,6 @@ func (p *Page) content(c *ui.Context, t theme.Tokens, store *runtime.Store, cat 
 	case Microphone:
 		title(c, t, cat.Text(copy.OnbMicTitle), cat.Text(copy.OnbMicLead))
 		p.microphone(c, t, store, cat)
-	case Hearing:
-		title(c, t, cat.Text(copy.OnbHearTitle), cat.Text(copy.OnbHearLead))
-		hearing(c, t, store, cat)
 	case Thinking:
 		title(c, t, cat.Text(copy.OnbBrainTitle), cat.Text(copy.OnbBrainLead))
 		ui.Scroll(c).Width(Content + 12).MaxHeight(300).Children(func() {
@@ -319,7 +307,7 @@ func (p *Page) content(c *ui.Context, t theme.Tokens, store *runtime.Store, cat 
 		})
 	case Voice:
 		title(c, t, cat.Text(copy.OnbVoiceTitle), cat.Text(copy.OnbVoiceLead))
-		voices(c, t, store, cat)
+		p.voice(c, t, store, cat)
 	case Hands:
 		title(c, t, cat.Text(copy.OnbHandsTitle), cat.Text(copy.OnbHandsLead))
 		hands(c, t, store, cat)
@@ -414,71 +402,6 @@ func hands(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 			}
 		})
 	})
-}
-
-// hearing is the speech model: what Orb hears with and where its install
-// stands. Arion's verified copy is reused when it is on this Mac; otherwise
-// the user starts the download, which goes on while they continue.
-func hearing(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
-	m := store.State.SpeechModel
-	kit.Card(c, t).Width(Content).Padding(16).Gap(12).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.AudioLines).Size(16, 16).TextColor(t.Muted)
-			ui.Column(c).Gap(1).Grow(1).Children(func() {
-				name := m.Name
-				if name == "" {
-					name = "Qwen3-ASR"
-				}
-				ui.Text(c, name).FontSize(theme.Body + 1).FontWeight(600).TextColor(t.Text).SingleLine()
-				if m.State == domain.SpeechModelMissing && m.SizeBytes > 0 {
-					ui.Text(c, bytesText(m.SizeBytes)).FontSize(theme.Caption).TextColor(t.Muted)
-				}
-			})
-			switch m.State {
-			case domain.SpeechModelMissing, "":
-				sunbeam.PrimaryButton(c, cat.Format(copy.OnbHearDownload, bytesText(m.SizeBytes))).OnClick(store.Orb.InstallSpeechModel)
-			case domain.SpeechModelFailed:
-				sunbeam.Button(c, cat.Text(copy.OnbHearRetry)).OnClick(store.Orb.InstallSpeechModel)
-			}
-		})
-		switch m.State {
-		case domain.SpeechModelDownloading:
-			fraction := -1.0
-			if m.Total > 0 {
-				fraction = float64(m.Done) / float64(m.Total)
-			}
-			ui.Progress(c.Key("bar"), fraction).FillWidth()
-			ui.Row(c).FillWidth().Children(func() {
-				ui.Text(c, cat.Text(copy.OnbHearBackground)).FontSize(theme.Caption).TextColor(t.Muted).Grow(1)
-				ui.Text(c, cat.Format(copy.OnbHearProgress, bytesText(m.Done), bytesText(m.Total))).FontSize(theme.Caption).TextColor(t.Muted).FontFeatures("tnum")
-			})
-		case domain.SpeechModelVerifying:
-			ui.Progress(c.Key("bar"), -1).FillWidth()
-			ui.Text(c, cat.Text(copy.OnbHearVerifying)).FontSize(theme.Caption).TextColor(t.Muted)
-		case domain.SpeechModelReady:
-			ui.Row(c.Key("ready")).Gap(8).AlignItems(ui.Center).Transition(kit.Enter).Children(func() {
-				ui.Icon(c, icons.CircleCheck).Size(15, 15).TextColor(t.Success)
-				key := copy.OnbHearReady
-				if m.From == "arion" {
-					key = copy.OnbHearReused
-				}
-				ui.Text(c, cat.Text(key)).FontSize(theme.Body).TextColor(t.Text).LineHeight(1.4).Grow(1)
-			})
-		case domain.SpeechModelFailed:
-			ui.Row(c.Key("failed")).Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Icon(c, icons.TriangleAlert).Size(15, 15).TextColor(t.Warning).Margin(2, 0, 0, 0)
-				ui.Text(c, m.Problem).FontSize(theme.Body).TextColor(t.Text).LineHeight(1.4).Grow(1)
-			})
-		}
-	})
-}
-
-// bytesText is a size in GB with one decimal, or MB below a gigabyte.
-func bytesText(n int64) string {
-	if n >= 1<<30 {
-		return fmt.Sprintf("%.1f GB", float64(n)/float64(1<<30))
-	}
-	return fmt.Sprintf("%d MB", n>>20)
 }
 
 func speaking(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {

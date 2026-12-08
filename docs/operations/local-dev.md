@@ -52,9 +52,9 @@ make icon
 
 ## On-device speech
 
-`make models` runs `./scripts/models.sh`. It installs Silero VAD and the multi-language Kokoro pack into `<data>/models` (`~/Library/Application Support/Orb/models`), copying from `.workspace/experiments/voice/models` when those files are already there. It does not download Qwen3-ASR.
+`make models` runs `./scripts/models.sh`. It installs Silero VAD (`silero_vad.onnx`, required for voice turn detection) and the multi-language Kokoro pack into `<data>/models` (`~/Library/Application Support/Orb/models`), copying from `.workspace/experiments/voice/models` when those files are already there.
 
-Orb hears with **Qwen3-ASR 1.7B Q8_0** (about **2.18 GB**, `Qwen3-ASR-1.7B-Q8_0.gguf`), run by a pinned speech.cpp worker with Metal. Onboarding installs it. Nothing is downloaded until the user asks.
+Orb hears with **Qwen3-ASR 1.7B Q8_0** (2.18 GB, or optional **Qwen3-ASR 0.6B Q8_0**, 0.84 GB) and recommends **Qwen3-TTS 0.6B Q8_0** (1.21 GB, or optional **Qwen3-TTS 1.7B Q8_0**, 2.29 GB) for on-device speech synthesis, all run by the same pinned `speech.cpp 0.8.11` worker with Metal. Users download or switch between local and cloud models (including DashScope Qwen3-TTS / Qwen3-ASR) from the top-level **Models** section (`/models` → **LLM · ASR · TTS · Realtime**). Installing a local ASR model from the UI also fetches `silero_vad.onnx` automatically when missing. Until Qwen3-TTS is downloaded, synthesis falls back to Kokoro or macOS `say`. Typed chat works even when voice models are not installed.
 
 If Arion is on this Mac, Orb reuses Arion's verified model in place when `~/Library/Application Support/Arion/models/qwen3-asr-1.7b-gguf-q8/.verified.json` names the same artifact and file digest and the file is the catalog size. The 2 GB file is hashed once; later starts remember that digest by path, size, and modification time under Orb's data directory. Orb does not copy it.
 

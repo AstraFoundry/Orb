@@ -33,7 +33,7 @@ Accepted
 4. **One adapter.** Orb's `llm.Model` is implemented over Republic's `ChatModel`, and every brain profile goes through it. The old hand-written adapters are deleted.
 5. **Keys and sign-in.**
    - Keys come from Orb's own keychain items (`brain/<provider>`) as `ProviderConfig.APIKey`, never from environment variables.
-   - Republic's ChatGPT/Codex sign-in path is not used. See [speech-providers research](../research/speech-providers.md): Orb must not reuse a ChatGPT refresh token or the Codex client registration.
+   - *(Amended by [ADR 016](016-unified-models-and-qwen3-tts.md)):* Orb now offers an opt-in ChatGPT OAuth subscription mode under OpenAI in the LLM tab, ported from Arion's PKCE loopback flow (`oauthloopback` + `brain/chatgpt` refresh token + Republic `codex` provider with `originator: orb`). Orb still never reads Arion's own ChatGPT refresh token (`arion:chatgpt`).
 
 ## Consequences
 

@@ -11,6 +11,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/desktop/infrastructure/datapath"
 	"orb.local/orbd/infrastructure/asr"
+	"orb.local/orbd/infrastructure/models"
 	"orb.local/orbd/infrastructure/speechmodel"
 )
 
@@ -24,6 +25,12 @@ const (
 type Ear struct {
 	// Models is the installer state. Nil detects from Orb's data directory.
 	Models *speechmodel.Store
+	// ResolveLocalStore returns the active local ASR model store when switched
+	// between Qwen3-ASR 1.7B and 0.6B. Nil falls back to Models.
+	ResolveLocalStore func() *speechmodel.Store
+	// ResolveCloud returns the active cloud ASR target when a cloud ASR source
+	// is selected. Returning ok=false uses the on-device speech.cpp worker.
+	ResolveCloud func(ctx context.Context) (CloudTarget, bool)
 	// Terms supplies the recognition prompt for one stream. Nil uses the
 	// fixed terms (Orb, agent, Feed).
 	Terms func() []string
@@ -34,16 +41,19 @@ type Ear struct {
 
 	// ModelState, when set, is Check's model snapshot. Tests use it.
 	ModelState func() domain.SpeechModel
+	// CheckVAD overrides Silero VAD discovery in Check. Nil checks models.Hearing.
+	CheckVAD func() error
 	// decoder, when set, skips the speech.cpp process. Tests use it.
 	decoder decoder
 	// newActivity, when set, skips Silero. Tests use it.
 	newActivity func() activity
 
-	mu       sync.Mutex
-	engine   *asr.Engine
-	fallback *speechmodel.Store
-	silero   string
-	closed   bool
+	mu         sync.Mutex
+	engine     *asr.Engine
+	engineFile string
+	fallback   *speechmodel.Store
+	silero     string
+	closed     bool
 }
 
 // New returns an ear that loads models on the first Open.
@@ -65,6 +75,23 @@ func (e *Ear) Check(ctx context.Context) application.Dependency {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if e.ResolveCloud != nil {
+		if target, ok := e.ResolveCloud(ctx); ok && target.APIKey != "" {
+			if err := e.vadReady(); err != nil {
+				return application.Dependency{State: application.NotReady, Detail: "Silero VAD missing", Progress: -1}
+			}
+			label := target.Provider
+			if label == "dashscope" {
+				label = "DashScope"
+			} else if label == "openai" {
+				label = "OpenAI"
+			}
+			if target.Model != "" {
+				label += " · " + target.Model
+			}
+			return application.Dependency{State: application.Ready, Detail: label, Progress: -1}
+		}
+	}
 	m := e.snapshot(ctx)
 	switch m.State {
 	case domain.SpeechModelDownloading:
@@ -81,7 +108,14 @@ func (e *Ear) Check(ctx context.Context) application.Dependency {
 		if e.workerPath() == "" {
 			return application.Dependency{State: application.NotReady, Progress: -1}
 		}
-		return application.Dependency{State: application.Ready, Detail: "Qwen3-ASR 1.7B · on device", Progress: -1}
+		if err := e.vadReady(); err != nil {
+			return application.Dependency{State: application.NotReady, Detail: "Silero VAD missing", Progress: -1}
+		}
+		name := m.Name
+		if name == "" {
+			name = "Qwen3-ASR 1.7B"
+		}
+		return application.Dependency{State: application.Ready, Detail: name + " · on device", Progress: -1}
 	default:
 		return application.Dependency{State: application.NotReady, Progress: -1}
 	}
@@ -104,12 +138,25 @@ func (e *Ear) Open(ctx context.Context, lang application.Language) (application.
 		return nil, err
 	}
 	_ = lang
-	if e.decoder == nil {
+	var dec decoder
+	if e.decoder != nil {
+		dec = e.decoder
+	} else if e.ResolveCloud != nil {
+		if target, ok := e.ResolveCloud(ctx); ok && target.APIKey != "" {
+			if err := e.ensureVADOnly(); err != nil {
+				return nil, err
+			}
+			dec = &cloudDecoder{target: target}
+		}
+	}
+	if dec == nil {
 		if err := e.ensure(ctx); err != nil {
 			return nil, err
 		}
+		e.mu.Lock()
+		dec = e.decoder
+		e.mu.Unlock()
 	}
-	dec := e.decoder
 	var vad activity
 	if e.newActivity != nil {
 		vad = e.newActivity()
@@ -167,6 +214,17 @@ func (e *Ear) workerPath() string {
 	return asr.Find()
 }
 
+func (e *Ear) vadReady() error {
+	if e.CheckVAD != nil {
+		return e.CheckVAD()
+	}
+	if e.newActivity != nil {
+		return nil
+	}
+	_, err := models.Hearing()
+	return err
+}
+
 func (e *Ear) snapshot(ctx context.Context) domain.SpeechModel {
 	if e.ModelState != nil {
 		return e.ModelState()
@@ -175,6 +233,11 @@ func (e *Ear) snapshot(ctx context.Context) domain.SpeechModel {
 }
 
 func (e *Ear) store() *speechmodel.Store {
+	if e.ResolveLocalStore != nil {
+		if st := e.ResolveLocalStore(); st != nil {
+			return st
+		}
+	}
 	if e.Models != nil {
 		return e.Models
 	}

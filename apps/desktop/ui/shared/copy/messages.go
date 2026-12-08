@@ -6,11 +6,32 @@ const (
 
 	// Navigation.
 	NavHome     Key = "nav.home"
+	NavModels   Key = "nav.models"
 	NavPlugins  Key = "nav.plugins"
 	NavTriggers Key = "nav.triggers"
 	NavSettings Key = "nav.settings"
 	NavFeed     Key = "nav.feed"
 	NavGoals    Key = "nav.goals"
+
+	// Models.
+	ModelsTabLLM      Key = "models.tab.llm"
+	ModelsTabASR      Key = "models.tab.asr"
+	ModelsTabTTS      Key = "models.tab.tts"
+	ModelsTabRealtime Key = "models.tab.realtime"
+	ModelRecommended  Key = "models.recommended"
+	ModelFromShared   Key = "models.from-shared"
+	ModelRegion       Key = "models.region"
+	ModelRegionCN     Key = "models.region.cn"
+	ModelRegionIntl   Key = "models.region.intl"
+	ModelDownload     Key = "models.download"
+	ModelDownloading  Key = "models.downloading"
+	ModelLocalReady   Key = "models.local-ready"
+	ModelAddProvider  Key = "models.add-provider"
+	ModelCascadeTitle Key = "models.cascade.title"
+	ModelCascadeSub   Key = "models.cascade.sub"
+	ModelMacOSSay     Key = "models.macos-say"
+	ModelKokoro       Key = "models.kokoro"
+	ModelVoiceField   Key = "models.voice"
 
 	// Goals.
 	GoalActive          Key = "goal.active"
@@ -185,9 +206,17 @@ const (
 	SettingsWorkspace   Key = "settings.workspace"
 	SettingsBrain       Key = "settings.brain"
 	BrainDeepSeek       Key = "brain.deepseek"
+	BrainDashScope      Key = "brain.dashscope"
 	BrainCompatible     Key = "brain.compatible"
 	BrainLocal          Key = "brain.local"
 	BrainOpenAI         Key = "brain.openai"
+	BrainChatGPT        Key = "brain.chatgpt"
+	BrainOpenAIAuth     Key = "brain.openai.auth"
+	BrainOpenAIAPI      Key = "brain.openai.api"
+	BrainOpenAIOAuth    Key = "brain.openai.oauth"
+	BrainOAuthLead      Key = "brain.oauth.lead"
+	BrainOAuthSignIn    Key = "brain.oauth.sign-in"
+	BrainOAuthWaiting   Key = "brain.oauth.waiting"
 	BrainAnthropic      Key = "brain.anthropic"
 	BrainGoogle         Key = "brain.google"
 	BrainOpenRouter     Key = "brain.openrouter"
@@ -205,6 +234,7 @@ const (
 	VoicePlay           Key = "voice.play"
 	OnbVoiceTitle       Key = "onb.voice.title"
 	OnbVoiceLead        Key = "onb.voice.lead"
+	OnbVoiceTabLive     Key = "onb.voice.tab.live"
 	SettingsVoice       Key = "settings.voice"
 	SettingsQuiet       Key = "settings.quiet"
 	SettingsHealth      Key = "settings.health"
@@ -282,8 +312,16 @@ const (
 var en = map[Key]string{
 	AppName: "Orb",
 
-	NavHome: "Orb", NavPlugins: "Plugins", NavTriggers: "Triggers", NavSettings: "Settings",
+	NavHome: "Orb", NavModels: "Models", NavPlugins: "Plugins", NavTriggers: "Triggers", NavSettings: "Settings",
 	NavFeed: "Feed", NavGoals: "Goals",
+
+	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "Realtime",
+	ModelRecommended: "Recommended", ModelFromShared: "Key saved in Orb",
+	ModelRegion: "Region", ModelRegionCN: "China (Beijing)", ModelRegionIntl: "International (Singapore)",
+	ModelDownload: "Download · %s", ModelDownloading: "Downloading %s / %s",
+	ModelLocalReady: "On this Mac", ModelAddProvider: "Connect a provider",
+	ModelCascadeTitle: "Local cascade", ModelCascadeSub: "Uses the active ASR, LLM, and TTS",
+	ModelMacOSSay: "macOS System Voice", ModelKokoro: "Kokoro Multilingual", ModelVoiceField: "Voice",
 
 	GoalActive: "In progress", GoalNeedsYou: "Needs you", GoalWaitingExternal: "Waiting on others",
 	GoalCompleted: "Done", GoalArchived: "Archived",
@@ -354,11 +392,14 @@ var en = map[Key]string{
 	ProactivityEagerD: "Orb also suggests things it could do and sets up triggers for you to approve.",
 	SettingsApproval:  "Agent permissions", ApprovalAsk: "Always ask", ApprovalReads: "Allow reads",
 	ApprovalD:         "Allow reads lets agents read, search and fetch on their own; Orb asks you before anything else.",
-	SettingsWorkspace: "Default folder", SettingsBrain: "Thinking", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI-compatible", BrainLocal: "On this Mac",
-	BrainOpenAI: "OpenAI", BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic-compatible",
+	SettingsWorkspace: "Default folder", SettingsBrain: "Thinking", BrainDeepSeek: "DeepSeek", BrainDashScope: "Qwen (DashScope)", BrainCompatible: "OpenAI-compatible", BrainLocal: "On this Mac",
+	BrainOpenAI: "OpenAI", BrainChatGPT: "ChatGPT (OAuth)", BrainOpenAIAuth: "Authentication", BrainOpenAIAPI: "API key", BrainOpenAIOAuth: "ChatGPT subscription (OAuth)",
+	BrainOAuthLead:   "Sign in with your ChatGPT account in the browser. Orb listens briefly on localhost:1455 and stores only the refresh token in Keychain.",
+	BrainOAuthSignIn: "Sign in with ChatGPT", BrainOAuthWaiting: "Waiting for browser…",
+	BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic-compatible",
 	BrainInUse: "In use", BrainUse: "Use", BrainFromArion: "Set up in Arion", BrainAdd: "Connect a model", BrainKey: "API key",
 	BrainModelField: "Model", BrainBaseURL: "Endpoint", BrainConnect: "Connect", BrainChecking: "Checking…", BrainBack: "Back",
-	VoicePlay: "Listen", OnbVoiceTitle: "Choose Orb's voice", OnbVoiceLead: "Orb speaks on this Mac. You can change it in Settings.",
+	VoicePlay: "Listen", OnbVoiceTitle: "How Orb hears and speaks", OnbVoiceLead: "Configure on-device or cloud providers for ASR, TTS, or Live. You can refine them later in Models.", OnbVoiceTabLive: "Live",
 	SettingsVoice: "Voice", SettingsQuiet: "Quiet hours", SettingsHealth: "Status",
 	HealthMic: "Microphone", HealthHearing: "Hearing", HealthBrain: "Thinking", HealthVoice: "Voice",
 	HealthReady: "Ready", HealthPreparing: "Preparing", HealthNotReady: "Not ready", HealthUnavailable: "Unavailable",
@@ -382,7 +423,7 @@ var en = map[Key]string{
 	OnbHearProgress:   "%s of %s",
 	OnbHearBackground: "Go on; it keeps downloading.",
 	OnbHearRetry:      "Try again",
-	OnbMicLead:        "Speech is recognized on this Mac. You can talk over Orb at any time.",
+	OnbMicLead:        "Talk to Orb naturally. You can interrupt it at any time.",
 	OnbMicAllow:       "Allow microphone",
 	OnbMicGranted:     "Say something",
 	OnbMicDenied:      "Orb can't hear you. Allow the microphone in System Settings, then come back.",
@@ -407,8 +448,16 @@ var en = map[Key]string{
 var zh = map[Key]string{
 	AppName: "Orb",
 
-	NavHome: "Orb", NavPlugins: "插件", NavTriggers: "触发器", NavSettings: "设置",
+	NavHome: "Orb", NavModels: "模型", NavPlugins: "插件", NavTriggers: "触发器", NavSettings: "设置",
 	NavFeed: "动态", NavGoals: "目标",
+
+	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "实时语音",
+	ModelRecommended: "推荐", ModelFromShared: "已复用本机密钥",
+	ModelRegion: "地域", ModelRegionCN: "中国大陆（北京）", ModelRegionIntl: "国际（新加坡）",
+	ModelDownload: "下载 · %s", ModelDownloading: "正在下载 %s / %s",
+	ModelLocalReady: "本机运行", ModelAddProvider: "连接提供商",
+	ModelCascadeTitle: "本机串联", ModelCascadeSub: "使用当前选中的 ASR、LLM 和 TTS",
+	ModelMacOSSay: "macOS 系统语音", ModelKokoro: "Kokoro 多语言", ModelVoiceField: "音色",
 
 	GoalActive: "进行中", GoalNeedsYou: "等你处理", GoalWaitingExternal: "等待外部",
 	GoalCompleted: "已完成", GoalArchived: "已归档",
@@ -479,11 +528,14 @@ var zh = map[Key]string{
 	ProactivityEagerD: "Orb 还会提出它能做的事，并设置触发器等你确认。",
 	SettingsApproval:  "助手权限", ApprovalAsk: "每次询问", ApprovalReads: "允许读取",
 	ApprovalD:         "允许读取：助手可以自行读取、搜索和抓取；其他操作 Orb 都会先问你。",
-	SettingsWorkspace: "默认文件夹", SettingsBrain: "思考", BrainDeepSeek: "DeepSeek", BrainCompatible: "OpenAI 兼容", BrainLocal: "本机",
-	BrainOpenAI: "OpenAI", BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic 兼容",
+	SettingsWorkspace: "默认文件夹", SettingsBrain: "思考", BrainDeepSeek: "DeepSeek", BrainDashScope: "通义千问 (百炼)", BrainCompatible: "OpenAI 兼容", BrainLocal: "本机",
+	BrainOpenAI: "OpenAI", BrainChatGPT: "ChatGPT (OAuth 订阅)", BrainOpenAIAuth: "连接方式", BrainOpenAIAPI: "API 密钥", BrainOpenAIOAuth: "ChatGPT 订阅 (OAuth)",
+	BrainOAuthLead:   "在浏览器中登录你的 ChatGPT 账号。Orb 会临时监听 localhost:1455 接收回调，并仅在钥匙串中保存刷新令牌。",
+	BrainOAuthSignIn: "使用 ChatGPT 登录", BrainOAuthWaiting: "等待浏览器完成登录…",
+	BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic 兼容",
 	BrainInUse: "正在使用", BrainUse: "使用", BrainFromArion: "Arion 里已配好", BrainAdd: "连接模型", BrainKey: "API 密钥",
 	BrainModelField: "模型", BrainBaseURL: "接口地址", BrainConnect: "连接", BrainChecking: "正在检查…", BrainBack: "返回",
-	VoicePlay: "试听", OnbVoiceTitle: "选一个声音", OnbVoiceLead: "Orb 在这台 Mac 上说话，之后可以在设置里改。",
+	VoicePlay: "试听", OnbVoiceTitle: "Orb 怎么听和说", OnbVoiceLead: "直接配置 ASR、TTS 或 Live 的本机或云端提供商，之后可在模型设置里做更详细的调整。", OnbVoiceTabLive: "Live",
 	SettingsVoice: "声音", SettingsQuiet: "免打扰时段", SettingsHealth: "状态",
 	HealthMic: "麦克风", HealthHearing: "听写", HealthBrain: "思考", HealthVoice: "声音",
 	HealthReady: "就绪", HealthPreparing: "准备中", HealthNotReady: "未就绪", HealthUnavailable: "不可用",
@@ -507,7 +559,7 @@ var zh = map[Key]string{
 	OnbHearProgress:   "%s / %s",
 	OnbHearBackground: "可以继续，下载会在后台完成。",
 	OnbHearRetry:      "重试",
-	OnbMicLead:        "语音在这台 Mac 上识别。你随时可以打断 Orb。",
+	OnbMicLead:        "自然地和 Orb 对话，你随时可以打断它。",
 	OnbMicAllow:       "允许使用麦克风",
 	OnbMicGranted:     "说点什么试试",
 	OnbMicDenied:      "Orb 听不到你。请在系统设置里允许麦克风，然后回来。",

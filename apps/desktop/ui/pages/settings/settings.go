@@ -9,7 +9,6 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/entities/agent"
-	"orb.local/desktop/ui/features/brain"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -21,10 +20,7 @@ import (
 type State struct {
 	workspace string
 	editing   bool
-	brain     brain.State
-	voiceSel  kit.SelectState
 	proSel    kit.SelectState
-	rtSel     kit.SelectState
 	visSel    kit.SelectState
 }
 
@@ -83,23 +79,6 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				sunbeam.Field(c, in)
 			})
 			kit.Row(c).Children(func() {
-				label(c, t, cat.Text(copy.SettingsRealtime))
-				v := s.Realtime
-				if v == "" {
-					v = "cascade"
-				}
-				mark := func(id string) icons.Mark { m, _ := icons.For(id); return m }
-				opts := []kit.Option{
-					{Value: "cascade", Label: cat.Text(copy.RealtimeCascade), Mark: icons.Mark{SVG: icons.CPU}},
-					{Value: "openai", Label: cat.Text(copy.RealtimeOpenAI), Mark: mark("openai")},
-					{Value: "dashscope", Label: cat.Text(copy.RealtimeQwen), Mark: mark("qwen-model")},
-					{Value: "gemini", Label: cat.Text(copy.RealtimeGemini), Mark: mark("gemini-model")},
-				}
-				if kit.Select(c, t, &st.rtSel, &v, opts).Label(cat.Text(copy.SettingsRealtime)).Changed() {
-					set(func(x *application.Settings) { x.Realtime = v })
-				}
-			})
-			kit.Row(c).Children(func() {
 				hint := cat.Text(copy.VisualOnDemandD)
 				if s.Visual == "live" {
 					hint = cat.Text(copy.VisualLiveD)
@@ -119,33 +98,6 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				}
 			})
 		})
-
-		// The model Orb thinks with, and its voice, as onboarding sets them.
-		kit.Group(c, t, cat.Text(copy.SettingsBrain), func() {
-			brain.Render(c, t, store, &st.brain)
-		})
-		if voices := store.State.Voices; len(voices) > 0 {
-			kit.Group(c, t, cat.Text(copy.SettingsVoice), func() {
-				kit.Rows(c, t, func() {
-					kit.Row(c).Children(func() {
-						label(c, t, cat.Text(copy.SettingsVoice))
-						v := s.Voice
-						var opts []kit.Option
-						for _, o := range voices {
-							opts = append(opts, kit.Option{Value: o.ID, Label: o.Name, Mark: icons.Mark{SVG: icons.AudioLines}})
-						}
-						if v == "" {
-							v = voices[0].ID
-						}
-						if kit.Select(c, t, &st.voiceSel, &v, opts).Label(cat.Text(copy.SettingsVoice)).Changed() {
-							set(func(x *application.Settings) { x.Voice = v })
-							store.Orb.PreviewVoice(v)
-						}
-						kit.Ghost(c, t, icons.AudioLines, cat.Text(copy.VoicePlay)).OnClick(func() { store.Orb.PreviewVoice(v) })
-					})
-				})
-			})
-		}
 
 		kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
 			kit.Rows(c, t, func() {

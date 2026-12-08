@@ -23,12 +23,14 @@ import (
 )
 
 // Providers Orb can connect, in list order.
-var Providers = []string{"deepseek", "openai", "anthropic", "google", "openrouter", "openai-compatible", "anthropic-compatible"}
+var Providers = []string{"deepseek", "dashscope", "openai", "anthropic", "google", "openrouter", "openai-compatible", "anthropic-compatible"}
 
 // State is the pages' own state, kept by the page that shows them.
 type State struct {
 	// Provider is the provider's page shown; empty for the list.
 	Provider string
+	region   int // 0 = cn (Beijing), 1 = intl (Singapore) for DashScope
+	authMode int // 0 = API key, 1 = ChatGPT OAuth subscription for OpenAI
 	key      string
 	base     string
 	models   map[string]*kit.SelectState
@@ -50,8 +52,12 @@ func Name(cat copy.Catalog, provider string) string {
 	switch provider {
 	case "deepseek":
 		return cat.Text(copy.BrainDeepSeek)
+	case "dashscope":
+		return cat.Text(copy.BrainDashScope)
 	case "openai":
 		return cat.Text(copy.BrainOpenAI)
+	case "chatgpt":
+		return cat.Text(copy.BrainChatGPT)
 	case "anthropic":
 		return cat.Text(copy.BrainAnthropic)
 	case "google":
@@ -69,7 +75,7 @@ func Name(cat copy.Catalog, provider string) string {
 }
 
 func mark(c *ui.Context, t theme.Tokens, provider string, size float32) {
-	id := map[string]string{"deepseek": "deepseek", "openai": "openai", "anthropic": "anthropic", "google": "gemini-model", "openrouter": "openrouter"}[provider]
+	id := map[string]string{"deepseek": "deepseek", "dashscope": "qwen-model", "openai": "openai", "chatgpt": "openai", "anthropic": "anthropic", "google": "gemini-model", "openrouter": "openrouter"}[provider]
 	if m, ok := icons.For(id); ok && id != "" {
 		m.Element(c, size, t.Text)
 		return
@@ -179,10 +185,11 @@ func source(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalo
 	})
 }
 
-// page is a provider's page: its key, model and endpoint, and Connect.
+// page is a provider's page: its auth mode (for OpenAI), key, endpoint, and Connect.
 func page(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, st *State) {
 	p := st.Provider
 	compatible := strings.HasSuffix(p, "-compatible")
+	oauth := p == "openai" && st.authMode == 1
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			kit.Ghost(c, t, icons.ArrowLeft, cat.Text(copy.BrainBack)).OnClick(func() { st.Back() })
@@ -190,10 +197,26 @@ func page(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 			ui.Text(c, Name(cat, p)).FontSize(theme.Heading).FontWeight(600).TextColor(t.Text)
 		})
 		kit.Card(c, t).Padding(14).Gap(10).Children(func() {
-			if compatible {
-				field(c, t, cat.Text(copy.BrainBaseURL), &st.base, "https://", false)
+			if p == "openai" {
+				ui.Column(c).FillWidth().Gap(5).Children(func() {
+					ui.Text(c, cat.Text(copy.BrainOpenAIAuth)).FontSize(theme.Caption + 0.5).FontWeight(500).TextColor(t.Muted)
+					kit.Segmented(c, &st.authMode, cat.Text(copy.BrainOpenAIAPI), cat.Text(copy.BrainOpenAIOAuth)).Label(cat.Text(copy.BrainOpenAIAuth))
+				})
 			}
-			field(c, t, cat.Text(copy.BrainKey), &st.key, "", true)
+			if p == "dashscope" {
+				ui.Column(c).FillWidth().Gap(5).Children(func() {
+					ui.Text(c, cat.Text(copy.ModelRegion)).FontSize(theme.Caption + 0.5).FontWeight(500).TextColor(t.Muted)
+					kit.Segmented(c, &st.region, cat.Text(copy.ModelRegionCN), cat.Text(copy.ModelRegionIntl)).Label(cat.Text(copy.ModelRegion))
+				})
+			}
+			if oauth {
+				ui.Text(c, cat.Text(copy.BrainOAuthLead)).FontSize(theme.Body).TextColor(t.Muted).LineHeight(1.45)
+			} else {
+				if compatible {
+					field(c, t, cat.Text(copy.BrainBaseURL), &st.base, "https://", false)
+				}
+				field(c, t, cat.Text(copy.BrainKey), &st.key, "", true)
+			}
 		})
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 			if st.problem != "" {
@@ -202,14 +225,27 @@ func page(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 				ui.Box(c).Grow(1)
 			}
 			label := cat.Text(copy.BrainConnect)
+			if oauth {
+				label = cat.Text(copy.BrainOAuthSignIn)
+			}
 			if st.busy {
 				label = cat.Text(copy.BrainChecking)
+				if oauth {
+					label = cat.Text(copy.BrainOAuthWaiting)
+				}
 			}
-			ready := strings.TrimSpace(st.key) != "" && (!compatible || strings.TrimSpace(st.base) != "")
+			ready := oauth || (strings.TrimSpace(st.key) != "" && (!compatible || strings.TrimSpace(st.base) != ""))
 			sunbeam.PrimaryButton(c, label).Disabled(st.busy || !ready).OnClick(func() {
-				// Orb lists the provider's models with the key and starts on the
-				// fast one; the model is chosen from that list afterwards.
-				req := application.BrainConnect{Provider: p, BaseURL: strings.TrimSpace(st.base), Key: strings.TrimSpace(st.key)}
+				var req application.BrainConnect
+				if oauth {
+					req = application.BrainConnect{Provider: "chatgpt"}
+				} else {
+					base := strings.TrimSpace(st.base)
+					if p == "dashscope" && st.region == 1 {
+						base = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+					}
+					req = application.BrainConnect{Provider: p, BaseURL: base, Key: strings.TrimSpace(st.key)}
+				}
 				st.busy, st.problem = true, ""
 				go func() {
 					err := store.Orb.ConnectBrain(req)

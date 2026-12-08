@@ -153,7 +153,7 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 		call, err = e.openVoice(host, model, audio)
 		if err != nil {
 			e.log.Warn("open realtime conversation", "err", err)
-			e.setVoice(domain.VoiceOff, "", "Orb could not open the voice session.")
+			e.setVoice(domain.VoiceOff, "", voiceOpenProblem(err))
 			return false
 		}
 		e.setLive(call)
@@ -247,8 +247,16 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 			}
 		},
 	}
-	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice}
-	provider, id, cleanup := factory.SelectWith(ctx, settings, model, &keychain.Store{}, e.log, e.ear)
+	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice, TextOnly: !audio}
+	var endpointFn func(string) string
+	if e.speechReg != nil {
+		endpointFn = e.speechReg.RealtimeEndpoint
+	}
+	provider, id, cleanup := factory.SelectWithOptions(ctx, settings, model, &keychain.Store{}, e.log, factory.Options{
+		Ear:      e.ear,
+		Speech:   e.ttsRouter,
+		Endpoint: endpointFn,
+	})
 	e.bindPage(provider)
 	r, err := openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
 	if err != nil && id != "cascade" {
@@ -258,7 +266,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		if cleanup != nil {
 			cleanup()
 		}
-		fallback := cascade.NewShared(model, e.ear)
+		fallback := cascade.NewCustom(model, e.ear, e.ttsRouter)
 		e.bindPage(fallback)
 		provider, cleanup = fallback, fallback.Close
 		r, err = openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
@@ -584,4 +592,23 @@ func voiceProfile(st application.State, page bool) realtime.Profile {
 		}
 	}
 	return p
+}
+
+func voiceOpenProblem(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	for _, prefix := range []string{
+		"open voice session: ",
+		"open voice provider: ",
+		"open cascade recognition: ",
+	} {
+		msg = strings.TrimPrefix(msg, prefix)
+	}
+	msg = strings.TrimSpace(msg)
+	if msg == "" {
+		return "Orb could not open the voice session."
+	}
+	return msg
 }

@@ -23,7 +23,7 @@ import (
 
 // openLegacy keeps direct-session controls, persisted UI settings, and skills
 // available while their command routes are being migrated.
-func openLegacy(ctx context.Context, dir string, log *slog.Logger, notify application.Notifier, st application.Store, keys *keychain.Store, speech *speechmodel.Store, ear *hearing.Ear, brains application.Brains, voices application.Voices) (*application.App, *borrow.Scanner, func(), error) {
+func openLegacy(ctx context.Context, dir string, log *slog.Logger, notify application.Notifier, st application.Store, keys *keychain.Store, speech *speechmodel.Store, ear *hearing.Ear, brains application.Brains, voices application.Voices, speechSources application.SpeechSources) (*application.App, *borrow.Scanner, func(), error) {
 	agents := acp.New()
 	scanner := &borrow.Scanner{
 		DataDir: dir,
@@ -43,6 +43,7 @@ func openLegacy(ctx context.Context, dir string, log *slog.Logger, notify applic
 		SpeechModels:     speech,
 		Brains:           brains,
 		Voices:           voices,
+		SpeechSources:    speechSources,
 		Notifier:         notify,
 		Logger:           log,
 		ExternalTriggers: true,

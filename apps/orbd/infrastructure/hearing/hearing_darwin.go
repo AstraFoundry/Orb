@@ -12,36 +12,55 @@ import (
 	"orb.local/orbd/infrastructure/models"
 )
 
-func (e *Ear) ensure(ctx context.Context) error {
-	e.mu.Lock()
-	if e.engine != nil {
-		e.mu.Unlock()
-		return nil
+func (e *Ear) ensureVADOnly() error {
+	paths, err := models.Hearing()
+	if err != nil {
+		return err
 	}
+	e.mu.Lock()
+	e.silero = paths.Silero
 	e.mu.Unlock()
+	return nil
+}
+
+func (e *Ear) ensure(ctx context.Context) error {
 	st := e.store()
 	m := st.Detect(ctx)
 	if m.State != domain.SpeechModelReady {
 		if m.Problem != "" {
 			return errors.New(m.Problem)
 		}
-		return errors.New("Download the speech model in Settings")
+		return errors.New("Download the speech model in Models")
+	}
+	model := st.File()
+	if model == "" {
+		return errors.New("Download the speech model in Models")
+	}
+	e.mu.Lock()
+	if e.engine != nil && e.engineFile == model {
+		e.mu.Unlock()
+		return nil
+	}
+	old := e.engine
+	e.engine = nil
+	e.engineFile = ""
+	if old != nil && e.decoder == old {
+		e.decoder = nil
+	}
+	e.mu.Unlock()
+	if old != nil {
+		old.Close()
 	}
 	worker := e.workerPath()
 	if worker == "" {
 		return errors.New("The speech recognition worker is not installed.")
 	}
-	model := st.File()
-	if model == "" {
-		return errors.New("Download the speech model in Settings")
-	}
-	eng, err := asr.Start(ctx, worker, model)
+	paths, err := models.Hearing()
 	if err != nil {
 		return err
 	}
-	paths, err := models.Hearing()
+	eng, err := asr.Start(ctx, worker, model)
 	if err != nil {
-		eng.Close()
 		return err
 	}
 	e.mu.Lock()
@@ -54,6 +73,7 @@ func (e *Ear) ensure(ctx context.Context) error {
 		return nil
 	}
 	e.engine = eng
+	e.engineFile = model
 	e.decoder = eng
 	e.silero = paths.Silero
 	return nil

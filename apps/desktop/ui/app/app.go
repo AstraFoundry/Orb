@@ -16,6 +16,7 @@ import (
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/pages/feed"
 	"orb.local/desktop/ui/pages/home"
+	"orb.local/desktop/ui/pages/models"
 	"orb.local/desktop/ui/pages/plugins"
 	"orb.local/desktop/ui/pages/settings"
 	"orb.local/desktop/ui/pages/triggers"
@@ -35,6 +36,7 @@ type App struct {
 	home     home.State
 	feed     feed.State
 	goals    feed.State
+	models   models.State
 	plugins  plugins.State
 	settings settings.State
 }
@@ -126,6 +128,9 @@ func (a *App) View(c *ui.Context) {
 				case r.Match("/goals/{rest...}"):
 					r.Title(cat.Text(copy.NavGoals))
 					a.stream(c, t, r, feed.Goals, &a.goals)
+				case r.Match("/models"):
+					r.Title(cat.Text(copy.NavModels))
+					models.Render(c, t, store, &a.models)
 				case r.Match("/plugins"):
 					r.Title(cat.Text(copy.NavPlugins))
 					plugins.Render(c, t, store, &a.plugins)
@@ -179,7 +184,7 @@ func (a *App) stream(c *ui.Context, t theme.Tokens, r *ui.Route, section feed.Se
 }
 
 // sections are where go_to goes, by name.
-var sections = map[string]string{"home": "/", "feed": "/feed", "goals": "/goals", "plugins": "/plugins", "triggers": "/triggers", "settings": "/settings"}
+var sections = map[string]string{"home": "/", "feed": "/feed", "goals": "/goals", "models": "/models", "plugins": "/plugins", "triggers": "/triggers", "settings": "/settings"}
 
 // declarePage tells Orb what the window shows and what it may do there
 // (ADR 013): the page's own context and tools, and go_to on every page.
@@ -191,6 +196,8 @@ func (a *App) declarePage() {
 		d = feed.Tools(store, &a.goals, feed.Props{Section: feed.Goals, Navigate: a.Navigate, Focus: focus})
 	case ok:
 		d = feed.Tools(store, &a.feed, feed.Props{Section: feed.Posts, Navigate: a.Navigate, Focus: focus})
+	case path == "/models":
+		d = models.Tools(store, &a.models)
 	case path == "/plugins":
 		d = plugins.Tools(store, &a.plugins)
 	case path == "/triggers":
@@ -204,7 +211,7 @@ func (a *App) declarePage() {
 		Tool: domain.PageTool{Name: "go_to", Risk: domain.PageRead,
 			Description: "Show another part of Orb's window.",
 			Parameters: runtime.Schema([]string{"section"}, map[string]any{
-				"section": runtime.Str("Where to go.", "home", "feed", "goals", "plugins", "triggers", "settings")})},
+				"section": runtime.Str("Where to go.", "home", "feed", "goals", "models", "plugins", "triggers", "settings")})},
 		Run: func(raw json.RawMessage) (string, error) {
 			var args struct{ Section string }
 			if err := runtime.Args(raw, &args); err != nil {
@@ -279,15 +286,15 @@ func pick[T any](cond bool, x, y T) T {
 }
 
 // shortcuts: ⌘N asks Orb for something new on Home; ⌘1 Home, ⌘2 Feed,
-// ⌘3 Goals, ⌘4 Plugins, ⌘5 Triggers and ⌘6 Settings, in the sidebar's
-// order; ⌘, opens settings too; Escape stops Orb speaking.
+// ⌘3 Goals, ⌘4 Models, ⌘5 Plugins, ⌘6 Triggers and ⌘7 Settings, in the
+// sidebar's order; ⌘, opens settings too; Escape stops Orb speaking.
 func (a *App) shortcuts(root ui.Element) {
 	store := a.Store
 	if root.Shortcut(ui.Cmd, ui.KeyN) {
 		a.Navigate("/")
 		a.home.Composer.Focus()
 	}
-	for i, p := range []string{"/", "/feed", "/goals", "/plugins", "/triggers", "/settings"} {
+	for i, p := range []string{"/", "/feed", "/goals", "/models", "/plugins", "/triggers", "/settings"} {
 		if root.Shortcut(ui.Cmd, ui.Key1+ui.Key(i)) {
 			a.Navigate(p)
 		}

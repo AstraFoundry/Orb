@@ -38,14 +38,16 @@ type Deps struct {
 	// SpeechModels installs the speech recognition model; nil where the
 	// host has no installer (tests, the preview).
 	SpeechModels SpeechModels
-	// Brains connects and switches language models; Voices previews voices.
-	// Nil where the host has none.
-	Brains   Brains
-	Voices   Voices
-	Watcher  Watcher
-	Notifier Notifier
-	Clock    Clock
-	Logger   *slog.Logger
+	// Brains connects and switches language models; Voices previews voices;
+	// SpeechSources manages ASR, TTS, and Realtime sources. Nil where the
+	// host has none.
+	Brains        Brains
+	Voices        Voices
+	SpeechSources SpeechSources
+	Watcher       Watcher
+	Notifier      Notifier
+	Clock         Clock
+	Logger        *slog.Logger
 	// WatchEvery is how often watch triggers are polled. Zero means 5 minutes.
 	WatchEvery time.Duration
 	// ExternalTriggers delegates scheduling to the resident runtime.

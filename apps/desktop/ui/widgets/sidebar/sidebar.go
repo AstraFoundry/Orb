@@ -40,6 +40,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props) ui
 		})
 		ui.Box(c).Grow(1)
 		ui.Column(c).PaddingX(10).PaddingY(10).Gap(2).Children(func() {
+			nav(c, t, icons.CPU, cat.Text(copy.NavModels), "/models", props, "")
 			nav(c, t, icons.Puzzle, cat.Text(copy.NavPlugins), "/plugins", props, count(len(state.Skills)+len(state.Connectors)))
 			nav(c, t, icons.Zap, cat.Text(copy.NavTriggers), "/triggers", props, enabledTriggers(state.Triggers))
 			nav(c, t, icons.Settings, cat.Text(copy.NavSettings), "/settings", props, "")

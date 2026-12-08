@@ -2,6 +2,7 @@ package orbclient
 
 import (
 	"context"
+	"time"
 
 	"orb.local/core/application"
 	"orb.local/core/domain"
@@ -103,9 +104,13 @@ func (c *Client) Borrow(ids []string) error {
 }
 
 // ConnectBrain sends the user's provider and key to the daemon, which keeps
-// the key in the Keychain; it waits for the check.
+// the key in the Keychain; it waits for the check (or browser OAuth sign-in).
 func (c *Client) ConnectBrain(req application.BrainConnect) error {
-	return c.call(context.Background(), "connectBrain", protocol.Args{Brain: &req}, nil)
+	timeout := 30 * time.Second
+	if req.Provider == "chatgpt" {
+		timeout = 5*time.Minute + 15*time.Second
+	}
+	return c.callTimeout(context.Background(), timeout, "connectBrain", protocol.Args{Brain: &req}, nil)
 }
 
 // UseBrainSource switches the language model.
@@ -123,6 +128,26 @@ func (c *Client) PreviewVoice(voice string) { go c.notify("previewVoice", protoc
 
 // InstallSpeechModel asks the daemon to install the speech model.
 func (c *Client) InstallSpeechModel() { go c.notify("installSpeechModel", protocol.Args{}) }
+
+// ConnectSpeech sends a cloud ASR, TTS, or Realtime provider and key to the daemon.
+func (c *Client) ConnectSpeech(req application.SpeechConnect) error {
+	return c.call(context.Background(), "connectSpeech", protocol.Args{Speech: &req}, nil)
+}
+
+// UseSpeechSource switches the active ASR, TTS, or Realtime source.
+func (c *Client) UseSpeechSource(kind domain.ModelKind, id string) error {
+	return c.call(context.Background(), "useSpeechSource", protocol.Args{Kind: kind, ID: id}, nil)
+}
+
+// SelectSpeechModel switches a connected ASR, TTS, or Realtime source's model.
+func (c *Client) SelectSpeechModel(kind domain.ModelKind, sourceID, model string) error {
+	return c.call(context.Background(), "selectSpeechModel", protocol.Args{Kind: kind, ID: sourceID, Text: model}, nil)
+}
+
+// InstallModel installs an on-device ASR or TTS model in the background.
+func (c *Client) InstallModel(kind domain.ModelKind, id string) error {
+	return c.call(context.Background(), "installModel", protocol.Args{Kind: kind, ID: id}, nil)
+}
 
 // SetPage tells the daemon what the window shows; it does not wait.
 func (c *Client) SetPage(page domain.Page) {

@@ -52,29 +52,47 @@ func TestFlow(t *testing.T) {
 				// A provider's page asks for its key.
 				p.brain.Provider = "openai"
 			}
-			if s == Hearing && lang == application.English {
-				// The download starts from the step; the preview reuses Arion's model.
-				tt.Frame()
-				if err := tt.Click(store.Copy().Format("onb.hear.download", bytesText(store.State.SpeechModel.SizeBytes))); err != nil {
+			if s == Voice {
+				for _, tab := range []struct {
+					idx  int
+					name string
+				}{{0, "asr"}, {1, "tts"}, {2, "live"}} {
+					p.voiceTab = tab.idx
+					for i := 0; i < 4; i++ {
+						store.Refresh()
+						tt.Advance(200 * time.Millisecond)
+						tt.Frame()
+					}
+					if dir != "" {
+						savePNG(t, filepath.Join(dir, "onb-"+string(lang)+"-voice-"+tab.name+".png"), tt)
+					}
+				}
+				// Verify provider connect subpage and Back returning to the list.
+				p.voiceTab = 1
+				p.tts.Provider = "dashscope"
+				for i := 0; i < 4; i++ {
+					store.Refresh()
+					tt.Advance(200 * time.Millisecond)
+					tt.Frame()
+				}
+				if dir != "" && lang == application.SimplifiedChinese {
+					savePNG(t, filepath.Join(dir, "onb-"+string(lang)+"-voice-connect.png"), tt)
+				}
+				if err := tt.Click(store.Copy().Text("onb.back")); err != nil {
 					t.Fatal(err)
 				}
-				if m := store.Orb.Snapshot().SpeechModel; m.State != "ready" || m.From != "arion" {
-					t.Fatalf("speech model after download: %+v", m)
+				if p.step != Voice || p.tts.Provider != "" {
+					t.Fatalf("Back from speech provider left step=%d provider=%q", p.step, p.tts.Provider)
 				}
+				p.voiceTab = 0
 			}
 			for i := 0; i < 6; i++ {
 				store.Refresh()
 				tt.Advance(250 * time.Millisecond)
 				tt.Frame()
 			}
-			if dir != "" && (lang == application.English || s == Welcome) {
-				name := filepath.Join(dir, "onb-"+string(lang)+"-"+itoa(int(s))+".png")
-				f, err := os.Create(name)
-				if err != nil {
-					t.Fatal(err)
-				}
-				_ = png.Encode(f, tt.Image())
-				f.Close()
+			if dir != "" && (lang == application.English || s == Welcome || s == Voice) {
+				savePNG(t, filepath.Join(dir, "onb-"+string(lang)+"-"+itoa(int(s))+".png"), tt)
 			}
 		}
 		if err := tt.Click(store.Copy().Text("onb.finish")); err != nil {
@@ -84,4 +102,14 @@ func TestFlow(t *testing.T) {
 			t.Fatal("finishing did not complete onboarding")
 		}
 	}
+}
+
+func savePNG(t *testing.T, name string, tt *ui.Tester) {
+	t.Helper()
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = png.Encode(f, tt.Image())
+	f.Close()
 }

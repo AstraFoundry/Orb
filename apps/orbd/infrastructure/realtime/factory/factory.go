@@ -52,20 +52,27 @@ type nativeSpec struct {
 	account string
 	env     string
 	model   string
-	build   func(model, key string) realtime.Provider
+	build   func(model, key, endpoint string) realtime.Provider
 }
 
 // Probe order for automatic selection: DashScope, then OpenAI, then Gemini.
 var nativeProviders = []nativeSpec{
-	{id: "dashscope", account: AccountDashScope, env: envDashScope, model: defaultDashScopeModel, build: func(model, key string) realtime.Provider {
-		return dashscope.Provider{Model: model, APIKey: key}
+	{id: "dashscope", account: AccountDashScope, env: envDashScope, model: defaultDashScopeModel, build: func(model, key, endpoint string) realtime.Provider {
+		return dashscope.Provider{Endpoint: endpoint, Model: model, APIKey: key}
 	}},
-	{id: "openai", account: AccountOpenAI, env: envOpenAI, model: defaultOpenAIModel, build: func(model, key string) realtime.Provider {
-		return openai.Provider{Model: model, APIKey: key}
+	{id: "openai", account: AccountOpenAI, env: envOpenAI, model: defaultOpenAIModel, build: func(model, key, endpoint string) realtime.Provider {
+		return openai.Provider{Endpoint: endpoint, Model: model, APIKey: key}
 	}},
-	{id: "gemini", account: AccountGemini, env: envGemini, model: defaultGeminiModel, build: func(model, key string) realtime.Provider {
-		return gemini.Provider{Model: model, APIKey: key}
+	{id: "gemini", account: AccountGemini, env: envGemini, model: defaultGeminiModel, build: func(model, key, endpoint string) realtime.Provider {
+		return gemini.Provider{Endpoint: endpoint, Model: model, APIKey: key}
 	}},
+}
+
+// Options customizes cascade speech engines and regional realtime endpoints.
+type Options struct {
+	Ear      *hearing.Ear
+	Speech   application.Speech
+	Endpoint func(provider string) string
 }
 
 // Select chooses a realtime provider from settings.
@@ -75,38 +82,44 @@ var nativeProviders = []nativeSpec{
 // none until Open. Cascade shares the daemon's hearing ear when SelectWith
 // is given one, and otherwise owns the ear it creates.
 func Select(ctx context.Context, settings application.Settings, fallbackModel llm.Model, keys SecretLookup, log *slog.Logger) (realtime.Provider, string, func()) {
-	return SelectWith(ctx, settings, fallbackModel, keys, log, nil)
+	return SelectWithOptions(ctx, settings, fallbackModel, keys, log, Options{})
 }
 
 // SelectWith is Select with the daemon's shared hearing ear.
 func SelectWith(ctx context.Context, settings application.Settings, fallbackModel llm.Model, keys SecretLookup, log *slog.Logger, ear *hearing.Ear) (realtime.Provider, string, func()) {
+	return SelectWithOptions(ctx, settings, fallbackModel, keys, log, Options{Ear: ear})
+}
+
+// SelectWithOptions is Select with shared hearing, routed speech synthesis,
+// and optional regional realtime endpoints.
+func SelectWithOptions(ctx context.Context, settings application.Settings, fallbackModel llm.Model, keys SecretLookup, log *slog.Logger, opts Options) (realtime.Provider, string, func()) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	choice := strings.TrimSpace(settings.Realtime)
 	switch choice {
 	case "":
-		if provider, id, ok := firstConfigured(ctx, settings, keys); ok {
+		if provider, id, ok := firstConfigured(ctx, settings, keys, opts.Endpoint); ok {
 			return provider, id, func() {}
 		}
-		return cascadeProvider(fallbackModel, ear)
+		return cascadeProvider(fallbackModel, opts.Ear, opts.Speech)
 	case "cascade":
-		return cascadeProvider(fallbackModel, ear)
+		return cascadeProvider(fallbackModel, opts.Ear, opts.Speech)
 	default:
 		spec, known := findNative(choice)
 		if known {
-			if provider, ok := configuredNative(ctx, settings, keys, spec); ok {
+			if provider, ok := configuredNative(ctx, settings, keys, spec, opts.Endpoint); ok {
 				return provider, spec.id, func() {}
 			}
 		}
 		warnFallback(log, choice)
-		return cascadeProvider(fallbackModel, ear)
+		return cascadeProvider(fallbackModel, opts.Ear, opts.Speech)
 	}
 }
 
-func firstConfigured(ctx context.Context, settings application.Settings, keys SecretLookup) (realtime.Provider, string, bool) {
+func firstConfigured(ctx context.Context, settings application.Settings, keys SecretLookup, endpoint func(string) string) (realtime.Provider, string, bool) {
 	for _, spec := range nativeProviders {
-		provider, ok := configuredNative(ctx, settings, keys, spec)
+		provider, ok := configuredNative(ctx, settings, keys, spec, endpoint)
 		if ok {
 			return provider, spec.id, true
 		}
@@ -123,12 +136,16 @@ func findNative(id string) (nativeSpec, bool) {
 	return nativeSpec{}, false
 }
 
-func configuredNative(ctx context.Context, settings application.Settings, keys SecretLookup, spec nativeSpec) (realtime.Provider, bool) {
+func configuredNative(ctx context.Context, settings application.Settings, keys SecretLookup, spec nativeSpec, endpoint func(string) string) (realtime.Provider, bool) {
 	model := strings.TrimSpace(settings.RealtimeModel)
 	if model == "" {
 		model = spec.model
 	}
-	provider := spec.build(model, lookupSecret(ctx, keys, spec.account, spec.env))
+	ep := ""
+	if endpoint != nil {
+		ep = endpoint(spec.id)
+	}
+	provider := spec.build(model, lookupSecret(ctx, keys, spec.account, spec.env), ep)
 	return provider, provider.Configured()
 }
 
@@ -144,9 +161,9 @@ func lookupSecret(ctx context.Context, keys SecretLookup, ref, env string) strin
 	return strings.TrimSpace(os.Getenv(env))
 }
 
-func cascadeProvider(model llm.Model, ear *hearing.Ear) (realtime.Provider, string, func()) {
-	if ear != nil {
-		provider := cascade.NewShared(model, ear)
+func cascadeProvider(model llm.Model, ear *hearing.Ear, voice application.Speech) (realtime.Provider, string, func()) {
+	if ear != nil || voice != nil {
+		provider := cascade.NewCustom(model, ear, voice)
 		return provider, provider.ID(), provider.Close
 	}
 	provider := cascade.New(model)

@@ -251,3 +251,12 @@ type Brains interface {
 type Voices interface {
 	Preview(voice string)
 }
+
+// SpeechSources manages local and cloud ASR, TTS, and Realtime sources and
+// publishes them through App.SetSpeechSources.
+type SpeechSources interface {
+	Connect(ctx context.Context, req SpeechConnect) error
+	Use(ctx context.Context, kind domain.ModelKind, id string) error
+	SetModel(ctx context.Context, kind domain.ModelKind, sourceID, model string) error
+	Install(kind domain.ModelKind, id string) error
+}

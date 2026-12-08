@@ -2,6 +2,7 @@ package cascade
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -262,5 +263,38 @@ func TestUnalignedAudioIsRejected(t *testing.T) {
 	session := openCascade(t, &scriptModel{}, &fakeEar{}, fakeSpeech{})
 	if err := session.SendAudio([]byte{1}); err == nil || err.Error() != "unaligned PCM16 audio" {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+type failingEar struct{}
+
+func (failingEar) Open(context.Context, application.Language) (application.HearingStream, error) {
+	return nil, errors.New("Speech recognition models are not installed.")
+}
+
+type failingSpeech struct{}
+
+func (failingSpeech) Speak(context.Context, string, application.Language, string) (<-chan []float32, error) {
+	return nil, errors.New("TTS unavailable")
+}
+
+func TestTextOnlySkipsHearingAndSpeech(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{{{Text: "Hello back.", Done: true}}}}
+	provider := &Provider{model: model, ear: failingEar{}, voice: failingSpeech{}, close: func() {}}
+	session, err := provider.Open(context.Background(), realtime.Config{Language: "en", TextOnly: true})
+	if err != nil {
+		t.Fatalf("text-only open failed: %v", err)
+	}
+	defer session.Close()
+	if err := session.SendText("Hi"); err != nil {
+		t.Fatalf("SendText: %v", err)
+	}
+	text := waitEvent(t, session, realtime.ResponseText)
+	if text.Text != "Hello back." {
+		t.Fatalf("text = %q", text.Text)
+	}
+	done := waitEvent(t, session, realtime.ResponseDone)
+	if done.Interrupted {
+		t.Fatal("text-only reply was interrupted")
 	}
 }

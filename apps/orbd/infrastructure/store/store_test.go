@@ -236,7 +236,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("foreign_keys = %d", fk)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 4 {
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 5 {
 		t.Fatalf("migrations = %d err=%v", n, err)
 	}
 	info, err := os.Stat(filepath.Join(dir, "orb.db"))

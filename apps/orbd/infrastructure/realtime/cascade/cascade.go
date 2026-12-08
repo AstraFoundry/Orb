@@ -39,22 +39,37 @@ type Provider struct {
 }
 
 // New creates an on-device provider. Close it after closing its sessions.
-func New(model llm.Model) *Provider { return newProvider(model, nil) }
+func New(model llm.Model) *Provider { return newProvider(model, nil, nil) }
 
 // NewShared uses an ear owned by the caller. Close does not release it.
-func NewShared(model llm.Model, ear *hearing.Ear) *Provider { return newProvider(model, ear) }
+func NewShared(model llm.Model, ear *hearing.Ear) *Provider { return newProvider(model, ear, nil) }
 
-func newProvider(model llm.Model, ear *hearing.Ear) *Provider {
+// NewCustom uses caller-owned hearing and speech implementations. Close does
+// not release them.
+func NewCustom(model llm.Model, ear frontendHearing, voice frontendSpeech) *Provider {
+	return newProvider(model, ear, voice)
+}
+
+func newProvider(model llm.Model, ear frontendHearing, voice frontendSpeech) *Provider {
 	ownEar := ear == nil
 	if ear == nil {
 		ear = hearing.New()
 	}
-	voice := speech.New()
+	ownVoice := voice == nil
+	if voice == nil {
+		voice = speech.New()
+	}
 	return &Provider{model: model, ear: ear, voice: voice, close: func() {
 		if ownEar {
-			ear.Close()
+			if c, ok := ear.(interface{ Close() }); ok {
+				c.Close()
+			}
 		}
-		voice.Close()
+		if ownVoice {
+			if c, ok := voice.(interface{ Close() }); ok {
+				c.Close()
+			}
+		}
 	}}
 }
 
@@ -87,9 +102,11 @@ func (p *Provider) Open(ctx context.Context, cfg realtime.Config) (realtime.Sess
 	ctx, cancel := context.WithCancel(ctx)
 	s := &session{ctx: ctx, cancel: cancel, provider: p, cfg: cfg,
 		events: make(chan realtime.Event, 64), done: make(chan struct{})}
-	if err := s.DiscardInput(); err != nil {
-		cancel()
-		return nil, err
+	if !cfg.TextOnly {
+		if err := s.DiscardInput(); err != nil {
+			cancel()
+			return nil, err
+		}
 	}
 	go func() {
 		<-ctx.Done()
@@ -131,6 +148,9 @@ func (s *session) SendAudio(pcm []byte) error {
 	s.mu.Unlock()
 	if err := s.ctx.Err(); err != nil {
 		return err
+	}
+	if ear == nil {
+		return errors.New("audio input is not active")
 	}
 	samples := make([]float32, len(pcm)/2)
 	for i := range samples {
@@ -177,6 +197,9 @@ func (s *session) DiscardInput() error {
 	defer s.mu.Unlock()
 	if err := s.ctx.Err(); err != nil {
 		return err
+	}
+	if s.cfg.TextOnly {
+		return nil
 	}
 	if s.stopEar != nil {
 		s.stopEar()

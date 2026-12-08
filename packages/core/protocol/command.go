@@ -25,6 +25,8 @@ type Args struct {
 	Settings  map[string]json.RawMessage `json:"settings,omitempty"`
 	Page      *domain.Page               `json:"page,omitempty"`
 	Brain     *application.BrainConnect  `json:"brain,omitempty"`
+	Kind      domain.ModelKind           `json:"kind,omitempty"`
+	Speech    *application.SpeechConnect `json:"speech,omitempty"`
 }
 
 // ActionPageTool is the host action that runs a page tool in the window:
@@ -95,6 +97,17 @@ func Dispatch(ctx context.Context, orb application.Orb, call Call) (any, error) 
 	case "installSpeechModel":
 		orb.InstallSpeechModel()
 		return nil, nil
+	case "connectSpeech":
+		if a.Speech == nil {
+			return nil, fmt.Errorf("missing speech request")
+		}
+		return nil, orb.ConnectSpeech(*a.Speech)
+	case "useSpeechSource":
+		return nil, orb.UseSpeechSource(a.Kind, a.ID)
+	case "selectSpeechModel":
+		return nil, orb.SelectSpeechModel(a.Kind, a.ID, a.Text)
+	case "installModel":
+		return nil, orb.InstallModel(a.Kind, a.ID)
 	case "setPage":
 		if a.Page == nil {
 			return nil, fmt.Errorf("missing page")

@@ -93,6 +93,29 @@ func (s *Speaker) Speak(ctx context.Context, text string, lang application.Langu
 	return ch, nil
 }
 
+// SpeakSystem synthesizes text directly through macOS say without loading Kokoro.
+func (s *Speaker) SpeakSystem(ctx context.Context, text string, lang application.Language) (<-chan []float32, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil, errors.New("There is nothing to say.")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	lang = DetectLanguage(text, lang)
+	ch := make(chan []float32, 4)
+	go func() {
+		defer close(ch)
+		samples, err := renderSay(ctx, text, lang)
+		if err != nil {
+			slog.Warn("say failed", "err", err.Error())
+			return
+		}
+		emitChunks(ctx, samples, ch)
+	}()
+	return ch, nil
+}
+
 // Close releases cached synthesizers.
 func (s *Speaker) Close() {
 	s.mu.Lock()
