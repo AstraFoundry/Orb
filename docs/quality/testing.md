@@ -13,7 +13,7 @@ Every package in `packages/core` and `apps/desktop/infrastructure` has fast, det
   - `store` — tests SQLite migrations and round-trip CRUD in `t.TempDir()`.
   - `borrow` — tests scanning, deduplication, conflict detection, and secret redaction against checked-in fixture directories (`borrow/testdata/home/`).
   - `watch` — tests URL and path fingerprinting and changed-region excerpts against `httptest.Server` and temp directories.
-  - `skills` — tests loading `skill.json`, mounting borrowed `SKILL.md` dirs, script execution envelopes, and `Learn` with a fake `Author`.
+  - `skills` — tests loading `skill.json`, mounting borrowed `SKILL.md` dirs, loading category `SKILL.md` procedures beside command skills, script execution envelopes, and `Learn` with a fake `Author`. `packages/core/skill` tests progressive disclosure, manage, and the first-start pin.
   - `keychain` — tests command construction and stderr scrubbing with a fake `Runner`.
   - `datapath` — tests `ORB_DATA_DIR` override and default macOS path.
 
@@ -83,7 +83,7 @@ Before calling Phase 1 ready on an Apple silicon Mac (using `make app` so TCC at
 
 QTA cases live in `qta/cases/<surface>/`. One file is one case. The first comment is the full flow: scene, goal, every step in order, and why it matters. Each flow step is one `qt.Step` with the same sentence. Assertions name the failure.
 
-Surfaces are Hearing, Models, Discovery, Journal, Daemon, Facade, Store, Speech, and Feed. A case is Hermetic or Live, never both. `make check` runs Ready Hermetic cases. Live cases run only with `ORB_IT=1`. Do not add the Gate tag until a person has accepted the case.
+Surfaces are Hearing, Models, Discovery, Journal, Daemon, Facade, Store, Speech, and Feed. A case is Hermetic or Live, never both. `make check` runs Ready Hermetic cases. Live cases run only with `ORB_IT=1`. Do not add the Gate tag until a person has accepted the case. Daemon includes the first-start harness skill: the prompt names `self-evolving`, and the skill document contains the learn-harnesses submodule.
 
 ```sh
 cd qta && go run ./cmd/qta test --tag Hearing --tag Hermetic

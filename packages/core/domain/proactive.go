@@ -125,6 +125,9 @@ const (
 	SkillCLI SkillKind = "cli"
 	// SkillBorrowed came from another agent's skills directory.
 	SkillBorrowed SkillKind = "borrowed"
+	// SkillDocument is a SKILL.md procedure Orb keeps and can revise.
+	// The self-evolving skill is one of these. It is not a command wrapper.
+	SkillDocument SkillKind = "document"
 )
 
 // SkillStatus is where a skill stands.

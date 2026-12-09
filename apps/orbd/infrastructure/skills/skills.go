@@ -1,6 +1,7 @@
 // Package skills loads, runs, and learns Orb's skills.
-// Definitions live in <data>/skills/<id>/skill.json. Borrowed SKILL.md
-// directories are mounted from <data>/borrowed.json and are not copied.
+// Command skills live in <data>/skills/<id>/skill.json. Procedural skills
+// live in <data>/skills/<category>/<name>/SKILL.md (ADR 020). Borrowed
+// SKILL.md directories are mounted from <data>/borrowed.json and are not copied.
 package skills
 
 import (
@@ -18,6 +19,7 @@ import (
 
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/core/skill"
 	"orb.local/orbd/infrastructure/datapath"
 )
 
@@ -72,7 +74,11 @@ func (s *Service) Load() ([]domain.Skill, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(native, borrowed...), nil
+	docs, err := loadDocuments(filepath.Join(root, "skills"))
+	if err != nil {
+		return nil, err
+	}
+	return append(append(native, borrowed...), docs...), nil
 }
 
 // Learn writes a skeleton and AUTHORING.md, calls Author, then checks the
@@ -289,7 +295,15 @@ func loadNative(dir string) ([]domain.Skill, error) {
 		if !e.IsDir() {
 			continue
 		}
-		def, err := readDef(filepath.Join(dir, e.Name(), "skill.json"))
+		// A category holds <name>/SKILL.md and has no skill.json. A command
+		// skill directory that lost its skill.json still fails the load.
+		jsonPath := filepath.Join(dir, e.Name(), "skill.json")
+		if _, err := os.Stat(jsonPath); err != nil {
+			if os.IsNotExist(err) && categoryDir(filepath.Join(dir, e.Name())) {
+				continue
+			}
+		}
+		def, err := readDef(jsonPath)
 		if err != nil {
 			return nil, err
 		}
@@ -297,6 +311,66 @@ func loadNative(dir string) ([]domain.Skill, error) {
 			def.ID = e.Name()
 		}
 		out = append(out, toDomain(def, filepath.Join(dir, e.Name())))
+	}
+	return out, nil
+}
+
+// categoryDir reports whether dir is a Hermes-style category: child
+// directories that each hold a SKILL.md, and no command skill.json.
+func categoryDir(dir string) bool {
+	kids, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	found := false
+	for _, kid := range kids {
+		if !kid.IsDir() {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, kid.Name(), "SKILL.md")); err == nil {
+			found = true
+		}
+	}
+	return found
+}
+
+// loadDocuments reads <category>/<name>/SKILL.md skills. The seed is written
+// by the first-start hook; a missing tree is an empty list.
+func loadDocuments(dir string) ([]domain.Skill, error) {
+	lib := skill.Library{Root: dir}
+	names, err := lib.List()
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Skill
+	for _, name := range names {
+		text, err := lib.View(name)
+		if err != nil {
+			return nil, err
+		}
+		fm, _ := splitFront(text)
+		desc := ""
+		if fm != nil {
+			desc = fm["description"]
+		}
+		path, err := lib.Dir(name)
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Stat(filepath.Join(path, "SKILL.md"))
+		created := time.Time{}
+		if err == nil {
+			created = info.ModTime()
+		}
+		out = append(out, domain.Skill{
+			ID:          domain.SkillID(name),
+			Name:        name,
+			Kind:        domain.SkillDocument,
+			Description: desc,
+			Status:      domain.SkillReady,
+			Path:        path,
+			CreatedAt:   created,
+		})
 	}
 	return out, nil
 }
