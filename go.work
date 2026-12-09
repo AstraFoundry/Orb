@@ -4,4 +4,5 @@ use (
 	./apps/desktop
 	./apps/orbd
 	./packages/core
+	./qta
 )

@@ -1,4 +1,5 @@
 .workspace/
+.artideck/
 .env
 .env.*
 !.env.example

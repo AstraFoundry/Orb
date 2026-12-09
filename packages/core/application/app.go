@@ -90,6 +90,11 @@ type App struct {
 	deferMu  sync.Mutex
 	deferred []speechItem
 
+	// speakingAsk is the permission Orb is saying aloud. A real barge-in
+	// answers it reject_once; a backchannel leaves it waiting.
+	askMu       sync.Mutex
+	speakingAsk *spokenAsk
+
 	fpMu         sync.Mutex
 	fingerprints map[domain.TriggerID]string
 	lastWatch    time.Time
@@ -113,25 +118,29 @@ const (
 )
 
 type job struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	kind     jobKind
-	text     string
-	typed    bool
-	speak    bool
-	spec     bool
-	gen      int64
-	userTurn domain.TurnID
-	orbTurn  domain.TurnID
-	trigger  domain.TriggerID
-	feed     domain.FeedID
-	excerpt  string
+	ctx        context.Context
+	cancel     context.CancelFunc
+	kind       jobKind
+	text       string
+	typed      bool
+	speak      bool
+	spec       bool
+	gen        int64
+	userTurn   domain.TurnID
+	orbTurn    domain.TurnID
+	trigger    domain.TriggerID
+	feed       domain.FeedID
+	excerpt    string
+	askSession domain.SessionID
+	askRequest string
 }
 
 type speechItem struct {
-	text string
-	turn domain.TurnID
-	feed domain.FeedID
+	text       string
+	turn       domain.TurnID
+	feed       domain.FeedID
+	askSession domain.SessionID
+	askRequest string
 }
 
 type voiceOp int
@@ -812,24 +821,30 @@ func parseHM(s string) (int, bool) {
 }
 
 func (a *App) offerSpeech(text string, feed domain.FeedID) {
-	text = strings.TrimSpace(text)
-	if text == "" || !a.maySpeakUnprompted() || !a.isListening() {
+	a.queueSpeech(speechItem{text: text, feed: feed})
+}
+
+func (a *App) queueSpeech(item speechItem) {
+	item.text = strings.TrimSpace(item.text)
+	if item.text == "" || !a.maySpeakUnprompted() || !a.isListening() {
 		return
 	}
 	if a.voiceIdle() {
-		a.enqueueSpeak(text, "", feed)
+		a.enqueueSpeak(item)
 		return
 	}
-	a.pushDeferred(speechItem{text: text, feed: feed})
+	a.pushDeferred(item)
 }
 
-func (a *App) enqueueSpeak(text string, turn domain.TurnID, feed domain.FeedID) {
+func (a *App) enqueueSpeak(item speechItem) {
 	ctx, cancel := context.WithCancel(a.ctx())
 	a.enqueue(job{
 		ctx: ctx, cancel: cancel, kind: jobSpeak,
-		text: text, feed: feed, speak: true,
-		gen:     a.voiceGen.Load(),
-		orbTurn: turn,
+		text: item.text, feed: item.feed, speak: true,
+		gen:        a.voiceGen.Load(),
+		orbTurn:    item.turn,
+		askSession: item.askSession,
+		askRequest: item.askRequest,
 	})
 }
 
@@ -854,7 +869,7 @@ func (a *App) pumpDeferred() {
 	item := a.deferred[0]
 	a.deferred = a.deferred[1:]
 	a.deferMu.Unlock()
-	a.enqueueSpeak(item.text, item.turn, item.feed)
+	a.enqueueSpeak(item)
 }
 
 func sortSessions(s []domain.Session) {

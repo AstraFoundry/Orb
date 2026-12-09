@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"orb.local/core/application"
 	"orb.local/core/llm"
@@ -192,6 +193,28 @@ func (s *session) abort() {
 	}
 }
 
+func (s *session) activeID() (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == nil {
+		return "", false
+	}
+	return s.active.id, true
+}
+
+// interruptHeld cancels one live reply. A newer turn is left alone so a
+// committed barge and the conversation runtime do not abort twice.
+func (s *session) interruptHeld(id string) {
+	if id == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active != nil && s.active.id == id {
+		s.abort()
+	}
+}
+
 func (s *session) DiscardInput() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -219,7 +242,25 @@ func (s *session) DiscardInput() error {
 
 func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 	defer ear.Close()
-	var speaking bool
+	// Same policy the conversation runtime uses. Onset only opens a hold:
+	// the runtime ducks, and this session must not abort first. A backchannel
+	// or a short empty blip carries the live reply. A real SpeechFinal,
+	// including one that outlasts the window, cancels that reply. The
+	// provider still reports InterruptionPlaysOut, so the runtime flushes
+	// playback without calling Interrupt again.
+	policy := realtime.DefaultArbitrationPolicy()
+	var (
+		speaking    bool
+		holding     bool
+		backchannel bool
+		heldID      string
+		holdStart   time.Time
+	)
+	clearHold := func() {
+		holding = false
+		backchannel = false
+		heldID = ""
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -235,27 +276,77 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 			switch ev.Kind {
 			case application.SpeechStarted:
 				speaking = true
-				_ = s.Interrupt()
+				if id, live := s.activeID(); live {
+					holding = true
+					backchannel = false
+					heldID = id
+					holdStart = time.Now()
+				}
 				s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, At: ev.At})
 			case application.SpeechPartial:
+				if holding && realtime.IsBackchannel(ev.Text) {
+					backchannel = true
+				} else if holding && strings.TrimSpace(ev.Text) != "" {
+					backchannel = false
+				}
 				s.emit(ctx, realtime.Event{Kind: realtime.TranscriptPartial, Text: ev.Text, At: ev.At})
 			case application.SpeechAbandoned:
 				if speaking {
+					elapsed := time.Since(holdStart)
+					if holding && !carryBarge(backchannel, "", elapsed, policy.Window()) {
+						s.interruptHeld(heldID)
+					}
 					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, Abandoned: true, At: ev.At})
 				}
 				speaking = false
+				clearHold()
 			case application.SpeechFinal:
+				elapsed := time.Since(holdStart)
+				if s.carryFinal(holding, backchannel, ev.Text, elapsed, policy.Window()) {
+					speaking = false
+					clearHold()
+					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, At: ev.At})
+					s.emit(ctx, realtime.Event{Kind: realtime.TranscriptFinal, Text: ev.Text, At: ev.At})
+					break
+				}
 				if !speaking {
-					_ = s.Interrupt()
 					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, At: ev.At})
+				} else if holding && (elapsed >= policy.Window() || strings.TrimSpace(ev.Text) != "") {
+					s.interruptHeld(heldID)
 				}
 				speaking = false
+				clearHold()
 				s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, At: ev.At})
 				s.emit(ctx, realtime.Event{Kind: realtime.TranscriptFinal, Text: ev.Text, At: ev.At})
 				_, _ = s.start(ctx, ev.Text, false)
 			}
 		}
 	}
+}
+
+// carryBarge reports whether onset speech should leave the live reply playing.
+// Empty audio shorter than the arbitration window is a blip. A backchannel
+// is carried even when it outlasts that window.
+func carryBarge(backchannel bool, text string, elapsed, window time.Duration) bool {
+	if backchannel || realtime.IsBackchannel(text) {
+		return true
+	}
+	return strings.TrimSpace(text) == "" && elapsed < window
+}
+
+// carryFinal reports whether this final transcript must not cancel playback
+// or start a model turn. A backchannel while a reply is live is carried.
+// An empty final inside the window is the same blip as SpeechAbandoned.
+// Idle speech with no live reply is not a carry: it is a normal user turn.
+func (s *session) carryFinal(holding, backchannel bool, text string, elapsed, window time.Duration) bool {
+	if realtime.IsBackchannel(text) || (backchannel && strings.TrimSpace(text) == "") {
+		if holding {
+			return true
+		}
+		_, live := s.activeID()
+		return live
+	}
+	return holding && strings.TrimSpace(text) == "" && elapsed < window
 }
 
 func (s *session) emit(ctx context.Context, ev realtime.Event) {

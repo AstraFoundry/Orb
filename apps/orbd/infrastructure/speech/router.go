@@ -2,6 +2,7 @@ package speech
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -10,6 +11,14 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 )
+
+// localSpeaker is the on-device fallback used when the selected engine cannot
+// speak. *Speaker implements it.
+type localSpeaker interface {
+	Speak(ctx context.Context, text string, lang application.Language, voice string) (<-chan []float32, error)
+	SpeakSystem(ctx context.Context, text string, lang application.Language) (<-chan []float32, error)
+	Close()
+}
 
 // Target describes the currently active TTS route resolved from settings and
 // configured sources.
@@ -28,7 +37,7 @@ type Target struct {
 type Router struct {
 	Resolve func(ctx context.Context) Target
 	Local   *QwenLocal
-	Kokoro  *Speaker
+	Kokoro  localSpeaker
 	Client  *http.Client
 	Log     *slog.Logger
 
@@ -61,6 +70,9 @@ func (r *Router) Speak(ctx context.Context, text string, lang application.Langua
 		if err == nil {
 			return ch, nil
 		}
+		if !providerFailure(err) {
+			return nil, err
+		}
 		if r.Log != nil {
 			r.Log.Warn("DeepSeek TTS unavailable, falling back to local speech", "err", err)
 		}
@@ -70,6 +82,9 @@ func (r *Router) Speak(ctx context.Context, text string, lang application.Langua
 		}.Speak(ctx, text, lang, voice)
 		if err == nil {
 			return ch, nil
+		}
+		if !providerFailure(err) {
+			return nil, err
 		}
 		if r.Log != nil {
 			r.Log.Warn("DashScope TTS unavailable, falling back to local speech", "err", err)
@@ -81,6 +96,9 @@ func (r *Router) Speak(ctx context.Context, text string, lang application.Langua
 		if err == nil {
 			return ch, nil
 		}
+		if !providerFailure(err) {
+			return nil, err
+		}
 		if r.Log != nil {
 			r.Log.Warn("cloud TTS unavailable, falling back to local speech", "provider", target.Provider, "err", err)
 		}
@@ -89,6 +107,9 @@ func (r *Router) Speak(ctx context.Context, text string, lang application.Langua
 			ch, err := r.Local.SpeakFile(ctx, target.ModelFile, text, lang, voice)
 			if err == nil {
 				return ch, nil
+			}
+			if !providerFailure(err) {
+				return nil, err
 			}
 			if r.Log != nil {
 				r.Log.Warn("Qwen3-TTS worker unavailable, falling back", "err", err)
@@ -103,6 +124,12 @@ func (r *Router) Speak(ctx context.Context, text string, lang application.Langua
 		return r.Kokoro.Speak(ctx, text, lang, voice)
 	}
 	return New().Speak(ctx, text, lang, voice)
+}
+
+// providerFailure reports an engine error that may fall back to Kokoro.
+// Cancellation is the caller stopping playback, not a broken provider.
+func providerFailure(err error) bool {
+	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 }
 
 func (r *Router) Close() {

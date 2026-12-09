@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"orb.local/orbd/infrastructure/daemonlock"
 )
 
 const label = "si.astrafoundry.orbd"
@@ -43,7 +45,7 @@ func launchAgent(ctx context.Context, dir, operation string) error {
 	}
 	// A manually started instance has the same lock but is not supervised
 	// by launchd. Avoid bootstrapping a second process that would keep exiting.
-	lock, err := lockDaemon(dir)
+	lock, err := daemonlock.Lock(dir)
 	if err != nil {
 		return fmt.Errorf("the daemon data directory must be idle for installation: %w", err)
 	}

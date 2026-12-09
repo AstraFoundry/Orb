@@ -48,7 +48,7 @@ Use [docs/README.md](docs/README.md) for the full index.
 | Native UI (`apps/desktop/ui`) | [Frontend FSD](docs/frontend/README.md), [Design system](docs/frontend/design-system.md), [UI patterns](docs/frontend/ui-patterns.md) |
 | Core or infrastructure (`packages/core`, `apps/desktop/infrastructure`) | [Backend DDD](docs/backend/README.md), [Backend plan](docs/backend/orb-backend-plan.md) |
 | Build, local setup, or packaging | [Operations](docs/operations/README.md), [Local development](docs/operations/local-dev.md), [Deployment](docs/operations/deployment.md) |
-| Verification and tests | [Quality](docs/quality/README.md), [Testing](docs/quality/testing.md) |
+| Verification and tests | [Quality](docs/quality/README.md), [Testing](docs/quality/testing.md), [QTA skill](.cursor/skills/orb-qta/SKILL.md) |
 | Why a technology or boundary was chosen | [ADRs](docs/decisions/README.md) and `docs/research/` |
 
 ---
@@ -90,14 +90,16 @@ See [docs/backend/README.md](docs/backend/README.md).
 
 ## Verification commands
 
-Run `gofmt` and check both Go modules before finishing any code change:
+Run `gofmt` and check every Go module before finishing any code change:
 
 ```sh
 cd packages/core && go vet ./... && go test ./...
+cd apps/orbd && go vet ./... && go test ./...
 cd apps/desktop && go vet ./... && go test ./...
+cd qta && go vet -tags orbqta ./... && go test -tags orbqta ./...
 ```
 
-Or run both with the Makefile target:
+Or run them with the Makefile target:
 
 ```sh
 make check

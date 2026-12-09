@@ -20,6 +20,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/core/protocol"
+	"orb.local/orbd/infrastructure/daemonlock"
 	"orb.local/orbd/infrastructure/datapath"
 	"orb.local/orbd/internal/runtime"
 	"orb.local/orbd/internal/server"
@@ -62,7 +63,7 @@ func run(args []string) error {
 }
 
 func serve(ctx context.Context, dir string) error {
-	lock, err := lockDaemon(dir)
+	lock, err := daemonlock.Lock(dir)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		slog.Info("Orb daemon is already running")
 		return nil
@@ -114,21 +115,6 @@ func serve(ctx context.Context, dir string) error {
 		return fmt.Errorf("serve Orb protocol: %w", err)
 	}
 	return nil
-}
-
-func lockDaemon(dir string) (*os.File, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create data directory: %w", err)
-	}
-	file, err := os.OpenFile(filepath.Join(dir, "orbd.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("open daemon lock: %w", err)
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = file.Close()
-		return nil, fmt.Errorf("lock daemon: %w", err)
-	}
-	return file, nil
 }
 
 type notifier struct{ host *server.Server }
