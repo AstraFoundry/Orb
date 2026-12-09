@@ -121,3 +121,16 @@ Separate from the Mac acceptance checklist, run a manual usability pass with a n
 - **Linux note:** Environments without a microphone substitute typed input for speech.
 - **Success criteria:** The app produces a visible result for the task and lists the corresponding goal on the Goals page.
 - **Outside references:** Task framing and usability scoring draw on OSWorld and Brooke's System Usability Scale as conceptual references; do not copy their hidden labels or benchmark tasks into this repository.
+
+### Interference while another app is in front
+
+Product rules (from [`../project/product.md`](../project/product.md)): barge-in stops speech and does not cancel a background coding session; in Balanced (`balanced`), Orb speaks an urgent item when the user is idle and not talking, confirms once when work starts, and stays quiet while a mounted agent works; Quiet (`quiet`) mode never speaks unprompted.
+
+The checks below are manual observations, not automated tests:
+
+1. **Keystrokes stay in the front app:** Type in another foreground app. **Pass:** keystrokes stay in that app and are not taken as a prompt to Orb.
+2. **No focus stealing on Feed items:** With a Feed item that needs the user, focus another app. **Pass:** Orb does not raise its window or cover the foreground app with a dialog.
+3. **Ordinary shortcuts stay local:** Use ordinary shortcuts in the foreground app (such as select-all and regular typing), and note any shortcut the OS already owns. **Pass:** none of those shortcuts open a goal in Orb, and any OS-owned shortcut collision is recorded.
+4. **Background work stays isolated:** Switch away from Orb while it shows work in progress. **Pass:** the in-progress work is not cancelled, and Orb does not write into the foreground app.
+5. **Clicks while speaking are not barge-in:** Click inside another app while Orb is speaking. **Pass:** the click does not trigger barge-in and does not insert spoken text into that app.
+6. **No duplicate text entry:** Type text into the foreground app, then inspect Orb. **Pass:** none of the text typed in the other app also lands in Orb's composer or a Feed reply field.
