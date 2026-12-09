@@ -273,7 +273,8 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 			return nil
 		},
 	}
-	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice, TextOnly: !audio}
+	// The skill pin is applied once, when the session opens (ADR 020).
+	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice, TextOnly: !audio, Instructions: e.skillSessionPrompt()}
 	var endpointFn func(string) string
 	if e.speechReg != nil {
 		endpointFn = e.speechReg.RealtimeEndpoint
@@ -349,6 +350,14 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 			e.pages.apply = e.SetPage
 		}
 		for name, handler := range e.pages.handlers(host) {
+			tools[name] = handler
+		}
+	}
+	if root := e.skillRoot(); root != "" {
+		if tools == nil {
+			tools = map[string]realtime.ToolHandler{}
+		}
+		for name, handler := range skillTools(root) {
 			tools[name] = handler
 		}
 	}

@@ -21,6 +21,7 @@ import (
 	"orb.local/core/perception"
 	"orb.local/core/proactive"
 	branchjournal "orb.local/core/session/journal"
+	"orb.local/core/skill"
 	"orb.local/core/task"
 	"orb.local/orbd/infrastructure/asr"
 	"orb.local/orbd/infrastructure/borrow"
@@ -67,6 +68,8 @@ type engine struct {
 	feedWake     chan struct{}
 	inheritMu    sync.Mutex
 	inheriting   bool
+	dataDir      string
+	skillPrompt  string
 	audio        application.AudioDuplex
 	ear          *hearing.Ear
 	speechReg    *speechregistry.Service
@@ -141,6 +144,11 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	ear.ResolveLocalStore = speechReg.ResolveLocalASR
 	ear.ResolveCloud = speechReg.ResolveCloudASR
 	ear.Log = log
+	if dir != "" {
+		if err := skill.Ensure(filepath.Join(dir, "skills")); err != nil {
+			return nil, err
+		}
+	}
 	base, scanner, stopLegacy, err := openLegacy(ctx, dir, log, notify, st.Legacy(), keys, recognizer, ear, modelsSvc, voices, speechReg)
 	if err != nil {
 		return nil, err
@@ -338,7 +346,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		Orb: base, ctx: ctx, log: log, store: st, tasks: manager, catalog: catalog, sessions: sessions, keys: keys, models: slot, slot: slot,
 		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, goals: goalBook, branches: branches,
 		decisions: dec, scanner: scanner,
-		offers: offers, settler: settler, feedWake: make(chan struct{}, 1), audio: audio, ear: ear,
+		offers: offers, settler: settler, feedWake: make(chan struct{}, 1), dataDir: dir, audio: audio, ear: ear,
 		speechReg: speechReg, ttsRouter: ttsRouter,
 		voice: domain.Voice{Phase: domain.VoiceOff}, listeners: make(map[uint64]func()),
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
