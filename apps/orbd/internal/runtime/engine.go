@@ -280,7 +280,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	lookout, err := proactive.NewLookout(proactive.LookoutConfig{
 		Source: proactiveDisk.DaemonLookoutSource{
 			Tasks:           manager,
-			TimelineReader:  st,
+			TimelineReader:  lookoutTimeline{app: st, branches: branches},
 			ProactiveReader: scheduler,
 			Surfaces:        surfaceStore,
 		},
@@ -570,6 +570,25 @@ func (e *engine) Timeline(id domain.SessionID) []domain.Entry {
 		return e.branches.Timeline(id)
 	}
 	return nil
+}
+
+// lookoutTimeline is Timeline for the Lookout: a goal's branches run as
+// branch sessions, whose entries only the branch journal holds.
+type lookoutTimeline struct {
+	app interface {
+		Timeline(domain.SessionID) ([]domain.Entry, error)
+	}
+	branches interface {
+		Timeline(domain.SessionID) []domain.Entry
+	}
+}
+
+func (t lookoutTimeline) Timeline(id domain.SessionID) ([]domain.Entry, error) {
+	entries, err := t.app.Timeline(id)
+	if err != nil || len(entries) > 0 || t.branches == nil {
+		return entries, err
+	}
+	return t.branches.Timeline(id), nil
 }
 
 func (e *engine) Levels() application.Levels { return e.audio.Levels() }
