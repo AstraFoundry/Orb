@@ -309,7 +309,11 @@ func (a *App) onPermission(ev AgentEvent) {
 	a.postNeedsYou(sess, req)
 	a.fireSessionTriggers("waiting", sess.AgentID, sess)
 	if a.Snapshot().Settings.Proactivity != Quiet {
-		a.offerSpeech(permissionLine(a.Snapshot().Settings.Language, a.agentName(sess.AgentID), req.Title), "")
+		a.queueSpeech(speechItem{
+			text:       permissionLine(a.Snapshot().Settings.Language, a.agentName(sess.AgentID), req.Title),
+			askSession: sess.ID,
+			askRequest: req.ID,
+		})
 	}
 }
 
@@ -703,6 +707,59 @@ func (a *App) markLive(id domain.SessionID, on bool) {
 		return
 	}
 	delete(a.live, id)
+}
+
+// spokenAsk is the permission request Orb is currently saying.
+type spokenAsk struct {
+	session domain.SessionID
+	request string
+}
+
+func (a *App) armSpeakingAsk(session domain.SessionID, request string) {
+	a.askMu.Lock()
+	a.speakingAsk = &spokenAsk{session: session, request: request}
+	a.askMu.Unlock()
+}
+
+func (a *App) clearSpeakingAsk(session domain.SessionID, request string) {
+	a.askMu.Lock()
+	if a.speakingAsk != nil && a.speakingAsk.session == session && a.speakingAsk.request == request {
+		a.speakingAsk = nil
+	}
+	a.askMu.Unlock()
+}
+
+// rejectBargePermission answers the permission Orb is speaking with reject_once.
+// A backchannel does not call it. allow_always and reject_always are never selected.
+// Without a reject_once option the request stays pending.
+func (a *App) rejectBargePermission() {
+	a.askMu.Lock()
+	ask := a.speakingAsk
+	a.speakingAsk = nil
+	a.askMu.Unlock()
+	if ask == nil {
+		return
+	}
+	sess, ok := a.session(ask.session)
+	if !ok || sess.Pending == nil || sess.Pending.ID != ask.request {
+		return
+	}
+	opt, ok := rejectOnceOption(sess.Pending.Options)
+	if !ok {
+		return
+	}
+	if err := a.Answer(ask.session, ask.request, opt.ID); err != nil {
+		a.warn("barge-in permission", "err", err, "session", ask.session)
+	}
+}
+
+func rejectOnceOption(opts []domain.PermissionOption) (domain.PermissionOption, bool) {
+	for _, o := range opts {
+		if o.Kind == domain.RejectOnce {
+			return o, true
+		}
+	}
+	return domain.PermissionOption{}, false
 }
 
 func optionForChoice(opts []domain.PermissionOption, choice string) (domain.PermissionOption, bool) {

@@ -76,6 +76,7 @@ func (a *App) stopListen() {
 }
 
 func (a *App) Interrupt() {
+	a.rejectBargePermission()
 	if a.deps.Audio != nil {
 		a.deps.Audio.Flush()
 	}
@@ -294,6 +295,7 @@ func (vl *voiceLoop) onFinal(ev HearingEvent) {
 			vl.disarmBarge()
 			return
 		}
+		vl.a.rejectBargePermission()
 		keep := vl.mode == vSpeculative && !vl.a.wasHeard(vl.orbTurn)
 		prev := vl.userText
 		vl.stopTurn(keep)
@@ -355,6 +357,7 @@ func (vl *voiceLoop) onPreemptTimer(id int) {
 }
 
 func (vl *voiceLoop) commitBarge() {
+	vl.a.rejectBargePermission()
 	keep := vl.mode == vSpeculative && !vl.a.wasHeard(vl.orbTurn)
 	vl.stopTurn(keep)
 	vl.contUser = keep
