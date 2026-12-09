@@ -8,6 +8,7 @@ package theme
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
@@ -97,6 +98,15 @@ type Tokens struct {
 	FlatFace  ui.Color
 	FlatHover ui.Color
 
+	// The raised texture, for the one card in a set that waits on the user
+	// (Sunbeam's Card emphasis focus): a face gradient, a translucent edge,
+	// a highlight inside the top edge, on shadow level 3.
+	RaisedFrom      ui.Color
+	RaisedTo        ui.Color
+	RaisedEdge      ui.Color
+	RaisedHighlight ui.Color
+	Shadow3         []sunbeam.Shadow
+
 	// Orb figure colors: a ceramic ball, paper asleep and yellow awake, as
 	// the app icon draws it. Sunbeam has no amber or cream; they are the
 	// figure's own, used nowhere else.
@@ -122,35 +132,40 @@ func For(dark bool) Tokens {
 		p = sunbeam.Dark()
 	}
 	t := Tokens{
-		Dark:        dark,
-		Canvas:      p.Background,
-		Sidebar:     p.Background.Mix(p.Foreground, 0.025),
-		Card:        p.Card,
-		Border:      p.Border,
-		Hairline:    p.Border.Mix(p.Card, 0.5),
-		Text:        p.Foreground,
-		Muted:       p.MutedForeground,
-		Faint:       p.Faint,
-		Subtle:      p.Muted,
-		Accent:      p.Primary,
-		AccentText:  p.PrimaryForeground,
-		AccentSoft:  p.Accent,
-		AccentInk:   p.AccentForeground,
-		Success:     p.Success,
-		Danger:      p.Danger,
-		Warning:     warningLight,
-		Info:        p.Info,
-		Scrim:       p.Scrim,
-		FlatFace:    p.FlatFace,
-		FlatHover:   p.FlatFaceHover,
-		OrbPaper:    sunbeam.Ink50,
-		OrbPaperMid: ui.RGB(228, 216, 199),
-		OrbShade:    ui.RGB(150, 139, 127),
-		OrbLit:      sunbeam.Yellow500,
-		OrbAmber:    ui.RGB(242, 150, 0),
-		OrbDeep:     ui.RGB(150, 70, 0),
-		OrbCream:    ui.RGB(255, 238, 204),
-		MoonPaper:   ui.RGB(255, 255, 255),
+		Dark:            dark,
+		Canvas:          p.Background,
+		Sidebar:         p.Background.Mix(p.Foreground, 0.025),
+		Card:            p.Card,
+		Border:          p.Border,
+		Hairline:        p.Border.Mix(p.Card, 0.5),
+		Text:            p.Foreground,
+		Muted:           p.MutedForeground,
+		Faint:           p.Faint,
+		Subtle:          p.Muted,
+		Accent:          p.Primary,
+		AccentText:      p.PrimaryForeground,
+		AccentSoft:      p.Accent,
+		AccentInk:       p.AccentForeground,
+		Success:         p.Success,
+		Danger:          p.Danger,
+		Warning:         warningLight,
+		Info:            p.Info,
+		Scrim:           p.Scrim,
+		FlatFace:        p.FlatFace,
+		FlatHover:       p.FlatFaceHover,
+		RaisedFrom:      p.RaisedFaceFrom,
+		RaisedTo:        p.RaisedFaceTo,
+		RaisedEdge:      p.RaisedEdge,
+		RaisedHighlight: p.RaisedHighlight,
+		Shadow3:         p.Shadow3,
+		OrbPaper:        sunbeam.Ink50,
+		OrbPaperMid:     ui.RGB(228, 216, 199),
+		OrbShade:        ui.RGB(150, 139, 127),
+		OrbLit:          sunbeam.Yellow500,
+		OrbAmber:        ui.RGB(242, 150, 0),
+		OrbDeep:         ui.RGB(150, 70, 0),
+		OrbCream:        ui.RGB(255, 238, 204),
+		MoonPaper:       ui.RGB(255, 255, 255),
 	}
 	if dark {
 		t.Warning = warningDark
@@ -169,8 +184,19 @@ func For(dark bool) Tokens {
 // tokens as the native views.
 func (t Tokens) CSS() map[string]string {
 	hex := func(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A) }
+	var shadow []string
+	for _, s := range t.Shadow3 {
+		inset := ""
+		if s.Inset {
+			inset = "inset "
+		}
+		shadow = append(shadow, fmt.Sprintf("%s%gpx %gpx %gpx %gpx %s", inset, s.X, s.Y, s.Blur, s.Spread, hex(s.Color)))
+	}
 	return map[string]string{
-		"--canvas": hex(t.Canvas), "--sidebar": hex(t.Sidebar), "--card": hex(t.Card),
+		"--raised-face-from": hex(t.RaisedFrom), "--raised-face-to": hex(t.RaisedTo),
+		"--raised-edge": hex(t.RaisedEdge), "--raised-highlight": hex(t.RaisedHighlight),
+		"--shadow-3": strings.Join(shadow, ", "),
+		"--canvas":   hex(t.Canvas), "--sidebar": hex(t.Sidebar), "--card": hex(t.Card),
 		"--border": hex(t.Border), "--hairline": hex(t.Hairline),
 		"--text": hex(t.Text), "--muted": hex(t.Muted), "--faint": hex(t.Faint), "--subtle": hex(t.Subtle),
 		"--accent": hex(t.Accent), "--accent-text": hex(t.AccentText), "--accent-soft": hex(t.AccentSoft), "--accent-ink": hex(t.AccentInk),

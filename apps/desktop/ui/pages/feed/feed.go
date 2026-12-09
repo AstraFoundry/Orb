@@ -206,30 +206,32 @@ func filterChip(c *ui.Context, t theme.Tokens, label string, on bool, onClick fu
 	})
 }
 
-// listRow is a row of the master list: the rank bar, then the content.
-func listRow(c *ui.Context, t theme.Tokens, selected bool, rank ui.Color, onClick func(), body func(hovered bool)) {
-	e := ui.ButtonBase(c).FillWidth().Padding(11, 14, 11, 0).Gap(11).AlignItems(ui.Stretch).Cursor(ui.CursorPointer).OnClick(onClick)
+// listRow is a row of the master list, which is flat chrome: a row that
+// waits on the user rests on the flat face, the others have none, and its
+// status shows only as a dot. No row carries an edge bar or a status wash.
+func listRow(c *ui.Context, t theme.Tokens, selected, lit bool, onClick func(), body func(hovered bool)) {
+	e := ui.ButtonBase(c).FillWidth().Padding(11, 14, 11, 14).AlignItems(ui.Stretch).Cursor(ui.CursorPointer).OnClick(onClick)
 	switch {
 	case selected:
 		e.Background(t.Canvas)
 	case e.Hovered():
+		e.Background(t.FlatHover)
+	case lit:
 		e.Background(t.FlatFace)
 	}
 	hovered := e.Hovered()
 	e.Children(func() {
-		ui.Box(c).Width(3).Radius(1.5).Background(rank).Margin(2, 0, 2, 0)
 		ui.Column(c).Grow(1).Gap(4).Children(func() { body(hovered) })
 	})
 }
 
 func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, p runtime.SurfaceSummary, st *State) {
 	d, _ := store.Detail(p.SurfaceTarget)
-	_, rank := post.Rank(t, p.Rank)
 	selected := st.Selected == p.SurfaceTarget
 	muted := d.Delivery != nil && d.Delivery.Muted
 	pinned := d.Delivery != nil && d.Delivery.Pinned
 	ink := pick(muted, t.Faint, t.Text)
-	listRow(c, t, selected, rank, func() { st.Selected = p.SurfaceTarget }, func(hovered bool) {
+	listRow(c, t, selected, p.Rank == domain.FeedBlocking, func() { st.Selected = p.SurfaceTarget }, func(hovered bool) {
 		kind, icon := post.Kind(p.PostKind)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
 			ui.Icon(c, icon).Size(12, 12).TextColor(t.Muted)
@@ -283,9 +285,9 @@ func draftMark(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, targe
 // now, and how far it has come.
 func goalRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSummary, st *State) {
 	target := runtime.GoalTarget(g.ID)
-	statusKey, statusColor := goal.Status(t, g.Status)
+	statusKey, _ := goal.Status(t, g.Status)
 	selected := st.Selected == target
-	listRow(c, t, selected, statusColor, func() { st.Selected = target }, func(bool) {
+	listRow(c, t, selected, g.Status == domain.GoalNeedsYou, func() { st.Selected = target }, func(bool) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
 			goal.Mark(c, t, g)
 			ui.Text(c, cat.Text(statusKey)).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()

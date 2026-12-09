@@ -12,7 +12,7 @@ import (
 	"orb.local/desktop/ui/shared/typography"
 )
 
-//go:embed index.html style.css icons.js i18n.js render.js app.js
+//go:embed index.html style.css icons.js i18n.js render.js flow.js app.js
 var Assets embed.FS
 
 // Frontend is the shell's files with Orb's bundled fonts under fonts/.

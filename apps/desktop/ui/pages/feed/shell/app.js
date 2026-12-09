@@ -26,6 +26,10 @@ const S = {
   // it was written. replyBy is the thread each post or goal was answering.
   drafts: {},
   replyBy: {},
+  // agent is the branch agent whose session the stage shows instead of its
+  // goal ({goalId, taskId, sessionId, pinned}), session that session.
+  agent: null,
+  session: null,
 };
 
 const FILTERS = ["all", "blocking", "deliverables", "watch", "ideas"];
@@ -141,6 +145,7 @@ async function loadContext() {
 async function loadFeed() {
   S.feed = await call("Feed");
   renderMaster();
+  if (S.agent) renderAgent();
   const list = visible();
   if (!S.sel || !find(S.sel)) {
     if (S.sel && S.detail && same(S.sel, S.detail)) return loadDetail();
@@ -237,6 +242,8 @@ function answer(thread) {
 function select(row, scroll = true) {
   const t = { kind: row.kind, id: row.id };
   if (!same(S.sel, t)) {
+    S.agent = null;
+    S.session = null;
     // Come back to the thread this post or goal was answering, if a draft
     // waits there.
     const thread = S.replyBy[targetKey(t)] || "";
@@ -260,6 +267,7 @@ function focusTarget(t) {
   const switched = mode !== S.mode;
   S.mode = mode;
   if (t.id) {
+    if (S.agent && S.agent.goalId !== t.id) { S.agent = null; S.session = null; }
     S.filter = "all";
     S.sel = { kind: t.kind, id: t.id };
   } else if (switched) {
@@ -299,7 +307,7 @@ function rowShell(r, kids) {
     class: "row" + (r.muted ? " muted" : ""), role: "option", tabindex: "-1",
     "data-key": r.kind + ":" + r.id, "data-rank": r.rank || null, "data-status": r.kind === "goal" ? r.status : null,
     "aria-selected": same(r, S.sel), onclick: () => select(r, false),
-  }, h("span", { class: "bar" }), h("div", null, kids));
+  }, kids);
 }
 
 const KIND_ICON = { deliverable: "package", brief: "file-text", watch: "eye", idea: "lightbulb" };
@@ -360,6 +368,7 @@ function env() {
 }
 
 function renderStage(keepScroll) {
+  if (S.agent && S.detail?.kind === "goal" && S.detail.id === S.agent.goalId) return renderAgent();
   const stage = $("stage");
   const prev = stage.querySelector(".stage-scroll");
   const top = keepScroll && prev ? prev.scrollTop : 0;
@@ -375,7 +384,7 @@ function renderStage(keepScroll) {
   doc.append(h("h1", { class: "headline", text: d.headline || row.headline || "" }));
   doc.append(meta(d, row));
   if (!d.derived) new Doc(d, env()).blocks(d.document?.blocks, doc);
-  if (d.kind === "goal") doc.append(branches(row));
+  if (d.kind === "goal") doc.append(workflow(row));
   if (row.requests?.length) doc.append(requests(row.requests));
   const sheet = h("div", { class: "sheet" }, doc);
   if (!d.derived) sheet.append(comments(d));
@@ -420,26 +429,6 @@ function header(d, row) {
 function meta(d, row) {
   return h("div", { class: "meta" },
     h("span", { class: "time", tip: stamp(d.updatedAt || row.updatedAt), text: since(d.updatedAt || row.updatedAt) }));
-}
-
-// branches lists a goal's branch tasks as Orb split them: what each is doing
-// or came to, its own branches indented under it.
-function branches(row) {
-  const list = row.tasks || [];
-  const box = h("div", { class: "branches" }, h("h4", null, T("branches"), row.progress ? h("span", { class: "n", text: row.progress }) : null));
-  if (!list.length) {
-    box.append(h("div", { class: "planning" }, h("i", { class: "status running" }), h("span", { text: T("planning") })));
-    return box;
-  }
-  box.append(h("div", { class: "branch-list" }, list.map((t) => {
-    // Go words the line: why a queued branch waits, else its outcome or activity.
-    const line = t.line ?? ((t.status === "done" || t.status === "failed" || t.status === "cancelled") && t.outcome ? t.outcome : t.activity);
-    return h("div", { class: "branch " + t.status, style: { "--depth": String(Math.min(t.depth || 0, 3)) } },
-      h("i", { class: "status " + t.status }),
-      h("span", null, h("div", { class: "t", text: t.title }), line ? h("div", { class: "a", text: line }) : null),
-      h("span", { class: "s" }, h("span", { text: T("task." + t.status) }), t.attempt ? h("span", { class: "try", text: t.attempt }) : null));
-  })));
-  return box;
 }
 
 // requests are what the user asked that Orb folded into the goal.
@@ -721,6 +710,7 @@ function onSelection() {
 
 function onListKey(e) {
   if (e.target.closest("input, textarea")) return;
+  if (e.key === "Escape" && S.agent) { e.preventDefault(); closeAgent(); return; }
   const list = visible();
   if (!list.length) return;
   const i = list.findIndex((r) => same(r, S.sel));
@@ -764,6 +754,10 @@ async function boot() {
     contextTimer = setTimeout(() => loadContext().then(loadFeed).catch(() => {}), 300);
   });
   window.mygo.on("feed:focus", focusTarget);
+  // An open session page follows its agent as it works.
+  window.mygo.on("session:update", (ids) => {
+    if (S.agent && (ids || []).includes(S.agent.sessionId)) loadSession();
+  });
   // Orb sets the filter as the user's chip does.
   window.mygo.on("feed:filter", (f) => {
     if (!FILTERS.includes(f)) return;

@@ -70,9 +70,9 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 		e.tasks = &runtime.GoalTasksState{
 			Tasks: []domain.GoalTask{
 				{ID: "t-repro", GoalID: g, Title: pick("Reproduce the failure", "复现失败"), Status: domain.GoalTaskDone,
-					Outcome:   pick("Fails 11 of 200 runs locally with -count=200.", "本地用 -count=200 跑 200 次，失败 11 次。"),
-					CreatedAt: ago(6 * time.Minute), UpdatedAt: ago(5 * time.Minute)},
-				{ID: "t-fix", GoalID: g, Title: pick("Guard the double close in the retry loop", "修复重试循环里的重复关闭"), Status: domain.GoalTaskNeedsYou,
+					Outcome: pick("Fails 11 of 200 runs locally with -count=200.", "本地用 -count=200 跑 200 次，失败 11 次。"),
+					AgentID: "codex", SessionID: "s-codex", CreatedAt: ago(6 * time.Minute), UpdatedAt: ago(5 * time.Minute)},
+				{ID: "t-fix", GoalID: g, DependsOn: []domain.GoalTaskID{"t-repro"}, Title: pick("Guard the double close in the retry loop", "修复重试循环里的重复关闭"), Status: domain.GoalTaskNeedsYou,
 					Activity: pick("Wants to run the upload tests", "想运行上传测试"),
 					AgentID:  "codex", SessionID: "s-codex", Branch: "orb/upload-race-a1b2", Attempt: 2,
 					CreatedAt: ago(5 * time.Minute), UpdatedAt: ago(40 * time.Second)},
@@ -80,7 +80,8 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 					Status: domain.GoalTaskQueued, DependsOn: []domain.GoalTaskID{"t-fix"},
 					CreatedAt: ago(2 * time.Minute), UpdatedAt: ago(2 * time.Minute)},
 				{ID: "t-review", GoalID: g, Title: pick("Review the fix", "评审修复"), Status: domain.GoalTaskDone,
-					Outcome:   pick("The guard is right; errgroup would work too, but this is the smaller change.", "这个保护是对的；errgroup 也行，但这个改动更小。"),
+					Outcome: pick("The guard is right; errgroup would work too, but this is the smaller change.", "这个保护是对的；errgroup 也行，但这个改动更小。"),
+					AgentID: "cursor", SessionID: "s-cursor", DependsOn: []domain.GoalTaskID{"t-repro"},
 					CreatedAt: ago(3 * time.Minute), UpdatedAt: ago(80 * time.Second)},
 			},
 			Requests: []domain.GoalRequest{
@@ -96,9 +97,9 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 		e.tasks = &runtime.GoalTasksState{
 			Tasks: []domain.GoalTask{
 				{ID: "t-tokens", GoalID: g, Title: pick("Map the settings colors to Sunbeam tokens", "把设置页颜色换成 Sunbeam token"), Status: domain.GoalTaskDone,
-					Outcome:   pick("No new colors; every view reads semantic tokens.", "没有新颜色，所有视图都读语义 token。"),
-					CreatedAt: ago(3 * time.Minute), UpdatedAt: ago(2 * time.Minute)},
-				{ID: "t-switch", GoalID: g, Title: pick("Add the appearance switch", "加上外观开关"), Status: domain.GoalTaskRunning,
+					Outcome: pick("No new colors; every view reads semantic tokens.", "没有新颜色，所有视图都读语义 token。"),
+					AgentID: "claude", SessionID: "s-claude", CreatedAt: ago(3 * time.Minute), UpdatedAt: ago(2 * time.Minute)},
+				{ID: "t-switch", GoalID: g, DependsOn: []domain.GoalTaskID{"t-tokens"}, Title: pick("Add the appearance switch", "加上外观开关"), Status: domain.GoalTaskRunning,
 					Activity: pick("Editing ui/pages/settings/general.go", "正在编辑 ui/pages/settings/general.go"),
 					AgentID:  "claude", SessionID: "s-claude", Branch: "arion/dark-mode",
 					CreatedAt: ago(2 * time.Minute), UpdatedAt: ago(5 * time.Second)},

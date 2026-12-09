@@ -150,3 +150,40 @@ assert.strictEqual(
 		t.Fatalf("markdown renderer test failed: %v\n%s", err, out)
 	}
 }
+
+// TestWorkflowLayout exercises flow.js's canvas columns and diff under node.
+func TestWorkflowLayout(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	flowJS, err := fs.ReadFile(Assets, "flow.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	harness := string(flowJS) + `
+const assert = require("assert");
+const t = (id, more) => Object.assign({ id, status: "queued" }, more);
+const { cols } = flowColumns([
+  t("repro"), t("review", { dependsOn: ["repro"] }), t("fix", { dependsOn: ["repro"] }),
+  t("test", { parentId: "fix", dependsOn: ["fix"] }), t("docs"), t("ship", { dependsOn: ["test", "review", "gone"] }),
+  t("a", { dependsOn: ["b"] }), t("b", { dependsOn: ["a"] }),
+]);
+const ids = cols.map((c) => c.map((x) => x.id).join(","));
+// Branches start beside Orb, then sit one column right of the latest branch
+// they flow from; unknown dependencies are ignored and a cycle does not hang.
+assert.strictEqual(ids[0], "repro,docs");
+assert(ids[1].startsWith("review,fix") || ids[1].startsWith("fix,review"), ids[1]);
+assert(ids[2].startsWith("test"), ids[2]);
+assert.strictEqual(ids[3], "ship");
+assert.strictEqual(cols.flat().length, 8);
+assert.strictEqual(edgeState("running"), "live");
+assert.strictEqual(edgeState("waiting-external"), "wait");
+assert.deepStrictEqual(diffLines("a\nb\nc", "a\nB\nc"), [" a", "-b", "+B", " c"]);
+assert.deepStrictEqual(diffLines("", "x"), ["+x"]);
+`
+	cmd := exec.Command(node, "-e", harness)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("workflow layout test failed: %v\n%s", err, out)
+	}
+}

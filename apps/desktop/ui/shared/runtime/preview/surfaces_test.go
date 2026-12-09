@@ -111,7 +111,9 @@ func TestGoalStatusOf(t *testing.T) {
 func TestFeedCardsFoldItemsIntoPosts(t *testing.T) {
 	store, _ := newStore(t, application.English)
 	cards := store.FeedCards()
-	if len(cards) != 7 {
+	// The cursor review's item folds into the upload goal, whose branch
+	// runs in that session.
+	if len(cards) != 6 {
 		for _, c := range cards {
 			t.Logf("card post=%q item=%q", c.Post.ID, c.Item.ID)
 		}

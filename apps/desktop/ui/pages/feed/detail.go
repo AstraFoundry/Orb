@@ -256,12 +256,8 @@ func (r *doc) block(c *ui.Context, b surface.Block) {
 	t := r.t
 	switch b.Tag {
 	case "why":
-		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Stretch).Children(func() {
-			_, rank := post.Rank(t, r.d.Rank)
-			if r.d.Kind == surface.Goal {
-				_, rank = goal.Status(t, r.d.Status)
-			}
-			ui.Box(c).Width(2).Radius(1).Background(rank)
+		// The lead line: text, never marked by a bar or a wash.
+		ui.Row(c).FillWidth().Children(func() {
 			r.rich(c, b, theme.Lead-1, t.Text).Grow(1).LineHeight(1.5)
 		})
 	case "takeaways":

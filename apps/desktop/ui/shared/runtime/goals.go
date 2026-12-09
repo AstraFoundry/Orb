@@ -303,10 +303,16 @@ func (s *Store) Goal(id domain.GoalID) (GoalSummary, bool) {
 // GoalOfSession finds the goal whose branch a session carries out.
 func (s *Store) GoalOfSession(id domain.SessionID) (GoalSummary, domain.GoalTask, bool) {
 	for _, g := range s.Goals() {
+		// An agent's session can carry several branches in turn; the one
+		// it carries now is the latest.
+		var found domain.GoalTask
 		for _, t := range g.Tasks {
-			if t.SessionID == id {
-				return g, t, true
+			if t.SessionID == id && (found.ID == "" || t.UpdatedAt.After(found.UpdatedAt)) {
+				found = t
 			}
+		}
+		if found.ID != "" {
+			return g, found, true
 		}
 		for _, ss := range g.Sessions {
 			if ss.ID == id {

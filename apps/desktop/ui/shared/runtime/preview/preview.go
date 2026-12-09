@@ -115,7 +115,12 @@ func New(lang application.Language, fresh bool) *Orb {
 				{Text: pick("Run the upload tests", "运行上传测试"), Status: domain.PlanInProgress},
 			}},
 		{ID: "s-claude", AgentID: "claude", Title: pick("Add dark mode to settings", "给设置页加上深色模式"), Cwd: "~/code/arion",
-			Status: domain.SessionWorking, CreatedAt: now.Add(-3 * time.Minute), UpdatedAt: now.Add(-5 * time.Second)},
+			Status: domain.SessionWorking, Activity: "Edit ui/pages/settings/general.go", CreatedAt: now.Add(-3 * time.Minute), UpdatedAt: now.Add(-5 * time.Second),
+			Plan: []domain.PlanStep{
+				{Text: pick("Map the settings colors to Sunbeam tokens", "把设置页颜色换成 Sunbeam token"), Status: domain.PlanCompleted},
+				{Text: pick("Add the appearance switch", "加上外观开关"), Status: domain.PlanInProgress},
+				{Text: pick("Check light and dark snapshots", "检查浅色和深色截图"), Status: domain.PlanPending},
+			}},
 		{ID: "s-cursor", AgentID: "cursor", Title: pick("Review PR #142", "审查 PR #142"), Cwd: "~/code/telo",
 			Status: domain.SessionIdle, Summary: pick("Two nits, one real bug in the cache key", "两处小问题，缓存键有一个真 bug"), Unread: 1,
 			CreatedAt: now.Add(-50 * time.Minute), UpdatedAt: now.Add(-12 * time.Minute)},
@@ -133,7 +138,7 @@ func New(lang application.Language, fresh bool) *Orb {
 		{Seq: 6, At: now.Add(-40 * time.Second), Kind: domain.EntryPermission, Permission: perm},
 	}
 	o.timelines["s-claude"] = []domain.Entry{
-		{Seq: 1, At: now.Add(-3 * time.Minute), Kind: domain.EntryUser, By: "you", Text: pick("Add a dark mode switch to the settings window, following Sunbeam.", "在设置窗口加一个深色模式开关，遵循 Sunbeam。")},
+		{Seq: 1, At: now.Add(-3 * time.Minute), Kind: domain.EntryUser, By: "orb", Text: pick("Add a dark mode switch to the settings window, following Sunbeam.", "在设置窗口加一个深色模式开关，遵循 Sunbeam。")},
 		{Seq: 2, At: now.Add(-2 * time.Minute), Kind: domain.EntryTool, Tool: &domain.ToolCall{ID: "c1", Title: "Search for theme.Apply", Kind: "search", Status: domain.ToolCompleted}},
 		{Seq: 3, At: now.Add(-5 * time.Second), Kind: domain.EntryTool, Tool: &domain.ToolCall{ID: "c2", Title: "Edit ui/pages/settings/general.go", Kind: "edit", Status: domain.ToolInProgress, Locations: []string{"ui/pages/settings/general.go"}}},
 	}

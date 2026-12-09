@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
@@ -22,6 +23,7 @@ var (
 	surfaceUpdate = mygo.NewEvent[struct{}]("surface:update")
 	contextSync   = mygo.NewEvent[struct{}]("context:sync")
 	feedFilter    = mygo.NewEvent[string]("feed:filter")
+	sessionUpdate = mygo.NewEvent[[]domain.SessionID]("session:update")
 )
 
 // Errors the shell tells apart; their text is the code it reads.
@@ -91,6 +93,18 @@ func (b *FeedBridge) GetFocus() runtime.SurfaceTarget { return b.app.store.Surfa
 
 // GetThemeLang returns the window's appearance and language.
 func (b *FeedBridge) GetThemeLang() runtime.SurfaceTheme { return b.app.store.SurfaceThemeNow() }
+
+// GetSession returns a branch's agent session for its read-only page: its
+// state from the snapshot and its timeline from the daemon.
+func (b *FeedBridge) GetSession(id string) (feed.ShellSession, error) {
+	var out feed.ShellSession
+	var ok bool
+	b.onMain(func(store *runtime.Store) { out, ok = feed.SessionInfo(store, domain.SessionID(id)) })
+	if !ok {
+		return feed.ShellSession{}, errShellFailed
+	}
+	return out.WithTimeline(b.app.store.Orb.Timeline(domain.SessionID(id))), nil
+}
 
 // GetDetail returns a post or goal with its document, comments and answers.
 func (b *FeedBridge) GetDetail(kind surface.Kind, id string) (runtime.SurfaceDetail, error) {
@@ -205,10 +219,14 @@ func (a *App) mountFeed() {
 	}
 	store.OnSurfaces = func() { a.emitShell(func(p *mygo.Page) error { return surfaceUpdate.EmitPage(p, struct{}{}) }) }
 	var seen string
+	sessions := map[domain.SessionID]string{}
 	store.Watch(func() {
 		if sig := contextSignature(store); sig != seen {
 			seen = sig
 			a.emitShell(func(p *mygo.Page) error { return contextSync.EmitPage(p, struct{}{}) })
+		}
+		if changed := changedSessions(store, sessions); len(changed) > 0 {
+			a.emitShell(func(p *mygo.Page) error { return sessionUpdate.EmitPage(p, changed) })
 		}
 	})
 }
@@ -249,6 +267,34 @@ func (a *App) invalidateMain() {
 	if a.main != nil {
 		a.main.Invalidate()
 	}
+}
+
+// changedSessions lists the goals' sessions whose state or timeline moved
+// since last asked, so an open session page refetches. seen keeps each
+// session's last signature.
+func changedSessions(store *runtime.Store, seen map[domain.SessionID]string) []domain.SessionID {
+	var changed []domain.SessionID
+	claimed := map[domain.SessionID]bool{}
+	for _, g := range store.Goals() {
+		for _, s := range g.Sessions {
+			claimed[s.ID] = true
+		}
+		for _, t := range g.Tasks {
+			if t.SessionID != "" {
+				claimed[t.SessionID] = true
+			}
+		}
+	}
+	for _, s := range store.State.Sessions {
+		if claimed[s.ID] {
+			sig := fmt.Sprintf("%s|%s|%s|%d|%d", s.Status, s.Activity, s.UpdatedAt.Format(time.RFC3339Nano), len(s.Plan), s.Unread)
+			if seen[s.ID] != sig {
+				seen[s.ID] = sig
+				changed = append(changed, s.ID)
+			}
+		}
+	}
+	return changed
 }
 
 // contextSignature changes when what GetContext and the goal rows show

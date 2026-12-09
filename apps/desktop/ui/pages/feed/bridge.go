@@ -1,11 +1,14 @@
 package feed
 
 import (
+	"slices"
 	"time"
 
 	"orb.local/core/domain"
 	"orb.local/core/surface"
+	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
+	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/runtime"
 )
 
@@ -57,6 +60,14 @@ type ShellTask struct {
 	Line string `json:"line,omitempty"`
 	// Attempt names a retried branch's try ("Try 2"); empty on the first.
 	Attempt string `json:"attempt,omitempty"`
+	// ParentID and DependsOn place the branch on the goal's workflow
+	// canvas: it flows from its parent and from every branch it waits for.
+	ParentID  domain.GoalTaskID   `json:"parentId,omitempty"`
+	DependsOn []domain.GoalTaskID `json:"dependsOn,omitempty"`
+	// AgentID is the agent Orb assigned the branch to, SessionID the session
+	// it works in; the canvas opens that session read-only.
+	AgentID   domain.AgentID   `json:"agentId,omitempty"`
+	SessionID domain.SessionID `json:"sessionId,omitempty"`
 }
 
 // ShellRequest is a user request Orb folded into a goal.
@@ -65,11 +76,21 @@ type ShellRequest struct {
 	At   time.Time `json:"at,omitzero"`
 }
 
-// ShellContext is what the shell needs to name the work evidence points at:
-// for each session carrying a branch, the goal and the branch. Sessions are
-// Orb's bookkeeping; the shell never shows them or their agents.
+// ShellContext is what the shell needs to name the work evidence points at,
+// for each session carrying a branch the goal and the branch, and the agents
+// a goal's workflow canvas draws. The user watches those agents there and
+// on their session pages; they still talk only to Orb.
 type ShellContext struct {
 	Branches map[domain.SessionID]ShellBranch `json:"branches"`
+	Agents   map[domain.AgentID]ShellAgent    `json:"agents"`
+}
+
+// ShellAgent is an agent as the canvas draws it: its name and its LobeHub
+// mark (trusted vendored SVG source; Color says it keeps its own colors).
+type ShellAgent struct {
+	Name  string `json:"name"`
+	Mark  string `json:"mark,omitempty"`
+	Color bool   `json:"color,omitempty"`
 }
 
 // ShellBranch names the goal and branch a session carries out.
@@ -96,7 +117,8 @@ func FeedOf(store *runtime.Store) ShellFeed {
 			t := r.Task
 			row.Tasks = append(row.Tasks, ShellTask{ID: t.ID, Depth: r.Depth, Title: t.Title, Status: t.Status,
 				Activity: t.Activity, Outcome: t.Outcome, Branch: t.Branch,
-				Line: goal.Line(cat, r), Attempt: goal.Attempt(cat, t)})
+				Line: goal.Line(cat, r), Attempt: goal.Attempt(cat, t),
+				ParentID: t.ParentID, DependsOn: t.DependsOn, AgentID: t.AgentID, SessionID: t.SessionID})
 		}
 		for _, q := range g.Requests {
 			row.Requests = append(row.Requests, ShellRequest{Text: q.Text, At: q.At})
@@ -128,7 +150,7 @@ func FeedOf(store *runtime.Store) ShellFeed {
 // ContextOf builds the shell's context from the store. Call it on the main
 // thread.
 func ContextOf(store *runtime.Store) ShellContext {
-	ctx := ShellContext{Branches: map[domain.SessionID]ShellBranch{}}
+	ctx := ShellContext{Branches: map[domain.SessionID]ShellBranch{}, Agents: map[domain.AgentID]ShellAgent{}}
 	for _, g := range store.Goals() {
 		for _, ss := range g.Sessions {
 			ctx.Branches[ss.ID] = ShellBranch{GoalID: g.ID, Goal: g.Title}
@@ -137,7 +159,135 @@ func ContextOf(store *runtime.Store) ShellContext {
 			if t.SessionID != "" {
 				ctx.Branches[t.SessionID] = ShellBranch{GoalID: g.ID, Goal: g.Title, Task: t.Title}
 			}
+			if t.AgentID != "" {
+				ctx.Agents[t.AgentID] = shellAgent(store, t.AgentID)
+			}
+		}
+		for _, ss := range g.Sessions {
+			if ss.AgentID != "" {
+				ctx.Agents[ss.AgentID] = shellAgent(store, ss.AgentID)
+			}
 		}
 	}
 	return ctx
+}
+
+func shellAgent(store *runtime.Store, id domain.AgentID) ShellAgent {
+	a := ShellAgent{Name: agent.Name(store.State.Agents, id)}
+	if svg, color, ok := icons.Source(string(id)); ok {
+		a.Mark, a.Color = string(svg), color
+	}
+	return a
+}
+
+// ShellSession is a branch's agent session as its read-only page shows it:
+// where it stands, its plan and its timeline, oldest entry first.
+type ShellSession struct {
+	ID       domain.SessionID     `json:"id"`
+	AgentID  domain.AgentID       `json:"agentId,omitempty"`
+	Title    string               `json:"title,omitempty"`
+	Status   domain.SessionStatus `json:"status,omitempty"`
+	Activity string               `json:"activity,omitempty"`
+	Problem  string               `json:"problem,omitempty"`
+	Cwd      string               `json:"cwd,omitempty"`
+	Plan     []ShellPlanStep      `json:"plan,omitempty"`
+	Entries  []ShellEntry         `json:"entries"`
+}
+
+// ShellPlanStep is one step of the agent's plan.
+type ShellPlanStep struct {
+	Text   string                `json:"text"`
+	Status domain.PlanStepStatus `json:"status"`
+}
+
+// ShellEntry is one timeline entry.
+type ShellEntry struct {
+	Seq        int              `json:"seq"`
+	At         time.Time        `json:"at,omitzero"`
+	Kind       domain.EntryKind `json:"kind"`
+	Text       string           `json:"text,omitempty"`
+	By         string           `json:"by,omitempty"`
+	Tool       *ShellTool       `json:"tool,omitempty"`
+	Permission *ShellAsk        `json:"permission,omitempty"`
+	Answer     string           `json:"answer,omitempty"`
+}
+
+// ShellTool is a tool call with the files it changed.
+type ShellTool struct {
+	ID        string            `json:"id"`
+	Title     string            `json:"title"`
+	Kind      string            `json:"kind,omitempty"`
+	Status    domain.ToolStatus `json:"status,omitempty"`
+	Locations []string          `json:"locations,omitempty"`
+	Output    string            `json:"output,omitempty"`
+	Diffs     []ShellDiff       `json:"diffs,omitempty"`
+}
+
+// ShellDiff is one file edit.
+type ShellDiff struct {
+	Path string `json:"path"`
+	Old  string `json:"old,omitempty"`
+	New  string `json:"new,omitempty"`
+}
+
+// ShellAsk is a permission the agent asked for.
+type ShellAsk struct {
+	Title   string   `json:"title"`
+	Detail  string   `json:"detail,omitempty"`
+	Options []string `json:"options,omitempty"`
+}
+
+// SessionInfo reads a session's state from the store. Call it on the main
+// thread; ok is false when no goal's branch runs in that session.
+func SessionInfo(store *runtime.Store, id domain.SessionID) (ShellSession, bool) {
+	known := false
+	for _, g := range store.Goals() {
+		for _, t := range g.Tasks {
+			if t.SessionID == id {
+				known = true
+			}
+		}
+		if slices.ContainsFunc(g.Sessions, func(s domain.Session) bool { return s.ID == id }) {
+			known = true
+		}
+	}
+	if !known {
+		return ShellSession{}, false
+	}
+	out := ShellSession{ID: id, Entries: []ShellEntry{}}
+	for _, s := range store.State.Sessions {
+		if s.ID != id {
+			continue
+		}
+		out.AgentID, out.Title, out.Status, out.Activity, out.Problem, out.Cwd = s.AgentID, s.Title, s.Status, s.Activity, s.Problem, s.Cwd
+		for _, p := range s.Plan {
+			out.Plan = append(out.Plan, ShellPlanStep{Text: p.Text, Status: p.Status})
+		}
+	}
+	return out, true
+}
+
+// WithTimeline fills the session's entries. It calls the daemon, so call it
+// off the main thread.
+func (s ShellSession) WithTimeline(entries []domain.Entry) ShellSession {
+	s.Entries = make([]ShellEntry, 0, len(entries))
+	for _, e := range entries {
+		out := ShellEntry{Seq: e.Seq, At: e.At, Kind: e.Kind, Text: e.Text, By: e.By, Answer: e.Answer}
+		if t := e.Tool; t != nil {
+			tool := &ShellTool{ID: t.ID, Title: t.Title, Kind: t.Kind, Status: t.Status, Locations: t.Locations, Output: t.Output}
+			for _, d := range t.Diffs {
+				tool.Diffs = append(tool.Diffs, ShellDiff{Path: d.Path, Old: d.OldText, New: d.NewText})
+			}
+			out.Tool = tool
+		}
+		if p := e.Permission; p != nil {
+			ask := &ShellAsk{Title: p.Title, Detail: p.Detail}
+			for _, o := range p.Options {
+				ask.Options = append(ask.Options, o.Name)
+			}
+			out.Permission = ask
+		}
+		s.Entries = append(s.Entries, out)
+	}
+	return s
 }
