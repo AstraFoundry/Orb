@@ -259,6 +259,145 @@ func waitEvent(t *testing.T, session realtime.Session, kind realtime.EventKind) 
 	}
 }
 
+// holdSpeech keeps one spoken response in flight until its context is cancelled.
+type holdSpeech struct{}
+
+func (holdSpeech) Speak(ctx context.Context, _ string, _ application.Language, _ string) (<-chan []float32, error) {
+	out := make(chan []float32, 1)
+	out <- []float32{0.25, -0.25}
+	go func() {
+		<-ctx.Done()
+		close(out)
+	}()
+	return out, nil
+}
+
+func openSpokenResponse(t *testing.T) (realtime.Session, *fakeEar, *scriptModel) {
+	t.Helper()
+	model := &scriptModel{script: [][]llm.Delta{
+		{{Text: "Hello!", Done: true}},
+		{{Text: "Okay.", Done: true}},
+	}}
+	ear := &fakeEar{}
+	provider := &Provider{model: model, ear: ear, voice: holdSpeech{}, close: func() {}}
+	session, err := provider.Open(t.Context(), realtime.Config{
+		Language: "en",
+		Tools:    []realtime.Tool{{Name: "get_current_time", Description: "Now", Parameters: map[string]any{"type": "object"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	if err := session.SendText("hello"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, session, realtime.ResponseAudio)
+	if got := len(model.requests()); got != 1 {
+		t.Fatalf("requests before barge = %d", got)
+	}
+	return session, ear, model
+}
+
+// rejectInterrupt fails when the live response is aborted. PlaybackDuck is allowed.
+func rejectInterrupt(t *testing.T, session realtime.Session, wait time.Duration) {
+	t.Helper()
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		select {
+		case ev, ok := <-session.Events():
+			if !ok {
+				t.Fatal("session event stream closed")
+			}
+			if ev.Kind == realtime.Error {
+				t.Fatal(ev.Text)
+			}
+			if ev.Kind == realtime.ResponseDone && ev.Interrupted {
+				t.Fatalf("live response aborted: %+v", ev)
+			}
+		case <-timer.C:
+			return
+		}
+	}
+}
+
+func TestQTASpeechBlipDoesNotAbortLiveResponse(t *testing.T) {
+	window := realtime.DefaultArbitrationPolicy().Window()
+	if window < 100*time.Millisecond {
+		t.Fatalf("arbitration window = %s", window)
+	}
+	session, ear, model := openSpokenResponse(t)
+	stream := ear.latest()
+	stream.events <- application.HearingEvent{Kind: application.SpeechStarted}
+	stream.events <- application.HearingEvent{Kind: application.SpeechAbandoned}
+	rejectInterrupt(t, session, window+50*time.Millisecond)
+	if got := len(model.requests()); got != 1 {
+		t.Fatalf("model turns = %d, want the in-flight response only", got)
+	}
+}
+
+func TestQTABackchannelDoesNotAbortLiveResponse(t *testing.T) {
+	const backchannel = "uh-huh"
+	if !realtime.IsBackchannel(backchannel) {
+		t.Fatalf("%q is no longer a backchannel", backchannel)
+	}
+	window := realtime.DefaultArbitrationPolicy().Window()
+	if window < 100*time.Millisecond {
+		t.Fatalf("arbitration window = %s", window)
+	}
+	session, ear, model := openSpokenResponse(t)
+	stream := ear.latest()
+	stream.events <- application.HearingEvent{Kind: application.SpeechStarted}
+	stream.events <- application.HearingEvent{Kind: application.SpeechPartial, Text: backchannel}
+	stream.events <- application.HearingEvent{Kind: application.SpeechFinal, Text: backchannel}
+	rejectInterrupt(t, session, window+50*time.Millisecond)
+	if got := len(model.requests()); got != 1 {
+		t.Fatalf("backchannel started a new model turn (%d requests)", got)
+	}
+}
+
+func TestQTARealBargeAfterWindowInterrupts(t *testing.T) {
+	window := realtime.DefaultArbitrationPolicy().Window()
+	if window < 100*time.Millisecond {
+		t.Fatalf("arbitration window = %s", window)
+	}
+	session, ear, model := openSpokenResponse(t)
+	stream := ear.latest()
+	stream.events <- application.HearingEvent{Kind: application.SpeechStarted}
+	// Onset alone must not cancel the reply. The provisional window is still open.
+	rejectInterrupt(t, session, window/2)
+	if got := len(model.requests()); got != 1 {
+		t.Fatalf("model turns during the window = %d", got)
+	}
+	time.Sleep(window)
+	const request = "stop and do the other one"
+	stream.events <- application.HearingEvent{Kind: application.SpeechFinal, Text: request}
+
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	interrupted := false
+	for !interrupted || len(model.requests()) < 2 {
+		select {
+		case ev, ok := <-session.Events():
+			if !ok {
+				t.Fatal("session event stream closed")
+			}
+			if ev.Kind == realtime.Error {
+				t.Fatal(ev.Text)
+			}
+			if ev.Kind == realtime.ResponseDone && ev.Interrupted {
+				interrupted = true
+			}
+		case <-timer.C:
+			t.Fatalf("interrupted=%v requests=%d", interrupted, len(model.requests()))
+		}
+	}
+	reqs := model.requests()
+	if got := reqs[len(reqs)-1].Messages[len(reqs[len(reqs)-1].Messages)-1].Content; got != request {
+		t.Fatalf("new turn = %q", got)
+	}
+}
+
 func TestUnalignedAudioIsRejected(t *testing.T) {
 	session := openCascade(t, &scriptModel{}, &fakeEar{}, fakeSpeech{})
 	if err := session.SendAudio([]byte{1}); err == nil || err.Error() != "unaligned PCM16 audio" {
