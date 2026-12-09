@@ -187,3 +187,52 @@ assert.deepStrictEqual(diffLines("", "x"), ["+x"]);
 		t.Fatalf("workflow layout test failed: %v\n%s", err, out)
 	}
 }
+
+// TestContextMenu exercises menu.js's items and placement under node.
+func TestContextMenu(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	menuJS, err := fs.ReadFile(Assets, "menu.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	harness := string(menuJS) + `
+const assert = require("assert");
+const T = (k) => k;
+const calls = [];
+const act = {
+  open: () => calls.push(["open"]),
+  openGoal: (id) => calls.push(["openGoal", id]),
+  setDelivery: (...a) => calls.push(["setDelivery", ...a]),
+  copy: (s) => calls.push(["copy", s]),
+};
+const labels = (groups) => groups.map((g) => g.map((i) => i.label));
+
+// A post offers open, its goal, pin and mute, and copying its headline.
+const post = menuItems({ kind: "post", id: "p1", headline: "Ship it", pinned: false, muted: true, goalId: "g1" }, act, T);
+assert.deepStrictEqual(labels(post), [["menu.open", "menu.openGoal"], ["pin", "unmute"], ["menu.copyHeadline"]]);
+post.flat().forEach((i) => i.run());
+assert.deepStrictEqual(calls.splice(0), [["open"], ["openGoal", "g1"], ["setDelivery", "p1", true, true], ["setDelivery", "p1", false, false], ["copy", "Ship it"]]);
+
+// Selected, without a goal, pinned: no Open and no Open goal.
+assert.deepStrictEqual(labels(menuItems({ kind: "post", id: "p2", headline: "x", pinned: true, selected: true }, act, T)), [["unpin", "mute"], ["menu.copyHeadline"]]);
+
+// A goal never offers pin or mute; branch and worktree only when known.
+const goal = menuItems({ kind: "goal", id: "g1", headline: "Goal", branch: "feat/x", worktree: "/w/x", pinned: true }, act, T);
+assert.deepStrictEqual(labels(goal), [["menu.open"], ["menu.copyHeadline", "menu.copyBranch", "menu.copyWorktree"]]);
+goal.flat().slice(1).forEach((i) => i.run());
+assert.deepStrictEqual(calls.splice(0), [["copy", "Goal"], ["copy", "feat/x"], ["copy", "/w/x"]]);
+assert.deepStrictEqual(labels(menuItems({ kind: "goal", id: "g2", headline: "G", selected: true }, act, T)), [["menu.copyHeadline"]]);
+
+// The menu stays inside the window, flipping at the right and bottom edges.
+assert.deepStrictEqual(menuPlace(100, 100, 200, 150, 1000, 800), { left: 100, top: 100 });
+assert.deepStrictEqual(menuPlace(950, 780, 200, 150, 1000, 800), { left: 750, top: 630 });
+assert.deepStrictEqual(menuPlace(50, 50, 200, 150, 220, 160), { left: 8, top: 8 });
+`
+	cmd := exec.Command(node, "-e", harness)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("context menu test failed: %v\n%s", err, out)
+	}
+}

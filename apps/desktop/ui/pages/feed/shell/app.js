@@ -358,13 +358,50 @@ async function setDelivery(id, pinned, muted) {
   try { await call("SetDelivery", id, pinned, muted); } catch (err) { failed(err); refreshSoon(); }
 }
 
+const copyText = (text) => call("CopyText", text).then(() => toast(T("copied")), failed);
+
+// ---- Context menu ----
+
+// menuTarget is the post or goal a right-click lands on: a row of the list,
+// or the document open on the stage.
+function menuTarget(el) {
+  const rowEl = el.closest?.("#list .row[data-key]");
+  if (rowEl) {
+    const row = visible().find((r) => targetKey(r) === rowEl.dataset.key);
+    return row ? { owner: rowEl, row, d: null } : null;
+  }
+  const doc = el.closest?.("article.doc[data-key]");
+  if (doc && S.detail && targetKey(S.detail) === doc.dataset.key) return { owner: doc, row: find(S.detail) || {}, d: S.detail };
+  return null;
+}
+
+function onContextMenu(e) {
+  const t = menuTarget(e.target);
+  if (!t) return;
+  e.preventDefault();
+  Tip.hide();
+  const { row, d } = t;
+  const base = d || row;
+  const delivery = d?.delivery || row;
+  const it = {
+    kind: base.kind, id: base.id, headline: d?.headline || row.headline,
+    pinned: !!delivery.pinned, muted: !!delivery.muted, goalId: base.goalId || row.goalId,
+    branch: row.branch, worktree: row.worktree, selected: same(S.sel, base),
+  };
+  Menu.open(e.clientX, e.clientY, menuItems(it, {
+    open: () => select(row),
+    openGoal: (id) => call("SelectGoal", id).catch(failed),
+    setDelivery, copy: copyText,
+  }, T), t.owner);
+}
+
 // ---- Stage ----
 
 function env() {
   const d = S.detail;
   return {
     T, refs,
-    copy: (text) => call("CopyText", text).then(() => toast(T("copied")), failed),
+    copy: copyText,
     openURL: (href) => call("OpenURL", href).catch(failed),
     asset: (src) => call("Asset", d.kind, d.id, src),
     answer: (askId, value) => call("PostAnswer", d.kind, d.id, askId, value).catch((err) => { failed(err); throw err; }),
@@ -779,6 +816,8 @@ function applyTheme(th) {
 
 async function boot() {
   bindTips();
+  bindMenu();
+  document.addEventListener("contextmenu", onContextMenu);
   document.addEventListener("mouseup", () => setTimeout(onSelection, 0));
   document.addEventListener("keydown", onListKey);
   document.addEventListener("keyup", (e) => { if (e.key === "Meta" || !e.metaKey) holdCmd(false); });
