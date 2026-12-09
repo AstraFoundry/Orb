@@ -84,10 +84,29 @@ function branchLine(t) {
   return t.line ?? (settled(t.status) && t.outcome ? t.outcome : t.activity);
 }
 
+// The strip's parts, in DeepSeek Harness Timeline's order (done, active,
+// pending, blocked), each worded as the tree words that status.
+const PACE = { done: "task.done", running: "task.running", waiting: "pace.waiting", failed: "task.failed" };
+
+// pace is the progress strip over the tree: the branches by where they stand,
+// one segment per state as Timeline's segmented bar (Progress.tsx), and,
+// while a branch runs, how long the open ones may still take. Go words the
+// estimate and what it rests on (goal.Pace); Orb leaves it out when it has
+// nothing to go on.
+function pace(p) {
+  const parts = Object.keys(PACE).filter((k) => p[k] > 0);
+  const label = parts.map((k) => T(PACE[k]) + " " + p[k]).join(" · ");
+  return h("div", { class: "pace" },
+    h("div", { class: "bar", role: "img", "aria-label": label, tip: label },
+      parts.map((k) => h("span", { class: k, style: { "flex-grow": String(p[k]) } }))),
+    p.left ? h("span", { class: "left", tip: p.leftTip, text: p.left }) : null);
+}
+
 // workflow draws the goal's canvas, or that Orb is still planning it.
 function workflow(row) {
   const list = row.tasks || [];
   const box = h("div", { class: "branches" }, h("h4", null, T("workflow"), row.progress ? h("span", { class: "n", text: row.progress }) : null));
+  if (row.pace && list.length) box.append(pace(row.pace));
   if (!list.length) {
     box.append(h("div", { class: "planning" }, h("i", { class: "status running" }), h("span", { text: T("planning") })));
     return box;
@@ -130,6 +149,7 @@ function flowNode(row, t, col) {
     h("div", { class: "t", text: t.title }),
     line ? h("div", { class: "a", text: line }) : null,
     h("div", { class: "foot" }, h("i", { class: "status " + t.status }), h("span", { text: T("task." + t.status) }),
+      t.left ? h("span", { class: "left", tip: t.leftTip, text: t.left }) : null,
       t.attempt ? h("span", { class: "try", text: t.attempt }) : null));
 }
 
