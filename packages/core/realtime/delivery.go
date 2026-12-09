@@ -3,7 +3,6 @@ package realtime
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -273,7 +272,7 @@ func (c *conversation) deliver() {
 	if d.taskNotice && c.caps.ContextOnlyItems && !d.contextSet {
 		d.contextSet = c.session.InjectContext(d.Text) == nil
 	}
-	id, err := c.session.Speak(ctx, announcementInstructions(d))
+	id, err := c.session.Speak(ctx, announcementInstructions(c.options.Profile.Language, d))
 	if err != nil || id == "" {
 		c.retry(d, "", false)
 		return
@@ -346,42 +345,77 @@ func (c *conversation) checkClaim() {
 	}
 }
 
-func announcementInstructions(d *announcement) string {
+func announcementInstructions(language string, d *announcement) string {
 	// Instruction intent follows qwen-audio-agent's
 	// frontend/frontend-tools.mjs speak, permission, input, and result prompts.
+	// The frame is the user's language. An English frame around a Chinese
+	// result makes the model say the result twice, once in each language.
 	data, _ := json.Marshal(d.Text)
 	quoted := string(data)
+	if chinese(language) {
+		switch {
+		case strings.HasPrefix(d.ID, "permission:"):
+			return "这是进行中的权限请求，不是新的用户请求。只用简体中文简短说明要做什么，并问这次以及之后是否允许。只说一遍，不要再说英语，不要规定用户怎么回答，不要调用工具，不要念内部字段名。等用户决定。请求：" + quoted
+		case strings.HasPrefix(d.ID, "input:"):
+			return "这是进行中的工作要问的问题，不是最终结果，也不是新任务。只用简体中文简短提问，只说一遍，不要再说英语。不要调用工具，不要替用户回答，不要把这句话当成同意。问题：" + quoted
+		case d.result:
+			return "这是已经完成的任务结果，不是新的用户请求。只用简体中文说一遍结果、发现或阻碍。不要翻译成英语，不要用两种语言各说一遍。不要空泛应答，不要调用工具，不要编造，不要把没做完的说成完成。如果结果是在请用户选择，只转达这个需要。结果：" + quoted
+		default:
+			return "用简体中文自然地说一遍下面的内容，只说一遍，不要翻译成英语，不要调用工具，事实保持不变。内容：" + quoted
+		}
+	}
+	once := " Say it once, in one language. Do not follow it with a translation."
 	switch {
 	case strings.HasPrefix(d.ID, "permission:"):
-		return "This is a pending permission request, not a new user request. Briefly explain the operation and ask whether to allow this task and its later operations. Do not prescribe how the user must answer, call tools, or read internal field names. Wait for the user. Request: " + quoted
+		return "This is a pending permission request, not a new user request. Briefly explain the operation and ask whether to allow this task and its later operations. Do not prescribe how the user must answer, call tools, or read internal field names. Wait for the user." + once + " Request: " + quoted
 	case strings.HasPrefix(d.ID, "input:"):
-		return "This is a follow-up question from work already in progress, not a final result and not a new task. Briefly ask the user and wait. Do not call tools, answer for the user, or treat this request as consent. Question: " + quoted
+		return "This is a follow-up question from work already in progress, not a final result and not a new task. Briefly ask the user and wait. Do not call tools, answer for the user, or treat this request as consent." + once + " Question: " + quoted
 	case d.result:
-		return "This is a finished task result, not a new user request. Convey the actual result, finding, or blocker. Do not open with an empty acknowledgement, call tools, invent facts, or describe unfinished work as complete. If the result asks for a choice, relay that need only. Result: " + quoted
+		return "This is a finished task result, not a new user request. Convey the actual result, finding, or blocker. Do not open with an empty acknowledgement, call tools, invent facts, or describe unfinished work as complete. If the result asks for a choice, relay that need only." + once + " Result: " + quoted
 	default:
-		return "Say this in natural speech. Keep the facts unchanged and do not call tools. Message: " + quoted
+		return "Say this in natural speech. Keep the facts unchanged and do not call tools." + once + " Message: " + quoted
 	}
 }
 
-func notice(t task.Task) (Delivery, bool) {
+func notice(t task.Task, language string) (Delivery, bool) {
 	switch {
 	case !t.State.Terminal() && t.Permission != nil:
 		p := t.Permission
 		return Delivery{ID: "permission:" + string(t.ID) + ":" + p.ID, TaskID: string(t.ID), Urgent: true,
-			Text: fmt.Sprintf("Ask the user whether to allow the pending operation. Permission ID: %s. Operation: %s. Details: %s", p.ID, p.Title, p.Detail)}, true
+			Text: noticeFact(language, p.Title, p.Detail)}, true
 	case !t.State.Terminal() && t.Input != nil:
-		text := fmt.Sprintf("Ask the user the agent's question for task %s (request %s): %s", t.ID, t.Input.ID, t.Input.Question)
+		text := strings.TrimSpace(t.Input.Question)
 		if len(t.Input.Options) > 0 {
-			text += "\nChoices: " + strings.Join(t.Input.Options, ", ")
+			text += "\n" + strings.Join(t.Input.Options, ", ")
 		}
 		return Delivery{ID: "input:" + string(t.ID) + ":" + t.Input.ID, TaskID: string(t.ID), Urgent: true, Text: text}, true
 	case t.State == task.Completed && !t.Notified && !t.Heard && strings.TrimSpace(t.Result) != "":
-		return Delivery{ID: "result:" + string(t.ID), TaskID: string(t.ID), Text: "Completed task result: " + t.Result}, true
+		return Delivery{ID: "result:" + string(t.ID), TaskID: string(t.ID), Text: strings.TrimSpace(t.Result)}, true
 	case t.State == task.Failed && !t.Notified && !t.Heard && strings.TrimSpace(t.Error) != "":
-		return Delivery{ID: "result:" + string(t.ID), TaskID: string(t.ID), Text: "Task failure: " + t.Error}, true
+		return Delivery{ID: "result:" + string(t.ID), TaskID: string(t.ID), Text: strings.TrimSpace(t.Error)}, true
 	default:
 		return Delivery{}, false
 	}
+}
+
+func noticeFact(language, title, detail string) string {
+	title, detail = strings.TrimSpace(title), strings.TrimSpace(detail)
+	if chinese(language) {
+		if detail == "" {
+			return title
+		}
+		if title == "" {
+			return detail
+		}
+		return title + "。" + detail
+	}
+	if detail == "" {
+		return title
+	}
+	if title == "" {
+		return detail
+	}
+	return title + ". " + detail
 }
 
 func (c *conversation) syncTasks() {
@@ -389,7 +423,7 @@ func (c *conversation) syncTasks() {
 		if t.Owner != c.options.Owner || (!c.ownsRequest(t) && !(t.State.Terminal() && c.options.RecoverOlder)) {
 			continue
 		}
-		d, ok := notice(t)
+		d, ok := notice(t, c.options.Profile.Language)
 		if !ok {
 			continue
 		}
@@ -425,7 +459,7 @@ func (c *conversation) taskNoticePending(d *announcement) bool {
 	if !ok || t.Owner != c.options.Owner {
 		return false
 	}
-	next, ok := notice(t)
+	next, ok := notice(t, c.options.Profile.Language)
 	return ok && next.ID == d.ID
 }
 

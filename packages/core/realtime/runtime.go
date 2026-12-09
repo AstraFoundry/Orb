@@ -91,7 +91,7 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 	if personalization != "" {
 		cfg.Instructions += "\n\nUser personalization:\n" + personalization
 	}
-	cfg.Tools = frontendTools(tasks != nil)
+	cfg.Tools = frontendTools(tasks != nil, profile.Language)
 	handlers := make(map[string]ToolHandler, len(options.OptionalTools))
 	names := make([]string, 0, len(options.OptionalTools))
 	for name := range options.OptionalTools {

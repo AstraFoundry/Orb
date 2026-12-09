@@ -16,7 +16,7 @@ type ToolHandler struct {
 	Run  func(context.Context, json.RawMessage) (any, error)
 }
 
-func frontendTools(tasks bool) []Tool {
+func frontendTools(tasks bool, language string) []Tool {
 	field := func(description string) map[string]any {
 		return map[string]any{"type": "string", "description": description}
 	}
@@ -44,13 +44,7 @@ func frontendTools(tasks bool) []Tool {
 	}
 	id := field("The task ID from the task receipt.")
 	return append(tools,
-		Tool{ToolSpawnThinking, `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Use it whenever the user mentions your hands or names a coding agent. Returns a receipt: accepted is started, not done.
-
-Preamble sample phrases:
-- I'll get on that now.
-- Let me have a look.
-- 我这就去办。
-- 我让手下去查一下。`, schema([]string{"objective"}, map[string]any{"objective": field("One self-contained objective in the user's own terms, with references resolved and their intent and constraints kept.")})},
+		Tool{ToolSpawnThinking, spawnThinkingDescription(language), schema([]string{"objective"}, map[string]any{"objective": field("One self-contained objective in the user's own terms, with references resolved and their intent and constraints kept.")})},
 		Tool{ToolUpdateTask, "Steer work already running, or answer its pending question, when the user gives new instructions for that work.", schema([]string{"task_id", "instruction"}, map[string]any{"task_id": id, "instruction": field("The user's follow-up in natural language."), "input_request_id": field("The exact pending input request, if known.")})},
 		Tool{ToolTaskStatus, "Read handed-off work's current status and result before you say how it is going.", schema([]string{"task_id"}, map[string]any{"task_id": id})},
 		Tool{ToolCancelTask, "Stop handed-off work the user explicitly asked to stop and clearly identified.", schema([]string{"task_id"}, map[string]any{"task_id": id})},
@@ -59,6 +53,20 @@ Preamble sample phrases:
 			"decision":      map[string]any{"type": "string", "enum": []string{"task", "always", "reject"}},
 		})},
 	)
+}
+
+func spawnThinkingDescription(language string) string {
+	lead := `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Use it whenever the user mentions your hands or names a coding agent. Returns a receipt: accepted is started, not done.
+
+Say one short preamble, once, then call the tool. These are examples, not a list to read out:`
+	if chinese(language) {
+		return lead + `
+- 我这就去办。
+- 我让手下去查一下。`
+	}
+	return lead + `
+- I'll get on that now.
+- Let me have a look.`
 }
 
 type toolRequest struct {

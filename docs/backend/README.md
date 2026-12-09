@@ -53,7 +53,7 @@ packages/core/application    ---> packages/core/domain   (Go standard library on
 - the screen-viewing setting;
 - whether page tools are on.
 
-The prompt therefore states these facts instead of guessing or denying them. It sends anything that needs files, commands, the web or more than a moment of work to `spawn_thinking`, whose description carries preamble sample phrases. Orb speaks as itself in the first person, in one or two spoken sentences, and asks again on unclear audio. A longer answer uses `post_note`: the stage keeps the short line and the Feed holds the rest. `rest` ends listening and speaking when the exchange is finished; `wake` starts them again when a timer or result needs speech ([ADR 019](../decisions/019-voice-rest-and-stage-length.md)).
+The prompt therefore states these facts instead of guessing or denying them. It sends anything that needs files, commands, the web or more than a moment of work to `spawn_thinking`, whose description carries preamble samples in the user's language only. Orb speaks as itself in the first person, in one or two spoken sentences, and says each point once in that language. A finished task is announced with a frame in the same language and the result text alone, so a Chinese result is not wrapped in an English "completed task" line. It asks again on unclear audio, without saying that it is refusing to guess. A longer answer uses `post_note`: the stage keeps the short line and the Feed holds the rest. `rest` ends listening and speaking when the exchange is finished; `wake` starts them again when a timer or result needs speech ([ADR 019](../decisions/019-voice-rest-and-stage-length.md)).
 
 ## Hearing
 

@@ -313,6 +313,49 @@ func TestResultIsHeardOnlyAfterTheMatchingPlaybackReceipt(t *testing.T) {
 	}
 }
 
+// TestChineseTaskAnnouncementDoesNotAskForBothLanguages reproduces the
+// bilingual repeat: a Simplified Chinese user hands off work, then hears the
+// same result in English and Chinese. The spoken prompt was an English
+// "finished task result" wrapper around "Completed task result:", and
+// spawn_thinking listed English and Chinese preamble samples together, so
+// the model read both.
+func TestChineseTaskAnnouncementDoesNotAskForBothLanguages(t *testing.T) {
+	box := &taskBox{tasks: []task.Task{{
+		ID: "t1", Owner: "owner", ConversationID: "c", State: task.Completed, Result: "文件已经改好了",
+	}}}
+	p := newVoice()
+	r := openTest(t, p, box, RuntimeOptions{
+		Owner: "owner", ConversationID: "c",
+		Profile: Profile{Language: "zh-Hans"},
+	})
+	deliveryState(t, r, DeliveryAccepted)
+	spoken := readValue(t, p.Session.spoken)
+	for _, english := range []string{"Completed task result", "finished task result", "This is a finished"} {
+		if strings.Contains(spoken, english) {
+			t.Errorf("Chinese result was wrapped in English %q:\n%s", english, spoken)
+		}
+	}
+	if !strings.Contains(spoken, "文件已经改好了") {
+		t.Fatalf("result missing from announcement: %s", spoken)
+	}
+	if !strings.Contains(spoken, "简体中文") || !strings.Contains(spoken, "不要翻译成英语") || !strings.Contains(spoken, "不要用两种语言各说一遍") {
+		t.Fatalf("announcement does not lock a single Chinese telling: %s", spoken)
+	}
+	var spawn string
+	for _, tool := range p.Tools {
+		if tool.Name == ToolSpawnThinking {
+			spawn = tool.Description
+		}
+	}
+	if spawn == "" || !strings.Contains(spawn, "我这就去办") || strings.Contains(spawn, "I'll get on that now") {
+		t.Fatalf("preamble samples still invite both languages: %s", spawn)
+	}
+	if !strings.Contains(p.Instructions, "Speak only Simplified Chinese") || !strings.Contains(p.Instructions, "Do not follow it with the same point in another language") {
+		t.Fatalf("system prompt does not forbid a second language: %s", p.Instructions)
+	}
+	_ = r
+}
+
 func TestNonUrgentDeliveryWaitsForTheQuietWindow(t *testing.T) {
 	p := newVoice()
 	r := openTest(t, p, nil, RuntimeOptions{})
