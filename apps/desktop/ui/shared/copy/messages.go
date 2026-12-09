@@ -48,6 +48,12 @@ const (
 	GoalStuckOn         Key = "goal.stuckOn"
 	GoalAttempt         Key = "goal.attempt"
 	GoalsWaitingN       Key = "goal.waiting-n"
+	GoalPaceWaiting     Key = "goal.pace.waiting"
+	GoalLeft            Key = "goal.left"
+	GoalLeftRough       Key = "goal.left.rough"
+	GoalLeftPace        Key = "goal.left.pace"
+	GoalLeftSiblings    Key = "goal.left.siblings"
+	GoalLeftHalfway     Key = "goal.left.halfway"
 	TaskQueued          Key = "task.queued"
 	TaskRunning         Key = "task.running"
 	TaskNeedsYou        Key = "task.needs-you"
@@ -332,8 +338,12 @@ var en = map[Key]string{
 	GoalProgress: "%d of %d done", GoalBranches: "Branches", GoalRequests: "You asked",
 	GoalNone: "Tell Orb what you want done. It opens a goal and splits the work.", GoalPlanning: "Orb is planning the branches",
 	GoalWaitsFor: "Starts after %s", GoalStuckOn: "Held: %s did not finish", GoalAttempt: "Try %d",
-	GoalsWaitingN: "%d goals need you",
-	TaskQueued:    "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
+	GoalsWaitingN:   "%d goals need you",
+	GoalPaceWaiting: "Waiting", GoalLeft: "≈%s left", GoalLeftRough: "Roughly %s left",
+	GoalLeftPace:     "At the pace so far: the time since Orb split the goal, scaled by the branches still open.",
+	GoalLeftSiblings: "From how long the finished branches took.",
+	GoalLeftHalfway:  "A rough guess that takes each running branch to be halfway.",
+	TaskQueued:       "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
 	TaskDone: "Done", TaskFailed: "Failed", TaskCancelled: "Cancelled",
 
 	OrbToggleListen: "Orb — click to start or stop listening",
@@ -470,8 +480,12 @@ var zh = map[Key]string{
 	GoalProgress: "已完成 %d/%d", GoalBranches: "分支任务", GoalRequests: "你的请求",
 	GoalNone: "告诉 Orb 你想完成什么，它会建立目标并拆分任务。", GoalPlanning: "Orb 正在拆分任务",
 	GoalWaitsFor: "等%s完成后开始", GoalStuckOn: "暂停：%s没有完成", GoalAttempt: "第 %d 次",
-	GoalsWaitingN: "%d 个目标等你处理",
-	TaskQueued:    "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
+	GoalsWaitingN:   "%d 个目标等你处理",
+	GoalPaceWaiting: "等待中", GoalLeft: "预计还需 %s", GoalLeftRough: "粗估还需 %s",
+	GoalLeftPace:     "按目前的速度推算：从 Orb 拆分目标至今的用时，按仍未完成的分支折算。",
+	GoalLeftSiblings: "按已完成分支的用时推算。",
+	GoalLeftHalfway:  "粗略推算：假设每个进行中的分支已过半。",
+	TaskQueued:       "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
 	TaskDone: "已完成", TaskFailed: "失败", TaskCancelled: "已取消",
 
 	OrbToggleListen: "Orb — 点击开始或停止聆听",

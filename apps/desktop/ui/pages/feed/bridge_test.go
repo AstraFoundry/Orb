@@ -88,6 +88,29 @@ func hasPostLink(links []ShellPostLink, id string) bool {
 	return false
 }
 
+// The task tree's strip counts each goal's branches and estimates only while
+// one runs; the running branch carries its own estimate.
+func TestFeedOfPacesGoals(t *testing.T) {
+	rows := map[string]ShellRow{}
+	for _, g := range FeedOf(previewStore(t)).Goals {
+		rows[g.ID] = g
+	}
+	upload := rows["g-upload-race"].Pace
+	if upload == nil || upload.Done != 2 || upload.Waiting != 2 || upload.Running != 0 || upload.Left != "" {
+		t.Errorf("upload pace %+v", upload)
+	}
+	dark := rows["g-dark-mode"]
+	if p := dark.Pace; p == nil || p.Done != 1 || p.Running != 1 || p.Waiting != 1 ||
+		!strings.HasPrefix(p.Left, "Roughly ") || p.LeftTip == "" {
+		t.Errorf("dark mode pace %+v", p)
+	}
+	for _, task := range dark.Tasks {
+		if running := task.Status == "running"; running != (task.Left != "") || running != (task.LeftTip != "") {
+			t.Errorf("branch %s (%s) left %q tip %q", task.ID, task.Status, task.Left, task.LeftTip)
+		}
+	}
+}
+
 func TestContextOf(t *testing.T) {
 	ctx := ContextOf(previewStore(t))
 	b, ok := ctx.Branches["s-codex"]

@@ -268,6 +268,16 @@ button.ref:hover { background: var(--flat); }
 .branches h4, .requests h4, .comments h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .branches h4::after, .requests h4::after, .comments h4::after { content: ""; flex: 1; height: 1px; background: var(--hairline); }
 .branches h4 .n, .comments h4 .n { font: 400 10.5px var(--font-mono); color: var(--faint); }
+/* The tree's progress strip: one segment per state, sized by its branches,
+   in the colors of the status dots; the estimate at its end. */
+.pace { display: flex; align-items: center; gap: 12px; margin: -2px 0 12px; }
+.pace .bar { display: flex; flex: 1; gap: 2px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--flat); }
+.pace .bar span { flex: 1 1 0; min-width: 4px; transition: flex-grow .32s var(--ease); }
+.pace .bar .done { background: var(--success); }
+.pace .bar .running { background: var(--text); }
+.pace .bar .waiting { background: var(--border); }
+.pace .bar .failed { background: var(--danger); }
+.pace .left { flex: none; font-size: var(--t-caption); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* The workflow canvas: Orb, then each branch a column right of the branch
    it flows from. The canvas spans the stage beyond the text column, centred,
    and scrolls sideways when the plan runs longer than that. */
@@ -319,6 +329,11 @@ button.flow-node:hover .go, button.flow-node:focus-visible .go { opacity: 1; }
 .flow-node .a { font-size: var(--t-caption); line-height: 1.45; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .flow-node .foot { display: flex; align-items: center; gap: 4px; font-size: var(--t-caption); color: var(--muted); }
 .flow-node .foot .status { margin: 0 3px 0 0; }
+/* A running branch's estimate sits at the right of its status, or on a line
+   of its own when the two do not fit. */
+.flow-node .foot { flex-wrap: wrap; row-gap: 2px; }
+.flow-node .foot > span { white-space: nowrap; }
+.flow-node .foot .left { margin-left: auto; font-variant-numeric: tabular-nums; }
 .try { margin-left: auto; font: 400 10.5px var(--font-mono); color: var(--faint); }
 .mark { display: inline-flex; flex: none; width: var(--mark, 14px); height: var(--mark, 14px); color: var(--text); }
 .mark svg { width: 100%; height: 100%; }

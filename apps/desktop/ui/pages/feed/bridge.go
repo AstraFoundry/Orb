@@ -40,6 +40,8 @@ type ShellRow struct {
 	// in it right now; both in the user's language.
 	Progress string `json:"progress,omitempty"`
 	Now      string `json:"now,omitempty"`
+	// Pace is the progress strip over a goal's task tree.
+	Pace *ShellPace `json:"pace,omitempty"`
 	// Tasks are a goal's branches as a tree, Requests what the user asked
 	// that Orb folded into it.
 	Tasks    []ShellTask    `json:"tasks,omitempty"`
@@ -53,6 +55,18 @@ type ShellRow struct {
 type ShellPostLink struct {
 	ID       string `json:"id"`
 	Headline string `json:"headline"`
+}
+
+// ShellPace counts a goal's branches by where they stand (goal.Pace) and,
+// while one runs, words how long the open ones may still take in the user's
+// language, with what that rests on as LeftTip.
+type ShellPace struct {
+	Done    int    `json:"done"`
+	Running int    `json:"running"`
+	Waiting int    `json:"waiting"`
+	Failed  int    `json:"failed"`
+	Left    string `json:"left,omitempty"`
+	LeftTip string `json:"leftTip,omitempty"`
 }
 
 // ShellTask is one branch of a goal, with how deep it branches off.
@@ -69,6 +83,10 @@ type ShellTask struct {
 	Line string `json:"line,omitempty"`
 	// Attempt names a retried branch's try ("Try 2"); empty on the first.
 	Attempt string `json:"attempt,omitempty"`
+	// Left is how long a running branch may still take, LeftTip what that
+	// rests on; both empty when there is nothing to go on.
+	Left    string `json:"left,omitempty"`
+	LeftTip string `json:"leftTip,omitempty"`
 	// ParentID and DependsOn place the branch on the goal's workflow
 	// canvas: it flows from its parent and from every branch it waits for.
 	ParentID  domain.GoalTaskID   `json:"parentId,omitempty"`
@@ -122,6 +140,7 @@ func FeedOf(store *runtime.Store) ShellFeed {
 			links[p.GoalID] = append(links[p.GoalID], ShellPostLink{ID: p.ID, Headline: p.Headline})
 		}
 	}
+	now := time.Now()
 	for _, g := range goals {
 		titles[g.ID] = g
 		row := ShellRow{
@@ -129,11 +148,18 @@ func FeedOf(store *runtime.Store) ShellFeed {
 			Branch: g.Branch, Worktree: g.Worktree, UpdatedAt: g.UpdatedAt,
 			Progress: goal.Progress(cat, g), Now: goal.Now(cat, g), Posts: links[g.ID],
 		}
+		pace := goal.PaceOf(g, now)
+		if pace.Total() > 0 {
+			row.Pace = &ShellPace{Done: pace.Done, Running: pace.Running, Waiting: pace.Waiting, Failed: pace.Failed,
+				Left: goal.LeftText(cat, pace.Left), LeftTip: goal.LeftHint(cat, pace.Left)}
+		}
 		for _, r := range g.TaskRows() {
 			t := r.Task
+			left := pace.Branches[t.ID]
 			row.Tasks = append(row.Tasks, ShellTask{ID: t.ID, Depth: r.Depth, Title: t.Title, Status: t.Status,
 				Activity: t.Activity, Outcome: t.Outcome, Branch: t.Branch,
 				Line: goal.Line(cat, r), Attempt: goal.Attempt(cat, t),
+				Left: goal.LeftText(cat, left), LeftTip: goal.LeftHint(cat, left),
 				ParentID: t.ParentID, DependsOn: t.DependsOn, AgentID: t.AgentID, SessionID: t.SessionID})
 		}
 		for _, q := range g.Requests {

@@ -237,6 +237,70 @@ assert.deepStrictEqual(diffLines("", "x"), ["+x"]);
 	}
 }
 
+// TestTaskTreePace renders flow.js's progress strip and a running node under
+// node with a minimal DOM shim.
+func TestTaskTreePace(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	var src strings.Builder
+	for _, name := range []string{"i18n.js", "render.js", "flow.js"} {
+		data, err := fs.ReadFile(Assets, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src.Write(data)
+		src.WriteString("\n")
+	}
+	harness := `
+const assert = require("assert");
+class Node {}
+class Text extends Node { constructor(t) { super(); this.text = String(t); } }
+class El extends Node {
+  constructor(tag) { super(); this.tag = tag; this.attrs = {}; this.dataset = {}; this.kids = []; this.css = {};
+    this.style = { setProperty: (k, v) => { this.css[k] = v; } }; }
+  set textContent(v) { this.kids = [new Text(v)]; }
+  get textContent() { return this.kids.map((k) => k instanceof Text ? k.text : k.textContent).join(""); }
+  set innerHTML(v) {}
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener() {}
+  append(...kids) { for (const k of kids) this.kids.push(k instanceof Node ? k : new Text(k)); }
+  get className() { return this.attrs.class || ""; }
+  find(cls) { if (this.className.split(" ").includes(cls)) return this; for (const k of this.kids) { const f = k instanceof El && k.find(cls); if (f) return f; } return null; }
+}
+global.Node = Node;
+global.ICONS = {};
+global.document = { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), createTextNode: (t) => new Text(t) };
+global.S = { lang: "en", ctx: { agents: {} } };
+global.T = (k) => I18N[S.lang][k] ?? k;
+` + src.String() + `
+// Each state with branches gets a segment sized by its count, labelled in
+// the tree's words; the estimate and what it rests on sit at the end.
+const strip = pace({ done: 2, running: 1, waiting: 0, failed: 1, left: "≈15m left", leftTip: "From how long the finished branches took." });
+const bar = strip.find("bar");
+assert.deepStrictEqual(bar.kids.map((s) => [s.className, s.css["flex-grow"]]), [["done", "2"], ["running", "1"], ["failed", "1"]]);
+assert.strictEqual(bar.attrs["aria-label"], "Done 2 · Running 1 · Failed 1");
+assert.strictEqual(strip.find("left").textContent, "≈15m left");
+assert.strictEqual(strip.find("left").dataset.tip, "From how long the finished branches took.");
+
+// Nothing to go on: no estimate, never an empty "unknown".
+S.lang = "zh-Hans";
+const quiet = pace({ done: 1, running: 0, waiting: 3, failed: 0 });
+assert.strictEqual(quiet.find("left"), null);
+assert.strictEqual(quiet.find("bar").attrs["aria-label"], "已完成 1 · 等待中 3");
+
+// A running node carries its own estimate beside its status.
+const n = flowNode({ id: "g" }, { id: "t", title: "Switch", status: "running", left: "粗估还需 5 分钟", leftTip: "tip" }, 0);
+assert.strictEqual(n.find("foot").textContent, "进行中粗估还需 5 分钟");
+assert.strictEqual(flowNode({ id: "g" }, { id: "u", title: "Shots", status: "queued" }, 0).find("left"), null);
+`
+	cmd := exec.Command(node, "-e", harness)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("task tree pace test failed: %v\n%s", err, out)
+	}
+}
+
 // TestContextMenu exercises menu.js's items and placement under node.
 func TestContextMenu(t *testing.T) {
 	node, err := exec.LookPath("node")

@@ -3,6 +3,7 @@ package feed
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
@@ -201,15 +202,55 @@ func (r *doc) branches(g runtime.GoalSummary) {
 			})
 			return
 		}
+		pace := goal.PaceOf(g, time.Now())
+		r.pace(pace)
 		kit.Rows(c, t, func() {
 			for _, row := range rows {
-				r.branch(c.Key(row.Task.ID), row)
+				r.branch(c.Key(row.Task.ID), row, pace.Branches[row.Task.ID])
 			}
 		})
 	})
 }
 
-func (r *doc) branch(c *ui.Context, row runtime.TaskRow) {
+// pace is the progress strip over the branches, as the shell draws it: one
+// segment per state, sized by its branches, in the colors of the status
+// marks, and the goal's estimate at its end while a branch runs.
+func (r *doc) pace(p goal.Pace) {
+	c, t, cat := r.c, r.t, r.cat
+	if p.Total() == 0 {
+		return
+	}
+	parts := []struct {
+		n     int
+		word  copy.Key
+		color ui.Color
+	}{
+		{p.Done, copy.TaskDone, t.Success},
+		{p.Running, copy.TaskRunning, t.Text},
+		{p.Waiting, copy.GoalPaceWaiting, t.Border},
+		{p.Failed, copy.TaskFailed, t.Danger},
+	}
+	var label []string
+	for _, part := range parts {
+		if part.n > 0 {
+			label = append(label, cat.Text(part.word)+" "+strconv.Itoa(part.n))
+		}
+	}
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).Height(4).Gap(2).Radius(2).Clip().Background(t.FlatFace).Tooltip(strings.Join(label, " · ")).Children(func() {
+			for i, part := range parts {
+				if part.n > 0 {
+					ui.Box(c.Key(i)).Grow(float32(part.n)).FillHeight().Background(part.color)
+				}
+			}
+		})
+		if left := goal.LeftText(cat, p.Left); left != "" {
+			ui.Text(c, left).FontSize(theme.Caption).TextColor(t.Muted).FontFeatures("tnum").SingleLine().Tooltip(goal.LeftHint(cat, p.Left))
+		}
+	})
+}
+
+func (r *doc) branch(c *ui.Context, row runtime.TaskRow, left goal.Estimate) {
 	t, cat, task := r.t, r.cat, row.Task
 	ui.Row(c).FillWidth().Padding(10, 14, 10, 14+float32(18*min(row.Depth, 3))).Gap(10).AlignItems(ui.Start).Children(func() {
 		ui.Box(c).Margin(2, 0, 0, 0).Children(func() { goal.TaskMark(c, t, task.Status) })
@@ -222,6 +263,9 @@ func (r *doc) branch(c *ui.Context, row runtime.TaskRow) {
 		})
 		ui.Column(c).AlignItems(ui.End).Gap(2).Children(func() {
 			ui.Text(c, cat.Text(goal.TaskWord(task.Status))).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
+			if text := goal.LeftText(cat, left); text != "" {
+				ui.Text(c, text).FontSize(theme.Caption - 0.5).TextColor(t.Muted).FontFeatures("tnum").SingleLine().Tooltip(goal.LeftHint(cat, left))
+			}
 			if attempt := goal.Attempt(cat, task); attempt != "" {
 				ui.Text(c, attempt).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
 			}

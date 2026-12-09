@@ -32,6 +32,7 @@ const I18N = {
     "goal.completed": "Done", "goal.archived": "Archived",
     "task.queued": "Queued", "task.running": "Running", "task.needs-you": "Needs you",
     "task.waiting-external": "Waiting on others", "task.done": "Done", "task.failed": "Failed", "task.cancelled": "Cancelled",
+    "pace.waiting": "Waiting",
     "time.now": "now", "time.m": "%dm", "time.h": "%dh", "time.d": "%dd",
   },
   "zh-Hans": {
@@ -63,6 +64,7 @@ const I18N = {
     "goal.completed": "已完成", "goal.archived": "已归档",
     "task.queued": "排队中", "task.running": "进行中", "task.needs-you": "等你处理",
     "task.waiting-external": "等待外部", "task.done": "已完成", "task.failed": "失败", "task.cancelled": "已取消",
+    "pace.waiting": "等待中",
     "time.now": "刚刚", "time.m": "%d 分钟", "time.h": "%d 小时", "time.d": "%d 天",
   },
 };
