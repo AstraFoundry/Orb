@@ -64,6 +64,8 @@ func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
 // Props wire the page to navigation.
 type Props struct {
 	Navigate func(path string)
+	// Hints shows the composer's shortcuts while ⌘ is held.
+	Hints bool
 }
 
 // Render draws the page.
@@ -103,6 +105,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 						OnSend:      store.Orb.Say,
 						OnListen:    store.Orb.Listen,
 						OnStop:      store.Orb.Interrupt,
+						Hints:       props.Hints,
 					})
 				})
 			})

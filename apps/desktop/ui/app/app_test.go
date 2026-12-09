@@ -219,3 +219,34 @@ func TestOrbDocksAwayFromHome(t *testing.T) {
 		t.Fatalf("clicking the docked Orb left the voice %q", before)
 	}
 }
+
+// TestShortcutHints checks that ⌘ held in the feed shell shows every
+// sidebar row's shortcut after a moment, and that a shortcut the shell
+// forwards navigates as the window's own does.
+func TestShortcutHints(t *testing.T) {
+	a, _ := newApp(application.English, "/")
+	tt := ui.NewTester(a.View, 1280, 800)
+	tt.Frame()
+	if tt.HasText("⌘") {
+		t.Fatal("hints show without ⌘ held")
+	}
+	a.Store.ShellCmd = true
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	for _, k := range []string{"⌘", "1", "3", "7", "N"} {
+		if !tt.HasText(k) {
+			t.Errorf("no hint key %q while ⌘ is held", k)
+		}
+	}
+	a.Store.ShellCmd = false
+	a.Store.Shortcut("3")
+	tt.Advance(time.Second)
+	tt.Frame()
+	if got := a.Router.Path(); got != "/goals" {
+		t.Errorf("⌘3 from the shell went to %q", got)
+	}
+	if tt.HasText("⌘") {
+		t.Error("hints stay after ⌘ went up")
+	}
+}

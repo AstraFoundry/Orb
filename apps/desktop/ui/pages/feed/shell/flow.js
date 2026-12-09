@@ -222,7 +222,7 @@ function renderAgent() {
   const agentId = s?.agentId || task?.agentId;
   const info = S.ctx.agents?.[agentId];
   page.querySelector(".agent-bar").replaceChildren(
-    h("button", { class: "ghost", tip: T("back"), "aria-label": T("back"), onclick: closeAgent }, icon("arrow-left")),
+    h("span", { class: "back" }, h("button", { class: "ghost", tip: T("back"), "aria-label": T("back"), onclick: closeAgent }, icon("arrow-left")), keys("⌘", "[")),
     agentMark(info, 22),
     h("div", { class: "who" },
       h("div", { class: "title", text: task?.title || s?.title || "" }),

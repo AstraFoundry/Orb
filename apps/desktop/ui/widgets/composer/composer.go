@@ -10,6 +10,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
+	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/theme"
 )
 
@@ -32,6 +33,9 @@ type Props struct {
 	OnStop      func()
 	// NoMic hides the microphone switch.
 	NoMic bool
+	// Hints shows, while ⌘ is held, the shortcuts that reach the composer:
+	// ⌘N to type to Orb, ⌥Space to talk, Esc to stop it speaking.
+	Hints bool
 }
 
 // Render draws the composer as one flat pill.
@@ -40,8 +44,14 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 	pill := ui.Row(c).Height(48).FillWidth().Radius(24).PaddingX(6).Gap(4).AlignItems(ui.Center).Background(t.FlatFace)
 	return pill.Children(func() {
 		if !props.NoMic {
-			mic := round(c, t, pick(listening, icons.Mic, icons.MicOff), cat.Text(pick(listening, copy.OrbMicOn, copy.OrbMicOff)), listening)
-			mic.OnClick(func() { props.OnListen(!listening) })
+			ui.Box(c).Children(func() {
+				mic := round(c, t, pick(listening, icons.Mic, icons.MicOff), cat.Text(pick(listening, copy.OrbMicOn, copy.OrbMicOff)), listening)
+				mic.OnClick(func() { props.OnListen(!listening) })
+				if props.Hints {
+					// ⌥Space is global: it switches listening from any app.
+					kit.Keys(c, "⌥", "Space").Absolute().Top(41).Left(0).Width(80)
+				}
+			})
 		} else {
 			ui.Box(c).Width(10)
 		}
@@ -57,6 +67,14 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 			Background(ui.Transparent).Border(0, ui.Transparent).FontSize(theme.Heading).PlaceholderColor(t.Faint).TextColor(t.Text).
 			FocusRing(false).FocusBind(&st.focused, true)
 		in.OnSubmit(send)
+		if props.Hints {
+			switch {
+			case props.Phase == domain.VoiceSpeaking && props.OnStop != nil:
+				kit.Keys(c, "esc").Margin(0, 4, 0, 0)
+			case strings.TrimSpace(st.Draft) == "" && !st.focused:
+				kit.Keys(c, "⌘", "N").Margin(0, 4, 0, 0)
+			}
+		}
 		switch {
 		case props.Phase == domain.VoiceSpeaking && strings.TrimSpace(st.Draft) == "" && props.OnStop != nil:
 			round(c, t, icons.Square, cat.Text(copy.StopSpeaking), false).OnClick(props.OnStop)

@@ -24,6 +24,7 @@ var (
 	contextSync   = mygo.NewEvent[struct{}]("context:sync")
 	feedFilter    = mygo.NewEvent[string]("feed:filter")
 	sessionUpdate = mygo.NewEvent[[]domain.SessionID]("session:update")
+	keysHints     = mygo.NewEvent[bool]("keys:hints")
 )
 
 // Errors the shell tells apart; their text is the code it reads.
@@ -93,6 +94,31 @@ func (b *FeedBridge) GetFocus() runtime.SurfaceTarget { return b.app.store.Surfa
 
 // GetThemeLang returns the window's appearance and language.
 func (b *FeedBridge) GetThemeLang() runtime.SurfaceTheme { return b.app.store.SurfaceThemeNow() }
+
+// HoldCmd tells the window ⌘ went down or up in the shell, whose key events
+// the window never sees, so the sidebar shows its shortcuts either way.
+func (b *FeedBridge) HoldCmd(held bool) {
+	mygo.RunOnMain(func() {
+		if b.app.store.ShellCmd != held {
+			b.app.store.ShellCmd = held
+			b.app.invalidateMain()
+		}
+	})
+}
+
+// Shortcut runs the window shortcut ⌘key the shell received ("1"…"7", "n"
+// or ","), so they work wherever the focus is.
+func (b *FeedBridge) Shortcut(key string) {
+	mygo.RunOnMain(func() {
+		if run := b.app.store.Shortcut; run != nil {
+			// The shell may leave the window with the shortcut and never see
+			// ⌘ go up; the window's own key events take over from here.
+			b.app.store.ShellCmd = false
+			run(key)
+			b.app.invalidateMain()
+		}
+	})
+}
 
 // GetSession returns a branch's agent session for its read-only page: its
 // state from the snapshot and its timeline from the daemon.
@@ -217,6 +243,7 @@ func (a *App) mountFeed() {
 	store.OnSurfaceFilter = func(filter string) {
 		a.emitShell(func(p *mygo.Page) error { return feedFilter.EmitPage(p, filter) })
 	}
+	store.OnHints = func(on bool) { a.emitShell(func(p *mygo.Page) error { return keysHints.EmitPage(p, on) }) }
 	store.OnSurfaces = func() { a.emitShell(func(p *mygo.Page) error { return surfaceUpdate.EmitPage(p, struct{}{}) }) }
 	var seen string
 	sessions := map[domain.SessionID]string{}

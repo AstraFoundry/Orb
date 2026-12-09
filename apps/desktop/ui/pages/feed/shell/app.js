@@ -41,6 +41,10 @@ function T(key, n) {
   return n === undefined ? s : s.replace("%d", String(n));
 }
 
+// keys is a shortcut hint, one Sunbeam keycap per key, shown only while ⌘ is
+// held (body.cmd-held).
+const keys = (...ks) => h("span", { class: "keys", "aria-hidden": "true" }, ks.map((k) => h("kbd", { class: "kbd", text: k })));
+
 const same = (a, b) => !!a && !!b && a.kind === b.kind && a.id === b.id;
 
 function since(iso) {
@@ -533,7 +537,7 @@ function decisionStrip(d) {
   for (const o of ask.options || []) {
     const rec = ask.recommended === o.value;
     const btn = h("button", {
-      class: "option", tip: rec ? T("recommended") : null,
+      class: "option" + (rec ? " primary" : ""), tip: rec ? T("recommended") : null,
       onclick: () => {
         for (const other of row.querySelectorAll("button")) other.disabled = true;
         btn.classList.add("chosen");
@@ -543,7 +547,7 @@ function decisionStrip(d) {
           btn.classList.remove("chosen");
         });
       },
-    }, rec ? h("i", { class: "rec" }) : null, o.label);
+    }, o.kind === "reject" ? h("span", { class: "deny" }, icon("x")) : null, o.label, rec ? keys("⌘", "↵") : null);
     row.append(btn);
   }
   row.append(h("span", { class: "spacer" }),
@@ -708,7 +712,42 @@ function onSelection() {
 
 // ---- Keyboard ----
 
+// Window shortcuts the shell receives go to the window: ⌘1–⌘7, ⌘N, ⌘,.
+const WINDOW_KEYS = new Set(["1", "2", "3", "4", "5", "6", "7", "n", ","]);
+
+// onCmdKey handles ⌘-shortcuts wherever the focus is in the shell: the
+// window's own, ⌘↵ to answer the pending decision with Orb's
+// recommendation, ⌘[ to leave an agent's session.
+function onCmdKey(e) {
+  if (!e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (!e.shiftKey && WINDOW_KEYS.has(key)) { e.preventDefault(); call("Shortcut", key).catch(() => {}); return; }
+  if (e.key === "Enter") {
+    const typing = e.target.closest?.(".composer input")?.value.trim();
+    const primary = document.querySelector(".decision .option.primary:not(:disabled)");
+    if (primary && !typing) { e.preventDefault(); primary.click(); }
+    return;
+  }
+  if (e.key === "[" && S.agent) { e.preventDefault(); closeAgent(); }
+}
+
+// While ⌘ is held the shell shows its shortcut keycaps after a moment, and
+// tells the window, whose sidebar shows its own.
+let cmdTimer = 0;
+let cmdHeld = false;
+function holdCmd(held) {
+  if (held === cmdHeld) return;
+  cmdHeld = held;
+  clearTimeout(cmdTimer);
+  if (held) cmdTimer = setTimeout(() => document.body.classList.add("cmd-held"), 300);
+  else document.body.classList.remove("cmd-held");
+  call("HoldCmd", held).catch(() => {});
+}
+
 function onListKey(e) {
+  if (e.key === "Meta") { holdCmd(true); return; }
+  if (e.metaKey) { onCmdKey(e); return; }
+  if (cmdHeld) holdCmd(false);
   if (e.target.closest("input, textarea")) return;
   if (e.key === "Escape" && S.agent) { e.preventDefault(); closeAgent(); return; }
   const list = visible();
@@ -742,6 +781,10 @@ async function boot() {
   bindTips();
   document.addEventListener("mouseup", () => setTimeout(onSelection, 0));
   document.addEventListener("keydown", onListKey);
+  document.addEventListener("keyup", (e) => { if (e.key === "Meta" || !e.metaKey) holdCmd(false); });
+  window.addEventListener("blur", () => holdCmd(false));
+  // The window shows its hints while ⌘ is held there; the shell shows its own with them.
+  window.mygo.on("keys:hints", (on) => { if (!cmdHeld) document.body.classList.toggle("cmd-held", !!on); });
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.("a[href]");
     if (a) { e.preventDefault(); call("OpenURL", a.href).catch(failed); }

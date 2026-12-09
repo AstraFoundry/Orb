@@ -39,6 +39,14 @@ type Store struct {
 	Shell           ShellView
 	OnSurfaceFilter func(string)
 
+	// ShellCmd is true while ⌘ is held in the web shell, whose key events
+	// the window never sees. OnHints tells the shell when the window shows
+	// shortcut hints. Shortcut runs a window shortcut by its key ("1"…"7",
+	// "n", ","), for the shell to forward ⌘-keys it receives. Main thread.
+	ShellCmd bool
+	OnHints  func(bool)
+	Shortcut func(key string)
+
 	// Guide is the System Settings guide the host shows. OpenGuide opens
 	// System Settings on a privacy list with the guide under it, reporting
 	// false where it cannot (headless, outside an .app); CloseGuide closes

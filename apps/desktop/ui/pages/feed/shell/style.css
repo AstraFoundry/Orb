@@ -17,6 +17,10 @@
   --flat: #14120e0d; --flat-hover: #14120e14;
   --raised-face-from: #ffffff; --raised-face-to: hsl(40 12% 95%); --raised-edge: rgb(20 18 14 / 0.08); --raised-highlight: rgb(255 255 255 / 0.95);
   --shadow-3: 0 2px 0 rgb(20 18 14 / 0.04), 0 10px 24px -4px rgb(20 18 14 / 0.1);
+  --raised-shadow: 0 1px 1px rgb(20 18 14 / 0.04), 0 2px 6px -1px rgb(20 18 14 / 0.08); --raised-face-pressed: hsl(40 10% 93.5%);
+  --raised-primary-from: hsl(48 100% 60%); --raised-primary-to: hsl(46 100% 49%); --raised-primary-edge: rgb(110 70 0 / 0.16); --raised-primary-highlight: rgb(255 255 255 / 0.5);
+  --panel-face-from: hsl(40 14% 97.6%); --panel-face-to: hsl(40 10% 95.8%); --panel-edge: rgb(20 18 14 / 0.07); --panel-highlight: rgb(255 255 255 / 0.8);
+  --panel-shadow: 0 1px 2px rgb(20 18 14 / 0.06), 0 12px 32px -8px rgb(20 18 14 / 0.16), 0 32px 64px -16px rgb(20 18 14 / 0.14);
 
   --font-ui: "IBM Plex Sans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --font-display: "Fraunces", "Songti SC", Georgia, serif;
@@ -37,6 +41,10 @@
     --flat: #ffffff12; --flat-hover: #ffffff1a;
     --raised-face-from: hsl(30 4% 29%); --raised-face-to: hsl(30 4% 23.5%); --raised-edge: rgb(0 0 0 / 0.42); --raised-highlight: rgb(255 255 255 / 0.15);
     --shadow-3: 0 2px 0 rgb(0 0 0 / 0.3), 0 10px 24px -4px rgb(0 0 0 / 0.55);
+    --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.2), 0 2px 6px -1px rgb(0 0 0 / 0.45); --raised-face-pressed: hsl(30 4% 21.5%);
+    --raised-primary-edge: rgb(0 0 0 / 0.35); --raised-primary-highlight: rgb(255 255 255 / 0.4);
+    --panel-face-from: hsl(30 3% 22.5%); --panel-face-to: hsl(30 3% 20.5%); --panel-edge: rgb(0 0 0 / 0.4); --panel-highlight: rgb(255 255 255 / 0.12);
+    --panel-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.5), 0 32px 64px -16px rgb(0 0 0 / 0.45);
   }
 }
 
@@ -306,6 +314,13 @@ button.flow-node:hover .go, button.flow-node:focus-visible .go { opacity: 1; }
 .mark .icon { width: 100%; height: 100%; color: var(--muted); }
 .mark.none { border-radius: 50%; box-shadow: inset 0 0 0 1.2px var(--border); transform: scale(.8); }
 
+/* Shortcut hints: Sunbeam's Kbd, one keycap per key, only while ⌘ is held. */
+.keys { display: none; align-items: center; gap: 3px; margin-left: 6px; }
+body.cmd-held .keys { display: inline-flex; animation: fade .12s var(--ease) both; }
+.kbd { display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 20px; padding: 0 4px; border-radius: 5px; font: 500 11px var(--font-ui); color: var(--muted); background: var(--flat); box-shadow: inset 0 -1px 0 var(--border); }
+.option.primary .kbd { color: var(--accent-text); background: color-mix(in srgb, var(--accent-text) 8%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent-text) 18%, transparent); }
+.agent-bar .back { display: inline-flex; align-items: center; }
+
 /* ---- A branch agent's session, read-only ---- */
 .agent-page { display: flex; flex-direction: column; flex: 1; min-height: 0; animation: page-in .22s var(--ease) both; }
 .agent-bar { display: flex; align-items: center; gap: 10px; padding: 12px 20px 12px 14px; border-bottom: 1px solid var(--hairline); user-select: none; -webkit-user-select: none; }
@@ -455,7 +470,29 @@ button.head:hover { color: var(--text); }
 .ask-state .icon { width: 12px; height: 12px; }
 .ask-state.done { color: var(--text); }
 /* The one place to answer a pending decision: pinned above the composer. */
-.decision { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-card); background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 6px 18px #0000000f; }
+/* It floats over the page, so it is a Sunbeam raised layer: the panel
+   surface, and raised faces on its choices. The recommended choice is the
+   screen's one primary action, in raised yellow; a refusal is a plain face
+   with a danger icon (Sunbeam has no red button). */
+.decision {
+  display: grid; gap: 8px; padding: 12px 14px; border-radius: 20px;
+  border: 1px solid var(--panel-edge); background: linear-gradient(var(--panel-face-from), var(--panel-face-to)) padding-box, var(--panel-face-to);
+  box-shadow: inset 0 1px 0 var(--panel-highlight), var(--panel-shadow);
+}
+.decision .option {
+  border: 1px solid var(--raised-edge); background: linear-gradient(var(--raised-face-from), var(--raised-face-to)) padding-box, var(--raised-face-to);
+  box-shadow: inset 0 1px 0 var(--raised-highlight), var(--raised-shadow);
+  transition: background .15s var(--ease), box-shadow .12s var(--ease), transform .12s var(--ease);
+}
+.decision .option:hover:not(:disabled) { background: linear-gradient(var(--raised-face-from), color-mix(in oklab, var(--raised-face-to) 50%, var(--raised-face-from))) padding-box, var(--raised-face-to); }
+.decision .option:active:not(:disabled) { background: var(--raised-face-pressed); box-shadow: var(--raised-shadow); }
+.decision .option.primary { color: var(--accent-text); border-color: var(--raised-primary-edge); background: linear-gradient(var(--raised-primary-from), var(--raised-primary-to)) padding-box, var(--raised-primary-to); box-shadow: inset 0 1px 0 var(--raised-primary-highlight), var(--raised-shadow); }
+.decision .option.primary:hover:not(:disabled) { background: linear-gradient(var(--raised-primary-from), color-mix(in oklab, var(--raised-primary-to) 60%, var(--raised-primary-from))) padding-box, var(--raised-primary-to); }
+.decision .option.primary:active:not(:disabled) { background: var(--raised-primary-to); box-shadow: var(--raised-shadow); }
+.decision .option .deny { color: var(--danger); }
+.decision .option:disabled:not(.chosen) { background: none; border-color: var(--hairline); box-shadow: none; color: var(--faint); }
+.decision .option.chosen { background: var(--text); color: var(--canvas); border-color: transparent; box-shadow: var(--raised-shadow); }
+.decision .option.chosen .deny { color: inherit; }
 .decision .who { display: flex; align-items: center; gap: 6px; font-size: var(--t-caption); color: var(--muted); }
 .decision .who b { color: var(--text); font-weight: 600; }
 .decision .who .n { margin-left: auto; font: 400 10.5px var(--font-mono); color: var(--faint); }

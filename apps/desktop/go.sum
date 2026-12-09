@@ -1,7 +1,10 @@
 github.com/AstraFoundry/design/packages/mygo v0.2.1-0.20261128180749-65ac772f1528 h1:gYtac9vMfiAMOB92y49bEl9BUCyBEwXjYE8P2QxZ6zY=
 github.com/AstraFoundry/design/packages/mygo v0.2.1-0.20261128180749-65ac772f1528/go.mod h1:PDjx+wBTODorAKmSwbGBsp6r5Mhql0OVluKLkk8Y3Vk=
+github.com/AstraFoundry/design/packages/mygo v0.2.1-0.20261209035627-f51f43945ca3 h1:1HNC60KZ7wdVoVZFlAaix1bBnuRnDRBMR6yCrW0uSKU=
+github.com/AstraFoundry/design/packages/mygo v0.2.1-0.20261209035627-f51f43945ca3/go.mod h1:PDjx+wBTODorAKmSwbGBsp6r5Mhql0OVluKLkk8Y3Vk=
 github.com/coder/acp-go-sdk v0.20.0 h1:nrDOWYLy7a32ZNi6OYqw1oDhr5j34pfKPXmGoxYlvBc=
 github.com/coder/acp-go-sdk v0.20.0/go.mod h1:yKzM/3R9uELp4+nBAwwtkS0aN1FOFjo11CNPy37yFko=
+github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/ebitengine/purego v0.11.1 h1:2zpWRSQNVKN4eKsKO9eM1ILDgWfYMY9GwqRmK6XeQ/0=

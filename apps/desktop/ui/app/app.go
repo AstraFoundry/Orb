@@ -31,9 +31,11 @@ import (
 
 // App is the main window's state.
 type App struct {
-	Store    *runtime.Store
-	Router   *ui.Router
-	home     home.State
+	Store  *runtime.Store
+	Router *ui.Router
+	home   home.State
+	// hints is whether shortcut hints showed last frame.
+	hints    bool
 	feed     feed.State
 	goals    feed.State
 	models   models.State
@@ -110,10 +112,18 @@ func (a *App) View(c *ui.Context) {
 	root := ui.Row(c).Lang(langTag(cat)).Fill().AlignItems(ui.Stretch).Background(t.Canvas).TextColor(t.Text)
 	frame := root.LayoutBounds()
 	a.shortcuts(root)
+	hints := kit.Hints(c, store.ShellCmd)
+	if hints != a.hints {
+		a.hints = hints
+		if store.OnHints != nil {
+			store.OnHints(hints)
+		}
+	}
 	root.Children(func() {
 		sidebar.Render(c, t, store, sidebar.Props{
 			Path:     a.Router.Path(),
 			Navigate: a.Navigate,
+			Hints:    hints,
 		})
 		ui.Box(c).Width(1).FillHeight().Background(t.Border)
 		ui.Column(c).Grow(1).FillHeight().Children(func() {
@@ -121,7 +131,7 @@ func (a *App) View(c *ui.Context) {
 				switch {
 				case r.Match("/"):
 					r.Title(cat.Text(copy.AppName))
-					home.Render(c, t, store, &a.home, home.Props{Navigate: a.Navigate})
+					home.Render(c, t, store, &a.home, home.Props{Navigate: a.Navigate, Hints: hints})
 				case r.Match("/feed/{rest...}"):
 					r.Title(cat.Text(copy.FeedTitle))
 					a.stream(c, t, r, feed.Posts, &a.feed)
@@ -141,7 +151,7 @@ func (a *App) View(c *ui.Context) {
 					r.Title(cat.Text(copy.SettingsTitle))
 					settings.Render(c, t, store, &a.settings)
 				default:
-					home.Render(c, t, store, &a.home, home.Props{Navigate: a.Navigate})
+					home.Render(c, t, store, &a.home, home.Props{Navigate: a.Navigate, Hints: hints})
 				}
 			})
 		})
@@ -285,25 +295,43 @@ func pick[T any](cond bool, x, y T) T {
 	return y
 }
 
+// order is the sidebar's pages in order: ⌘1 to ⌘7.
+var order = []string{"/", "/feed", "/goals", "/models", "/plugins", "/triggers", "/settings"}
+
 // shortcuts: ⌘N asks Orb for something new on Home; ⌘1 Home, ⌘2 Feed,
 // ⌘3 Goals, ⌘4 Models, ⌘5 Plugins, ⌘6 Triggers and ⌘7 Settings, in the
 // sidebar's order; ⌘, opens settings too; Escape stops Orb speaking.
+// Holding ⌘ shows each one beside what it presses. The feed's web shell
+// forwards the ⌘-keys it receives through Store.Shortcut.
 func (a *App) shortcuts(root ui.Element) {
 	store := a.Store
+	store.Shortcut = a.shortcut
 	if root.Shortcut(ui.Cmd, ui.KeyN) {
-		a.Navigate("/")
-		a.home.Composer.Focus()
+		a.shortcut("n")
 	}
-	for i, p := range []string{"/", "/feed", "/goals", "/models", "/plugins", "/triggers", "/settings"} {
+	for i := range order {
 		if root.Shortcut(ui.Cmd, ui.Key1+ui.Key(i)) {
-			a.Navigate(p)
+			a.shortcut(string(rune('1' + i)))
 		}
 	}
 	if root.Shortcut(ui.Cmd, ui.KeyComma) {
-		a.Navigate("/settings")
+		a.shortcut(",")
 	}
 	if store.State.Voice.Phase == domain.VoiceSpeaking && root.Shortcut(0, ui.KeyEscape) {
 		store.Orb.Interrupt()
+	}
+}
+
+// shortcut runs the window shortcut ⌘key.
+func (a *App) shortcut(key string) {
+	switch {
+	case key == "n":
+		a.Navigate("/")
+		a.home.Composer.Focus()
+	case key == ",":
+		a.Navigate("/settings")
+	case len(key) == 1 && key[0] >= '1' && int(key[0]-'1') < len(order):
+		a.Navigate(order[key[0]-'1'])
 	}
 }
 
