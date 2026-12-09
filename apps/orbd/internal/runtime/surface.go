@@ -25,6 +25,9 @@ import (
 func evidenceChecker(
 	ctx context.Context,
 	st *store.Store,
+	timeline interface {
+		Timeline(domain.SessionID) ([]domain.Entry, error)
+	},
 	sessions *gateway.SessionRegistry,
 	agents func() []gateway.Descriptor,
 	surfaceStore **surface.Store,
@@ -51,7 +54,7 @@ func evidenceChecker(
 			if text, err := st.ContextIndex().ReadEvidence(ctx, idxRef); err == nil && strings.TrimSpace(text) != "" {
 				return true
 			}
-			if entries, err := st.Timeline(ref.SessionID); err == nil && len(entries) > 0 {
+			if entries, err := timeline.Timeline(ref.SessionID); err == nil && len(entries) > 0 {
 				if ref.EntryStart == 0 && ref.EntryEnd == 0 {
 					return true
 				}

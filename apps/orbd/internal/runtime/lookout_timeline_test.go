@@ -14,11 +14,10 @@ import (
 	"orb.local/orbd/infrastructure/surface"
 )
 
-type journalTimeline map[domain.SessionID][]domain.Entry
-
-func (j journalTimeline) Timeline(id domain.SessionID) []domain.Entry { return j[id] }
-
-func TestLookoutReadsBranchJournal(t *testing.T) {
+// A goal's branch session keeps its entries in the branch journal only. The
+// Lookout must find them, and the composer must accept them as evidence, so
+// a stalled goal gets a post tied to it.
+func TestLookoutPostsAboutGoalBranch(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	st, err := store.Open(dir)
@@ -26,29 +25,38 @@ func TestLookoutReadsBranchJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	surfaces, err := surface.NewStore(filepath.Join(dir, "surfaces"), surface.StoreOptions{})
-	if err != nil {
-		t.Fatal(err)
+	journal := map[domain.SessionID][]domain.Entry{
+		"branch-1": {{Seq: 4, Kind: domain.EntryPermission, At: time.Now().UTC()}},
 	}
-	if _, err := surfaces.CreateDocument(surface.Target{Kind: contract.Goal, ID: "goal-upload"}, []byte(
-		`<goal id="goal-upload" status="needs-you"><headline>Fix the upload race</headline></goal>`,
-	)); err != nil {
-		t.Fatal(err)
-	}
-	if err := surfaces.SetGoalSessions("goal-upload", surface.GoalSessions{SessionIDs: []domain.SessionID{"branch-1"}}); err != nil {
-		t.Fatal(err)
-	}
-	branches := journalTimeline{"branch-1": {{Seq: 4, Kind: domain.EntryPermission, At: time.Now().UTC()}}}
+	timeline := sessionTimeline{app: st, branches: func(id domain.SessionID) []domain.Entry { return journal[id] }}
 
-	run := func(reader interface {
+	patrol := func(reader interface {
 		Timeline(domain.SessionID) ([]domain.Entry, error)
-	}) []proactive.LookoutIdea {
-		var ideas []proactive.LookoutIdea
+	}) []surface.Summary {
+		var surfaces *surface.Store
+		surfaces, err := surface.NewStore(filepath.Join(t.TempDir(), "surfaces"), surface.StoreOptions{
+			EvidenceExists: evidenceChecker(ctx, st, reader, nil, nil, &surfaces),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := surfaces.CreateDocument(surface.Target{Kind: contract.Goal, ID: "goal-upload"}, []byte(
+			`<goal id="goal-upload" status="needs-you"><headline>Fix the upload race</headline></goal>`,
+		)); err != nil {
+			t.Fatal(err)
+		}
+		if err := surfaces.SetGoalSessions("goal-upload", surface.GoalSessions{SessionIDs: []domain.SessionID{"branch-1"}}); err != nil {
+			t.Fatal(err)
+		}
+		composer := &surface.PostComposer{Store: surfaces}
 		lookout, err := proactive.NewLookout(proactive.LookoutConfig{
 			Source: proactiveDisk.DaemonLookoutSource{Tasks: staticTasks(nil), TimelineReader: reader, Surfaces: surfaces},
-			Emit: func(_ context.Context, idea proactive.LookoutIdea) error {
-				ideas = append(ideas, idea)
-				return nil
+			Emit: func(emitCtx context.Context, idea proactive.LookoutIdea) error {
+				_, err := composer.Compose(emitCtx, surface.ComposeEvent{
+					ID: idea.ID, TopicKey: idea.TopicKey, GoalID: idea.GoalID, Kind: idea.Kind, Rank: idea.Rank,
+					Headline: idea.Title, Text: idea.Summary, Why: idea.Why, Role: domain.CommentWatcher, EvidenceRefs: idea.Evidence,
+				})
+				return err
 			},
 		})
 		if err != nil {
@@ -57,14 +65,18 @@ func TestLookoutReadsBranchJournal(t *testing.T) {
 		if err := lookout.RunOnce(ctx); err != nil {
 			t.Fatal(err)
 		}
-		return ideas
+		posts, err := surfaces.List(contract.Post)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return posts
 	}
 
-	if ideas := run(st); len(ideas) != 0 {
-		t.Fatalf("app timeline alone holds no branch entries, ideas = %+v", ideas)
+	if posts := patrol(st); len(posts) != 0 {
+		t.Fatalf("the App timeline alone holds no branch entries, posts = %+v", posts)
 	}
-	ideas := run(lookoutTimeline{app: st, branches: branches})
-	if len(ideas) != 1 || ideas[0].GoalID != "goal-upload" || len(ideas[0].Evidence) != 1 || ideas[0].Evidence[0].EntryEnd != 4 {
-		t.Fatalf("ideas = %+v", ideas)
+	posts := patrol(timeline)
+	if len(posts) != 1 || posts[0].GoalID != "goal-upload" || posts[0].PostKind != domain.PostIdea {
+		t.Fatalf("posts = %+v", posts)
 	}
 }
