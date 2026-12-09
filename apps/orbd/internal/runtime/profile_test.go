@@ -29,7 +29,7 @@ func TestVoiceProfile(t *testing.T) {
 	}
 	p.Tasks = true
 	text := realtime.BuildInstructions(p)
-	for _, want := range []string{"You are Orb", "deepseek-flash", "Ready hands on this Mac: Claude Code, Codex", "spawn_thinking", "screen viewing is off", "look_at_page", "Unclear audio"} {
+	for _, want := range []string{"You are Orb", "deepseek-flash", "Ready hands on this Mac: Claude Code, Codex", "spawn_thinking", "screen viewing is off", "look_at_page", "Unclear audio", "post_note", "Call rest", "Call wake"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("prompt lacks %q", want)
 		}

@@ -29,6 +29,12 @@ type RuntimeOptions struct {
 	// OnBargeIn receives telemetry when a provisional hold resolves. It runs
 	// on the conversation goroutine and must not call Runtime methods.
 	OnBargeIn func(BargeInMetric)
+	// OnPresence reports that the voice model asked to wake (true) or rest
+	// (false). It runs on the tool goroutine and must not call Runtime methods.
+	OnPresence func(awake bool)
+	// OnNote posts a long answer to the Feed. say is the short stage line.
+	// It runs on the tool goroutine and must not call Runtime methods.
+	OnNote func(ctx context.Context, say, body string) error
 	// QuietHours yields non-urgent announcements. Urgent deliveries still
 	// speak when the user is not talking and input is not suspended.
 	QuietHours bool
@@ -114,7 +120,7 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 
 func isCoreTool(name string) bool {
 	switch name {
-	case ToolSpawnThinking, ToolUpdateTask, ToolTaskStatus, ToolCancelTask, ToolRespondPermission, ToolCurrentTime:
+	case ToolSpawnThinking, ToolUpdateTask, ToolTaskStatus, ToolCancelTask, ToolRespondPermission, ToolCurrentTime, ToolRest, ToolWake, ToolPostNote:
 		return true
 	}
 	return false

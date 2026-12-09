@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -22,7 +24,14 @@ import (
 	screen "orb.local/orbd/infrastructure/perception"
 	"orb.local/orbd/infrastructure/realtime/cascade"
 	"orb.local/orbd/infrastructure/realtime/factory"
+	"orb.local/orbd/infrastructure/surface"
 	"orb.local/orbd/internal/server"
+)
+
+const (
+	presenceNone = iota
+	presenceWake
+	presenceRest
 )
 
 // openVoiceRuntime opens one realtime session. Tests replace it so a fallback
@@ -139,6 +148,9 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 		e.finishReply(call, false, true)
 		e.consolidate(call, model)
 		call, events, playback = nil, nil, nil
+		if e.ctx.Err() == nil {
+			e.applyPresence()
+		}
 	}
 	defer stop()
 	open := func(audio bool) bool {
@@ -178,6 +190,7 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 				e.setVoice(domain.VoiceOff, "", "")
 			}
 		case text := <-e.input:
+			e.clearRest()
 			if open(e.wantMic()) {
 				if !call.cascade {
 					e.injectPage(call, true)
@@ -214,6 +227,9 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 				e.idle(call)
 			}
 		case <-ticker.C:
+			if call == nil && e.shouldWake() {
+				e.Listen(true)
+			}
 			if call != nil && call.audio && e.Orb.Snapshot().Settings.Proactivity != application.Quiet {
 				if err := e.scheduler.QueueFeed(call.Enqueue); err != nil && e.ctx.Err() == nil {
 					e.log.Warn("queue proactive notices", "err", err)
@@ -245,6 +261,16 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 			if e.log != nil {
 				e.log.Debug("voice barge-in", "outcome", m.Outcome, "overlap_ms", m.Overlap.Milliseconds(), "interrupted", m.Interrupted, "backchannel", m.Backchannel)
 			}
+		},
+		OnPresence: e.requestPresence,
+		OnNote: func(ctx context.Context, say, body string) error {
+			if err := e.publishNote(ctx, say, body); err != nil {
+				if e.log != nil {
+					e.log.Warn("publish voice note", "err", err)
+				}
+				return err
+			}
+			return nil
 		},
 	}
 	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice, TextOnly: !audio}
@@ -368,12 +394,14 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 	e.observe.ObserveVoice(event)
 	switch event.Kind {
 	case realtime.SpeechStarted, realtime.TranscriptPartial:
+		e.clearRest()
 		e.setVoice(domain.VoiceHearing, event.Text, "")
 	case realtime.SpeechStopped:
 		if event.Abandoned {
 			e.idle(call)
 		}
 	case realtime.TranscriptFinal:
+		e.clearRest()
 		if call != nil && !call.cascade {
 			e.injectPage(call, true)
 		}
@@ -383,7 +411,11 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 	case realtime.ResponseText:
 		if call.response == event.ResponseID && event.Text != "" {
 			call.reply.Text += event.Text
-			e.addTurn(call.reply)
+			shown := call.reply
+			if caption, note := realtime.StageCaption(call.reply.Text); note != "" {
+				shown.Text = caption
+			}
+			e.addTurn(shown)
 		}
 	case realtime.ResponseAudio:
 		e.playResponse(call, event)
@@ -418,8 +450,15 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 }
 
 func (e *engine) idle(call *voiceRun) {
+	changed := e.applyPresence()
+	if changed && !e.wantMic() {
+		return
+	}
+	if changed && e.wantMic() && (call == nil || !call.audio) {
+		return
+	}
 	phase := domain.VoiceOff
-	if call.audio {
+	if call != nil && call.audio {
 		phase = domain.VoiceListening
 	}
 	e.setVoice(phase, "", "")
@@ -489,6 +528,16 @@ func (e *engine) waitPlayback(call *voiceRun) {
 func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 	turn := call.reply
 	if turn.Text != "" && !turn.Done {
+		full := turn.Text
+		caption, note := realtime.StageCaption(full)
+		if note != "" {
+			turn.Text = caption
+			if !interrupted {
+				if err := e.publishNote(call.ctx, caption, note); err != nil && e.log != nil {
+					e.log.Warn("publish voice note", "err", err)
+				}
+			}
+		}
 		turn.Done = true
 		turn.Interrupted = interrupted
 		if heard {
@@ -497,10 +546,91 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 		e.addTurn(turn)
 		e.saveTurn(turn)
 		if !interrupted {
-			call.addDialogue(llm.Message{Role: "assistant", Content: turn.Text})
+			call.addDialogue(llm.Message{Role: "assistant", Content: full})
 		}
 	}
 	call.reply, call.response, call.playing = domain.Turn{}, "", false
+}
+
+func (e *engine) requestPresence(awake bool) {
+	e.mu.Lock()
+	if awake {
+		e.pending = presenceWake
+	} else {
+		e.pending = presenceRest
+	}
+	live := e.live != nil
+	e.mu.Unlock()
+	if !live {
+		e.applyPresence()
+	}
+}
+
+func (e *engine) clearRest() {
+	e.mu.Lock()
+	if e.pending == presenceRest {
+		e.pending = presenceNone
+	}
+	e.mu.Unlock()
+}
+
+func (e *engine) applyPresence() bool {
+	e.mu.Lock()
+	pending := e.pending
+	e.pending = presenceNone
+	e.mu.Unlock()
+	switch pending {
+	case presenceWake:
+		e.Listen(true)
+		return true
+	case presenceRest:
+		e.Listen(false)
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *engine) shouldWake() bool {
+	if e.scheduler == nil {
+		return false
+	}
+	settings := e.Orb.Snapshot().Settings
+	if settings.Proactivity == application.Quiet || inQuietHours(settings.QuietFrom, settings.QuietUntil, time.Now()) {
+		return false
+	}
+	return e.scheduler.NeedsSpeech()
+}
+
+func (e *engine) publishNote(ctx context.Context, say, body string) error {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return errors.New("a note needs text")
+	}
+	if len(body) > 64<<10 {
+		return errors.New("a note is too long")
+	}
+	say = strings.TrimSpace(say)
+	if say == "" {
+		say, _ = realtime.StageCaption(body)
+	}
+	composer := e.notes
+	if composer == nil {
+		if e.surfaces == nil {
+			return errors.New("the feed is unavailable")
+		}
+		composer = &surface.PostComposer{Store: e.surfaces}
+	}
+	sum := sha256.Sum256([]byte(body))
+	id := "note-" + hex.EncodeToString(sum[:8])
+	_, err := composer.Compose(ctx, surface.ComposeEvent{
+		ID: id, TopicKey: "voice-" + id, Kind: domain.PostBrief, Rank: domain.FeedQuiet,
+		Headline: say, Text: body, Role: domain.CommentExecutor,
+	})
+	if err != nil {
+		return fmt.Errorf("publish voice note: %w", err)
+	}
+	return nil
 }
 
 func (e *engine) saveTurn(turn domain.Turn) {
