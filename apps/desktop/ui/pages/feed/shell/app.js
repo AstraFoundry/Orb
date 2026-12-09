@@ -146,7 +146,15 @@ async function loadContext() {
   S.ctx = await call("GetContext");
 }
 
+// treeSig is the open goal's task tree as the feed has it: its branches and
+// the progress strip, whose estimates move with the clock, not the detail.
+function treeSig() {
+  const row = S.detail?.kind === "goal" ? find(S.detail) : null;
+  return row ? JSON.stringify([row.pace, row.tasks]) : "";
+}
+
 async function loadFeed() {
+  const tree = treeSig();
   S.feed = await call("Feed");
   renderMaster();
   if (S.agent) renderAgent();
@@ -157,7 +165,7 @@ async function loadFeed() {
     else { S.sel = null; S.detail = null; renderStage(); }
     return;
   }
-  return loadDetail();
+  return loadDetail(tree !== treeSig());
 }
 
 function find(t) {
@@ -165,7 +173,7 @@ function find(t) {
 }
 
 let detailSeq = 0;
-async function loadDetail() {
+async function loadDetail(treeMoved) {
   const t = S.sel;
   if (!t) return;
   const row = find(t);
@@ -181,7 +189,10 @@ async function loadDetail() {
     if (seq !== detailSeq || !same(S.sel, t)) return;
     const keep = S.detail && same(S.detail, t);
     const json = JSON.stringify(d);
-    if (keep && json === S.detailJSON) return;
+    if (keep && json === S.detailJSON) {
+      if (treeMoved) renderStage(true);
+      return;
+    }
     S.detail = d;
     S.detailJSON = json;
     renderStage(keep);
@@ -836,6 +847,12 @@ async function boot() {
     contextTimer = setTimeout(() => loadContext().then(loadFeed).catch(() => {}), 300);
   });
   window.mygo.on("feed:focus", focusTarget);
+  // Go words the estimates at each Feed call; while the open goal has a
+  // running branch, ask again each minute so they follow the clock.
+  setInterval(() => {
+    const row = S.detail?.kind === "goal" ? find(S.detail) : null;
+    if (row?.pace?.running) loadFeed().catch(() => {});
+  }, 60000);
   // An open session page follows its agent as it works.
   window.mygo.on("session:update", (ids) => {
     if (S.agent && (ids || []).includes(S.agent.sessionId)) loadSession();
