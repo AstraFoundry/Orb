@@ -5,6 +5,7 @@ import (
 	_ "orb.local/qta/cases/daemon"
 	_ "orb.local/qta/cases/discovery"
 	_ "orb.local/qta/cases/facade"
+	_ "orb.local/qta/cases/feed"
 	_ "orb.local/qta/cases/hearing"
 	_ "orb.local/qta/cases/journal"
 	_ "orb.local/qta/cases/models"

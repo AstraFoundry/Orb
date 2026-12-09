@@ -102,6 +102,7 @@ const (
 	FeedComments     Key = "feed.comments"
 	FeedCommentsN    Key = "feed.comments-n"
 	FeedNoComments   Key = "feed.no-comments"
+	FeedOpenPost     Key = "feed.open-post"
 	FeedCommentHint  Key = "feed.comment-hint"
 	FeedReply        Key = "feed.reply"
 	FeedAskWaiting   Key = "feed.ask-waiting"
@@ -352,6 +353,7 @@ var en = map[Key]string{
 	FeedAll: "All", FeedBlocking: "Blocking", FeedDelivered: "Deliverables", FeedWatching: "Watch", FeedIdeas: "Ideas",
 	FeedNoneHere: "Nothing in this view", FeedPick: "Pick a post to read it here",
 	FeedComments: "Comments", FeedCommentsN: "%d comments", FeedNoComments: "No comments yet",
+	FeedOpenPost:    "Open post",
 	FeedCommentHint: "Reply to Orb", FeedReply: "Reply", FeedAskWaiting: "Waiting on you", FeedAskExpired: "No longer needed", FeedDraft: "Draft",
 	FeedAskReview:  "Ask review",
 	FeedAskReviewD: "Orb has this checked against its evidence. Reviews only run when you ask.",
@@ -489,6 +491,7 @@ var zh = map[Key]string{
 	FeedAll: "全部", FeedBlocking: "阻塞", FeedDelivered: "交付", FeedWatching: "关注", FeedIdeas: "想法",
 	FeedNoneHere: "这个视图里没有内容", FeedPick: "选一条帖子在这里阅读",
 	FeedComments: "评论", FeedCommentsN: "%d 条评论", FeedNoComments: "还没有评论",
+	FeedOpenPost:    "打开动态",
 	FeedCommentHint: "回复 Orb", FeedReply: "回复", FeedAskWaiting: "等你决定", FeedAskExpired: "已不需要", FeedDraft: "草稿",
 	FeedAskReview:  "请求评审",
 	FeedAskReviewD: "Orb 会对照证据检查这条内容。只有你请求时才会评审。",

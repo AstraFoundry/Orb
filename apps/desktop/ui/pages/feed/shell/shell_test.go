@@ -74,42 +74,7 @@ func TestMarkdownRenderer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	harness := `
-const assert = require("assert");
-class Node {}
-class TextNode extends Node {
-  constructor(t) { super(); this.textContent = String(t); }
-  toHTML() { return this.textContent.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-}
-class Fragment extends Node {
-  constructor() { super(); this.children = []; }
-  append(...kids) { for (const k of kids) this.children.push(k instanceof Node ? k : new TextNode(k)); }
-  toHTML() { return this.children.map((c) => c.toHTML()).join(""); }
-}
-class Element extends Node {
-  constructor(tag) { super(); this.tag = tag; this.attrs = {}; this.dataset = {}; this.style = { setProperty: () => {} }; this.children = []; this._html = null; }
-  set className(v) { this.attrs.class = v; }
-  set textContent(v) { this.children = [new TextNode(v)]; }
-  set innerHTML(v) { this._html = v; }
-  setAttribute(k, v) { this.attrs[k] = v; }
-  addEventListener() {}
-  append(...kids) { for (const k of kids) this.children.push(k instanceof Node ? k : new TextNode(k)); }
-  toHTML() {
-    const a = Object.entries(this.attrs).map(([k, v]) => " " + k + '="' + String(v).replace(/"/g, "&quot;") + '"').join("");
-    if (this.tag === "br" || this.tag === "hr") return "<" + this.tag + a + ">";
-    const inner = this._html !== null ? this._html : this.children.map((c) => c.toHTML()).join("");
-    return "<" + this.tag + a + ">" + inner + "</" + this.tag + ">";
-  }
-}
-global.Node = Node;
-global.ICONS = { code: "<svg/>", copy: "<svg/>", check: "<svg/>" };
-global.document = {
-  createElement: (tag) => new Element(tag),
-  createElementNS: (_, tag) => new Element(tag),
-  createTextNode: (t) => new TextNode(t),
-  createDocumentFragment: () => new Fragment(),
-};
-` + string(renderJS) + `
+	harness := domShim + string(renderJS) + `
 const env = { T: (k) => k, copy: () => {} };
 const render = (s) => markdown(s, env).toHTML();
 
@@ -150,6 +115,90 @@ assert.strictEqual(
 		t.Fatalf("markdown renderer test failed: %v\n%s", err, out)
 	}
 }
+
+// TestPostBodyRendersRich exercises render.js's Doc on a post body under
+// node: a paragraph of plain text goes through the same Markdown renderer
+// as comments, while LiteXML inline markup and dynamic blocks keep theirs.
+func TestPostBodyRendersRich(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	renderJS, err := fs.ReadFile(Assets, "render.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	harness := domShim + string(renderJS) + `
+let assetSrc = "";
+const env = { T: (k) => k, copy: () => {}, refs: () => document.createElement("span"),
+  asset: (src) => { assetSrc = src; return { then: (ok) => ok({ url: "http://127.0.0.1/sandbox/x?token=t" }) }; } };
+const doc = (blocks) => new Doc({ kind: "post", id: "p1", comments: { threads: [] } }, env).blocks(blocks, document.createElement("article")).toHTML();
+
+// A body written as Markdown, as the composer stores an event's text, renders rich.
+const body = doc([{ tag: "p", id: "b1", text: "Shipped the **upload** fix.\n\n- retry \x60PUT\x60\n- [notes](https://orb.dev/n)" }]);
+assert(body.startsWith('<article><div class="md" data-block="b1">'), body);
+assert(body.includes("<strong>upload</strong>"), body);
+assert(body.includes("<ul><li>retry <code>PUT</code></li>"), body);
+assert(body.includes('<a href="https://orb.dev/n"'), body);
+
+// Raw HTML in a body stays text.
+assert(doc([{ tag: "p", id: "b2", text: "<img src=x onerror=alert(1)>" }]).includes("&lt;img src=x onerror=alert(1)&gt;"));
+
+// LiteXML inline markup keeps its own rendering and stays one paragraph.
+assert.strictEqual(
+  doc([{ tag: "p", id: "b3", text: "Before ", children: [{ tag: "b", text: "bold", tail: " after" }] }]),
+  '<article><p data-block="b3">Before <strong>bold</strong> after</p></article>'
+);
+
+// A dynamic block still mounts in a sandboxed iframe.
+const dyn = doc([{ tag: "dynamic", id: "b4", attrs: { src: "assets/tuner.html", title: "Tuner" } }]);
+assert.strictEqual(assetSrc, "assets/tuner.html");
+assert(dyn.includes('<iframe sandbox="allow-scripts"'), dyn);
+`
+	cmd := exec.Command(node, "-e", harness)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("post body render test failed: %v\n%s", err, out)
+	}
+}
+
+// domShim is a minimal DOM for running the shell's scripts under node.
+const domShim = `
+const assert = require("assert");
+class Node {}
+class TextNode extends Node {
+  constructor(t) { super(); this.textContent = String(t); }
+  toHTML() { return this.textContent.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+}
+class Fragment extends Node {
+  constructor() { super(); this.children = []; }
+  append(...kids) { for (const k of kids) this.children.push(k instanceof Node ? k : new TextNode(k)); }
+  toHTML() { return this.children.map((c) => c.toHTML()).join(""); }
+}
+class Element extends Node {
+  constructor(tag) { super(); this.tag = tag; this.attrs = {}; this.dataset = {}; this.style = { setProperty: () => {} }; this.children = []; this._html = null; }
+  set className(v) { this.attrs.class = v; }
+  set textContent(v) { this.children = [new TextNode(v)]; }
+  set innerHTML(v) { this._html = v; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener() {}
+  append(...kids) { for (const k of kids) this.children.push(k instanceof Node ? k : new TextNode(k)); }
+  replaceChildren(...kids) { this.children = []; this.append(...kids); }
+  toHTML() {
+    const a = Object.entries(this.attrs).map(([k, v]) => " " + k + '="' + String(v).replace(/"/g, "&quot;") + '"').join("");
+    if (this.tag === "br" || this.tag === "hr") return "<" + this.tag + a + ">";
+    const inner = this._html !== null ? this._html : this.children.map((c) => c.toHTML()).join("");
+    return "<" + this.tag + a + ">" + inner + "</" + this.tag + ">";
+  }
+}
+global.Node = Node;
+global.ICONS = { code: "<svg/>", copy: "<svg/>", check: "<svg/>" };
+global.document = {
+  createElement: (tag) => new Element(tag),
+  createElementNS: (_, tag) => new Element(tag),
+  createTextNode: (t) => new TextNode(t),
+  createDocumentFragment: () => new Fragment(),
+};
+`
 
 // TestWorkflowLayout exercises flow.js's canvas columns and diff under node.
 func TestWorkflowLayout(t *testing.T) {

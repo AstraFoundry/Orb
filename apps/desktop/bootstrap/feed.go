@@ -201,6 +201,14 @@ func (b *FeedBridge) SelectGoal(id string) {
 	})
 }
 
+// SelectPost shows a post in the Feed.
+func (b *FeedBridge) SelectPost(id string) {
+	mygo.RunOnMain(func() {
+		b.app.ui.Navigate("/feed/" + url.PathEscape(id))
+		b.app.invalidateMain()
+	})
+}
+
 // CopyText puts text on the clipboard.
 func (b *FeedBridge) CopyText(text string) error {
 	return b.shellError("copy", mygo.Clipboard.Write(transfer.TextData(text)))

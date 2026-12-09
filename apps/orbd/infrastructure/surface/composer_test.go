@@ -21,7 +21,7 @@ func TestPostComposerTopicDeduplication(t *testing.T) {
 	var indexed atomic.Int64
 	var lastSnapshot uint64
 	composer := &PostComposer{Store: store, OnIndexed: func(_ context.Context, detail Detail) error {
-		if detail.TopicKey != "checks" || detail.Comments.Snapshot == 0 {
+		if detail.TopicKey != "checks" {
 			t.Errorf("incomplete indexed record: %+v", detail)
 		}
 		if detail.Comments.Snapshot < lastSnapshot {
@@ -63,13 +63,75 @@ func TestPostComposerTopicDeduplication(t *testing.T) {
 		t.Fatalf("persisted posts: %+v %v", posts, err)
 	}
 	detail, err := reopened.Detail(created.Target)
-	if err != nil || len(detail.Comments.Threads) != 3 || detail.Comments.Snapshot != 3 ||
-		detail.Comments.Threads[0].Comments[0].Role != domain.CommentExecutor ||
+	// The creating event is the body; only the two distinct follow-ups comment.
+	if err != nil || len(detail.Comments.Threads) != 2 || detail.Comments.Snapshot != 2 ||
+		detail.Comments.Threads[0].Comments[0].Role != domain.CommentWatcher ||
 		detail.Comments.Threads[1].Comments[0].Role != domain.CommentWatcher {
 		t.Fatalf("persisted deduplicated comments: %+v %v", detail, err)
 	}
 	if indexed.Load() != 4 {
 		t.Fatalf("index upserts = %d", indexed.Load())
+	}
+}
+
+func TestNewPostDoesNotRepeatBodyAsComment(t *testing.T) {
+	ctx := context.Background()
+	data := t.TempDir()
+	store := testStore(t, data, StoreOptions{})
+	composer := &PostComposer{Store: store}
+	first := ComposeEvent{ID: "task:1", TopicKey: "task:1", Headline: "Fix shipped", Text: "Shipped the **upload** fix."}
+	created, err := composer.Compose(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := ""
+	for _, block := range created.Document.Blocks {
+		if block.Tag == "p" {
+			body = block.PlainText()
+		}
+	}
+	if body != first.Text {
+		t.Fatalf("body = %q, want the event text", body)
+	}
+	if n := len(created.Comments.Threads); n != 0 {
+		t.Fatalf("new post has %d comments repeating its body: %+v", n, created.Comments.Threads)
+	}
+	if _, err := composer.Compose(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	reopened := testStore(t, data, StoreOptions{})
+	retried, err := (&PostComposer{Store: reopened}).Compose(ctx, first)
+	if err != nil || len(retried.Comments.Threads) != 0 {
+		t.Fatalf("a retried creating event became a comment: %+v %v", retried.Comments.Threads, err)
+	}
+	again := ComposeEvent{ID: "task:1:rerun", TopicKey: "task:1", Text: first.Text}
+	followed, err := (&PostComposer{Store: reopened}).Compose(ctx, again)
+	if err != nil || len(followed.Comments.Threads) != 1 || followed.Comments.Threads[0].Comments[0].Text != first.Text {
+		t.Fatalf("a later event with the same words did not append: %+v %v", followed.Comments.Threads, err)
+	}
+	if retried, err := (&PostComposer{Store: reopened}).Compose(ctx, again); err != nil || len(retried.Comments.Threads) != 1 {
+		t.Fatalf("a retried follow-up appended twice: %+v %v", retried.Comments.Threads, err)
+	}
+}
+
+func TestModelBodyKeepsEventEvidence(t *testing.T) {
+	store := testStore(t, t.TempDir(), StoreOptions{EvidenceExists: func(ref domain.EvidenceRef) bool { return ref.SessionID == "s-1" }})
+	composer := &PostComposer{Store: store, Model: modelFunc(func(context.Context, llm.Request) (<-chan llm.Delta, error) {
+		results := make(chan llm.Delta, 1)
+		results <- llm.Delta{Text: "<post><headline>Fix shipped</headline><p>The upload retries now.</p></post>", Done: true}
+		close(results)
+		return results, nil
+	})}
+	ref := domain.EvidenceRef{GoalID: "goal-a", SessionID: "s-1", EntryStart: 2, EntryEnd: 5}
+	detail, err := composer.Compose(context.Background(), ComposeEvent{
+		ID: "task:9", TopicKey: "task:9", GoalID: "goal-a", Text: "Shipped the fix.", EvidenceRefs: []domain.EvidenceRef{ref},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := detail.Document.EvidenceRefs()
+	if len(detail.Comments.Threads) != 0 || len(refs) != 1 || refs[0].SessionID != "s-1" || refs[0].EntryEnd != 5 {
+		t.Fatalf("body evidence = %+v, comments = %+v", refs, detail.Comments.Threads)
 	}
 }
 
@@ -219,7 +281,7 @@ func TestPostComposerSubscribesToSources(t *testing.T) {
 		return func() { stopped++ }
 	}
 	if err := composer.Run(ctx, tasks, proactive); err != nil || len(indexed) != 2 ||
-		indexed[0].Target != indexed[1].Target || indexed[1].Comments.Snapshot != 2 || stopped != 2 {
+		indexed[0].Target != indexed[1].Target || indexed[0].Comments.Snapshot != 0 || indexed[1].Comments.Snapshot != 1 || stopped != 2 {
 		t.Fatalf("subscription results: %+v, stopped=%d, error=%v", indexed, stopped, err)
 	}
 }

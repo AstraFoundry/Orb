@@ -44,6 +44,50 @@ func TestFeedOf(t *testing.T) {
 	}
 }
 
+// TestGoalLinksItsPosts: a goal's comments link to the posts written about
+// it, so the shell can open them in the Feed.
+func TestGoalLinksItsPosts(t *testing.T) {
+	f := FeedOf(previewStore(t))
+	posts := map[string]ShellRow{}
+	for _, p := range f.Posts {
+		posts[p.ID] = p
+	}
+	var linked bool
+	for _, g := range f.Goals {
+		for _, link := range g.Posts {
+			p, ok := posts[link.ID]
+			if !ok || string(p.GoalID) != g.ID || link.Headline != p.Headline {
+				t.Errorf("goal %s links post %+v, which is not one of its posts", g.ID, link)
+			}
+		}
+		for _, p := range f.Posts {
+			if string(p.GoalID) == g.ID && !hasPostLink(g.Posts, p.ID) {
+				t.Errorf("goal %s does not link its post %s", g.ID, p.ID)
+			}
+		}
+		if g.ID == "g-upload-race" {
+			linked = hasPostLink(g.Posts, "p-upload-race")
+		}
+	}
+	if !linked {
+		t.Fatal("g-upload-race does not link p-upload-race")
+	}
+	for _, p := range f.Posts {
+		if len(p.Posts) != 0 {
+			t.Errorf("post %s links posts: %+v", p.ID, p.Posts)
+		}
+	}
+}
+
+func hasPostLink(links []ShellPostLink, id string) bool {
+	for _, link := range links {
+		if link.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func TestContextOf(t *testing.T) {
 	ctx := ContextOf(previewStore(t))
 	b, ok := ctx.Branches["s-codex"]

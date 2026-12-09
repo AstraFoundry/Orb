@@ -158,6 +158,17 @@ h1.headline { margin: 16px 0 8px; font: 400 var(--t-display)/1.2 var(--font-disp
 .doc li::marker { color: var(--muted); }
 .doc a { color: var(--accent-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; cursor: pointer; }
 .doc code { font: 400 0.88em var(--font-mono); background: var(--subtle); padding: 1px 4px; border-radius: 4px; }
+.doc .md { overflow-wrap: anywhere; }
+.doc .md h1, .doc .md h2, .doc .md h3, .doc .md h4, .doc .md h5, .doc .md h6 { margin: 16px 0 6px; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.doc .md blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); color: var(--muted); }
+.doc .md hr { border: 0; border-top: 1px solid var(--hairline); margin: 14px 0; }
+.doc .md strong { font-weight: 600; }
+.doc .md s { color: var(--muted); }
+.doc .md .at { font-weight: 600; }
+.doc .md li.task { list-style: none; position: relative; margin-left: -20px; padding-left: 22px; }
+.doc .md .md-check { position: absolute; left: 0; top: 4px; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border); color: var(--canvas); }
+.doc .md .md-check.checked { background: var(--text); border-color: var(--text); }
+.doc .md .md-check .icon { width: 10px; height: 10px; }
 .block-gap { margin: 12px 0; }
 
 .table { margin: 12px 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
@@ -411,6 +422,7 @@ button.head:hover { color: var(--text); }
 
 /* ---- Comments ---- */
 .comments { padding-bottom: 24px; }
+.post-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .thread { margin-bottom: 16px; }
 .comment { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
 .replies { margin: 10px 0 0 38px; padding: 10px 12px; border-radius: 10px; background: var(--flat); display: grid; gap: 10px; }

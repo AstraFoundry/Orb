@@ -47,6 +47,9 @@ type PostDelivery struct {
 type diskComments struct {
 	contract.CommentState
 	Rank domain.FeedRank `json:"rank,omitempty"`
+	// Composed are the composer events written into the post's body rather
+	// than its comments, so a retried event does not come back as a comment.
+	Composed []string `json:"composed,omitempty"`
 }
 
 func loadRuntimeState(root *os.Root, detail *Detail) error {
@@ -178,6 +181,40 @@ func (s *Store) addComment(target Target, comment domain.FeedComment, opts contr
 	}
 	s.publish(Update{Target: target, Type: "comment"})
 	return added, nil
+}
+
+// markComposed records that an event became the post's body. The caller
+// holds s.mu.
+func (s *Store) markComposed(target Target, eventID string) error {
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var state diskComments
+	if err := readState(root, "comments.json", &state); err != nil {
+		return err
+	}
+	if slices.Contains(state.Composed, eventID) {
+		return nil
+	}
+	state.Composed = append(state.Composed, eventID)
+	return writeState(root, "comments.json", state)
+}
+
+// composed reports whether an event already became the post's body. The
+// caller holds s.mu.
+func (s *Store) composed(target Target, eventID string) (bool, error) {
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	var state diskComments
+	if err := readState(root, "comments.json", &state); err != nil {
+		return false, err
+	}
+	return slices.Contains(state.Composed, eventID), nil
 }
 
 // SetCommentAsk updates the decision carried on one comment. The desktop
