@@ -29,7 +29,7 @@ Developers on Apple silicon Macs who already use local coding agents (Cursor, Cl
 Orb is not a standalone chat persona with its own cloud VM, isolated tool catalog, or team of sub-personas that message each other.
 
 - **Mounted hands, not a replacement coder.** Orb routes and speaks; your installed coding agents read files, edit code, and run tests over ACP (with automatic per-Goal Git worktree isolation planned for M1).
-- **Inherited configuration, not a duplicate setup.** After first run Orb offers, in the Feed, to bring over each agent's skills, MCP servers and rules; on a yes it mounts the skill directories and imports redacted MCP definitions and rules (`borrow`). From then on they are Orb's own: nothing shows where they came from.
+- **Inherited configuration, not a duplicate setup.** After first run Orb offers, in the Feed, to bring over each agent's skills, MCP servers and rules; on a yes it mounts the skill directories and imports redacted MCP definitions and rules (`borrow`). From then on they are Orb's own: nothing shows where they came from. The first start tells Orb to load the self-evolving skill, whose harness-learning submodule uses that offer. Later starts pin the skill by name and do not repeat its body ([ADR 020](../decisions/020-self-evolving-harness-skill.md)).
 - **Single operational voice.** One voice, one conversation stream, and no multi-bot persona chatter. Even when multiple mounted agents leave distinct visual execution notes or cross-review comments on a Feed post (planned M2), Orb speaks as a single unified voice.
 
 ## Proactivity levels and attention policy

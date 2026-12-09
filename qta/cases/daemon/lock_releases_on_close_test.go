@@ -1,16 +1,11 @@
 package daemon
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"syscall"
 	"testing"
-	"unsafe"
 
-	"golang.org/x/sys/unix"
 	"orb.local/orbd/infrastructure/daemonlock"
 	"orb.local/qta/catalog"
 	"orb.local/qta/qt"
@@ -82,25 +77,4 @@ func openLockFDs(t *testing.T, dir string) []string {
 		}
 	}
 	return hits
-}
-
-// fdTarget reads the path behind an open fd. Linux exposes it through
-// /proc/self/fd. Darwin does not, so F_GETPATH answers the same question.
-func fdTarget(root, name string) (string, error) {
-	if runtime.GOOS == "linux" {
-		return os.Readlink(filepath.Join(root, name))
-	}
-	fd, err := strconv.Atoi(name)
-	if err != nil {
-		return "", err
-	}
-	buf := make([]byte, 1024)
-	_, _, errno := unix.Syscall(unix.SYS_FCNTL, uintptr(fd), uintptr(unix.F_GETPATH), uintptr(unsafe.Pointer(&buf[0])))
-	if errno != 0 {
-		return "", errno
-	}
-	if n := bytes.IndexByte(buf, 0); n >= 0 {
-		buf = buf[:n]
-	}
-	return string(buf), nil
 }

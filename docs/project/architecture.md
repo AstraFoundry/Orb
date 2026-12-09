@@ -159,7 +159,8 @@ Default location: `~/Library/Application Support/Orb` (overridden by `ORB_DATA_D
 ├── memory/               # Selectable memory libraries (USER.md, MEMORY.md, .docs-* previous generation)
 ├── borrowed.json         # Redacted record of borrowed MCP servers, mounted skill paths, and rules
 ├── watch-state.json      # Last content fingerprints and excerpts for URL and path triggers
-├── skills/               # Orb-authored skills (<id>/skill.json and runnable scripts)
+├── skills/               # Command skills (<id>/skill.json) and procedural skills
+│                         # (<category>/<name>/SKILL.md), plus autoload.json pins
 ├── models/               # On-device speech models (dev falls back to workspace/sibling model paths)
 ├── surfaces/
 │   ├── goals/<goal-id>/  # goal.xml, assets/, server-owned .state/{tasks,sessions,worktree,comments,answers}.json
