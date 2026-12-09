@@ -177,11 +177,7 @@ func (q *Qwen) Submit(ctx context.Context, work gateway.Work) (out gateway.Outco
 		q.mu.Lock()
 		delete(q.active, id)
 		q.mu.Unlock()
-		kind := gateway.EvTurnEnded
-		if err != nil {
-			kind = gateway.EvFailed
-		}
-		q.publish(run, gateway.Event{Kind: kind})
+		q.publish(run, gateway.EndTurn(out.StopReason, err))
 	}()
 	binding, identity, err := q.bind(ctx, work, id, clientID, caps)
 	if err != nil {

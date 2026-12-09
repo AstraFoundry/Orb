@@ -192,6 +192,7 @@ func (e *Events) Publish(event Event) {
 		snapshot := event
 		snapshot.Options = slices.Clone(event.Options)
 		snapshot.Plan = slices.Clone(event.Plan)
+		snapshot.Diffs = slices.Clone(event.Diffs)
 		fn(snapshot)
 	}
 }

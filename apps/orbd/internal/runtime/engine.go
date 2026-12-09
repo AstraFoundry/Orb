@@ -20,6 +20,7 @@ import (
 	"orb.local/core/memory"
 	"orb.local/core/perception"
 	"orb.local/core/proactive"
+	branchjournal "orb.local/core/session/journal"
 	"orb.local/core/task"
 	"orb.local/orbd/infrastructure/asr"
 	"orb.local/orbd/infrastructure/borrow"
@@ -57,6 +58,7 @@ type engine struct {
 	consolidator *memory.Consolidator
 	surfaces     *surface.Store
 	goals        *surface.GoalBook
+	branches     *branchjournal.Book
 	decisions    *decisions
 	scanner      *borrow.Scanner
 	offers       *borrow.Offer
@@ -223,6 +225,11 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		}
 		return ""
 	}
+	branches, err := branchjournal.Open(ctx, branchjournal.Config{Store: st, Log: log})
+	if err != nil {
+		return nil, err
+	}
+	stopJournal := branches.Bind(catalog)
 	main, err := agent.New(agent.Config{
 		Model: slot, Gateway: enabled, Sessions: sessions, Memory: memory.Service{Store: libraries},
 		ContextIndex: st.ContextIndex(), Goals: goalBook,
@@ -232,7 +239,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		return nil, err
 	}
 	manager, err := task.NewManager(ctx, task.Config{Gateway: enabled, Worker: main.Run, MaxActive: 4, MaxPerOwner: 2,
-		Store: st, Reattach: reattachTask(sessions, enabled),
+		Store: st, Reattach: reattachTask(sessions, enabled), OnWork: branches.Note,
 	})
 	if err != nil {
 		return nil, err
@@ -327,7 +334,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	dec.log = log
 	e := &engine{
 		Orb: base, ctx: ctx, log: log, store: st, tasks: manager, catalog: catalog, sessions: sessions, keys: keys, models: slot, slot: slot,
-		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, goals: goalBook,
+		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, goals: goalBook, branches: branches,
 		decisions: dec, scanner: scanner,
 		offers: offers, settler: settler, feedWake: make(chan struct{}, 1), audio: audio, ear: ear,
 		speechReg: speechReg, ttsRouter: ttsRouter,
@@ -352,11 +359,12 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		ShouldRun: func() bool { return !e.wantMic() && !e.hasActiveTasks() },
 	}
 	e.consolidator = consolidator
+	branches.SetOnFlush(e.changed)
 	ear.Terms = func() []string {
 		st := e.Snapshot()
 		return asr.Hotwords(st.Agents, st.Settings.BrainModel)
 	}
-	*release = append(*release, ear.Close, base.Subscribe(e.changed), catalog.Subscribe(observations.ObserveAgent),
+	*release = append(*release, branches.Close, stopJournal, ear.Close, base.Subscribe(e.changed), catalog.Subscribe(observations.ObserveAgent),
 		manager.Subscribe(func(ev task.Event) {
 			next, skip := e.decisions.Handle(ctx, ev)
 			if !skip {
@@ -539,7 +547,26 @@ func (e *engine) Snapshot() application.State {
 	} else {
 		base.Health.Voice = speech.InstalledVoice(base.Settings.Voice, base.Settings.Language)
 	}
-	return application.ProjectRuntime(base, voice, e.tasks.List(), e.models.Profiles(), names, bindings)
+	projected := application.ProjectRuntime(base, voice, e.tasks.List(), e.models.Profiles(), names, bindings)
+	if e.branches != nil {
+		projected.Sessions = branchjournal.Overlay(projected.Sessions, e.branches.Sessions())
+	}
+	return projected
+}
+
+// Timeline returns the session the desktop App opened, or the branch journal
+// when that App has no rows for the id. Branch sessions are watched from the
+// goal canvas and are not App sessions.
+func (e *engine) Timeline(id domain.SessionID) []domain.Entry {
+	if e.Orb != nil {
+		if entries := e.Orb.Timeline(id); len(entries) > 0 {
+			return entries
+		}
+	}
+	if e.branches != nil {
+		return e.branches.Timeline(id)
+	}
+	return nil
 }
 
 func (e *engine) Levels() application.Levels { return e.audio.Levels() }

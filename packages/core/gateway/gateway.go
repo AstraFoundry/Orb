@@ -6,6 +6,8 @@ package gateway
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"time"
 )
 
@@ -109,11 +111,21 @@ type Event struct {
 	ToolTitle string
 	ToolKind  string
 	ToolState string // pending, in_progress, completed, failed
+	// Diffs are edits the adapter reported for this tool call. Empty means
+	// the adapter did not report any; callers must not invent them.
+	Diffs     []FileDiff
 	Plan      []PlanStep
 	RequestID string
 	Options   []Option
 	Err       string
 	At        time.Time
+}
+
+// FileDiff is one file edit an adapter reported on a tool call.
+type FileDiff struct {
+	Path    string
+	OldText string
+	NewText string
 }
 
 // PlanStep is one step of an agent's plan.
@@ -144,6 +156,52 @@ type SessionInfo struct {
 	WorktreePath             string
 	WorktreeBranch           string
 	UpdatedAt                time.Time
+}
+
+// EndTurn is the event that closes one submitted turn. A cancelled context
+// is a stop reason, not a failure. Any other error is EvFailed with a short
+// sentence and no stack trace.
+func EndTurn(stop string, err error) Event {
+	if err != nil && !errors.Is(err, context.Canceled) {
+		return Event{Kind: EvFailed, Err: FailureText(err.Error())}
+	}
+	if errors.Is(err, context.Canceled) {
+		stop = "cancelled"
+	}
+	return Event{Kind: EvTurnEnded, Text: StopText(stop)}
+}
+
+// StopText is the timeline phrase for a finished turn.
+func StopText(stop string) string {
+	stop = strings.TrimSpace(stop)
+	switch stop {
+	case "", "end_turn":
+		return "end_turn"
+	case "canceled", "cancelled":
+		return "cancelled"
+	default:
+		if text := SafeDetail(stop, 80); text != "" {
+			return text
+		}
+		return "end_turn"
+	}
+}
+
+// FailureText keeps a failure as one short sentence. A stack trace becomes
+// a plain sentence instead of the first frame.
+func FailureText(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if i := strings.IndexAny(msg, "\r\n"); i >= 0 {
+		msg = strings.TrimSpace(msg[:i])
+	}
+	if msg == "" || strings.HasPrefix(msg, "goroutine ") || strings.Contains(msg, ".go:") {
+		return "The agent stopped before it finished."
+	}
+	msg = SafeDetail(msg, 180)
+	if msg == "" {
+		return "The agent stopped before it finished."
+	}
+	return msg
 }
 
 // Gateway is the catalog and router over all ports.

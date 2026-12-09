@@ -6,10 +6,11 @@ Only Orb's superagent (the Main Agent) opens, aggregates and dispatches goals. A
 
 ## Status
 
-Accepted
+Accepted (amended by 018)
 
 - Amends [ADR 009](009-microfrontend-surfaces-and-goals.md) §1 (who creates a Goal and what it aggregates) and §2 (Human Reply = Steer no longer routes by `@Agent`).
 - Extends [ADR 007](007-voice-first-superagent-harness.md).
+- Amended by [ADR 018](018-live-timelines-for-branch-sessions.md) for read-only viewing of a branch session from the goal's workflow canvas. The user still never talks to a sub-agent.
 
 ## Context
 
@@ -29,7 +30,7 @@ That is the "user hands work to a sub-agent" model. Orb is meant to be the super
 3. **Goal status derives from branches** (`domain.GoalStatusOf`): any branch waiting on the user, or a failed branch nothing retries, needs the user; any queued or running branch keeps it active; branches waiting only on CI, reviews or deploys leave it waiting externally; settled with one done completes it; all cancelled archives it.
 4. **Wire contract.** `GET /surface/goals/{id}` carries `"tasks": {"tasks": [GoalTask], "requests": [GoalRequest]}` from server-owned `.state/tasks.json`; `sessions.json` stays in sync with the branches' sessions.
 5. **The user never addresses a sub-agent.**
-   - Desktop: goals and their branches live in their own Goals section ([ADR 011](011-feed-and-goals-as-separate-sections.md); this bullet first had the sidebar list goals and unfold their branches); there is no agent picker, no session page, no loose-session list. ⌘N focuses Orb's own composer. Links to a session resolve to the goal its branch serves.
+   - Desktop: goals and their branches live in their own Goals section ([ADR 011](011-feed-and-goals-as-separate-sections.md); this bullet first had the sidebar list goals and unfold their branches); there is no agent picker, no loose-session list. ⌘N focuses Orb's own composer. Links to a session resolve to the goal its branch serves. [ADR 018](018-live-timelines-for-branch-sessions.md) lets the user open a branch's session from that goal and watch it. The page is read-only: it does not prompt, steer, or answer the sub-agent.
    - Feed: replies, answers and review requests go to Orb; `@mentions` neither autocomplete nor route. Agent-authored comments and evidence pills are labelled as Orb and the branch they came from, never the agent.
    - `orbd`: every human comment, answer and review request on a goal or post becomes an unpinned superagent task with the goal's context; Orb chooses any reviewer (read-only, `depth=1` from ADR 009 still holds).
 6. Choosing which agents Orb may use (onboarding and Settings → Hands) stays: that configures Orb's hands; it is not talking to them.

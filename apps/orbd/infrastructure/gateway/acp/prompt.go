@@ -66,11 +66,7 @@ func (a *Adapter) run(ctx context.Context, work gateway.Work, binding gateway.Se
 		a.mu.Lock()
 		delete(a.active, binding.ID)
 		a.mu.Unlock()
-		kind := gateway.EvTurnEnded
-		if err != nil {
-			kind = gateway.EvFailed
-		}
-		run.publish(gateway.Event{Kind: kind})
+		run.publish(gateway.EndTurn(out.StopReason, err))
 	}()
 	run.publish(gateway.Event{Kind: gateway.EvSession})
 	if synthesis {

@@ -181,11 +181,7 @@ func (a *Adapter) Submit(ctx context.Context, work gateway.Work) (out gateway.Ou
 		a.mu.Lock()
 		delete(a.active, sessionID)
 		a.mu.Unlock()
-		kind := gateway.EvTurnEnded
-		if err != nil {
-			kind = gateway.EvFailed
-		}
-		a.publish(run, gateway.Event{Kind: kind})
+		a.publish(run, gateway.EndTurn(out.StopReason, err))
 	}()
 
 	job := remoteTask{ContextID: known.RemoteID}
@@ -247,7 +243,7 @@ func (a *Adapter) waitForInput(ctx context.Context, run *turn, job remoteTask) (
 	a.publish(run, gateway.Event{Kind: gateway.EvInput, RequestID: requestID, Text: question})
 	select {
 	case text := <-answer:
-		a.publish(run, gateway.Event{Kind: gateway.EvInputResolved, RequestID: requestID})
+		a.publish(run, gateway.Event{Kind: gateway.EvInputResolved, RequestID: requestID, Text: text})
 		return text, nil
 	case <-ctx.Done():
 		return "", ctx.Err()

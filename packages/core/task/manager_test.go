@@ -407,3 +407,38 @@ func TestShutdownKeepsFinishedWorkAndLeavesTheRest(t *testing.T) {
 		t.Fatalf("cancelling recovery = %+v", task)
 	}
 }
+
+func TestOnWorkSeesTheSubmittedInstruction(t *testing.T) {
+	port := &fakePort{desc: gateway.Descriptor{ID: "codex", Availability: gateway.Ready}}
+	registry, err := gateway.NewRegistry(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+	var mu sync.Mutex
+	var agent, instruction string
+	manager := testManager(t, Config{
+		Gateway: registry,
+		OnWork: func(id string, work gateway.Work) {
+			mu.Lock()
+			agent, instruction = id, work.Instruction
+			mu.Unlock()
+		},
+	})
+	if _, err := manager.Submit(context.Background(), "Fix the retry", FromTyped, SubmitOptions{Owner: "local", Agent: "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool {
+		for _, task := range manager.List() {
+			if task.State.Terminal() {
+				return true
+			}
+		}
+		return false
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if agent != "codex" || instruction != "Fix the retry" {
+		t.Fatalf("on work agent=%s instruction=%q", agent, instruction)
+	}
+}

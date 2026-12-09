@@ -186,6 +186,8 @@ func (p *projection) apply(u update) gateway.Event {
 func (q *Qwen) permissionEvent(run *turn, event envelope) {
 	var data struct {
 		RequestID string
+		OptionID  string
+		Selected  string
 		Options   []struct{ OptionID, Name, Kind string }
 		ToolCall  struct {
 			Title, ToolCallID string
@@ -209,6 +211,10 @@ func (q *Qwen) permissionEvent(run *turn, event envelope) {
 		run.permissions[data.RequestID] = out.Options
 	} else if event.Type != "permission_request" && exists {
 		out.Kind = gateway.EvPermissionResolved
+		out.Text = data.OptionID
+		if out.Text == "" {
+			out.Text = data.Selected
+		}
 		delete(run.permissions, data.RequestID)
 	}
 	q.mu.Unlock()

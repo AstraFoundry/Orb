@@ -52,6 +52,9 @@ type Config struct {
 	PermissionCeiling Grant
 	// TaskGrantTTL limits how long a task grant lasts. A non-positive value gives it the task's lifetime.
 	TaskGrantTTL time.Duration
+	// OnWork records the instruction before Submit or Update runs, so a
+	// session journal can write the user row before gateway events arrive.
+	OnWork func(agent string, work gateway.Work)
 }
 
 type scope struct{ owner, conversation string }

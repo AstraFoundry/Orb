@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	sdk "github.com/coder/acp-go-sdk"
 	"orb.local/core/gateway"
@@ -76,13 +77,17 @@ func (c *client) SessionUpdate(_ context.Context, n sdk.SessionNotification) err
 	case u.ToolCall != nil:
 		call := u.ToolCall
 		ev = gateway.Event{Kind: gateway.EvTool, ToolID: string(call.ToolCallId), ToolTitle: gateway.SafeDetail(call.Title, 160),
-			ToolKind: string(call.Kind), ToolState: string(call.Status)}
+			ToolKind: string(call.Kind), ToolState: string(call.Status), Diffs: toolDiffs(call.Content)}
 	case u.ToolCallUpdate != nil:
 		call := u.ToolCallUpdate
 		title, _ := call.Title.Value()
 		kind, _ := call.Kind.Value()
 		state, _ := call.Status.Value()
-		ev = gateway.Event{Kind: gateway.EvTool, ToolID: string(call.ToolCallId), ToolTitle: gateway.SafeDetail(title, 160), ToolKind: string(kind), ToolState: string(state)}
+		var diffs []gateway.FileDiff
+		if content, ok := call.Content.Value(); ok {
+			diffs = toolDiffs(content)
+		}
+		ev = gateway.Event{Kind: gateway.EvTool, ToolID: string(call.ToolCallId), ToolTitle: gateway.SafeDetail(title, 160), ToolKind: string(kind), ToolState: string(state), Diffs: diffs}
 	case u.Plan != nil:
 		ev.Kind = gateway.EvPlan
 		for _, step := range u.Plan.Entries {
@@ -180,6 +185,7 @@ func (c *client) CreateElicitation(ctx context.Context, r sdk.CreateElicitationR
 
 func (p *prompt) ask(ctx context.Context, ev gateway.Event, validate func(string) bool) (string, bool) {
 	ev.RequestID = rand.Text()
+	var chosen string
 	req := &question{kind: ev.Kind, options: ev.Options, validate: validate, answer: make(chan string, 1)}
 	p.mu.Lock()
 	if p.done || p.ctx.Err() != nil {
@@ -193,15 +199,15 @@ func (p *prompt) ask(ctx context.Context, ev gateway.Event, validate func(string
 		p.mu.Lock()
 		delete(p.requests, ev.RequestID)
 		p.mu.Unlock()
-		if ev.Kind == gateway.EvPermission {
-			ev.Kind = gateway.EvPermissionResolved
-		} else {
-			ev.Kind = gateway.EvInputResolved
+		resolved := gateway.EvPermissionResolved
+		if ev.Kind != gateway.EvPermission {
+			resolved = gateway.EvInputResolved
 		}
-		p.publish(gateway.Event{Kind: ev.Kind, RequestID: ev.RequestID})
+		p.publish(gateway.Event{Kind: resolved, RequestID: ev.RequestID, Text: chosen})
 	}()
 	select {
 	case answer := <-req.answer:
+		chosen = answer
 		return answer, true
 	case <-p.ctx.Done():
 	case <-ctx.Done():
@@ -275,4 +281,31 @@ func (*client) WaitForTerminalExit(context.Context, sdk.WaitForTerminalExitReque
 }
 func (*client) CompleteElicitation(context.Context, sdk.CompleteElicitationNotification) error {
 	return nil
+}
+
+func toolDiffs(content []sdk.ToolCallContent) []gateway.FileDiff {
+	var diffs []gateway.FileDiff
+	for _, item := range content {
+		if item.Diff == nil {
+			continue
+		}
+		old := ""
+		if item.Diff.OldText != nil {
+			old = *item.Diff.OldText
+		}
+		diffs = append(diffs, gateway.FileDiff{Path: item.Diff.Path, OldText: clipDiff(old), NewText: clipDiff(item.Diff.NewText)})
+	}
+	return diffs
+}
+
+func clipDiff(text string) string {
+	const limit = 4 << 10
+	if len(text) <= limit {
+		return text
+	}
+	text = text[:limit]
+	for len(text) > 0 && !utf8.ValidString(text) {
+		text = text[:len(text)-1]
+	}
+	return text
 }

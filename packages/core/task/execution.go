@@ -36,6 +36,9 @@ func (e *Execution) Dispatch(ctx context.Context, agent string, work gateway.Wor
 		work.Cwd = e.Options.Cwd
 	}
 	work.Conversation = tail(work.Conversation, 2000)
+	if e.manager.cfg.OnWork != nil {
+		e.manager.cfg.OnWork(agent, work)
+	}
 	out, err := port.Submit(ctx, work)
 	if err != nil {
 		return gateway.Outcome{}, fmt.Errorf("submit agent turn: %w", err)
@@ -125,6 +128,9 @@ func (m *Runtime) Update(ctx context.Context, id ID, instruction string) error {
 	port, ok := m.port(dst.agent)
 	if !ok || !port.Describe().Capabilities.WorkUpdates {
 		return gateway.ErrUnsupported
+	}
+	if m.cfg.OnWork != nil {
+		m.cfg.OnWork(dst.agent, gateway.Work{TaskID: string(id), SessionID: dst.session, Instruction: instruction})
 	}
 	return port.Update(ctx, dst.session, instruction)
 }

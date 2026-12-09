@@ -28,6 +28,17 @@ Orb persists state locally in a single SQLite database managed by `apps/desktop/
 | `facts` | `id` | `domain.Fact` remembered facts |
 | `agent_prefs` | `agent_id` | Per-agent `enabled` toggle |
 
+## Branch session journal
+
+`apps/orbd/infrastructure/store/migrations/006_branch_journal.sql` adds the tables for gateway sessions Orb dispatched ([ADR 018](../decisions/018-live-timelines-for-branch-sessions.md)):
+
+| Table | Primary key | Notes |
+| --- | --- | --- |
+| `branch_sessions` | `id` | Projected `domain.Session` for a branch. `Pending` and `Plan` are JSON. |
+| `branch_entries` | `(session_id, seq)` | Projected timeline. `Tool` and `Permission` are JSON. The newest 400 rows are kept. |
+
+These are not the Phase 1 `sessions` and `entries` tables. Loading those resets every non-closed session to idle.
+
 ## ID and timestamp strategy
 
 - **IDs:** Opaque string identifiers (`SessionID`, `TurnID`, `FeedID`, `TriggerID`, `SkillID`, `FactID`), generated in Go (`github.com/google/uuid` or stable slugs for skills and borrowables).
