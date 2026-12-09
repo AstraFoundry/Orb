@@ -67,6 +67,39 @@ func TestGoals(t *testing.T) {
 	}
 }
 
+func TestSayOpensTheGoalItClaims(t *testing.T) {
+	cases := []struct {
+		lang     application.Language
+		text     string
+		headline string
+	}{
+		{application.English, "Find out why the nightly build times out on the docs job and fix it",
+			"Find out why the nightly build …"},
+		{application.SimplifiedChinese, "查一下为什么夜间构建在文档任务上总是超时，然后把它修好，再补一个回归测试防止以后再出现",
+			"查一下为什么夜间构建在文档任务上总是超时，然后把它修好，再补一…"},
+	}
+	for _, c := range cases {
+		_, orb := newStore(t, c.lang)
+		s := orb.Surfaces()
+		before, _ := s.ListGoals()
+		if len(before) != 2 {
+			t.Fatalf("%s: %d goals before Say, want the 2 fixtures", c.lang, len(before))
+		}
+		orb.Say(c.text)
+		goals, _ := s.ListGoals()
+		if len(goals) != 3 {
+			t.Fatalf("%s: %d goals after Say, want 3", c.lang, len(goals))
+		}
+		if got := goals[0].Headline; got != c.headline {
+			t.Fatalf("%s: newest goal headline = %q, want %q", c.lang, got, c.headline)
+		}
+		d, err := s.GetDetail(surface.Goal, goals[0].ID)
+		if err != nil || d.Tasks == nil || len(d.Tasks.Requests) != 1 || d.Tasks.Requests[0].Text != c.text {
+			t.Fatalf("%s: new goal detail = %+v, %v", c.lang, d.Tasks, err)
+		}
+	}
+}
+
 func TestNoGoalsWithoutSurfaces(t *testing.T) {
 	store, _ := newStore(t, application.English)
 	store.Surface = runtime.SurfaceSnapshot{}

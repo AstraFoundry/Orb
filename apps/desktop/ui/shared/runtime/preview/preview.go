@@ -367,6 +367,7 @@ func (o *Orb) Say(text string) {
 		st.Conversation = append(st.Conversation, domain.Turn{ID: domain.TurnID("u" + id), Speaker: domain.SpeakerUser, Text: text, Done: true, Typed: true, At: time.Now()})
 		st.Voice.Phase = domain.VoiceThinking
 	})
+	o.surfaces.openGoal(domain.GoalID("g-"+id), shorten(text, 32), text, time.Now())
 	if o.Static {
 		return
 	}
