@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"orb.local/orbd/infrastructure/daemonlock"
 )
 
 func TestLaunchAgentPlistEscapesPaths(t *testing.T) {
@@ -43,7 +45,7 @@ func TestDaemonLockIsExclusive(t *testing.T) {
 		os.Exit(0)
 	}
 	dir := t.TempDir()
-	lock, err := lockDaemon(dir)
+	lock, err := daemonlock.Lock(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

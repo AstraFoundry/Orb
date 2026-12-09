@@ -17,7 +17,7 @@ Every package in `packages/core` and `apps/desktop/infrastructure` has fast, det
   - `keychain` — tests command construction and stderr scrubbing with a fake `Runner`.
   - `datapath` — tests `ORB_DATA_DIR` override and default macOS path.
 
-Run all unit tests and `go vet` across both modules:
+Run all unit tests and `go vet` with `make check`. That covers `packages/core`, `apps/orbd`, `apps/desktop`, and the QTA module.
 
 ```sh
 make check
@@ -78,3 +78,15 @@ Before calling Phase 1 ready on an Apple silicon Mac (using `make app` so TCC at
 4. **Permissions:** Trigger a tool call requiring approval under `ask` or `allow-reads`. Confirm the session enters `waiting`, a `needs-you` card appears in the feed, a raised permission panel appears in the timeline, and approving/rejecting resumes the session.
 5. **Feed, triggers, and skills:** Confirm a finished session posts `session-done` and speaks once when idle in `balanced` mode (and stays silent in `quiet` mode). Confirm an Orb-created trigger starts disabled until enabled, unchanged URL/path watches stay silent, and a learned skill executes with a JSON envelope.
 6. **Restart persistence:** Quit and reopen Orb; confirm settings, onboarding state, sessions, timeline entries, facts, triggers, and skills reload from `orb.db`.
+
+## 5. QTA
+
+QTA cases live in `qta/cases/<surface>/`. One file is one case. The first comment is the full flow: scene, goal, every step in order, and why it matters. Each flow step is one `qt.Step` with the same sentence. Assertions name the failure.
+
+Surfaces are Hearing, Models, Discovery, Journal, Daemon, Facade, Store, and Speech. A case is Hermetic or Live, never both. `make check` runs Ready Hermetic cases. Live cases run only with `ORB_IT=1`. Do not add the Gate tag until a person has accepted the case.
+
+```sh
+cd qta && go run ./cmd/qta test --tag Hearing --tag Hermetic
+```
+
+Read `.cursor/skills/orb-qta/SKILL.md` before adding or editing a case. Do not add `qta_test.go` beside product code.

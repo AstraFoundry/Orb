@@ -80,6 +80,10 @@ func (a *App) runSpeakJob(j job) {
 		a.finishCancelled(j)
 		return
 	}
+	if j.askSession != "" && j.askRequest != "" {
+		a.armSpeakingAsk(j.askSession, j.askRequest)
+		defer a.clearSpeakingAsk(j.askSession, j.askRequest)
+	}
 	if j.gen != 0 {
 		a.notePhase(j.gen, domain.VoiceThinking)
 	}

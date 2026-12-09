@@ -75,7 +75,10 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 			Text: st.hypothesis,
 			At:   now.Add(-ago),
 		})
-	case st.heard >= abandonMinSamples:
+	// Noise that never reached onset must not latch the turn. Abandon is
+	// announced only after SpeechStarted; a shorter run is dropped so the
+	// next real utterance can still start.
+	case st.started && st.heard >= abandonMinSamples:
 		ev = append(ev, application.HearingEvent{Kind: application.SpeechAbandoned, At: now})
 	default:
 		*st = turnState{}
