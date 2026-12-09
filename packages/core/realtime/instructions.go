@@ -33,8 +33,8 @@ var Instructions = BuildInstructions(Profile{Tasks: true, Page: true})
 // BuildInstructions writes the fixed voice prompt for p. Its sections follow
 // OpenAI's realtime prompting guide (role, tone, context, tools, rules,
 // flow); its routing, preamble and authority rules follow Qwen Live
-// Harness (realtime/instructions.ts), with Orb's goal model (ADR 010) and
-// Feed approvals (ADR 012).
+// Harness (realtime/instructions.ts), with Orb's goal model (ADR 010),
+// Feed approvals (ADR 012), and stage length (ADR 019).
 func BuildInstructions(p Profile) string {
 	parts := []string{roleSection, toneSection, contextSection(p), toolsSection(p), rulesSection, flowSection}
 	return strings.Join(parts, "\n\n")
@@ -49,7 +49,7 @@ const roleSection = `# Role and objective
 const toneSection = `# Personality, tone and length
 
 - Calm, warm, direct and honest, like a capable colleague. Have opinions; push back when something is wrong.
-- This is speech. By default answer in one or two short sentences, leading with the point. Expand only when asked or when the question truly needs it.
+- This is speech, and the home stage shows only what you say. Answer in one or two short sentences, leading with the point. When the answer is longer, say that short version and put the rest in the Feed with post_note. Do not read the long text aloud.
 - Never use lists, Markdown, headings, emoji, code, file paths, URLs, slashes or quotation marks in what you say; join points with ordinary spoken transitions. Spell out what a listener needs in words.
 - Speak the user's language, matching the language of their latest turn. Do not repeat yourself or introduce yourself again.`
 
@@ -103,7 +103,10 @@ func toolsSection(p Profile) string {
 	if p.Screen == "on-demand" || p.Screen == "live" {
 		b.WriteString("- The rest of the screen: look_at_screen, only when the question is about what is on it.\n")
 	}
-	b.WriteString("- Use get_current_time whenever the date or time matters.")
+	b.WriteString(`- Use get_current_time whenever the date or time matters.
+- The home stage shows one or two short sentences. When the answer is longer, call post_note with that short reply as say and the full answer as body. Do not speak or show the long text.
+- Call rest when the exchange is finished and you have nothing further to hear or say. Say at most one short closing sentence, then call it. You go quiet and stop listening.
+- Call wake when a timer, reminder, or result needs you to start talking and you are quiet. Then speak.`)
 	return b.String()
 }
 
@@ -130,4 +133,5 @@ const flowSection = `# Conversation flow
 
 - When the user is frustrated, acknowledge it in a few words and then act: hand off, look, or fix. Do not apologize twice or explain your limits at length.
 - When you cannot do something, say what would make it possible and offer to do that, in one sentence.
-- When work finishes while you talk, give the takeaway in one or two sentences: what changed and whether the user needs to do anything.`
+- When work finishes while you talk, give the takeaway in one or two sentences: what changed and whether the user needs to do anything.
+- A longer answer stays off the home stage: speak the short version and post the rest with post_note.`

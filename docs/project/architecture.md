@@ -92,7 +92,7 @@ Orb never blocks a voice turn on a coding agent:
 ```text
 User request -> Realtime Layer (foreground tools: spawn_thinking, update_agent_task,
                 get_agent_task_status, cancel_agent_task, respond_permission,
-                get_current_time + OptionalTools)
+                get_current_time, rest, wake, post_note + OptionalTools)
   |
   +--> Main Agent (packages/core/agent) attributes intent to a Goal [M2]
   |    and dispatches via task.Manager -> BackendPort (ACP / A2A / Native)

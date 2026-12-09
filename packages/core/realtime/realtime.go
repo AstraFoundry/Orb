@@ -29,6 +29,9 @@ const (
 	ToolCancelTask        = "cancel_agent_task"
 	ToolRespondPermission = "respond_permission"
 	ToolCurrentTime       = "get_current_time"
+	ToolRest              = "rest"      // stop listening and speaking
+	ToolWake              = "wake"      // start listening and speaking
+	ToolPostNote          = "post_note" // short stage line, full text in the Feed
 )
 
 // Capabilities a provider declares (qwen-audio-agent's provider flags).

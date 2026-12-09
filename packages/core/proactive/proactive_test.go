@@ -381,3 +381,45 @@ func TestJoinedTriggerStillPublishesItsResult(t *testing.T) {
 		t.Fatalf("outcomes = %q / %q", store.state.Rules[first].Trigger.LastOutcome, store.state.Rules[second].Trigger.LastOutcome)
 	}
 }
+
+type speechTasks struct {
+	task task.Task
+}
+
+func (s *speechTasks) Submit(context.Context, string, task.Origin, task.SubmitOptions) (task.Task, error) {
+	return task.Task{}, nil
+}
+
+func (s *speechTasks) Get(id task.ID) (task.Task, bool) {
+	return s.task, s.task.ID == id
+}
+
+func TestNeedsSpeechForNoticesAndUnheardRuns(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	store := &memoryStore{state: State{Feed: []domain.FeedItem{
+		{ID: "reminder-1", Body: "Stand up.", CreatedAt: now},
+		{ID: "result:filed", Body: "Already filed.", CreatedAt: now},
+		{ID: "blank", Body: "  ", CreatedAt: now},
+	}}}
+	s, err := New(t.Context(), Config{Store: store, Owner: "local", Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.NeedsSpeech() {
+		t.Fatal("unspoken reminder did not need speech")
+	}
+	store.state.Feed[0].Spoken = true
+	runs := &speechTasks{task: task.Task{ID: "run-1", State: task.Completed, Result: "The timer finished."}}
+	store.state.Runs = map[task.ID]domain.Trigger{"run-1": {ID: "trig", Name: "Stand"}}
+	s, err = New(t.Context(), Config{Store: store, Owner: "local", Now: func() time.Time { return now }, Tasks: runs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.NeedsSpeech() {
+		t.Fatal("unheard timer did not need speech")
+	}
+	runs.task.Heard = true
+	if s.NeedsSpeech() {
+		t.Fatal("a heard timer still needs speech")
+	}
+}

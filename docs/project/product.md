@@ -8,7 +8,7 @@ Developers on Apple silicon Macs who already use local coding agents (Cursor, Cl
 
 ## Core loop
 
-1. **Talk or type to Orb.** Open the microphone (click the Orb, press `Alt+Space`, or use the menu bar item) or type in the composer. The resident daemon (`apps/orbd`) stays alive even when desktop windows close.
+1. **Talk or type to Orb.** Open the microphone (click the Orb, press `Alt+Space`, or use the menu bar item) or type in the composer. The resident daemon (`apps/orbd`) stays alive even when desktop windows close. The home stage shows one or two short sentences. A longer answer is that short reply on the stage, and the full text is a Feed post ([ADR 019](../decisions/019-voice-rest-and-stage-length.md)).
 2. **Orb attributes intent and delegates.** Orb's Main Agent (`packages/core/agent`) chooses an enabled mounted agent over `BackendPort` (`ACP`, `A2A`, or native adapter), opens or resumes a session, and acknowledges once in one sentence. Under the **Goal-first** model, only Orb's superagent opens goals ([ADR 010](../decisions/010-superagent-owned-goals.md)): it attaches each request to an existing active `Goal` that serves the same outcome, opens a new one, or merges duplicates, then splits the work into branch tasks and dispatches each to a mounted agent. Short one-off Q&A turns do not create a Goal. The user never picks, prompts or mentions a sub-agent.
 3. **Keep talking while Orb works.** Each goal appears as a moon beside the Orb and in the **Goals** section (`/goals`, ⌘3), with its branch tasks on its page (`apps/desktop/ui/pages/home/home.go`, `ui/pages/feed`). The **Feed** (`/feed`, ⌘2), a section of its own, gathers the posts Orb wrote for reading, answering and replying to Orb. You can barge in on Orb at any time: barge-in stops speech, never background tasks or coding sessions.
 4. **Act on what needs you — in the Feed.** Every decision (a permission, a failure to handle, Orb's offers) is a Feed post you answer in one tap; Home only pushes the message. Finished work, external waits, and discoveries land in the Feed too ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)).
@@ -43,6 +43,8 @@ Configured in onboarding and **Settings › Proactivity** (`application.Proactiv
 | Eager | `eager` | Orb also speaks suggestions aloud and can propose or draft triggers on its own. |
 
 Quiet hours (`Settings.QuietFrom` and `Settings.QuietUntil`, local time such as `22:00` to `08:00`) suppress unprompted speech even in `balanced` or `eager` mode.
+
+Orb can rest when an exchange is finished: it stops listening and speaking. It wakes when a reminder, timer, or unheard trigger result needs it to talk, unless proactivity is Quiet or quiet hours are in effect. `rest` and `wake` are voice tools, so Orb can do this itself ([ADR 019](../decisions/019-voice-rest-and-stage-length.md)).
 
 Orb's attention rule: confirm once when work starts, stay quiet while the mounted agent works, and speak again only for a result, a decision, or a failure. Unresolved items in the current shipped `domain.FeedItem` model:
 

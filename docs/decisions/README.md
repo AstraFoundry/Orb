@@ -32,5 +32,6 @@ Write an ADR when a decision:
 | [`016-unified-models-and-qwen3-tts.md`](016-unified-models-and-qwen3-tts.md) | Unified Models section (LLM, ASR, TTS, Realtime) and Qwen3-TTS local & cloud support | Accepted |
 | [`017-dispatch-gate-for-goal-branches.md`](017-dispatch-gate-for-goal-branches.md) | Dispatch gate for goal branches | Accepted |
 | [`018-live-timelines-for-branch-sessions.md`](018-live-timelines-for-branch-sessions.md) | Live timelines for branch sessions | Accepted |
+| [`019-voice-rest-and-stage-length.md`](019-voice-rest-and-stage-length.md) | Voice rest, wake, and a short home stage | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

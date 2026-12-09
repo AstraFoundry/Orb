@@ -57,6 +57,7 @@ type engine struct {
 	lookout      *proactive.Lookout
 	consolidator *memory.Consolidator
 	surfaces     *surface.Store
+	notes        *surface.PostComposer
 	goals        *surface.GoalBook
 	branches     *branchjournal.Book
 	decisions    *decisions
@@ -81,6 +82,7 @@ type engine struct {
 	listeners map[uint64]func()
 	next      uint64
 	desired   bool
+	pending   int
 	control   chan struct{}
 	input     chan string
 	interrupt chan struct{}
@@ -342,6 +344,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
 		pages: newPageTools(),
 	}
+	e.notes = &surface.PostComposer{Store: surfaceStore, OnIndexed: composer.OnIndexed}
 	if surfaceSrv != nil {
 		surfaceSrv.OnAsk = e.answerAsk
 		surfaceSrv.OnCommentAsk = e.decisions.Answer

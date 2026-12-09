@@ -30,7 +30,15 @@ func frontendTools(tasks bool) []Tool {
 		}
 		return s
 	}
-	tools := []Tool{{ToolCurrentTime, "Get the current local time and timezone.", schema(nil, nil)}}
+	tools := []Tool{
+		{ToolCurrentTime, "Get the current local time and timezone.", schema(nil, nil)},
+		{ToolRest, "Stop listening and speaking once this exchange is finished. Say at most one short closing sentence first, then call this. Use it only when you have nothing further to hear or say.", schema(nil, nil)},
+		{ToolWake, "Start listening and speaking. Call this when a timer, reminder, or result needs you to talk and you are quiet, then speak.", schema(nil, nil)},
+		{ToolPostNote, "Put a long answer in the Feed. say is the one or two sentences for the home stage and for speech. body is the full note. Do not speak or show body.", schema([]string{"say", "body"}, map[string]any{
+			"say":  field("One or two short sentences to speak and show on the home stage."),
+			"body": field("The full note, in plain sentences. This is what the Feed shows."),
+		})},
+	}
 	if !tasks {
 		return tools
 	}
@@ -115,7 +123,11 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
-	if len(args) > 16384 || args[0] != '{' || !json.Valid(args) {
+	limit := 16384
+	if call.Tool == ToolPostNote {
+		limit = 96 << 10
+	}
+	if len(args) > limit || args[0] != '{' || !json.Valid(args) {
 		return nil, errors.New("Invalid tool arguments.")
 	}
 	if handler, ok := r.options.OptionalTools[call.Tool]; ok {
@@ -128,6 +140,12 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 			return nil, errors.New("The tool could not finish.")
 		}
 		return out, nil
+	}
+	switch call.Tool {
+	case ToolRest, ToolWake:
+		return r.setPresence(call.Tool == ToolWake)
+	case ToolPostNote:
+		return r.postNote(ctx, args)
 	}
 	if call.Tool == ToolCurrentTime {
 		now := time.Now()
@@ -234,6 +252,48 @@ func (r *Runtime) permission(ctx context.Context, id string, grant task.Grant, c
 	receipt.grant = grant
 	receipt.value = map[string]any{"task_id": t.ID, "permission_id": t.Permission.ID, "decision": grant}
 	return receipt.value, nil
+}
+
+func (r *Runtime) setPresence(awake bool) (any, error) {
+	if r.options.OnPresence == nil {
+		return nil, errors.New("That tool is unavailable.")
+	}
+	r.options.OnPresence(awake)
+	if awake {
+		return map[string]bool{"awake": true}, nil
+	}
+	return map[string]bool{"resting": true}, nil
+}
+
+func (r *Runtime) postNote(ctx context.Context, args json.RawMessage) (any, error) {
+	if r.options.OnNote == nil {
+		return nil, errors.New("That tool is unavailable.")
+	}
+	var input struct {
+		Say  string `json:"say"`
+		Body string `json:"body"`
+	}
+	if err := json.Unmarshal(args, &input); err != nil {
+		return nil, errors.New("Invalid tool arguments.")
+	}
+	body := strings.TrimSpace(input.Body)
+	if body == "" {
+		return nil, errors.New("A note needs text.")
+	}
+	if len(body) > 64<<10 {
+		return nil, errors.New("The note is too long.")
+	}
+	say := strings.TrimSpace(input.Say)
+	if say == "" {
+		say, _ = StageCaption(body)
+	}
+	if caption, overflow := StageCaption(say); overflow != "" && caption != "" {
+		say = caption
+	}
+	if err := r.options.OnNote(ctx, say, body); err != nil {
+		return nil, errors.New("The note could not be posted.")
+	}
+	return map[string]any{"posted": true, "say": say}, nil
 }
 
 func bound(s string, n int) string {

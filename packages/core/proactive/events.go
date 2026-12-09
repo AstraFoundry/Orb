@@ -130,6 +130,36 @@ func isNotice(kind domain.TriggerKind) bool {
 	return kind == domain.TriggerReminder || isMonitor(kind)
 }
 
+// NeedsSpeech reports an unspoken notice, or a trigger task that finished
+// while no voice session was open to hear it. result: feed rows are skipped:
+// opening a session lets the task watcher speak those, and Heard clears this.
+func (s *Scheduler) NeedsSpeech() bool {
+	snap := s.Snapshot()
+	for _, item := range snap.Feed {
+		if item.Spoken || !item.ResolvedAt.IsZero() || strings.TrimSpace(item.Body) == "" {
+			continue
+		}
+		if strings.HasPrefix(string(item.ID), "result:") {
+			continue
+		}
+		return true
+	}
+	if s.Tasks == nil {
+		return false
+	}
+	for id := range snap.Runs {
+		current, ok := s.Tasks.Get(id)
+		if !ok || current.Heard || !current.State.Terminal() {
+			continue
+		}
+		if strings.TrimSpace(current.Result) == "" && strings.TrimSpace(current.Error) == "" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // QueueFeed hands unspoken notices to realtime, which owns safe insertion and
 // deduplicates IDs on a connection. A later connection can retry unheard items.
 func (s *Scheduler) QueueFeed(enqueue func(realtime.Delivery) error) error {
