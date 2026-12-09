@@ -39,6 +39,7 @@ const (
 	Facade    Tag = "Facade"
 	Store     Tag = "Store"
 	Speech    Tag = "Speech"
+	Feed      Tag = "Feed"
 	Hermetic  Tag = "Hermetic"
 	Live      Tag = "Live"
 	Gate      Tag = "Gate"
@@ -119,7 +120,7 @@ func (c Case) problems() []string {
 	surfaces, layers, gates := 0, 0, 0
 	for _, tag := range c.Tags {
 		switch tag {
-		case Hearing, Models, Discovery, Journal, Daemon, Facade, Store, Speech:
+		case Hearing, Models, Discovery, Journal, Daemon, Facade, Store, Speech, Feed:
 			surfaces++
 		case Hermetic, Live:
 			layers++

@@ -496,7 +496,8 @@ function comments(d) {
   const threads = d.comments?.threads || [];
   const n = threads.reduce((a, t) => a + (t.comments?.length || 0), 0);
   const box = h("section", { class: "comments", "aria-label": T("comments") },
-    h("h4", null, T("comments"), n ? h("span", { class: "n", text: String(n) }) : null));
+    h("h4", null, T("comments"), n ? h("span", { class: "n", text: String(n) }) : null),
+    d.kind === "goal" ? postLinks(find(d)?.posts) : null);
   if (!threads.length) box.append(h("div", { class: "empty", style: { padding: "0" }, text: T("noComments") }));
   for (const t of threads) {
     if (!t.comments?.length) continue;
@@ -506,6 +507,15 @@ function comments(d) {
     box.append(el);
   }
   return box;
+}
+
+// postLinks open, in the Feed, the posts Orb wrote about a goal; they head
+// the goal's comments, where the talk about that work continues.
+function postLinks(posts) {
+  if (!posts?.length) return null;
+  return h("div", { class: "post-links" }, posts.map((p) =>
+    h("button", { class: "pill", tip: T("openPost"), "aria-label": T("openPost") + ": " + p.headline, onclick: () => call("SelectPost", p.id).catch(failed) },
+      icon("file-text"), h("span", { text: p.headline }), icon("arrow-up-right"))));
 }
 
 // author names who wrote a comment: the user, or Orb. Work Orb handed off

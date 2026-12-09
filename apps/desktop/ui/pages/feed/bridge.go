@@ -46,6 +46,15 @@ type ShellRow struct {
 	// that Orb folded into it.
 	Tasks    []ShellTask    `json:"tasks,omitempty"`
 	Requests []ShellRequest `json:"requests,omitempty"`
+	// Posts are the Feed posts written about a goal, by priority; its
+	// comments link to them.
+	Posts []ShellPostLink `json:"posts,omitempty"`
+}
+
+// ShellPostLink names a post a goal links to.
+type ShellPostLink struct {
+	ID       string `json:"id"`
+	Headline string `json:"headline"`
 }
 
 // ShellPace counts a goal's branches by where they stand (goal.Pace) and,
@@ -124,13 +133,20 @@ func FeedOf(store *runtime.Store) ShellFeed {
 	goals := store.Goals()
 	titles := map[domain.GoalID]runtime.GoalSummary{}
 	out := ShellFeed{Posts: []ShellRow{}, Goals: []ShellRow{}}
+	posts := store.PrioritizedPosts()
+	links := map[domain.GoalID][]ShellPostLink{}
+	for _, p := range posts {
+		if p.GoalID != "" {
+			links[p.GoalID] = append(links[p.GoalID], ShellPostLink{ID: p.ID, Headline: p.Headline})
+		}
+	}
 	now := time.Now()
 	for _, g := range goals {
 		titles[g.ID] = g
 		row := ShellRow{
 			Kind: surface.Goal, ID: string(g.ID), Headline: g.Title, Status: g.Status,
 			Branch: g.Branch, Worktree: g.Worktree, UpdatedAt: g.UpdatedAt,
-			Progress: goal.Progress(cat, g), Now: goal.Now(cat, g),
+			Progress: goal.Progress(cat, g), Now: goal.Now(cat, g), Posts: links[g.ID],
 		}
 		pace := goal.PaceOf(g, now)
 		if pace.Total() > 0 {
@@ -151,7 +167,7 @@ func FeedOf(store *runtime.Store) ShellFeed {
 		}
 		out.Goals = append(out.Goals, row)
 	}
-	for _, p := range store.PrioritizedPosts() {
+	for _, p := range posts {
 		d, _ := store.Detail(p.SurfaceTarget)
 		row := ShellRow{
 			Kind: p.Kind, ID: p.ID, Headline: p.Headline, Why: d.Why(), PostKind: p.PostKind, Rank: p.Rank,

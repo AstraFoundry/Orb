@@ -9,7 +9,7 @@ QTA cases live only in `qta/cases/<surface>/`. They are ordinary Go tests with a
 
 ## Before writing
 
-1. Pick an existing surface: Hearing, Models, Discovery, Journal, Daemon, Facade, Store, Speech.
+1. Pick an existing surface: Hearing, Models, Discovery, Journal, Daemon, Facade, Store, Speech, Feed.
 2. Read one case already in that directory and follow it.
 3. A new surface needs three edits together: the directory, a tag constant in `qta/catalog`, and a blank import in `qta/cases/imports`.
 

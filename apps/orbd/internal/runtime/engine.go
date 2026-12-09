@@ -175,8 +175,10 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	}
 	var catalog *gateway.Registry
 	var surfaceStore *surface.Store
+	var branches *branchjournal.Book
+	timeline := sessionTimeline{app: st, branches: func(id domain.SessionID) []domain.Entry { return branches.Timeline(id) }}
 	surfaceStore, err = surface.NewStore(filepath.Join(dir, "surfaces"), surface.StoreOptions{
-		EvidenceExists: evidenceChecker(ctx, st, sessions, func() []gateway.Descriptor {
+		EvidenceExists: evidenceChecker(ctx, st, timeline, sessions, func() []gateway.Descriptor {
 			if catalog == nil {
 				return nil
 			}
@@ -235,7 +237,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		}
 		return ""
 	}
-	branches, err := branchjournal.Open(ctx, branchjournal.Config{Store: st, Log: log})
+	branches, err = branchjournal.Open(ctx, branchjournal.Config{Store: st, Log: log})
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +290,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	lookout, err := proactive.NewLookout(proactive.LookoutConfig{
 		Source: proactiveDisk.DaemonLookoutSource{
 			Tasks:           manager,
-			TimelineReader:  st,
+			TimelineReader:  timeline,
 			ProactiveReader: scheduler,
 			Surfaces:        surfaceStore,
 		},
@@ -578,6 +580,24 @@ func (e *engine) Timeline(id domain.SessionID) []domain.Entry {
 		return e.branches.Timeline(id)
 	}
 	return nil
+}
+
+// sessionTimeline is Timeline for the Lookout and the evidence check: a
+// goal's branches run as branch sessions, whose entries only the branch
+// journal holds.
+type sessionTimeline struct {
+	app interface {
+		Timeline(domain.SessionID) ([]domain.Entry, error)
+	}
+	branches func(domain.SessionID) []domain.Entry
+}
+
+func (t sessionTimeline) Timeline(id domain.SessionID) ([]domain.Entry, error) {
+	entries, err := t.app.Timeline(id)
+	if err != nil || len(entries) > 0 || t.branches == nil {
+		return entries, err
+	}
+	return t.branches(id), nil
 }
 
 func (e *engine) Levels() application.Levels { return e.audio.Levels() }

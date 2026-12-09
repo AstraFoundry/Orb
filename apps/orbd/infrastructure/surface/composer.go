@@ -322,18 +322,27 @@ func (s *Store) commitNotice(event ComposeEvent, source []byte) (Detail, error) 
 		return Detail{}, err
 	}
 	target := matchPost(items, event.GoalID, event.TopicKey)
+	hash := sha256.Sum256([]byte(event.ID))
+	commentID := "event-" + hex.EncodeToString(hash[:16])
 	detail, err := s.detail(target)
 	if errors.Is(err, fs.ErrNotExist) {
+		// The event that creates a post is its body; a comment saying the
+		// same would only repeat it. Later events on the post are comments.
 		if _, err := s.createDocument(target, source); err != nil {
 			return Detail{}, err
 		}
-		detail, err = s.detail(target)
+		if err := s.markComposed(target, commentID); err != nil {
+			return Detail{}, err
+		}
+		return s.detail(target)
 	}
 	if err != nil {
 		return Detail{}, err
 	}
-	hash := sha256.Sum256([]byte(event.ID))
-	commentID := "event-" + hex.EncodeToString(hash[:16])
+	composed, err := s.composed(target, commentID)
+	if err != nil || composed {
+		return detail, err
+	}
 	for _, thread := range detail.Comments.Threads {
 		for _, comment := range thread.Comments {
 			if comment.ID == commentID {
@@ -395,14 +404,20 @@ func eventDocument(event ComposeEvent) contract.Document {
 	if strings.TrimSpace(event.Text) != event.Headline {
 		doc.Blocks = append(doc.Blocks, contract.Block{Tag: "p", Text: event.Text})
 	}
-	for _, ref := range event.EvidenceRefs {
+	doc.Blocks = append(doc.Blocks, evidenceBlocks(event.EvidenceRefs)...)
+	applyAsk(&doc, event.Ask)
+	return doc
+}
+
+func evidenceBlocks(refs []domain.EvidenceRef) []contract.Block {
+	var blocks []contract.Block
+	for _, ref := range refs {
 		seq := strconv.Itoa(ref.EntryStart) + "-" + strconv.Itoa(ref.EntryEnd)
-		doc.Blocks = append(doc.Blocks, contract.Block{Tag: "evidence", Attrs: map[string]string{
+		blocks = append(blocks, contract.Block{Tag: "evidence", Attrs: map[string]string{
 			"goal": string(ref.GoalID), "session": string(ref.SessionID), "seq": seq, "files": strings.Join(ref.FilePaths, ","),
 		}})
 	}
-	applyAsk(&doc, event.Ask)
-	return doc
+	return blocks
 }
 
 func (c *PostComposer) tryModel(ctx context.Context, target Target, event ComposeEvent, attrs map[string]string) []byte {
@@ -421,7 +436,7 @@ func (c *PostComposer) tryModel(ctx context.Context, target Target, event Compos
 			return nil
 		}
 		if failure == nil {
-			source, feedback := c.checkDraft(target, raw, attrs, event.Ask)
+			source, feedback := c.checkDraft(target, raw, attrs, event)
 			if source != nil {
 				return source
 			}
@@ -433,7 +448,7 @@ func (c *PostComposer) tryModel(ctx context.Context, target Target, event Compos
 	return nil
 }
 
-func (c *PostComposer) checkDraft(target Target, raw string, attrs map[string]string, ask *ComposeAsk) ([]byte, error) {
+func (c *PostComposer) checkDraft(target Target, raw string, attrs map[string]string, event ComposeEvent) ([]byte, error) {
 	doc, err := contract.Parse([]byte(raw))
 	if err != nil {
 		return nil, err
@@ -444,7 +459,12 @@ func (c *PostComposer) checkDraft(target Target, raw string, attrs map[string]st
 	for key, value := range attrs {
 		doc.Attrs[key] = value
 	}
-	applyAsk(&doc, ask)
+	// The event that creates a post leaves no comment, so its body carries
+	// the event's evidence even when the model left it out.
+	if len(doc.EvidenceRefs()) == 0 {
+		doc.Blocks = append(doc.Blocks, evidenceBlocks(event.EvidenceRefs)...)
+	}
+	applyAsk(&doc, event.Ask)
 	issues, err := c.Store.checkDocument(target, doc)
 	if err != nil {
 		return nil, err

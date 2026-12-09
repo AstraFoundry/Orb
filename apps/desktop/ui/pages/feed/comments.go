@@ -28,12 +28,36 @@ func (r *doc) comments() {
 			}
 			ui.Box(c).Grow(1).Height(1).Background(t.Hairline)
 		})
+		if r.target.Kind == surface.Goal {
+			r.postLinks()
+		}
 		if len(threads) == 0 {
 			ui.Text(c, cat.Text(copy.FeedNoComments)).FontSize(theme.Body).TextColor(t.Faint)
 			return
 		}
 		for _, th := range threads {
 			r.thread(c.Key(th.ID), th)
+		}
+	})
+}
+
+// postLinks open, in the Feed, the posts Orb wrote about the goal.
+func (r *doc) postLinks() {
+	c, t, cat := r.c, r.t, r.cat
+	var linked []runtime.SurfaceSummary
+	for _, p := range r.store.PrioritizedPosts() {
+		if string(p.GoalID) == r.target.ID {
+			linked = append(linked, p)
+		}
+	}
+	if len(linked) == 0 || r.props.Navigate == nil {
+		return
+	}
+	ui.Row(c).FillWidth().Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+		for _, p := range linked {
+			id := p.ID
+			kit.Chip(c.Key(id), t, icons.ArrowUpRight, p.Headline, func() { r.props.Navigate("/feed/" + id) }).
+				Tooltip(cat.Text(copy.FeedOpenPost))
 		}
 	})
 }

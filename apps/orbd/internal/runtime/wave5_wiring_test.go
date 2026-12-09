@@ -49,7 +49,7 @@ func TestWave5LookoutToPostAndToollessConsolidateUndo(t *testing.T) {
 
 	var surfaceStore *surface.Store
 	surfaceStore, err = surface.NewStore(filepath.Join(dir, "surfaces"), surface.StoreOptions{
-		EvidenceExists: evidenceChecker(ctx, st, nil, nil, &surfaceStore),
+		EvidenceExists: evidenceChecker(ctx, st, st, nil, nil, &surfaceStore),
 	})
 	if err != nil {
 		t.Fatal(err)

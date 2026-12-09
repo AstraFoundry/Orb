@@ -67,6 +67,10 @@ class Doc {
         return this.blocks(b.children, h("div", { class: "section", "data-block": b.id },
           b.attrs?.title ? h("h2", { text: b.attrs.title }) : null));
       case "p":
+        // A paragraph of bare text is Markdown as its author wrote it (the
+        // composer keeps an event's text verbatim), drawn by the same
+        // DOM-only renderer as comments. LiteXML inline markup keeps its own.
+        if (!b.children?.length) return h("div", { class: "md", "data-block": b.id }, markdown(b.text || "", this.env));
         return this.inline(h("p", { "data-block": b.id }), b);
       case "ul":
       case "ol":

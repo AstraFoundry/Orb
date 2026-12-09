@@ -57,7 +57,7 @@ func TestSurfaceWiringServerIndexEvidenceAndMCP(t *testing.T) {
 
 	var surfaceStore *surface.Store
 	surfaceStore, err = surface.NewStore(filepath.Join(dir, "surfaces"), surface.StoreOptions{
-		EvidenceExists: evidenceChecker(ctx, st, sessions, nil, &surfaceStore),
+		EvidenceExists: evidenceChecker(ctx, st, st, sessions, nil, &surfaceStore),
 	})
 	if err != nil {
 		t.Fatal(err)

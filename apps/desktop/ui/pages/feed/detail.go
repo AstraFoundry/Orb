@@ -405,8 +405,21 @@ func (r *doc) nested(c *ui.Context, b surface.Block) {
 
 var inline = map[string]bool{"b": true, "i": true, "u": true, "s": true, "code": true, "a": true, "br": true, "evidence": true}
 
+// markdownBody reports whether a paragraph is bare text, which is Markdown
+// as its author wrote it (the composer keeps an event's text verbatim).
+// LiteXML inline markup keeps its own rendering.
+func markdownBody(b surface.Block) bool {
+	return b.Tag == "p" && len(b.Children) == 0
+}
+
 // paragraph is rich text, with the evidence it cites as pills under it.
 func (r *doc) paragraph(c *ui.Context, b surface.Block) {
+	if markdownBody(b) {
+		ui.Column(c).FillWidth().Children(func() {
+			kit.Markdown(c, r.t, b.Text, theme.Body+0.5, false, false)
+		})
+		return
+	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		r.rich(c, b, theme.Body+0.5, r.t.Text).LineHeight(1.6)
 		var refs []domain.EvidenceRef
