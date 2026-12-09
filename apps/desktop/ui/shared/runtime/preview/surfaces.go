@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"encoding/xml"
 	"fmt"
 	"maps"
 	"slices"
@@ -166,6 +167,24 @@ func (s *Surfaces) add(xml string, at time.Time, setup func(*entry)) {
 		setup(e)
 	}
 	s.entries[t] = e
+}
+
+// openGoal adds the goal Orb opens for a typed request, headlined by it.
+func (s *Surfaces) openGoal(id domain.GoalID, headline, request string, at time.Time) {
+	var h strings.Builder
+	if err := xml.EscapeText(&h, []byte(headline)); err != nil {
+		panic(fmt.Sprintf("preview goal: %v", err))
+	}
+	doc := fmt.Sprintf("<goal version=\"1\" id=\"%s\" status=\"active\">\n<headline>%s</headline>\n</goal>", id, h.String())
+	s.mu.Lock()
+	s.add(doc, at, func(e *entry) {
+		e.tasks = &runtime.GoalTasksState{Tasks: []domain.GoalTask{}, Requests: []domain.GoalRequest{{Text: request, At: at}}}
+	})
+	subs := slices.Collect(maps.Values(s.subs))
+	s.mu.Unlock()
+	for _, fn := range subs {
+		fn(runtime.GoalTarget(id))
+	}
 }
 
 func firstBlock(doc surface.Document, tag string) (surface.Block, bool) {
