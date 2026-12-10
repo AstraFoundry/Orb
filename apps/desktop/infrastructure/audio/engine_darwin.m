@@ -441,6 +441,24 @@ static int ring_read(orb_ring *r, float *dst, int maxn) {
 	});
 }
 
+- (void)setGainOnQueue:(float)gain {
+	if (gain < 0.f) {
+		gain = 0.f;
+	} else if (gain > 1.f) {
+		gain = 1.f;
+	}
+	void (^apply)(void) = ^{
+		if (_player != nil) {
+			_player.volume = gain;
+		}
+	};
+	if (_queue == NULL) {
+		apply();
+		return;
+	}
+	dispatch_sync(_queue, apply);
+}
+
 - (void)requestStop {
 	atomic_store(&_closed, 1);
 	if (_wakeW >= 0) {
@@ -601,6 +619,15 @@ int orb_engine_play(orb_engine *e, const float *pcm, int n) {
 		[asEngine(e) playOnQueue:pcm n:n];
 	}
 	return 0;
+}
+
+void orb_engine_set_gain(orb_engine *e, float gain) {
+	if (e == NULL) {
+		return;
+	}
+	@autoreleasepool {
+		[asEngine(e) setGainOnQueue:gain];
+	}
 }
 
 void orb_engine_flush(orb_engine *e) {

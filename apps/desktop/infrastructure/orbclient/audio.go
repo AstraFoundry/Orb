@@ -22,9 +22,11 @@ type hostAudio struct {
 	batch   protocol.Playback
 	started bool
 	sealed  bool
+	gain    float32
+	gainSet bool
 }
 
-func (a *hostAudio) start() error {
+func (a *hostAudio) start(ctx context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.device != nil {
@@ -34,11 +36,21 @@ func (a *hostAudio) start() error {
 		return errors.New("Microphone is unavailable.")
 	}
 	device := a.newAudio()
+	// ctx ends when the start action returns. The open microphone follows the
+	// connection, so only the permission prompt uses the action context.
+	if ask, ok := device.(application.MicrophoneRequester); ok {
+		if err := ask.RequestMicrophone(ctx); err != nil {
+			return err
+		}
+	}
 	if err := device.Start(a.peer.ctx, a.capture); err != nil {
 		_ = device.Stop()
 		return err
 	}
 	a.device = device
+	if a.gainSet {
+		a.applyGainLocked()
+	}
 	return nil
 }
 
@@ -92,6 +104,28 @@ func (a *hostAudio) control(kind string, meta protocol.Playback) {
 			}
 			a.sealed = true
 		}
+	}
+}
+
+func (a *hostAudio) setGain(gain float32) {
+	if gain < 0 {
+		gain = 0
+	} else if gain > 1 {
+		gain = 1
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.gain = gain
+	a.gainSet = true
+	a.applyGainLocked()
+}
+
+func (a *hostAudio) applyGainLocked() {
+	if a.device == nil {
+		return
+	}
+	if g, ok := a.device.(interface{ SetPlaybackGain(float32) }); ok {
+		g.SetPlaybackGain(a.gain)
 	}
 }
 

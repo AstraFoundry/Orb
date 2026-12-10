@@ -155,6 +155,92 @@ func TestCascadeAnnouncementDoesNotOfferTools(t *testing.T) {
 	}
 }
 
+func TestCascadeDoesNotPlayOutInterruptions(t *testing.T) {
+	if caps := (&Provider{}).Capabilities(); caps.InterruptionPlaysOut {
+		t.Fatal("cascade still declares that an interruption plays out")
+	}
+}
+
+type holdSpeech struct{}
+
+func (holdSpeech) Speak(ctx context.Context, _ string, _ application.Language, _ string) (<-chan []float32, error) {
+	out := make(chan []float32, 1)
+	out <- []float32{0.25, -0.25}
+	go func() {
+		<-ctx.Done()
+		close(out)
+	}()
+	return out, nil
+}
+
+func TestSpeechStartedInterruptsWhenTheWindowEnds(t *testing.T) {
+	window := realtime.DefaultArbitrationPolicy().Window()
+	if window != 200*time.Millisecond {
+		t.Fatalf("arbitration window = %s, want 200ms", window)
+	}
+	model := &blockingModel{started: make(chan struct{})}
+	ear := &fakeEar{}
+	session := openCascade(t, model, ear, holdSpeech{})
+	if err := session.SendText("hello"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, session, realtime.ResponseStarted)
+	<-model.started
+	ear.latest().events <- application.HearingEvent{Kind: application.SpeechStarted}
+	started := time.Now()
+	if sawInterrupt(t, session, window/2) {
+		t.Fatal("speech onset interrupted before the 200ms window ended")
+	}
+	done := waitEvent(t, session, realtime.ResponseDone)
+	if !done.Interrupted {
+		t.Fatal("live reply was still playing after the window")
+	}
+	if elapsed := time.Since(started); elapsed > window+400*time.Millisecond {
+		t.Fatalf("interrupt took %s after SpeechStarted, want the 200ms window", elapsed)
+	}
+}
+
+func TestBackchannelDoesNotInterruptLiveReply(t *testing.T) {
+	window := realtime.DefaultArbitrationPolicy().Window()
+	model := &blockingModel{started: make(chan struct{})}
+	ear := &fakeEar{}
+	session := openCascade(t, model, ear, holdSpeech{})
+	if err := session.SendText("hello"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, session, realtime.ResponseStarted)
+	<-model.started
+	stream := ear.latest()
+	stream.events <- application.HearingEvent{Kind: application.SpeechStarted}
+	stream.events <- application.HearingEvent{Kind: application.SpeechPartial, Text: "uh-huh"}
+	stream.events <- application.HearingEvent{Kind: application.SpeechFinal, Text: "uh-huh"}
+	if sawInterrupt(t, session, window+80*time.Millisecond) {
+		t.Fatal("backchannel interrupted the live reply")
+	}
+}
+
+func sawInterrupt(t *testing.T, session realtime.Session, wait time.Duration) bool {
+	t.Helper()
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		select {
+		case ev, ok := <-session.Events():
+			if !ok {
+				t.Fatal("session event stream closed")
+			}
+			if ev.Kind == realtime.Error {
+				t.Fatal(ev.Text)
+			}
+			if ev.Kind == realtime.ResponseDone && ev.Interrupted {
+				return true
+			}
+		case <-timer.C:
+			return false
+		}
+	}
+}
+
 func TestCascadeInterruptEndsTheReply(t *testing.T) {
 	model := &blockingModel{started: make(chan struct{})}
 	session := openCascade(t, model, &fakeEar{}, fakeSpeech{})
@@ -224,7 +310,7 @@ func TestInjectedContextIsDataOnTheNextTurn(t *testing.T) {
 	}
 }
 
-func openCascade(t *testing.T, model llm.Model, ear *fakeEar, voice fakeSpeech) realtime.Session {
+func openCascade(t *testing.T, model llm.Model, ear *fakeEar, voice frontendSpeech) realtime.Session {
 	t.Helper()
 	provider := &Provider{model: model, ear: ear, voice: voice, close: func() {}}
 	session, err := provider.Open(t.Context(), realtime.Config{

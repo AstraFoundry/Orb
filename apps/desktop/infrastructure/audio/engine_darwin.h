@@ -33,6 +33,10 @@ int orb_engine_restarts(orb_engine *e);
 /* Schedules 24 kHz mono float32 on the engine's player. Copies pcm. */
 int orb_engine_play(orb_engine *e, const float *pcm, int n);
 
+/* Sets the player volume in [0, 1]. Applies to audio already queued.
+   Does not change voice-processing or echo cancellation. */
+void orb_engine_set_gain(orb_engine *e, float gain);
+
 /* Stops the player and drops queued buffers, then resumes the player. */
 void orb_engine_flush(orb_engine *e);
 

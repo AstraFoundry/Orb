@@ -85,7 +85,7 @@ func (p *Provider) SetPageLine(line func() string) {
 
 func (*Provider) Capabilities() realtime.Capabilities {
 	return realtime.Capabilities{
-		ConcurrentVoicePlayback: true, InterruptionPlaysOut: true, ContextOnlyItems: true,
+		ConcurrentVoicePlayback: true, ContextOnlyItems: true,
 		InputSampleRate: 16000, OutputSampleRate: 24000,
 	}
 }
@@ -242,31 +242,69 @@ func (s *session) DiscardInput() error {
 
 func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 	defer ear.Close()
-	// Same policy the conversation runtime uses. Onset only opens a hold:
-	// the runtime ducks, and this session must not abort first. A backchannel
-	// or a short empty blip carries the live reply. A real SpeechFinal,
-	// including one that outlasts the window, cancels that reply. The
-	// provider still reports InterruptionPlaysOut, so the runtime flushes
-	// playback without calling Interrupt again.
+	// Same window the conversation runtime uses. Onset ducks playback and,
+	// unless the words are a backchannel, cancels the live reply when that
+	// window ends. Trailing silence before SpeechFinal must not keep the
+	// reply playing. A backchannel or a short empty blip still carries it.
+	// Capabilities no longer set InterruptionPlaysOut, so the runtime also
+	// calls Interrupt when it commits the same hold.
 	policy := realtime.DefaultArbitrationPolicy()
 	var (
-		speaking    bool
-		holding     bool
-		backchannel bool
-		heldID      string
-		holdStart   time.Time
+		speaking      bool
+		holding       bool
+		backchannel   bool
+		windowElapsed bool
+		heldID        string
+		holdStart     time.Time
+		bargeTimer    *time.Timer
 	)
+	stopBarge := func() {
+		if bargeTimer == nil {
+			return
+		}
+		if !bargeTimer.Stop() {
+			select {
+			case <-bargeTimer.C:
+			default:
+			}
+		}
+		bargeTimer = nil
+	}
 	clearHold := func() {
 		holding = false
 		backchannel = false
+		windowElapsed = false
 		heldID = ""
+		stopBarge()
+	}
+	armBarge := func() {
+		stopBarge()
+		windowElapsed = false
+		bargeTimer = time.NewTimer(policy.Window())
+	}
+	// commitBarge cancels the reply that was live at onset. A backchannel
+	// keeps that reply. A newer turn is left alone by interruptHeld.
+	commitBarge := func() {
+		if holding && !backchannel {
+			s.interruptHeld(heldID)
+		}
 	}
 	for {
+		var tick <-chan time.Time
+		if bargeTimer != nil {
+			tick = bargeTimer.C
+		}
 		select {
 		case <-ctx.Done():
+			stopBarge()
 			return
+		case <-tick:
+			bargeTimer = nil
+			windowElapsed = true
+			commitBarge()
 		case ev, ok := <-ear.Events():
 			if !ok {
+				stopBarge()
 				if ctx.Err() == nil {
 					s.emit(ctx, realtime.Event{Kind: realtime.Error, Text: "Speech recognition stopped."})
 					s.cancel()
@@ -281,6 +319,7 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 					backchannel = false
 					heldID = id
 					holdStart = time.Now()
+					armBarge()
 				}
 				s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, At: ev.At})
 			case application.SpeechPartial:
@@ -288,6 +327,9 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 					backchannel = true
 				} else if holding && strings.TrimSpace(ev.Text) != "" {
 					backchannel = false
+					if windowElapsed {
+						commitBarge()
+					}
 				}
 				s.emit(ctx, realtime.Event{Kind: realtime.TranscriptPartial, Text: ev.Text, At: ev.At})
 			case application.SpeechAbandoned:
@@ -311,8 +353,8 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 				}
 				if !speaking {
 					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, At: ev.At})
-				} else if holding && (elapsed >= policy.Window() || strings.TrimSpace(ev.Text) != "") {
-					s.interruptHeld(heldID)
+				} else if holding {
+					commitBarge()
 				}
 				speaking = false
 				clearHold()
@@ -326,7 +368,8 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 
 // carryBarge reports whether onset speech should leave the live reply playing.
 // Empty audio shorter than the arbitration window is a blip. A backchannel
-// is carried even when it outlasts that window.
+// is carried even when it outlasts that window. The onset timer does not use
+// this for its deadline: once the window ends, only a backchannel carries.
 func carryBarge(backchannel bool, text string, elapsed, window time.Duration) bool {
 	if backchannel || realtime.IsBackchannel(text) {
 		return true

@@ -80,7 +80,7 @@ make app
 
 `make app` runs `cd apps/desktop && go tool mygo dev`, which packages a development `Orb.app` using `apps/desktop/mygo.json` (including `NSMicrophoneUsageDescription`) and opens it as its own bundle (`si.astrafoundry.orb`).
 
-If microphone permission was previously denied, reset it for testing or open **System Settings › Privacy & Security › Microphone** (onboarding's retry button opens that pane directly).
+Opening the microphone asks macOS itself when Orb has never been granted or denied. The system prompt appears then; Orb does not send the user to System Settings first. A previous denial cannot show that prompt again. Reset it for testing, or use onboarding's retry button, which opens **System Settings › Privacy & Security › Microphone**.
 
 ## Resetting Orb
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 
 	"orb.local/core/application"
@@ -13,6 +14,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/core/llm"
 	"orb.local/core/memory"
+	"orb.local/core/perception"
 	"orb.local/core/realtime"
 	"orb.local/core/task"
 	memoryDisk "orb.local/orbd/infrastructure/memory"
@@ -128,6 +130,48 @@ func TestOpenVoiceDoesNotRetryCascade(t *testing.T) {
 	}
 	if _, ok := opened[0].(*cascade.Provider); !ok || opened[0].ID() != "cascade" {
 		t.Fatalf("provider %T %s", opened[0], opened[0].ID())
+	}
+}
+
+type gainProbe struct {
+	mu      sync.Mutex
+	gains   []float32
+	flushes int
+}
+
+func (g *gainProbe) SetPlaybackGain(gain float32) {
+	g.mu.Lock()
+	g.gains = append(g.gains, gain)
+	g.mu.Unlock()
+}
+
+func (g *gainProbe) Flush() {
+	g.mu.Lock()
+	g.flushes++
+	g.mu.Unlock()
+}
+
+func (g *gainProbe) Start(context.Context, func([]float32)) error { return nil }
+func (g *gainProbe) Play([]float32)                               {}
+func (g *gainProbe) Playing() bool                                { return false }
+func (g *gainProbe) Stop() error                                  { return nil }
+func (g *gainProbe) Levels() application.Levels                   { return application.Levels{} }
+
+func TestPlaybackDuckLowersVolumeUntilRestore(t *testing.T) {
+	audio := &gainProbe{}
+	e := &engine{audio: audio, observe: &perception.Context{}}
+	call := &voiceRun{}
+	e.voiceEvent(call, realtime.Event{Kind: realtime.PlaybackDuck})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.PlaybackUnduck})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.PlaybackDuck})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.PlaybackFlush})
+	audio.mu.Lock()
+	defer audio.mu.Unlock()
+	if audio.flushes != 1 {
+		t.Fatalf("flushes = %d", audio.flushes)
+	}
+	if len(audio.gains) != 4 || audio.gains[0] >= 1 || audio.gains[0] <= 0 || audio.gains[1] != 1 || audio.gains[2] >= 1 || audio.gains[3] != 1 {
+		t.Fatalf("gains = %v", audio.gains)
 	}
 }
 

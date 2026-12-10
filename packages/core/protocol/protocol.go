@@ -5,10 +5,24 @@
 // Gateway Client Protocol and Qwen-Live-Harness's Host/daemon boundary.
 package protocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Version is the protocol version both sides must agree on.
 const Version = 1
+
+// HostActionTimeout is how long both sides wait for one host action.
+// Opening or requesting the microphone includes the system permission prompt.
+func HostActionTimeout(name string) time.Duration {
+	switch name {
+	case actionMicStart, actionMicRequest:
+		return 2 * time.Minute
+	default:
+		return 25 * time.Second
+	}
+}
 
 // Envelope is one JSON message. Commands carry an ID and get a "result"
 // with the same ID; events have no ID.
@@ -40,8 +54,13 @@ const (
 	PlaybackStarted   = "playback.started"   // host → daemon: {delivery_id|response_id}
 	PlaybackCompleted = "playback.completed" // host → daemon
 	PlaybackFlush     = "playback.flush"     // daemon → host: drop queued audio (barge-in)
+	PlaybackGain      = "playback.gain"      // daemon → host: set speaker gain now (duck / unduck)
 
 	// Host actions the daemon asks for.
-	ActionRequest = "action.request" // daemon → host: {id, action: "screen.snapshot" | "mic.request" | "open"}
-	ActionResult  = "action.result"  // host → daemon
+	ActionRequest = "action.request" // daemon → host: {id, action: "screen.snapshot" | "mic.request" | "mic.start" | "open"}
+
+	// Host actions that wait on the person at the Mac.
+	actionMicStart   = "mic.start"
+	actionMicRequest = "mic.request"
+	ActionResult     = "action.result" // host → daemon
 )

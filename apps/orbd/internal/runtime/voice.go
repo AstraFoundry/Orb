@@ -34,6 +34,13 @@ const (
 	presenceRest
 )
 
+// duckedPlaybackGain is the speaker level during the provisional barge-in
+// window. fullPlaybackGain is the level after the reply is carried or flushed.
+const (
+	duckedPlaybackGain float32 = 0.25
+	fullPlaybackGain   float32 = 1
+)
+
 // openVoiceRuntime opens one realtime session. Tests replace it so a fallback
 // provider does not load on-device speech models.
 var openVoiceRuntime = realtime.OpenRuntime
@@ -444,8 +451,13 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 			e.finishReply(call, false, event.Interrupted)
 			e.idle(call)
 		}
+	case realtime.PlaybackDuck:
+		e.setPlaybackGain(duckedPlaybackGain)
+	case realtime.PlaybackUnduck:
+		e.setPlaybackGain(fullPlaybackGain)
 	case realtime.PlaybackFlush:
 		e.audio.Flush()
+		e.setPlaybackGain(fullPlaybackGain)
 		e.finishReply(call, false, true)
 	case realtime.DeliveryChanged:
 		if err := e.scheduler.ObserveDelivery(e.ctx, event); err != nil && e.ctx.Err() == nil {
@@ -455,6 +467,18 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 	case realtime.Error:
 		e.log.Warn("realtime provider reported an error")
 		e.setVoice(domain.VoiceOff, "", "The voice provider could not finish the turn.")
+	}
+}
+
+func (e *engine) setPlaybackGain(gain float32) {
+	if e == nil || e.audio == nil {
+		return
+	}
+	type playbackGain interface {
+		SetPlaybackGain(float32)
+	}
+	if g, ok := e.audio.(playbackGain); ok {
+		g.SetPlaybackGain(gain)
 	}
 }
 

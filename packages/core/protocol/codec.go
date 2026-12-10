@@ -40,6 +40,13 @@ type Playback struct {
 	SampleRate int    `json:"sample_rate,omitempty"`
 }
 
+// PlaybackLevel is the speaker gain applied to audio already queued.
+// 1 is full level. A provisional barge-in uses a lower gain until the
+// reply is carried or flushed.
+type PlaybackLevel struct {
+	Gain float32 `json:"gain"`
+}
+
 // ScreenOptions bounds an on-demand or live host snapshot.
 type ScreenOptions struct {
 	MaxHeight int `json:"max_height,omitempty"`

@@ -69,6 +69,7 @@ func RequestPermission(ctx context.Context) error {
 // Duplex is the microphone and speaker as one device.
 type Duplex struct {
 	voiceProcessing bool
+	gain            float32
 
 	mu       sync.Mutex
 	idle     *sync.Cond
@@ -111,7 +112,7 @@ func (a *atomicValue) load() string {
 // New returns a duplex with voice processing (echo cancellation) enabled.
 // Call SetVoiceProcessing before Start to turn it off.
 func New() *Duplex {
-	d := &Duplex{voiceProcessing: true}
+	d := &Duplex{voiceProcessing: true, gain: 1}
 	d.idle = sync.NewCond(&d.mu)
 	return d
 }
@@ -155,14 +156,15 @@ func (d *Duplex) Start(ctx context.Context, onCapture func([]float32)) error {
 	}
 	d.starting = true
 	d.mu.Unlock()
-	if Status() != PermissionAuthorized {
-		msg := "Orb does not have permission to use the microphone."
-		d.problem.v.store(msg)
+	// An undecided status is the moment to ask. macOS shows its own prompt;
+	// a previous denial cannot be asked again and still fails here.
+	if err := RequestPermission(ctx); err != nil {
+		d.problem.v.store(err.Error())
 		d.mu.Lock()
 		d.starting = false
 		d.idle.Broadcast()
 		d.mu.Unlock()
-		return errors.New(msg)
+		return err
 	}
 	vp := C.int(0)
 	if d.voiceProcessing {
@@ -195,6 +197,10 @@ func (d *Duplex) Start(ctx context.Context, onCapture func([]float32)) error {
 	d.exited = make(chan struct{})
 	d.starting = false
 	d.idle.Broadcast()
+	gain := d.gain
+	// Apply before releasing the lock so a concurrent duck cannot be
+	// overwritten by the startup volume.
+	C.orb_engine_set_gain(eng, C.float(gain))
 	d.mu.Unlock()
 	d.wg.Add(1)
 	go d.loop(eng, onCapture)
@@ -221,6 +227,25 @@ func (d *Duplex) Play(pcm []float32) {
 	}
 	defer d.release()
 	C.orb_engine_play(eng, (*C.float)(unsafe.Pointer(&pcm[0])), C.int(len(pcm)))
+}
+
+// SetPlaybackGain sets speaker volume in [0, 1], including audio already
+// queued. It does not change echo cancellation.
+func (d *Duplex) SetPlaybackGain(gain float32) {
+	if gain < 0 {
+		gain = 0
+	} else if gain > 1 {
+		gain = 1
+	}
+	d.mu.Lock()
+	d.gain = gain
+	d.mu.Unlock()
+	eng := d.use()
+	if eng == nil {
+		return
+	}
+	defer d.release()
+	C.orb_engine_set_gain(eng, C.float(gain))
 }
 
 // Flush drops queued speech. The buffer currently in the render callback

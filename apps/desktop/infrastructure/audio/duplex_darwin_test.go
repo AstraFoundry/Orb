@@ -18,6 +18,8 @@ func TestDuplexIdle(t *testing.T) {
 	}
 	d.Play(nil)
 	d.Flush()
+	d.SetPlaybackGain(0.25)
+	d.SetPlaybackGain(1)
 	lv := d.Levels()
 	if lv.Mic.Level != 0 || lv.Speaker.Level != 0 {
 		t.Fatalf("levels %+v", lv)

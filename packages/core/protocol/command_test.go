@@ -4,10 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"orb.local/core/application"
 	"orb.local/core/domain"
 )
+
+func TestHostActionTimeoutWaitsForTheMicrophonePrompt(t *testing.T) {
+	if HostActionTimeout("mic.start") != 2*time.Minute || HostActionTimeout("mic.request") != 2*time.Minute {
+		t.Fatal("microphone actions must wait for the system prompt")
+	}
+	if HostActionTimeout("screen.snapshot") != 25*time.Second {
+		t.Fatal("other host actions keep the short timeout")
+	}
+}
 
 func TestDispatchPreservesAClosedListen(t *testing.T) {
 	orb := &recordOrb{}

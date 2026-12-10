@@ -194,6 +194,29 @@ func (a *Audio) failLocked(err error) {
 
 func (a *Audio) Flush() { a.flushBatch(nil) }
 
+// SetPlaybackGain tells the host to change speaker volume immediately,
+// including audio already queued. 1 is full level.
+func (a *Audio) SetPlaybackGain(gain float32) {
+	if gain < 0 {
+		gain = 0
+	} else if gain > 1 {
+		gain = 1
+	}
+	a.mu.Lock()
+	var peer *peer
+	if a.batch != nil {
+		peer = a.batch.peer
+	}
+	a.mu.Unlock()
+	if peer == nil && a.Server != nil {
+		peer = a.Server.current()
+	}
+	if peer == nil {
+		return
+	}
+	_ = peer.send(protocol.PlaybackGain, "", protocol.PlaybackLevel{Gain: gain})
+}
+
 func (a *Audio) flushBatch(expected *playbackBatch) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

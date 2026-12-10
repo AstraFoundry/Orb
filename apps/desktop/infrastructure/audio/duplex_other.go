@@ -53,6 +53,9 @@ func (d *Duplex) Start(context.Context, func([]float32)) error {
 // Play drops audio. There is no speaker in this build.
 func (d *Duplex) Play([]float32) {}
 
+// SetPlaybackGain records nothing. This build has no speaker.
+func (d *Duplex) SetPlaybackGain(float32) {}
+
 // Flush is a no-op.
 func (d *Duplex) Flush() {}
 

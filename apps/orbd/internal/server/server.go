@@ -344,7 +344,7 @@ func (s *Server) actionOn(ctx context.Context, p *peer, name string, args any) (
 	if err := p.send(protocol.ActionRequest, id, action); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, protocol.HostActionTimeout(name))
 	defer cancel()
 	select {
 	case <-ctx.Done():

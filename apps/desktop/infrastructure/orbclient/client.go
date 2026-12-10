@@ -354,6 +354,12 @@ func (c *Client) read(p *connection, actions chan<- protocol.Envelope) {
 				return
 			}
 			p.audio.control(e.Type, meta)
+		case protocol.PlaybackGain:
+			level, err := protocol.Decode[protocol.PlaybackLevel](e)
+			if err != nil {
+				return
+			}
+			p.audio.setGain(level.Gain)
 		}
 	}
 }
@@ -370,10 +376,10 @@ func (c *Client) actions(p *connection, actions <-chan protocol.Envelope) {
 			a, err := protocol.Decode[protocol.Action](e)
 			var result any
 			if err == nil {
-				ctx, cancel := context.WithTimeout(p.ctx, 25*time.Second)
+				ctx, cancel := context.WithTimeout(p.ctx, protocol.HostActionTimeout(a.Name))
 				switch a.Name {
 				case "mic.start":
-					err = p.audio.start()
+					err = p.audio.start(ctx)
 				case "mic.stop":
 					p.audio.stop()
 				case "mic.request":
