@@ -10,8 +10,23 @@ const (
 	NavPlugins  Key = "nav.plugins"
 	NavTriggers Key = "nav.triggers"
 	NavSettings Key = "nav.settings"
-	NavFeed     Key = "nav.feed"
-	NavGoals    Key = "nav.goals"
+	// The AstraFoundry account and the avatar menu (ADR 025).
+	AccountTitle         Key = "account.title"
+	AccountSignIn        Key = "account.signIn"
+	AccountSignOut       Key = "account.signOut"
+	AccountWaiting       Key = "account.waiting"
+	AccountChecking      Key = "account.checking"
+	AccountCancel        Key = "account.cancel"
+	AccountLocal         Key = "account.local"
+	AccountTimeout       Key = "account.timeout"
+	AccountExpired       Key = "account.expired"
+	AccountOffline       Key = "account.offline"
+	AccountFailed        Key = "account.failed"
+	AccountCallbackTitle Key = "account.callbackTitle"
+	AccountCallbackBody  Key = "account.callbackBody"
+	AccountMenu          Key = "account.menu"
+	NavFeed              Key = "nav.feed"
+	NavGoals             Key = "nav.goals"
 
 	// Models.
 	ModelsTabLLM      Key = "models.tab.llm"
@@ -324,7 +339,14 @@ var en = map[Key]string{
 	AppName: "Orb",
 
 	NavHome: "Orb", NavModels: "Models", NavPlugins: "Plugins", NavTriggers: "Triggers", NavSettings: "Settings",
-	NavFeed: "Feed", NavGoals: "Goals",
+	AccountTitle: "AstraFoundry account", AccountSignIn: "Sign in", AccountSignOut: "Sign out",
+	AccountWaiting: "Finish signing in in your browser", AccountChecking: "Signing back in…", AccountCancel: "Cancel",
+	AccountLocal:   "Everything works without an account.",
+	AccountTimeout: "Sign-in took too long. Try again.", AccountExpired: "Your sign-in expired. Sign in again.",
+	AccountOffline: "Couldn't reach AstraFoundry. Check the connection.", AccountFailed: "Sign-in didn't finish. Try again.",
+	AccountCallbackTitle: "You're signed in to Orb", AccountCallbackBody: "You can close this tab and go back to Orb.",
+	AccountMenu: "Account and settings",
+	NavFeed:     "Feed", NavGoals: "Goals",
 
 	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "Realtime",
 	ModelRecommended: "Recommended", ModelFromShared: "Key saved in Orb",
@@ -463,7 +485,14 @@ var zh = map[Key]string{
 	AppName: "Orb",
 
 	NavHome: "Orb", NavModels: "模型", NavPlugins: "插件", NavTriggers: "触发器", NavSettings: "设置",
-	NavFeed: "动态", NavGoals: "目标",
+	AccountTitle: "AstraFoundry 账号", AccountSignIn: "登录", AccountSignOut: "退出登录",
+	AccountWaiting: "请在浏览器中完成登录", AccountChecking: "正在恢复登录…", AccountCancel: "取消",
+	AccountLocal:   "不登录也能使用全部功能。",
+	AccountTimeout: "登录超时，请重试。", AccountExpired: "登录已过期，请重新登录。",
+	AccountOffline: "无法连接 AstraFoundry，请检查网络。", AccountFailed: "登录没有完成，请重试。",
+	AccountCallbackTitle: "已登录 Orb", AccountCallbackBody: "可以关闭这个页面，回到 Orb。",
+	AccountMenu: "账号与设置",
+	NavFeed:     "动态", NavGoals: "目标",
 
 	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "实时语音",
 	ModelRecommended: "推荐", ModelFromShared: "已复用本机密钥",

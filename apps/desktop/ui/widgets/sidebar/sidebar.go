@@ -1,7 +1,8 @@
 // Package sidebar is the window's flat left column: one row per section.
 // Orb itself, then its two streams: the Feed of posts Orb wrote for the user,
-// and the Goals Orb works toward. Then the pages for plugins (skills and
-// connectors), triggers and settings. What Orb remembers has no page: it is
+// and the Goals Orb works toward, then Triggers. At its foot is the account:
+// the avatar opens one menu with the account and the rarely visited pages,
+// Models, Plugins and Settings (ADR 025). What Orb remembers has no page: it is
 // Orb's own. Every row goes to a page; none folds, expands or repeats a
 // list some page already shows.
 package sidebar
@@ -40,13 +41,13 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props) ui
 			home(c, t, store, cat, props)
 			stream(c, t, icons.Newspaper, cat.Text(copy.NavFeed), "/feed", "2", store.FeedBadge(), cat.Format(copy.FeedBlockingN, store.FeedBadge()), props)
 			stream(c, t, icons.Target, cat.Text(copy.NavGoals), "/goals", "3", store.GoalsBadge(), cat.Format(copy.GoalsWaitingN, store.GoalsBadge()), props)
+			nav(c, t, icons.Zap, cat.Text(copy.NavTriggers), "/triggers", "4", props, enabledTriggers(state.Triggers))
 		})
 		ui.Box(c).Grow(1)
-		ui.Column(c).PaddingX(10).PaddingY(10).Gap(2).Children(func() {
-			nav(c, t, icons.CPU, cat.Text(copy.NavModels), "/models", "4", props, "")
-			nav(c, t, icons.Puzzle, cat.Text(copy.NavPlugins), "/plugins", "5", props, count(len(state.Skills)+len(state.Connectors)))
-			nav(c, t, icons.Zap, cat.Text(copy.NavTriggers), "/triggers", "6", props, enabledTriggers(state.Triggers))
-			nav(c, t, icons.Settings, cat.Text(copy.NavSettings), "/settings", "7", props, "")
+		// The foot is the account; the pages a user visits rarely live in
+		// its menu (ADR 025).
+		ui.Column(c).PaddingX(10).PaddingY(10).Children(func() {
+			account(c, t, store, cat, props)
 		})
 	})
 }

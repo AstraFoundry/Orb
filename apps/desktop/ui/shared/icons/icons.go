@@ -51,6 +51,8 @@ var (
 	FileDiff      = load("file-diff")
 	FileText      = load("file-text")
 	Folder        = load("folder")
+	CircleUser    = load("circle-user")
+	LogOut        = load("log-out")
 	GitBranch     = load("git-branch")
 	Globe         = load("globe")
 	Hand          = load("hand")

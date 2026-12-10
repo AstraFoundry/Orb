@@ -38,5 +38,6 @@ Write an ADR when a decision:
 | [`022-comments-answered-in-thread.md`](022-comments-answered-in-thread.md) | Comments are answered in their thread; follow-ups read as comments; internal links | Accepted (amended by 024) |
 | [`023-projects-layered-feed-and-search.md`](023-projects-layered-feed-and-search.md) | Projects the superagent files goals into, a layered Feed with one queue, live cards, and search | Accepted (amended by 024) |
 | [`024-agent-subscriptions-glyphs-folding.md`](024-agent-subscriptions-glyphs-folding.md) | Superagent-owned subscriptions, project glyphs, folding projects, and one send key | Accepted |
+| [`025-astrafoundry-account-and-avatar-menu.md`](025-astrafoundry-account-and-avatar-menu.md) | AstraFoundry account sign-in (ported from Arion) and the avatar menu at the sidebar foot | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

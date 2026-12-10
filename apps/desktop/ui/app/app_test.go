@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +112,8 @@ func TestSnapshots(t *testing.T) {
 		{"triggers", "/triggers", application.English, false},
 		{"settings", "/settings", application.English, false},
 		{"home-empty", "/", application.English, false},
+		{"account-menu", "/", application.English, false},
+		{"account-menu-zh-dark", "/", application.SimplifiedChinese, true},
 	}
 	only := os.Getenv("ORB_SNAPSHOT_ONLY")
 	for _, p := range pages {
@@ -133,6 +136,12 @@ func TestSnapshots(t *testing.T) {
 		if p.name == "home-empty" {
 			_ = a.Store.Orb.UpdateSettings(func(*application.Settings) {})
 		}
+		if strings.HasPrefix(p.name, "account-menu") {
+			a.Store.Accounts = noAccounts{}
+		}
+		if p.name == "account-menu-zh-dark" {
+			a.Store.Account = runtime.Account{Stage: runtime.AccountSignedIn, Name: "Alex Rivera", Email: "alex@example.com"}
+		}
 		tt := ui.NewTesterWith(a.View, 1280, 800, ui.TesterOptions{Dark: p.dark})
 		if os.Getenv("ORB_SNAPSHOT_2X") == "1" {
 			tt.SetScale(2)
@@ -140,6 +149,14 @@ func TestSnapshots(t *testing.T) {
 		for i := 0; i < 8; i++ {
 			tt.Advance(200 * time.Millisecond)
 			tt.Frame()
+		}
+		if strings.HasPrefix(p.name, "account-menu") {
+			// Open the avatar menu at the sidebar's foot (ADR 025).
+			tt.ClickAt(100, 770)
+			for i := 0; i < 4; i++ {
+				tt.Advance(200 * time.Millisecond)
+				tt.Frame()
+			}
 		}
 		f, err := os.Create(filepath.Join(dir, "app-"+p.name+".png"))
 		if err != nil {
@@ -234,7 +251,7 @@ func TestShortcutHints(t *testing.T) {
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	for _, k := range []string{"⌘", "1", "3", "7", "N"} {
+	for _, k := range []string{"⌘", "1", "3", "4", "7", "N"} {
 		if !tt.HasText(k) {
 			t.Errorf("no hint key %q while ⌘ is held", k)
 		}
@@ -250,3 +267,10 @@ func TestShortcutHints(t *testing.T) {
 		t.Error("hints stay after ⌘ went up")
 	}
 }
+
+// noAccounts stands in for the account service in snapshots.
+type noAccounts struct{}
+
+func (noAccounts) SignIn()       {}
+func (noAccounts) CancelSignIn() {}
+func (noAccounts) SignOut()      {}

@@ -91,6 +91,7 @@ func (a *App) Run() error {
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.WhenReady(func() {
 		a.startSurfaces()
+		a.startAccounts()
 		a.openWhenReady()
 		a.closeWindowDuringTest()
 		a.menuBar()

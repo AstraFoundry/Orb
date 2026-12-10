@@ -295,12 +295,13 @@ func pick[T any](cond bool, x, y T) T {
 	return y
 }
 
-// order is the sidebar's pages in order: ⌘1 to ⌘7.
-var order = []string{"/", "/feed", "/goals", "/models", "/plugins", "/triggers", "/settings"}
+// order is the sidebar's pages in order, ⌘1 to ⌘7: the four rows, then
+// the avatar menu's pages (ADR 025).
+var order = []string{"/", "/feed", "/goals", "/triggers", "/models", "/plugins", "/settings"}
 
 // shortcuts: ⌘N asks Orb for something new on Home; ⌘1 Home, ⌘2 Feed,
-// ⌘3 Goals, ⌘4 Models, ⌘5 Plugins, ⌘6 Triggers and ⌘7 Settings, in the
-// sidebar's order; ⌘, opens settings too; Escape stops Orb speaking.
+// ⌘3 Goals, ⌘4 Triggers, then the avatar menu's ⌘5 Models, ⌘6 Plugins and
+// ⌘7 Settings; ⌘, opens settings too; Escape stops Orb speaking.
 // Holding ⌘ shows each one beside what it presses. The feed's web shell
 // forwards the ⌘-keys it receives through Store.Shortcut.
 func (a *App) shortcuts(root ui.Element) {

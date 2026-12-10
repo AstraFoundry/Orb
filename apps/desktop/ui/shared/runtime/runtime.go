@@ -57,6 +57,11 @@ type Store struct {
 	OpenGuide  func(GuidePane) bool
 	CloseGuide func()
 
+	// Account is the AstraFoundry account (ADR 025); Accounts signs in and
+	// out, nil until the host binds it. Main thread.
+	Account  Account
+	Accounts AccountActions
+
 	mu      sync.Mutex
 	windows []func()
 	pending bool

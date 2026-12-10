@@ -118,13 +118,19 @@ In the window, both the Feed and the Goals pages host one `*mygo.WebView` (`stor
 
 ## Sidebar (`ui/widgets/sidebar`)
 
-The sidebar is navigation only, one row per section: Orb (with its voice phase), **Feed**, and **Goals**, then Plugins, Triggers and Settings at the foot ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)). Memory has no page. The Feed and Goals rows count what waits on the user (`Store.FeedBadge`, `Store.GoalsBadge`) beside a `Warning` dot. No row folds, and no list some page already shows appears here; goals and their branches live in the Goals section. There is no per-agent "new task" button and no list of loose sessions; ⌘N focuses Orb's composer on Home. Sessions are not pages: a link to `/session/{id}` resolves to `/goals/{goal}`, the goal its branch serves.
+The sidebar is navigation only.
+- **Rows.** One row per section: Orb (with its voice phase), **Feed**, **Goals** and **Triggers**.
+- **The foot is the account** ([ADR 025](../decisions/025-astrafoundry-account-and-avatar-menu.md)): the avatar and name, or "Sign in" under a person glyph. The avatar is the profile picture, else the name's initials, else the glyph. It opens one menu (`ui.MenuBase`, Sunbeam panel) that holds:
+  - the account: name and email; or, signed out, "AstraFoundry account" with "Everything works without an account." and Sign in as its one primary action; or Cancel while the browser round trip runs;
+  - the rarely visited pages: Models, Plugins (with its count) and Settings;
+  - Sign out, when signed in.
+- **Status and shortcuts on the foot.** A failure shows in the header in `Danger`. While ⌘ is held, the foot shows ⌘ 5 6 7 for the pages in its menu. Memory has no page. The Feed and Goals rows count what waits on the user (`Store.FeedBadge`, `Store.GoalsBadge`) beside a `Warning` dot. No row folds, and no list some page already shows appears here; goals and their branches live in the Goals section. There is no per-agent "new task" button and no list of loose sessions; ⌘N focuses Orb's composer on Home. Sessions are not pages: a link to `/session/{id}` resolves to `/goals/{goal}`, the goal its branch serves.
 
 ## Keyboard
 
 Every shortcut shows itself while ⌘ is held (after 300 ms, so a quick ⌘C never flashes them), as Sunbeam's `Kbd` keycaps beside what it presses (`kit.Hints`, `kit.Keys` over `sunbeam.Keys`), and nowhere else; letting go hides them.
 
-- Window: ⌘1–⌘7 the sidebar's sections in order (Orb, Feed, Goals, Models, Plugins, Triggers, Settings; each row shows its keys in place of its count), ⌘N to type to Orb on Home, ⌘, Settings, ⌥Space to talk from any app (under the microphone), Esc to stop Orb speaking (on the stop button).
+- Window: ⌘1–⌘7 in order: Orb, Feed, Goals, Triggers, then the avatar menu's Models, Plugins and Settings (each row shows its keys in place of its count; the avatar shows ⌘ 5 6 7), ⌘N to type to Orb on Home, ⌘, Settings, ⌥Space to talk from any app (under the microphone), Esc to stop Orb speaking (on the stop button).
 - Feed shell: ⌘↵ answers the pending decision with Orb's recommendation (keys on that choice), ⌘[ or Esc leaves an agent's session (keys by Back), `j`/`k` or ↑/↓ move through the list, `r` replies. The web view swallows key events, so the shell forwards the window's ⌘-keys (`FeedBridge.Shortcut`) and reports ⌘ held (`FeedBridge.HoldCmd`) so the sidebar shows its keys too; the window tells the shell when it shows hints (`keys:hints`).
 - A new shortcut gets its keycaps where it acts; one without a hint is a bug.
 
