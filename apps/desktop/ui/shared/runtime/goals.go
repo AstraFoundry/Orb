@@ -453,19 +453,6 @@ func (s *Store) FeedCards() []FeedCard {
 	return cards
 }
 
-// PushedCards are the cards Home pushes beside the conversation: what waits
-// on the user and what is worth a look. Quiet cards stay in the Feed's
-// Activity and are never pushed (ADR 023).
-func (s *Store) PushedCards() []FeedCard {
-	var out []FeedCard
-	for _, c := range s.FeedCards() {
-		if c.Rank != domain.FeedQuiet {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
 func itemRank(it domain.FeedItem) domain.FeedRank {
 	switch it.Kind {
 	case domain.FeedNeedsYou:

@@ -17,9 +17,9 @@ import (
 	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
+	"orb.local/desktop/ui/widgets/board"
 	"orb.local/desktop/ui/widgets/captions"
 	"orb.local/desktop/ui/widgets/composer"
-	"orb.local/desktop/ui/widgets/feed"
 	"orb.local/desktop/ui/widgets/orb"
 )
 
@@ -110,8 +110,12 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 				})
 			})
 		})
-		ui.Box(c).Width(1).FillHeight().Background(t.Border)
-		feed.Render(c, t, store, feed.Props{Navigate: props.Navigate})
+		// The rail is the board behind Orb's reply, or the work running now;
+		// with neither, Home has none (ADR 027).
+		if mode, items := board.Content(store); mode != board.None {
+			ui.Box(c).Width(1).FillHeight().Background(t.Border)
+			board.Render(c, t, store, mode, items, board.Props{Navigate: props.Navigate})
+		}
 	})
 }
 
@@ -221,6 +225,8 @@ func summary(goals []runtime.GoalSummary) []summaryPart {
 		}
 		parts[i].n++
 	}
+	// What waits on the user is answered in the Feed's queue (ADR 023).
+	parts[0].path = "/feed"
 	var out []summaryPart
 	for _, p := range parts {
 		if p.n > 0 {

@@ -25,8 +25,13 @@ const (
 	AccountCallbackTitle Key = "account.callbackTitle"
 	AccountCallbackBody  Key = "account.callbackBody"
 	AccountMenu          Key = "account.menu"
-	NavFeed              Key = "nav.feed"
-	NavGoals             Key = "nav.goals"
+	// Home's right rail, the board behind Orb's reply (ADR 027).
+	BoardMentioned Key = "board.mentioned"
+	BoardRunning   Key = "board.running"
+	BoardOpenGoals Key = "board.openGoals"
+	BoardDecide    Key = "board.decide"
+	NavFeed        Key = "nav.feed"
+	NavGoals       Key = "nav.goals"
 
 	// Models.
 	ModelsTabLLM      Key = "models.tab.llm"
@@ -345,8 +350,9 @@ var en = map[Key]string{
 	AccountTimeout: "Sign-in took too long. Try again.", AccountExpired: "Your sign-in expired. Sign in again.",
 	AccountOffline: "Couldn't reach AstraFoundry. Check the connection.", AccountFailed: "Sign-in didn't finish. Try again.",
 	AccountCallbackTitle: "You're signed in to Orb", AccountCallbackBody: "You can close this tab and go back to Orb.",
-	AccountMenu: "Account and settings",
-	NavFeed:     "Feed", NavGoals: "Goals",
+	AccountMenu:    "Account and settings",
+	BoardMentioned: "In this reply", BoardRunning: "In progress", BoardOpenGoals: "Open Goals", BoardDecide: "Answer it in the Feed",
+	NavFeed: "Feed", NavGoals: "Goals",
 
 	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "Realtime",
 	ModelRecommended: "Recommended", ModelFromShared: "Key saved in Orb",
@@ -491,8 +497,9 @@ var zh = map[Key]string{
 	AccountTimeout: "登录超时，请重试。", AccountExpired: "登录已过期，请重新登录。",
 	AccountOffline: "无法连接 AstraFoundry，请检查网络。", AccountFailed: "登录没有完成，请重试。",
 	AccountCallbackTitle: "已登录 Orb", AccountCallbackBody: "可以关闭这个页面，回到 Orb。",
-	AccountMenu: "账号与设置",
-	NavFeed:     "动态", NavGoals: "目标",
+	AccountMenu:    "账号与设置",
+	BoardMentioned: "刚才提到", BoardRunning: "正在进行", BoardOpenGoals: "打开目标", BoardDecide: "去动态里回答",
+	NavFeed: "动态", NavGoals: "目标",
 
 	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "实时语音",
 	ModelRecommended: "推荐", ModelFromShared: "已复用本机密钥",

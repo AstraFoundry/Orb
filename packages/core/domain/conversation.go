@@ -49,6 +49,10 @@ const (
 	ActionRemembered         ActionKind = "remembered"
 	ActionBorrowed           ActionKind = "borrowed"
 	ActionLookedUp           ActionKind = "looked-up"
+	// ActionReferenced marks a goal or post the turn talks about; Ref is
+	// "goal:<id>" or "post:<id>". Home's right rail shows them as the
+	// reply's board (ADR 027); captions draw no chip for them.
+	ActionReferenced ActionKind = "referenced"
 )
 
 // TurnAction is one thing Orb did, with a reference to open it.

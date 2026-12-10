@@ -32,17 +32,27 @@ Use `kit.EmptyNote(c, t, state, next)` when a list or panel has nothing to show 
 - Second line (optional): the next step (`theme.Body`, `t.Muted`, 1.5 line height).
 - Left-aligned with 20 × 16 DIP padding inside a flat card or column. Used for an empty feed, empty skills, empty connectors and empty triggers.
 
-## Feed rail anatomy (`ui/widgets/feed`)
+## Home board anatomy (`ui/widgets/board`)
 
-Home's right rail pushes the messages in `store.PushedCards()`, the feed cards that are not quiet ([ADR 023](../decisions/023-projects-layered-feed-and-search.md)): each post (a feed item it covers — same topic `feed:{id}`, same trigger, or a session of its goal — raises it to blocking when it waits on the user), then the feed items no post covers. Home asks nothing: the cards only tell, and every decision is answered in the Feed ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)). Blocking first, then worth a look, then quiet; muted posts stay out. The header is the `Feed` title, the card count, and a ghost `ArrowUpRight` button (tooltip "Open Feed") to `/feed`.
+Home's right rail is the board behind what Orb just said ([ADR 027](../decisions/027-home-board-behind-the-reply.md)). It never lists the Feed: the Feed is its own page, and the sidebar counts what waits on the user.
 
-Each card is a flat `kit.Card` (14 DIP padding, `kit.Enter` transition):
-
-1. **Header row:** a 6 DIP `Warning` dot when blocking, the lead agent's mark (or the kind icon), the post kind or item source in `Caption` `t.Muted`, and a relative time — or, for a bare item on hover, a ghost dismiss (`X`).
-2. **Headline:** `Heading` weight 500, max 2 lines.
-3. **Why:** the post's `<why>` (or first takeaway), one line in `t.Muted`.
-4. **Comments (optional):** a quiet comment count. There are no action buttons.
-5. **Click:** a post opens `/feed/{post}`; an item about work Orb handed off opens the goal its branch serves, and names that goal as its source instead of the agent; any other item opens the Feed.
+- **What it shows** (`board.Content`):
+  - **In this reply:** the goals and posts Orb's latest reply talks about (its `ActionReferenced` actions), in the order named, at most four.
+  - **In progress:** with none, the goals with a branch running.
+  - With neither, Home has no rail and the conversation takes the width.
+- **Header:** the title ("In this reply" or "In progress"), and a ghost ↗ that opens the Goals.
+- **Goal card:** a flat `kit.Card` (14 DIP padding, `kit.Enter`):
+  - **Head line:** the status mark and word, the project's name, and the goal's estimate at the right.
+  - **Title:** `Heading` 500, at most 2 lines.
+  - **Body:**
+    - **In this reply:** `goal.Now` in `t.Muted`.
+    - **In progress:** each running branch with a small spinner, its title · activity, and its own estimate.
+  - **Progress:** "2 of 4 done".
+  - **Question:** when a question waits on the goal, one flat row with a `Warning` dot, its first line and ↗. It opens the Feed's queue, where it is answered: Home asks nothing.
+  - **Click:** the card opens the goal.
+- **Post card:** the kind icon and word, the time, the headline and the why. It opens the post.
+- **Captions:** they draw no chip for a referenced item; the board shows it.
+- **"N need you" on the stage line** opens the Feed's queue.
 
 ## Feed and Goals page anatomy (`ui/pages/feed`)
 

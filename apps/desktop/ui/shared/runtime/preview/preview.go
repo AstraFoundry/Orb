@@ -207,7 +207,8 @@ func New(lang application.Language, fresh bool) *Orb {
 		{ID: "u1", Speaker: domain.SpeakerUser, Text: pick("Where are things?", "现在进展怎么样？"), Done: true, At: now.Add(-50 * time.Second)},
 		{ID: "o1", Speaker: domain.SpeakerOrb, Text: pick("Dark mode is halfway in. The upload race is fixed; running its tests needs your OK, and the question is on that goal.", "深色模式做了一半。上传的竞态修好了，跑测试需要你同意，问题就在那个目标里。"),
 			Done: true, At: now.Add(-48 * time.Second),
-			Actions: []domain.TurnAction{{Kind: domain.ActionLookedUp, Label: pick("Checked 2 goals", "查看了 2 个目标")}}},
+			Actions: []domain.TurnAction{{Kind: domain.ActionLookedUp, Label: pick("Checked 2 goals", "查看了 2 个目标")},
+				{Kind: domain.ActionReferenced, Ref: "goal:g-dark-mode"}, {Kind: domain.ActionReferenced, Ref: "goal:g-upload-race"}}},
 	}
 	o.st.Conversation[1].Spoken = len(o.st.Conversation[1].Text)
 	o.surfaces = newSurfaces(o, zh, now)

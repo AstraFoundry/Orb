@@ -112,6 +112,9 @@ type voiceRun struct {
 	audio    bool
 	reply    domain.Turn
 	response string
+	// refs are the goals and posts a response talks about, by response ID,
+	// for a delivery accepted before its response began (ADR 027).
+	refs     map[string][]domain.TurnAction
 	playing  bool
 	playDone chan playbackResult
 	dialogue []llm.Message
@@ -463,6 +466,7 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		if err := e.scheduler.ObserveDelivery(e.ctx, event); err != nil && e.ctx.Err() == nil {
 			e.log.Warn("save proactive delivery", "err", err)
 		}
+		e.referenceDelivery(call, event)
 		e.changed()
 	case realtime.Error:
 		e.log.Warn("realtime provider reported an error")
@@ -486,6 +490,10 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	e.finishReply(call, false, true)
 	call.response = event.ResponseID
 	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerOrb, At: time.Now()}
+	if refs := call.refs[event.ResponseID]; len(refs) > 0 {
+		call.reply.Actions = append(call.reply.Actions, refs...)
+		delete(call.refs, event.ResponseID)
+	}
 }
 
 func (e *engine) idle(call *voiceRun) {
@@ -567,6 +575,7 @@ func (e *engine) waitPlayback(call *voiceRun) {
 func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 	turn := call.reply
 	if turn.Text != "" && !turn.Done {
+		turn.Actions = withRefs(turn.Actions, e.linkedRefs(turn.Text))
 		full := turn.Text
 		caption, note := realtime.StageCaption(full)
 		if note != "" {

@@ -1,0 +1,219 @@
+// Package board is Home's right rail: the board behind what Orb just said
+// (ADR 027). Orb's reply gives the conclusion; the board shows the goals and
+// posts that reply talks about. With none, it shows the work running now.
+// With neither, Home has no rail. It never lists the Feed: the Feed is its
+// own page, and what waits on the user is counted by the sidebar.
+package board
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"orb.local/core/domain"
+	"orb.local/core/surface"
+	"orb.local/desktop/ui/entities/goal"
+	"orb.local/desktop/ui/entities/post"
+	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/icons"
+	"orb.local/desktop/ui/shared/kit"
+	"orb.local/desktop/ui/shared/runtime"
+	"orb.local/desktop/ui/shared/theme"
+)
+
+// Props wire the board to navigation.
+type Props struct {
+	Navigate func(path string)
+}
+
+// Mode is what the board shows.
+type Mode int
+
+const (
+	// None leaves Home without a rail.
+	None Mode = iota
+	// Mentioned shows what Orb's latest reply talks about.
+	Mentioned
+	// Running shows the branches at work.
+	Running
+)
+
+// Item is one card: a goal or a post.
+type Item struct {
+	Goal runtime.GoalSummary
+	Post runtime.SurfaceSummary
+}
+
+// Content decides what the board shows. Call it on the main thread.
+func Content(store *runtime.Store) (Mode, []Item) {
+	if items := mentioned(store); len(items) > 0 {
+		return Mentioned, items
+	}
+	var running []Item
+	for _, g := range store.Goals() {
+		if g.Working() {
+			running = append(running, Item{Goal: g})
+		}
+	}
+	if len(running) > 0 {
+		return Running, running
+	}
+	return None, nil
+}
+
+// mentioned are the goals and posts Orb's latest reply references, in the
+// order it named them, at most four.
+func mentioned(store *runtime.Store) []Item {
+	turns := store.State.Conversation
+	for i := len(turns) - 1; i >= 0; i-- {
+		t := turns[i]
+		if t.Speaker != domain.SpeakerOrb {
+			continue
+		}
+		var out []Item
+		for _, a := range t.Actions {
+			if a.Kind != domain.ActionReferenced || len(out) == 4 {
+				continue
+			}
+			kind, id, _ := strings.Cut(a.Ref, ":")
+			switch kind {
+			case "goal":
+				if g, ok := store.Goal(domain.GoalID(id)); ok {
+					out = append(out, Item{Goal: g})
+				}
+			case "post":
+				if d, ok := store.Detail(runtime.PostTarget(id)); ok {
+					out = append(out, Item{Post: d.SurfaceSummary})
+				}
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// Render draws the rail for a mode Content returned other than None.
+func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, mode Mode, items []Item, props Props) ui.Element {
+	cat := store.Copy()
+	bar := c.TitleBar()
+	top := max(bar.Height, theme.TitleBar)
+	title := cat.Text(copy.BoardMentioned)
+	if mode == Running {
+		title = cat.Text(copy.BoardRunning)
+	}
+	return ui.Column(c).Width(theme.FeedWidth).FillHeight().Transition(kit.Enter).Children(func() {
+		ui.Row(c).Height(top + 8).PaddingStart(theme.Gutter).PaddingEnd(14).AlignItems(ui.End).DragWindow().Children(func() {
+			ui.Row(c).Grow(1).Height(28).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, title).FontSize(theme.Heading).FontWeight(600).TextColor(t.Text)
+			})
+			kit.Ghost(c, t, icons.ArrowUpRight, cat.Text(copy.BoardOpenGoals)).OnClick(func() { props.Navigate("/goals") })
+		})
+		ui.Scroll(c).Grow(1).PaddingX(16).PaddingY(14).Gap(10).Children(func() {
+			decisions := store.Decisions()
+			now := time.Now()
+			for _, it := range items {
+				if it.Post.ID != "" {
+					postCard(c.Key("post:"+it.Post.ID), t, store, cat, it.Post, props)
+					continue
+				}
+				goalCard(c.Key(it.Goal.Key), t, cat, it.Goal, decisions, mode, now, props)
+			}
+		})
+	})
+}
+
+// goalCard is a goal as the board shows it: where it stands, what matters
+// now, and, while it runs, each branch at work with its estimate. A
+// question waiting on the user is named and opens the Feed's queue, where
+// it is answered.
+func goalCard(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSummary, decisions []runtime.Decision, mode Mode, now time.Time, props Props) {
+	box := kit.Card(c, t).Padding(14).Gap(6).Transition(kit.Enter).Cursor(ui.CursorPointer).OnClick(func() { props.Navigate(goal.Path(g)) })
+	if box.Hovered() {
+		box.Background(t.Card.Mix(t.Text, 0.015))
+	}
+	pace := goal.PaceOf(g, now)
+	box.Children(func() {
+		ui.Row(c).Gap(7).AlignItems(ui.Center).Height(22).Children(func() {
+			key, _ := goal.Status(t, g.Status)
+			goal.Mark(c, t, g)
+			ui.Text(c, cat.Text(key)).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
+			if g.Project.Name != "" {
+				ui.Text(c, "·").FontSize(theme.Caption).TextColor(t.Faint)
+				ui.Text(c, g.Project.Name).FontSize(theme.Caption).TextColor(t.Muted).SingleLine().Ellipsis("…").Shrink(1)
+			}
+			ui.Box(c).Grow(1)
+			if left := goal.LeftText(cat, pace.Left); left != "" {
+				ui.Text(c, left).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
+			}
+		})
+		ui.Text(c, g.Title).FontSize(theme.Heading).FontWeight(500).TextColor(t.Text).LineHeight(1.35).MaxLines(2).Ellipsis("…")
+		if mode == Running {
+			for _, task := range g.Tasks {
+				if task.Status != domain.GoalTaskRunning {
+					continue
+				}
+				line := task.Title
+				if task.Activity != "" {
+					line += " · " + task.Activity
+				}
+				ui.Row(c.Key(string(task.ID))).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Spinner(c).Size(10, 10)
+					ui.Text(c, line).FontSize(theme.Body).TextColor(t.Muted).SingleLine().Ellipsis("…").Grow(1)
+					if left := goal.LeftText(cat, pace.Branches[task.ID]); left != "" {
+						ui.Text(c, left).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
+					}
+				})
+			}
+		} else if now := goal.Now(cat, g); now != "" {
+			ui.Text(c, now).FontSize(theme.Body).TextColor(t.Muted).LineHeight(1.45).MaxLines(2).Ellipsis("…")
+		}
+		if p := goal.Progress(cat, g); p != "" {
+			ui.Text(c, p).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum")
+		}
+		for _, d := range decisions {
+			if d.GoalID != g.ID {
+				continue
+			}
+			ask := ui.ButtonBase(c.Key("ask:" + d.Ask.ID)).PaddingX(10).PaddingY(7).Gap(7).Radius(theme.RadiusControl - 2).
+				AlignItems(ui.Center).Background(t.FlatFace).Cursor(ui.CursorPointer).Label(cat.Text(copy.BoardDecide)).
+				OnClick(func() { props.Navigate("/feed") })
+			ask.Children(func() {
+				kit.Dot(c, t.Warning, 6)
+				ui.Text(c, firstLine(d.Comment.Text)).FontSize(theme.Body).TextColor(t.Text).SingleLine().Ellipsis("…").Grow(1)
+				ui.Icon(c, icons.ArrowUpRight).Size(12, 12).TextColor(t.Faint)
+			})
+			break
+		}
+	})
+}
+
+func postCard(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, p runtime.SurfaceSummary, props Props) {
+	box := kit.Card(c, t).Padding(14).Gap(6).Transition(kit.Enter).Cursor(ui.CursorPointer).
+		OnClick(func() { props.Navigate("/feed/" + p.ID) })
+	if box.Hovered() {
+		box.Background(t.Card.Mix(t.Text, 0.015))
+	}
+	key, icon := post.Kind(p.PostKind)
+	box.Children(func() {
+		ui.Row(c).Gap(7).AlignItems(ui.Center).Height(22).Children(func() {
+			ui.Icon(c, icon).Size(14, 14).TextColor(t.Muted)
+			ui.Text(c, cat.Text(key)).FontSize(theme.Caption).TextColor(t.Muted).Grow(1)
+			ui.Text(c, kit.Since(cat, p.UpdatedAt)).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum")
+		})
+		ui.Text(c, p.Headline).FontSize(theme.Heading).FontWeight(500).TextColor(t.Text).LineHeight(1.35).MaxLines(2).Ellipsis("…")
+		if d, ok := store.Detail(runtime.SurfaceTarget{Kind: surface.Post, ID: p.ID}); ok {
+			if why := d.Why(); why != "" {
+				ui.Text(c, why).FontSize(theme.Body).TextColor(t.Muted).LineHeight(1.45).MaxLines(2).Ellipsis("…")
+			}
+		}
+	})
+}
+
+func firstLine(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+	return ""
+}

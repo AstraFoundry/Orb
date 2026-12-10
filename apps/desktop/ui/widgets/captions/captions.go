@@ -195,11 +195,18 @@ func subtitle(c *ui.Context, t theme.Tokens, turn domain.Turn, size float32) {
 }
 
 func chips(c *ui.Context, t theme.Tokens, cat copy.Catalog, turn domain.Turn, props Props) {
-	if !turn.Interrupted && len(turn.Actions) == 0 {
+	// What a reply talks about shows on Home's board, not as chips (ADR 027).
+	var actions []domain.TurnAction
+	for _, a := range turn.Actions {
+		if a.Kind != domain.ActionReferenced {
+			actions = append(actions, a)
+		}
+	}
+	if !turn.Interrupted && len(actions) == 0 {
 		return
 	}
 	ui.Row(c).Gap(6).Wrap().Children(func() {
-		for i, a := range turn.Actions {
+		for i, a := range actions {
 			a := a
 			var on func()
 			if a.Ref != "" && props.OnRef != nil {

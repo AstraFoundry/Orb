@@ -40,5 +40,6 @@ Write an ADR when a decision:
 | [`024-agent-subscriptions-glyphs-folding.md`](024-agent-subscriptions-glyphs-folding.md) | Superagent-owned subscriptions, project glyphs, folding projects, and one send key | Accepted |
 | [`025-astrafoundry-account-and-avatar-menu.md`](025-astrafoundry-account-and-avatar-menu.md) | AstraFoundry account sign-in (ported from Arion) and the avatar menu at the sidebar foot | Accepted |
 | [`026-orb-domains-center-and-account-gateway.md`](026-orb-domains-center-and-account-gateway.md) | `orb.astrafoundry.si` static site, `api.orb.astrafoundry.si` center as the API gateway, `astrafoundry.si` as the only account gateway | Proposed |
+| [`027-home-board-behind-the-reply.md`](027-home-board-behind-the-reply.md) | Home's right rail is the board behind Orb's reply, not a copy of the Feed | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.
