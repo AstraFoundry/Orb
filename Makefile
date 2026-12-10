@@ -23,8 +23,8 @@ fresh: ## Run the preview from first-run onboarding
 app: orbd ## Build and open the development .app (needed for microphone permission)
 	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo dev
 
-build: orbd ## Build the production .app with orbd inside
-	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo build -skip-dmg -platform darwin/arm64
+build: orbd ## Build the production .app and .dmg with orbd inside
+	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo build -platform darwin/arm64
 
 vet: ## Vet all modules
 	cd $(CORE) && go vet ./...
