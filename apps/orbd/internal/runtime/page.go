@@ -373,10 +373,17 @@ func (e *engine) bindPage(provider realtime.Provider) {
 	setter.SetPageLine(func() string { return e.pages.currentLine(true) })
 }
 
-func (e *engine) setLive(call *voiceRun) {
+// setLive records the open voice session. A call is refused while a packaged
+// host is asking the daemon to exit, so a session cannot open after that
+// check has already observed an idle daemon. Clearing the session always succeeds.
+func (e *engine) setLive(call *voiceRun) bool {
 	e.mu.Lock()
+	defer e.mu.Unlock()
+	if call != nil && (e.held || e.shutting) {
+		return false
+	}
 	e.live = call
-	e.mu.Unlock()
+	return true
 }
 
 func (e *engine) pageTurnBusy() bool {

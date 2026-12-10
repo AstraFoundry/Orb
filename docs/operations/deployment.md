@@ -24,7 +24,9 @@ App icon source: `apps/desktop/resources/icon.png` (generated from the Orb shade
 make build
 ```
 
-Runs `cd apps/desktop && go tool mygo build`, producing `Orb.app` and a `.dmg` under `apps/desktop/build/`.
+Runs `cd apps/desktop && go tool mygo build`, producing `Orb.app` and a `.dmg` under `apps/desktop/build/`. `make orbd` stamps `mygo.json`'s version into the bundled daemon.
+
+Installing a new bundle does not stop the daemon that is already running. The new app adopts it while a voice session or a task is live, and replaces it once that work has finished. Quitting the window does not stop a current daemon. See [ADR 021](../decisions/021-replace-stale-daemon-when-idle.md).
 
 Clean build artifacts with:
 

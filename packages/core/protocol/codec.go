@@ -8,8 +8,11 @@ import (
 )
 
 const (
-	Path       = "/orb"
-	MaxMessage = 8 << 20
+	Path = "/orb"
+	// LifecycleShutdown is the loopback route a packaged host uses to ask a
+	// stale daemon to exit once it has no live voice session and no active task.
+	LifecycleShutdown = "/lifecycle/shutdown-if-idle"
+	MaxMessage        = 8 << 20
 
 	// PlaybackBegin precedes ordered audio frames and PlaybackEnd seals the
 	// batch. The host reports completion only after its speaker drains.

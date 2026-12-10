@@ -13,10 +13,13 @@ import (
 const DiscoveryFile = "orbd.json"
 
 // Endpoint is the mode-0600 discovery record for the owner's daemon.
+// Build is the binary that process loaded. A record without it is a daemon
+// from before build stamps; a packaged host treats that as stale once.
 type Endpoint struct {
 	Port  int    `json:"port"`
 	Token string `json:"token"`
 	PID   int    `json:"pid"`
+	Build Build  `json:"build,omitempty"`
 }
 
 func (e Endpoint) URL() string {

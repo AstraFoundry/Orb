@@ -81,6 +81,13 @@ func serve(ctx context.Context, dir string) error {
 	var key [32]byte
 	rand.Read(key[:])
 	endpoint := protocol.Endpoint{Port: ln.Addr().(*net.TCPAddr).Port, Token: hex.EncodeToString(key[:]), PID: os.Getpid()}
+	if exe, err := os.Executable(); err == nil {
+		if build, err := protocol.ReadBuild(exe, buildVersion); err == nil {
+			endpoint.Build = build
+		} else {
+			slog.Warn("daemon build identity unavailable", "err", err)
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	host := &server.Server{Token: endpoint.Token, Context: ctx}
@@ -96,6 +103,7 @@ func serve(ctx context.Context, dir string) error {
 		return err
 	}
 	host.Orb = orb
+	host.Shutdown = runtime.BindLifecycle(orb, cancel)
 	defer func() {
 		cancel()
 		host.Close()

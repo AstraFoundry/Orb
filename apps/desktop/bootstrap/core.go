@@ -30,10 +30,14 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 	if err != nil {
 		return nil, fmt.Errorf("resolve daemon data directory: %w", err)
 	}
+	bundled, known, packaged := bundledDaemon()
 	return orbclient.New(orbclient.Options{
 		Dir: dir, Logger: log,
-		NewAudio: func() application.AudioDuplex { return micDuplex{audio.New()} },
-		Start:    func() error { return startDaemon(dir) },
+		NewAudio:     func() application.AudioDuplex { return micDuplex{audio.New()} },
+		Start:        func() error { return startDaemon(dir) },
+		Packaged:     packaged,
+		Bundled:      bundled,
+		BundledKnown: known,
 		Action: func(ctx context.Context, action protocol.Action) (any, error) {
 			switch action.Name {
 			case "screen.snapshot":
@@ -84,6 +88,24 @@ func startDaemon(dir string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// bundledDaemon is the orbd this host would start. A developer override
+// (ORB_DAEMON_BINARY) is unpackaged, so it never retires a running daemon.
+func bundledDaemon() (protocol.Build, bool, bool) {
+	if os.Getenv("ORB_DAEMON_BINARY") != "" {
+		return protocol.Build{}, false, false
+	}
+	path, err := daemonPath()
+	if err != nil {
+		return protocol.Build{}, false, false
+	}
+	packaged := protocol.Packaged(path)
+	build, err := protocol.ReadBuild(path, "")
+	if err != nil {
+		return protocol.Build{}, false, packaged
+	}
+	return build, true, packaged
 }
 
 func daemonPath() (string, error) {

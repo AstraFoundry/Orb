@@ -27,11 +27,12 @@ func (p *fakeVoice) Open(_ context.Context, config Config) (Session, error) {
 }
 
 type fakeSession struct {
-	events chan Event
-	spoken chan string
-	reply  chan string
-	sounds chan []byte
-	clears int
+	events  chan Event
+	spoken  chan string
+	reply   chan string
+	sounds  chan []byte
+	clears  int
+	textErr error
 }
 
 func newVoice() *fakeVoice {
@@ -45,8 +46,8 @@ func (s *fakeSession) Events() <-chan Event     { return s.events }
 func (*fakeSession) Close() error               { return nil }
 func (s *fakeSession) SendAudio(b []byte) error { s.sounds <- b; return nil }
 func (*fakeSession) SendImage([]byte) error     { return nil }
-func (*fakeSession) SendText(string) error      { return nil }
 func (*fakeSession) InjectContext(string) error { return nil }
+func (s *fakeSession) SendText(string) error    { return s.textErr }
 func (s *fakeSession) Speak(_ context.Context, text string) (string, error) {
 	s.spoken <- text
 	return "announcement", nil
@@ -57,7 +58,12 @@ func (s *fakeSession) DiscardInput() error                       { s.clears++; r
 
 func openTest(t *testing.T, p *fakeVoice, manager task.Manager, options RuntimeOptions) *Runtime {
 	t.Helper()
-	r, err := OpenRuntime(t.Context(), p, Config{}, manager, options)
+	return openConfigured(t, p, manager, Config{}, options)
+}
+
+func openConfigured(t *testing.T, p *fakeVoice, manager task.Manager, cfg Config, options RuntimeOptions) *Runtime {
+	t.Helper()
+	r, err := OpenRuntime(t.Context(), p, cfg, manager, options)
 	requireOK(t, err)
 	t.Cleanup(func() { _ = r.Close() })
 	return r
@@ -354,6 +360,80 @@ func TestChineseTaskAnnouncementDoesNotAskForBothLanguages(t *testing.T) {
 		t.Fatalf("system prompt does not forbid a second language: %s", p.Instructions)
 	}
 	_ = r
+}
+
+func TestTextOnlyResultWaitsForTheTypedReplyAndIsHeardOnce(t *testing.T) {
+	p := newVoice()
+	box := &taskBox{tasks: []task.Task{{
+		ID: "t1", Owner: "owner", ConversationID: "c", State: task.Completed, Result: "旧结果：天问不存在",
+	}}}
+	r := openConfigured(t, p, box, Config{TextOnly: true}, RuntimeOptions{Owner: "owner", ConversationID: "c"})
+	s := p.Session
+	noValue(t, s.spoken)
+
+	requireOK(t, r.SendText("删除是不是假的"))
+	s.events <- Event{Kind: ResponseStarted, ResponseID: "user-turn"}
+	s.events <- Event{Kind: ResponseText, ResponseID: "user-turn", Text: "我先看删除有没有落盘。"}
+	s.events <- Event{Kind: ResponseDone, ResponseID: "user-turn"}
+	kind(t, r, ResponseDone)
+	spoken := readValue(t, s.spoken)
+	if !strings.Contains(spoken, "旧结果：天问不存在") {
+		t.Fatalf("result was not announced after the typed reply: %s", spoken)
+	}
+	s.events <- Event{Kind: ResponseStarted, ResponseID: "announcement"}
+	s.events <- Event{Kind: ResponseText, ResponseID: "announcement", Text: "旧结果：天问不存在"}
+	s.events <- Event{Kind: ResponseDone, ResponseID: "announcement"}
+	deliveryState(t, r, DeliveryHeard)
+	if !box.heard {
+		t.Fatal("text-only completion did not mark the result heard")
+	}
+	select {
+	case extra := <-s.spoken:
+		t.Fatalf("announcement replayed: %s", extra)
+	case <-time.After(1200 * time.Millisecond):
+	}
+}
+
+func TestProviderErrorDoesNotStartBacklogOverATypedTurn(t *testing.T) {
+	p := newVoice()
+	r := openTest(t, p, nil, RuntimeOptions{})
+	s := p.Session
+	requireOK(t, r.SendText("hello"))
+	requireOK(t, r.Enqueue(Delivery{ID: "notice", Text: "a notification"}))
+	s.events <- Event{Kind: Error, Text: "provider failed"}
+	kind(t, r, Error)
+	noValue(t, s.spoken)
+}
+
+func TestFailedTypedSendKeepsTextOnlyBacklogHeld(t *testing.T) {
+	p := newVoice()
+	p.Session.textErr = errors.New("not delivered")
+	box := &taskBox{tasks: []task.Task{{
+		ID: "t1", Owner: "owner", ConversationID: "c", State: task.Completed, Result: "旧结果",
+	}}}
+	r := openConfigured(t, p, box, Config{TextOnly: true}, RuntimeOptions{Owner: "owner", ConversationID: "c"})
+	if err := r.SendText("删除是不是假的"); err == nil || err.Error() != "not delivered" {
+		t.Fatalf("send = %v", err)
+	}
+	noValue(t, p.Session.spoken)
+	if box.heard {
+		t.Fatal("failed send marked the result heard")
+	}
+}
+
+func TestInterruptHoldsUnheardResults(t *testing.T) {
+	p := newVoice()
+	r := openTest(t, p, nil, RuntimeOptions{})
+	s := p.Session
+	requireOK(t, r.Enqueue(Delivery{ID: "notice", Text: "a notification"}))
+	deliveryState(t, r, DeliveryAccepted)
+	readValue(t, s.spoken)
+	requireOK(t, r.Interrupt())
+	select {
+	case extra := <-s.spoken:
+		t.Fatalf("stopped announcement continued: %s", extra)
+	case <-time.After(1200 * time.Millisecond):
+	}
 }
 
 func TestNonUrgentDeliveryWaitsForTheQuietWindow(t *testing.T) {

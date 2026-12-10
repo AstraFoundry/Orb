@@ -53,7 +53,7 @@ The Go workspace (`go.work`) contains three modules:
 
 3. **`apps/desktop`** (`orb.local/desktop`) — native MyGo host (`github.com/egoist/mygo` v0.8.3, Sunbeam `github.com/AstraFoundry/design/packages/mygo`).
    - **Shipped:**
-     - `bootstrap`: connects to `orbd` (auto-launching it when absent) via `infrastructure/orbclient`, handles host actions (`screen.snapshot`, `notification.show`), installs the menu bar item, and registers `Alt+Space`.
+     - `bootstrap`: connects to `orbd` (auto-launching it when absent) via `infrastructure/orbclient`, handles host actions (`screen.snapshot`, `notification.show`), installs the menu bar item, and registers `Alt+Space`. A packaged host compares the running daemon's build stamp with the bundled `orbd` and, when they differ, asks the daemon to exit once it is idle ([ADR 021](../decisions/021-replace-stale-daemon-when-idle.md)).
      - `infrastructure/audio`: macOS `VoiceProcessingIO` capture/playback with OS-level acoustic echo cancellation.
      - `infrastructure/orbclient`: implements `application.Orb` over `packages/core/protocol`.
      - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a sidebar of sections, a `340px` feed rail, and the `/feed` and `/goals` master-detail pages. There is no session page: the user talks to Orb, never to a sub-agent. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
@@ -79,7 +79,7 @@ Mic (16 kHz mono float32, macOS VoiceProcessingIO AEC)
 
 ### Turn arbitration, barge-in, and delivery receipts
 
-- **Delivery invariant (`packages/core/realtime`, `packages/core/task`):** `Accepted ≠ Completed ≠ Heard`. Proactive completions and permissions flow through `DeliveryQueue` and are confirmed only when the host emits `playback.started` / `playback.completed`.
+- **Delivery invariant (`packages/core/realtime`, `packages/core/task`):** `Accepted ≠ Completed ≠ Heard`. Proactive completions and permissions flow through `DeliveryQueue`. A voice session confirms a result only when the host emits `playback.started` / `playback.completed`. A text-only session has no playback: opening it holds the backlog until the typed turn is answered, a completed announcement is heard once, and stopping drops that announcement and holds the rest until the next user turn. This matches qwen-audio-agent, which confirms a non-voice client on response completion (`realtime-presentation-runtime.mjs`).
 - **Full-duplex barge-in (`TurnArbitrator`, `packages/core/realtime/arbitrator.go`):** Before flushing playback:
   1. Transient sounds under `200 ms` and recognized bilingual English/Chinese backchannels (such as `"mm"` or `"uh-huh"`) apply audio ducking (`PlaybackDuck` / `PlaybackUnduck`) instead of discarding the response in flight.
   2. Genuine user speech executes `AudioDuplex.Flush()`, marks the interrupted reply (`Turn.Interrupted = true`), leaves running background tasks untouched, and keeps listening active for the new utterance.
@@ -165,7 +165,7 @@ Default location: `~/Library/Application Support/Orb` (overridden by `ORB_DATA_D
 ├── surfaces/
 │   ├── goals/<goal-id>/  # goal.xml, assets/, server-owned .state/{tasks,sessions,worktree,comments,answers}.json
 │   └── feed/<post-id>/   # post.xml, assets/, server-owned .state/{comments,answers,delivery}.json
-└── orbd.log              # Daemon log plus local endpoint discovery/lock files (orbd.json, 0600)
+└── orbd.log              # Daemon log plus local endpoint discovery/lock files (orbd.json, 0600; includes the running binary's build stamp)
 ```
 
 Secrets are never written into this directory, the FTS5 index, or prompts. API keys and borrowed secrets are stored in the macOS keychain (service `si.astrafoundry.orb`, plus existing user DeepSeek credentials).

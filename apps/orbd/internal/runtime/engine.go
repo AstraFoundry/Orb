@@ -86,6 +86,10 @@ type engine struct {
 	next      uint64
 	desired   bool
 	pending   int
+	// held refuses a new voice session while a packaged host checks for idle.
+	// shutting stays set once that check found the daemon idle.
+	held      bool
+	shutting  bool
 	control   chan struct{}
 	input     chan string
 	interrupt chan struct{}

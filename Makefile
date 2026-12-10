@@ -4,6 +4,7 @@ CORE    := packages/core
 ORBD    := apps/orbd
 QTA     := qta
 SNAP    ?= $(CURDIR)/.workspace/snap
+VERSION := $(shell sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' $(DESKTOP)/mygo.json | head -n 1)
 
 .PHONY: help run preview fresh build app check test vet snapshots icon models asr-runtime clean reset reset-data reset-models reset-secrets reset-all
 
@@ -39,7 +40,7 @@ test: ## Unit and headless UI tests
 
 orbd: ## Build the always-on runtime into the app's resources
 	mkdir -p $(DESKTOP)/resources/darwin-arm64
-	cd $(ORBD) && CGO_ENABLED=1 go build -o ../desktop/resources/darwin-arm64/orbd .
+	cd $(ORBD) && CGO_ENABLED=1 go build -ldflags "-X main.buildVersion=$(VERSION)" -o ../desktop/resources/darwin-arm64/orbd .
 
 check: vet test ## Vet and test everything
 

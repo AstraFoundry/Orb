@@ -168,7 +168,13 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 			e.setVoice(domain.VoiceOff, "", voiceOpenProblem(err))
 			return false
 		}
-		e.setLive(call)
+		if !e.setLive(call) {
+			call.cancel()
+			_ = call.Close()
+			call = nil
+			e.setVoice(domain.VoiceOff, "", "")
+			return false
+		}
 		if !call.cascade {
 			e.injectPage(call, true)
 		}

@@ -25,12 +25,20 @@ import (
 
 var ErrNoHost = errors.New("Orb is waiting for the desktop app.")
 
+// ShutdownGate is how a packaged host retires a stale daemon. PrepareShutdown
+// reports whether the daemon is idle. Exit runs only after that response is written.
+type ShutdownGate interface {
+	PrepareShutdown() bool
+	Exit()
+}
+
 type Server struct {
-	Orb     application.Orb
-	Audio   *Audio
-	Surface http.Handler
-	Token   string
-	Context context.Context
+	Orb      application.Orb
+	Audio    *Audio
+	Surface  http.Handler
+	Shutdown ShutdownGate
+	Token    string
+	Context  context.Context
 
 	mu       sync.Mutex
 	host     *peer
@@ -66,6 +74,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handlers.Add(1)
 	s.mu.Unlock()
 	defer s.handlers.Done()
+	if r.URL.Path == protocol.LifecycleShutdown {
+		s.shutdownIfIdle(w, r)
+		return
+	}
 	if s.Surface != nil && strings.HasPrefix(r.URL.Path, "/surface/") {
 		s.Surface.ServeHTTP(w, r)
 		return

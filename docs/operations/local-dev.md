@@ -99,6 +99,7 @@ If microphone permission was previously denied, reset it for testing or open **S
 | Variable | Effect |
 | --- | --- |
 | `ORB_DATA_DIR` | Overrides Orb's data directory (default `~/Library/Application Support/Orb`). Useful for isolated test runs. |
+| `ORB_DAEMON_BINARY` | Starts this `orbd` instead of the one beside the app. Set, the host treats itself as a development build and does not replace a daemon that is already running. |
 | `ORB_LANG` | Sets initial UI language (`en` or `zh-Hans`, checked before `LC_ALL` and `LANG` in `bootstrap/app.go`). |
 | `ORB_PREVIEW` | Set to `1` to run the UI against the scripted preview Orb (`ui/shared/runtime/preview`). |
 | `ORB_FRESH` | Set to `1` (with `ORB_PREVIEW=1`) to start at first-run onboarding instead of the main window. |

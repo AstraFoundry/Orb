@@ -34,5 +34,6 @@ Write an ADR when a decision:
 | [`018-live-timelines-for-branch-sessions.md`](018-live-timelines-for-branch-sessions.md) | Live timelines for branch sessions | Accepted |
 | [`019-voice-rest-and-stage-length.md`](019-voice-rest-and-stage-length.md) | Voice rest, wake, and a short home stage | Accepted |
 | [`020-self-evolving-harness-skill.md`](020-self-evolving-harness-skill.md) | Self-evolving skill for learning other harnesses | Accepted |
+| [`021-replace-stale-daemon-when-idle.md`](021-replace-stale-daemon-when-idle.md) | Replace a stale daemon only once it is idle | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

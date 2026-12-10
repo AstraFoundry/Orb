@@ -30,6 +30,18 @@ type Options struct {
 	NewAudio func() application.AudioDuplex
 	Action   func(context.Context, protocol.Action) (any, error)
 	Logger   *slog.Logger
+	// Packaged is true when this host is an app bundle. Development hosts
+	// leave it false and never replace a running daemon.
+	Packaged bool
+	// Bundled is the orbd this host would start. BundledKnown is false when
+	// that file could not be stated; the host then keeps whatever is running.
+	Bundled      protocol.Build
+	BundledKnown bool
+	// Recheck is how often a stale daemon that still has live work is asked
+	// again. Zero uses the default of five minutes.
+	Recheck time.Duration
+	// Retire overrides the lifecycle request. Tests use it. Production leaves it nil.
+	Retire func(protocol.Endpoint) retireResult
 }
 
 type Client struct {
@@ -178,6 +190,22 @@ func (c *Client) connect() error {
 	if err != nil {
 		return &unreachable{err}
 	}
+	recheck := false
+	switch protocol.DecideRecycle(c.opts.Packaged, endpoint.Build, c.opts.Bundled, c.opts.BundledKnown) {
+	case protocol.RecycleStale:
+		switch c.retire(endpoint) {
+		case retireGone:
+			c.opts.Logger.Info("replaced a stale daemon")
+			return &unreachable{errors.New("replaced a stale Orb daemon")}
+		case retireBusy:
+			c.opts.Logger.Info("stale daemon still has live work")
+			recheck = true
+		default:
+			c.opts.Logger.Info("keeping a stale daemon whose idle state could not be verified")
+		}
+	case protocol.RecycleUnverified:
+		c.opts.Logger.Info("keeping the running daemon; its build could not be compared")
+	}
 	setup, cancelSetup := context.WithTimeout(c.ctx, 3*time.Second)
 	defer cancelSetup()
 	// The local endpoint must bypass proxy environment variables.
@@ -245,6 +273,9 @@ func (c *Client) connect() error {
 		close(c.first)
 	}
 	c.changed()
+	if recheck {
+		go c.watchStale(ctx, cancel, endpoint)
+	}
 	var workers sync.WaitGroup
 	actions := make(chan protocol.Envelope, 16)
 	workers.Go(func() { c.actions(p, actions) })

@@ -11,9 +11,12 @@
 // task.Manager; the voice model does not choose an agent, a session, or an
 // execution mode. Activity is observability and is not spoken (deep-dive §6).
 // Permission questions, input requests, and final results wait for a safe
-// window (voice/announcement/announcement-window.mjs). Only a host playback
-// receipt marks a result heard. Optional tools are supplied by the daemon and
-// stay out of the fixed prompt.
+// window (voice/announcement/announcement-window.mjs). A voice session marks a
+// result heard only on a host playback receipt. A text-only session has no
+// playback, so a completed announcement is heard once and an interrupted one
+// is dropped for that session (qwen-audio-agent realtime-presentation-runtime:
+// a non-voice client confirms on response completion). Optional tools are
+// supplied by the daemon and stay out of the fixed prompt.
 package realtime
 
 import (

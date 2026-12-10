@@ -115,13 +115,15 @@ func (t *runtimeTask) view() Task {
 }
 
 type Runtime struct {
-	mu              sync.Mutex
-	cfg             Config
-	ctx             context.Context
-	cancel          context.CancelFunc
-	stop            func()
-	workers         sync.WaitGroup
-	closed          bool
+	mu      sync.Mutex
+	cfg     Config
+	ctx     context.Context
+	cancel  context.CancelFunc
+	stop    func()
+	workers sync.WaitGroup
+	closed  bool
+	// held refuses new work while a packaged host asks whether this daemon can exit.
+	held            bool
 	tasks           map[ID]*runtimeTask
 	order           []ID
 	grants          map[scope]sessionApproval
@@ -234,7 +236,7 @@ func (m *Runtime) Submit(ctx context.Context, objective string, origin Origin, o
 	opts.Conversation = tail(opts.Conversation, 2000)
 	now := m.cfg.Now()
 	m.mu.Lock()
-	if m.closed || m.ctx.Err() != nil {
+	if m.closed || m.held || m.ctx.Err() != nil {
 		m.mu.Unlock()
 		return Task{}, gateway.ErrClosed
 	}
@@ -271,7 +273,7 @@ func (m *Runtime) Submit(ctx context.Context, objective string, origin Origin, o
 func (m *Runtime) schedule() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed || m.ctx.Err() != nil {
+	if m.closed || m.held || m.ctx.Err() != nil {
 		return
 	}
 	owners := make(map[string]int)
@@ -396,6 +398,33 @@ func (m *Runtime) emit(event Event) {
 	m.mu.Unlock()
 	for _, fn := range listeners {
 		fn(Event{Task: cloneTask(event.Task), Kind: event.Kind})
+	}
+}
+
+// HoldAdmission refuses new tasks and reports whether any task is still
+// non-terminal. A true result means the caller must ReleaseAdmission.
+// A false result leaves admission closed until ReleaseAdmission or Close,
+// so a task cannot start after the caller has observed an idle daemon.
+func (m *Runtime) HoldAdmission() (live bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.held = true
+	for _, t := range m.tasks {
+		if t != nil && !t.State.Terminal() {
+			return true
+		}
+	}
+	return false
+}
+
+// ReleaseAdmission reopens task admission after HoldAdmission found live work.
+func (m *Runtime) ReleaseAdmission() {
+	m.mu.Lock()
+	was := m.held
+	m.held = false
+	m.mu.Unlock()
+	if was {
+		m.schedule()
 	}
 }
 

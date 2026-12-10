@@ -55,6 +55,9 @@ type Runtime struct {
 	tasks    task.Manager
 	options  RuntimeOptions
 	claimant string
+	// textOnly sessions never synthesize or play audio. Announcements are
+	// confirmed from the completed response, not from a playback receipt.
+	textOnly bool
 }
 
 type command struct {
@@ -113,7 +116,7 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 		cancel()
 		return nil, fmt.Errorf("open voice provider: %w", err)
 	}
-	r := &Runtime{cancel: cancel, done: make(chan struct{}), commands: make(chan command), output: make(chan Event, 128), session: s, caps: provider.Capabilities(), tasks: tasks, options: options, claimant: rand.Text()}
+	r := &Runtime{cancel: cancel, done: make(chan struct{}), commands: make(chan command), output: make(chan Event, 128), session: s, caps: provider.Capabilities(), tasks: tasks, options: options, claimant: rand.Text(), textOnly: cfg.TextOnly}
 	go r.run(ctx)
 	return r, nil
 }
@@ -181,6 +184,11 @@ func (r *Runtime) SendText(text string) error {
 		if err := r.session.SendText(text); err != nil {
 			c.pendingUntil = time.Time{}
 			c.origin = ""
+			// The turn was not accepted. Keep a text-only backlog held so
+			// the failure does not start the unheard results.
+			if c.textOnly {
+				c.deferAnnouncements = true
+			}
 			return err
 		}
 		c.addUserText(text)
@@ -198,7 +206,12 @@ func (r *Runtime) InjectContext(text string) error {
 }
 
 func (r *Runtime) Interrupt() error {
-	return r.invoke(func(c *conversation) error { return c.interrupt(true) })
+	return r.invoke(func(c *conversation) error {
+		// The stop control holds every non-urgent result. Clearing the
+		// current utterance alone let the queue speak the next one at once.
+		c.deferAnnouncements = true
+		return c.interrupt(true)
+	})
 }
 
 // SuspendInput is an expiring, idempotent microphone lease per holder, following
@@ -270,32 +283,36 @@ type toolResult struct {
 
 type conversation struct {
 	*Runtime
-	ctx            context.Context
-	holds          map[string]time.Time
-	speaking       bool
-	pendingUntil   time.Time
-	turn           uint64
-	origin         task.Origin
-	userInput      bool
-	permissions    map[string]bool
-	consent        *permissionReceipt
-	dialogue       string
-	current        *utterance
-	ignored        map[string]bool
-	calls          map[string]bool
-	waiting        []toolRequest
-	toolResults    chan toolResult
-	toolRunning    bool
-	cancelTool     context.CancelFunc
-	quietUntil     time.Time
-	resampler      pcmResampler
-	pending        []Event
-	queue          []*announcement
-	deliveries     map[string]*announcement
-	arbitrator     TurnArbitrator
-	bargeTimer     *time.Timer
-	pendingOutcome string
-	spoke          bool
+	ctx          context.Context
+	holds        map[string]time.Time
+	speaking     bool
+	pendingUntil time.Time
+	turn         uint64
+	origin       task.Origin
+	userInput    bool
+	permissions  map[string]bool
+	consent      *permissionReceipt
+	dialogue     string
+	current      *utterance
+	ignored      map[string]bool
+	calls        map[string]bool
+	waiting      []toolRequest
+	toolResults  chan toolResult
+	toolRunning  bool
+	cancelTool   context.CancelFunc
+	quietUntil   time.Time
+	// deferAnnouncements holds non-urgent deliveries. A text-only session
+	// starts held so opening it cannot speak a backlog before the typed
+	// turn. Interrupt holds again until the next user turn.
+	deferAnnouncements bool
+	resampler          pcmResampler
+	pending            []Event
+	queue              []*announcement
+	deliveries         map[string]*announcement
+	arbitrator         TurnArbitrator
+	bargeTimer         *time.Timer
+	pendingOutcome     string
+	spoke              bool
 }
 
 func (r *Runtime) run(ctx context.Context) {
@@ -303,7 +320,7 @@ func (r *Runtime) run(ctx context.Context) {
 	defer close(r.output)
 	defer r.session.Close()
 	defer r.cancel()
-	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, calls: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1), arbitrator: TurnArbitrator{Policy: r.options.Arbitration}}
+	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, calls: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1), arbitrator: TurnArbitrator{Policy: r.options.Arbitration}, deferAnnouncements: r.textOnly}
 	defer func() {
 		if c.bargeTimer != nil {
 			c.bargeTimer.Stop()
@@ -404,6 +421,7 @@ func (c *conversation) beginInput(origin task.Origin) {
 	c.turn++
 	c.origin = origin
 	c.userInput = false
+	c.deferAnnouncements = false
 	c.pendingUntil = time.Now().Add(turnTimeout)
 	c.spoke = false
 	c.permissions = map[string]bool{}
@@ -483,7 +501,10 @@ func (c *conversation) onEvent(ev Event) {
 		c.onResponse(ev)
 		return
 	case Error:
-		if c.current == nil {
+		// A typed or spoken turn still owns the window until its response
+		// ends. Clearing it here let a stray provider error start the
+		// backlog of unheard results over the user's question.
+		if c.current == nil && c.origin == "" {
 			c.pendingUntil = time.Time{}
 		}
 	}
@@ -509,7 +530,7 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 			ev.DeliveryID = u.delivery.ID
 		}
 		c.emit(ev)
-		c.abandon(u, u.started)
+		c.abandon(u, u.started || c.dropsTextDelivery(u))
 	} else {
 		c.pendingOutcome = ""
 	}

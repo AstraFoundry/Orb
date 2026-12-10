@@ -11,6 +11,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/llm"
 	"orb.local/core/realtime"
+	"orb.local/core/task"
 )
 
 type fakeEar struct {
@@ -276,6 +277,127 @@ type failingSpeech struct{}
 
 func (failingSpeech) Speak(context.Context, string, application.Language, string) (<-chan []float32, error) {
 	return nil, errors.New("TTS unavailable")
+}
+
+// oneResult is a task manager with a single unheard completion. It exercises
+// the real notification lease the runtime uses for result announcements.
+type oneResult struct {
+	mu    sync.Mutex
+	task  task.Task
+	heard bool
+}
+
+func (m *oneResult) Submit(context.Context, string, task.Origin, task.SubmitOptions) (task.Task, error) {
+	return task.Task{}, errors.New("not used")
+}
+func (m *oneResult) Get(id task.ID) (task.Task, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.task.ID != id {
+		return task.Task{}, false
+	}
+	return m.task, true
+}
+func (m *oneResult) List() []task.Task {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return []task.Task{m.task}
+}
+func (*oneResult) Update(context.Context, task.ID, string) error { return nil }
+func (*oneResult) Cancel(context.Context, task.ID) error         { return nil }
+func (*oneResult) RespondPermission(context.Context, task.ID, string, task.Grant) error {
+	return nil
+}
+func (*oneResult) RespondInput(context.Context, task.ID, string, string) error { return nil }
+func (m *oneResult) MarkHeard(task.ID) {
+	m.mu.Lock()
+	m.heard = true
+	m.mu.Unlock()
+}
+func (*oneResult) Subscribe(func(task.Event)) func() { return func() {} }
+
+func (m *oneResult) ClaimNotifications(task.ClaimOptions) []task.ClaimedNotification {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.heard {
+		return nil
+	}
+	return []task.ClaimedNotification{{Task: m.task, Token: "lease"}}
+}
+func (*oneResult) RenewNotification(task.ID, string) bool { return true }
+func (*oneResult) ReleaseNotification(task.ID, string)    {}
+func (*oneResult) MarkNotified(task.ID, string) error     { return nil }
+func (m *oneResult) AcknowledgeNotification(task.ID, string) error {
+	m.mu.Lock()
+	m.heard = true
+	m.task.Heard = true
+	m.mu.Unlock()
+	return nil
+}
+
+func TestCascadeTextOnlyAnswersBeforeReplayingAResult(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{
+		{{Text: "删除会真正移除。", Done: true}},
+		{{Text: "旧结果只说一遍。", Done: true}},
+	}}
+	provider := &Provider{model: model, ear: &fakeEar{}, voice: fakeSpeech{}, close: func() {}}
+	mgr := &oneResult{task: task.Task{
+		ID: "t1", Owner: "owner", ConversationID: "c", State: task.Completed, Result: "仓库里没有天问",
+	}}
+	rt, err := realtime.OpenRuntime(t.Context(), provider, realtime.Config{TextOnly: true, Language: "zh-Hans"}, mgr, realtime.RuntimeOptions{
+		Owner: "owner", ConversationID: "c", Profile: realtime.Profile{Language: "zh-Hans"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rt.Close() })
+	var mu sync.Mutex
+	var got []realtime.Event
+	go func() {
+		for ev := range rt.Events() {
+			mu.Lock()
+			got = append(got, ev)
+			mu.Unlock()
+		}
+	}()
+	if err := rt.SendText("删除是不是假的"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && len(model.requests()) < 2 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	requests := model.requests()
+	if len(requests) != 2 {
+		t.Fatalf("model calls = %d, want the typed reply and one announcement", len(requests))
+	}
+	if !strings.Contains(requests[0].Messages[len(requests[0].Messages)-1].Content, "删除是不是假的") || len(requests[0].Tools) == 0 {
+		t.Fatalf("first call was not the typed turn: %#v", requests[0].Messages)
+	}
+	if len(requests[1].Tools) != 0 || !strings.Contains(requests[1].Messages[len(requests[1].Messages)-1].Content, "仓库里没有天问") {
+		t.Fatalf("announcement call = %#v", requests[1])
+	}
+	mgr.mu.Lock()
+	heard := mgr.heard
+	mgr.mu.Unlock()
+	if !heard {
+		t.Fatal("text-only announcement was not confirmed")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	var texts []string
+	for _, ev := range got {
+		if ev.Kind == realtime.ResponseText {
+			texts = append(texts, ev.Text)
+		}
+	}
+	joined := strings.Join(texts, "")
+	answer := strings.Index(joined, "删除会真正移除")
+	replay := strings.Index(joined, "旧结果只说一遍")
+	if answer < 0 || replay < 0 || answer > replay {
+		t.Fatalf("stage order = %q", joined)
+	}
 }
 
 func TestTextOnlySkipsHearingAndSpeech(t *testing.T) {

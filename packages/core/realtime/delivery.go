@@ -100,7 +100,7 @@ func (c *conversation) onResponse(ev Event) {
 		c.emit(ev)
 		if ev.Interrupted {
 			c.emit(Event{Kind: PlaybackFlush, ResponseID: u.id, DeliveryID: ev.DeliveryID, Interrupted: true})
-			c.abandon(u, u.started)
+			c.abandon(u, u.started || c.dropsTextDelivery(u))
 			return
 		}
 		if u.delivery != nil && u.audio {
@@ -146,9 +146,16 @@ func (u *utterance) matches(id string) bool {
 	return u != nil && id != "" && (id == u.id || (u.delivery != nil && u.delivery.attempts == 1 && id == u.delivery.ID))
 }
 
+// dropsTextDelivery reports a text-only announcement that must not be
+// replayed. There is no playback to resume, and retrying it is what turned
+// one unheard result into a loop the user could not stop.
+func (c *conversation) dropsTextDelivery(u *utterance) bool {
+	return c.textOnly && u != nil && u.delivery != nil
+}
+
 func (c *conversation) finish(u *utterance) {
 	if !u.audio {
-		if u.delivery != nil {
+		if u.delivery != nil && !c.textOnly {
 			c.abandon(u, false)
 			return
 		}
@@ -156,6 +163,11 @@ func (c *conversation) finish(u *utterance) {
 		return
 	}
 	if d := u.delivery; d != nil {
+		if !u.audio {
+			// Text-only completion is the receipt. Voice sessions already
+			// recorded DeliveryCompleted when the audio finished.
+			c.transition(d, DeliveryCompleted, u.id)
+		}
 		if d.result && c.tasks != nil {
 			if claims, ok := c.tasks.(notificationClaims); ok {
 				if err := claims.AcknowledgeNotification(task.ID(d.TaskID), d.token); err != nil {
@@ -235,6 +247,9 @@ func (c *conversation) deliver() {
 	index := -1
 	for i, d := range c.queue {
 		if d.State != DeliveryQueued || now.Before(d.ready) {
+			continue
+		}
+		if c.deferAnnouncements && !d.Urgent {
 			continue
 		}
 		if StaySilentPlan(c.signalsFor(d, now)).Action == StaySilent {
