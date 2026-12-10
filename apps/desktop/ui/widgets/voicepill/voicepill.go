@@ -43,7 +43,7 @@ func Render(c *ui.Context, store *runtime.Store, maxWidth float32, withOrb bool,
 		pill.AnimatePose(pose, ui.Snappy)
 		pill.Children(func() {
 			if withOrb {
-				orb.Figure(c, t, orb.Props{Size: 32, Compact: true, Phase: s.Voice.Phase, Levels: store.Orb.Levels, Label: cat.Text(copy.AppName)})
+				orb.Figure(c, t, orb.Props{Size: 32, Compact: true, Phase: s.Voice.Phase, Levels: store.Orb.Levels, Style: s.Settings.Orb, Presence: s.Presence, Label: cat.Text(copy.AppName)})
 			}
 			color := sunbeam.SubstrateHi
 			if muted {

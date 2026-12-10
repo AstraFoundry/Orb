@@ -1,14 +1,20 @@
-// Package orb draws Orb itself: a ceramic ball that is paper while the
-// microphone is closed and yellow while Orb listens, whose surface answers
-// the sound of both voices, and the moons that circle it, one for each
-// session a mounted agent is working on.
+// Package orb draws Orb itself: a ball, ceramic unless its design profile
+// says otherwise (ADR 028), that is paper while the microphone is closed
+// and its color while Orb listens, whose surface answers the sound of both
+// voices, with a face, and the moons that circle it, one for each session
+// a mounted agent is working on.
 //
-// It answers the hand as a real object would: it turns toward the pointer,
-// rises a little under it, settles when pressed, and when it wakes the
-// yellow spreads from the point that was touched. Otherwise nothing moves
-// without input: the surface moves only with real sound (rising within
-// 40 ms, settling over 240 ms), a moon circles only while its agent works,
-// and the thinking sweep runs only while Orb prepares a reply.
+// It answers the hand as a real object would: it turns toward the pointer
+// and looks at it, rises a little under it, settles when pressed, and when
+// it wakes the color spreads from the point that was touched and its eyes
+// open. The face keeps its eyes shut while the microphone is closed; awake
+// it follows the voice (attentive while it hears, glancing up while it
+// thinks, lively while it speaks), Orb's resting mood, and the expressions
+// and gestures Orb chooses. Its life moves in beats, a blink or a glance of
+// a few hundred milliseconds, and nothing is drawn between them: the
+// surface moves only with real sound (rising within 40 ms, settling over
+// 240 ms), a moon circles only while its agent works, and the thinking
+// sweep runs only while Orb prepares a reply.
 package orb
 
 import (
@@ -19,6 +25,7 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/core/orbstyle"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/theme"
 )
@@ -50,6 +57,10 @@ type Props struct {
 	// HideMoons shrinks the moons away, 0 showing them and 1 hiding them,
 	// as the Orb flies from the stage to its dock.
 	HideMoons float32
+	// Style is the design profile; the zero value is Orb's own look.
+	Style orbstyle.Style
+	// Presence is the expression and gesture Orb chose for the moment.
+	Presence domain.Presence
 }
 
 type figureState struct {
@@ -67,6 +78,8 @@ type figureState struct {
 	wakeAt     [2]float32
 	pendingAt  [2]float32
 	hasPending bool
+
+	face faceState
 }
 
 // tilt flattens the moons' orbit into an ellipse seen from slightly above.
@@ -100,6 +113,9 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 		awake = 1
 	}
 	think := box.AnimateTo("think", b2f(props.Phase == domain.VoiceThinking), ui.Animation{Duration: 420 * time.Millisecond, Ease: theme.EaseInOut})
+	style := props.Style.Resolved()
+	faceShown := box.AnimateTo("face", b2f(style.Eyes != orbstyle.NoFace), ui.Animation{Duration: 360 * time.Millisecond, Ease: theme.EaseInOut})
+	react := float32(style.Reactivity) / orbstyle.DefaultReactivity
 
 	geometry := func(r ui.Rect) (cx, cy, radius float32, moons []placedMoon) {
 		cx, cy = r.X+r.W/2, r.Y+r.H/2
@@ -175,33 +191,56 @@ func Figure(c *ui.Context, t theme.Tokens, props Props) ui.Element {
 		}
 		cx, cy, radius, moons := geometry(r)
 
+		in := faceInput{
+			t: now.Sub(st.start).Seconds(), phase: props.Phase, style: style, presence: props.Presence,
+			now: now, energy: float64(st.energy), reduce: reduce,
+		}
+		if st.overOrb || (over && st.hovered == "") {
+			in.pointer, in.hasPointer = [2]float64{float64(tiltTarget[0]), float64(tiltTarget[1])}, true
+		}
+		for _, m := range moons {
+			if m.Waiting {
+				in.glance = [2]float64{float64(m.dx), float64(m.dy) - 0.2}
+				break
+			}
+		}
+		face, motion, faceMoving := st.face.frame(in)
+		jump := float32(motion.Jump) * radius
+
 		if !props.Compact {
-			halo(p, t, cx, cy+radius*1.06, radius, st.lift)
+			halo(p, t, cx, cy+radius*1.06, radius, min(1, st.lift+float32(motion.Jump)*4))
 		}
 		for _, m := range moons {
 			if m.depth < 0 {
-				drawMoon(p, t, m, st.hovered == m.Key, awake, turn(now, reduce))
+				drawMoon(p, t, m, st.hovered == m.Key, awake, turn(now, reduce), style)
 			}
 		}
-		span := radius * 1.12
+		span := radius * 1.22
 		values := sphere.NewValues()
-		values.Float(uTime, float32(now.Sub(st.start).Seconds())).
+		values.Float(uTime, float32(in.t)).
 			Float(uAwake, awake).
 			Float(uRipple, ripple).
 			Floats(uWakeAt, st.wakeAt[0], st.wakeAt[1]).
-			Float(uEnergy, st.energy).
+			Float(uEnergy, clamp01(st.energy*react)).
 			Float(uThink, think).
-			Floats(uBands, st.bands[:]...).
+			Floats(uBands, scaled(st.bands, react)...).
 			Floats(uTilt, st.tilt[0], st.tilt[1]).
 			Float(uPress, press).
 			Float(uLift, st.lift).
 			Float(uBounceAmt, 0)
-		palette(values, t)
-		sphere.Draw(p, ui.Rect{X: cx - span, Y: cy - span - st.lift*2, W: span * 2, H: span * 2}, shader.Options{Values: values})
+		palette(values, t, style)
+		setFinish(values, finishOf(style.Material))
+		setFace(values, face, motion, faceShown, st.tilt)
+		sphere.Draw(p, ui.Rect{X: cx - span, Y: cy - span - st.lift*2 - jump, W: span * 2, H: span * 2}, shader.Options{Values: values})
 		for _, m := range moons {
 			if m.depth >= 0 {
-				drawMoon(p, t, m, st.hovered == m.Key, awake, turn(now, reduce))
+				drawMoon(p, t, m, st.hovered == m.Key, awake, turn(now, reduce), style)
 			}
+		}
+		if faceMoving || (faceShown > 0 && faceShown < 1) {
+			p.AnimationFrame()
+		} else if wait := st.face.nextBeat(in); wait > 0 && faceShown > 0 {
+			p.After(wait)
 		}
 		if st.moving(props, think, ripple, tiltTarget, liftTarget) {
 			p.AnimationFrame()
@@ -262,18 +301,6 @@ func b2f(b bool) float32 {
 		return 1
 	}
 	return 0
-}
-
-// palette sets the ceramic's colors: paper and yellow, each with its
-// terminator and core, and the room's cream.
-func palette(v *shader.Values, t theme.Tokens) {
-	v.Color(uPaper, t.OrbPaper).
-		Color(uPaperMid, t.OrbPaperMid).
-		Color(uPaperCore, t.OrbShade).
-		Color(uLit, t.OrbLit).
-		Color(uLitMid, t.OrbAmber).
-		Color(uLitCore, t.OrbDeep).
-		Color(uCream, t.OrbCream)
 }
 
 type placedMoon struct {
@@ -372,16 +399,17 @@ func halo(p *ui.Painter, t theme.Tokens, cx, cy, radius, lift float32) {
 	})
 }
 
-func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool, awake, turning float32) {
+func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool, awake, turning float32, style orbstyle.Style) {
 	r := m.r
 	if hovered {
 		r *= 1.14
 	}
-	span := r * 1.12
+	span := r * 1.22
 	values := sphere.NewValues()
 	values.Float(uAwake, 0).Float(uRipple, 1).
 		Floats(uBounce, -m.dx, -m.dy).Float(uBounceAmt, awake)
-	palette(values, t)
+	palette(values, t, style)
+	setFinish(values, finishOf(orbstyle.Ceramic))
 	values.Color(uPaper, t.MoonPaper)
 	sphere.Draw(p, ui.Rect{X: m.x - span, Y: m.y - span, W: span * 2, H: span * 2}, shader.Options{Values: values})
 	if m.Mark.SVG != nil {
@@ -411,6 +439,15 @@ func drawMoon(p *ui.Painter, t theme.Tokens, m placedMoon, hovered bool, awake, 
 		p.Fill(ui.Rect{X: mx - mark/2 - 1.5, Y: my - mark/2 - 1.5, W: mark + 3, H: mark + 3}, t.Canvas, mark)
 		p.Fill(ui.Rect{X: mx - mark/2, Y: my - mark/2, W: mark, H: mark}, t.Success, mark)
 	}
+}
+
+// scaled is the bands at the profile's reactivity.
+func scaled(bands [6]float32, k float32) []float32 {
+	out := make([]float32, len(bands))
+	for i, b := range bands {
+		out[i] = clamp01(b * k)
+	}
+	return out
 }
 
 func clamp01(v float32) float32 {

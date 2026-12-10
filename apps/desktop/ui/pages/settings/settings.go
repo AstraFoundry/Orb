@@ -1,6 +1,6 @@
 // Package settings is Orb's settings page: language, how freely it speaks
-// up, how agent permissions are handled, what it thinks with, its hands,
-// and the state of what it needs to hear, think and speak.
+// up, how agent permissions are handled, what it thinks with, how it looks,
+// its hands, and the state of what it needs to hear, think and speak.
 package settings
 
 import (
@@ -22,6 +22,7 @@ type State struct {
 	editing   bool
 	proSel    kit.SelectState
 	visSel    kit.SelectState
+	look      appearanceState
 }
 
 // Render draws the page.
@@ -98,6 +99,8 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				}
 			})
 		})
+
+		appearance(c, t, store, &st.look)
 
 		kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
 			kit.Rows(c, t, func() {

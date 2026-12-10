@@ -42,12 +42,14 @@ func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
 	s := store.State
 	ms := moons(store)
 	return orb.Props{
-		Size:   OrbSize,
-		Phase:  s.Voice.Phase,
-		Levels: store.Orb.Levels,
-		Moons:  moonsOf(ms),
-		Hover:  &st.hover,
-		Label:  store.Copy().Text(copy.OrbToggleListen),
+		Size:     OrbSize,
+		Phase:    s.Voice.Phase,
+		Levels:   store.Orb.Levels,
+		Style:    s.Settings.Orb,
+		Presence: s.Presence,
+		Moons:    moonsOf(ms),
+		Hover:    &st.hover,
+		Label:    store.Copy().Text(copy.OrbToggleListen),
 		OnToggle: func() {
 			store.Orb.Listen(s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "")
 		},

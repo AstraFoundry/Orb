@@ -41,5 +41,6 @@ Write an ADR when a decision:
 | [`025-astrafoundry-account-and-avatar-menu.md`](025-astrafoundry-account-and-avatar-menu.md) | AstraFoundry account sign-in (ported from Arion) and the avatar menu at the sidebar foot | Accepted |
 | [`026-orb-domains-center-and-account-gateway.md`](026-orb-domains-center-and-account-gateway.md) | `orb.astrafoundry.si` static site, `api.orb.astrafoundry.si` center as the API gateway, `astrafoundry.si` as the only account gateway | Proposed |
 | [`027-home-board-behind-the-reply.md`](027-home-board-behind-the-reply.md) | Home's right rail is the board behind Orb's reply, not a copy of the Feed | Accepted |
+| [`028-expressive-orb-and-design-profile.md`](028-expressive-orb-and-design-profile.md) | The Orb gets a face, materials and gestures from a design profile that the user and Orb itself can change | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

@@ -249,7 +249,7 @@ func (p *Page) art(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy
 			sunbeam.Scheme(c, true, func() {
 				dt := theme.Resolve(c)
 				orb.Figure(c, dt, orb.Props{
-					Size: 132, Phase: phase, Levels: store.Orb.Levels, Moons: moons,
+					Size: 132, Phase: phase, Levels: store.Orb.Levels, Moons: moons, Style: store.State.Settings.Orb,
 					Label: cat.Text(copy.AppName),
 				})
 			})

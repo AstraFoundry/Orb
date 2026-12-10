@@ -41,7 +41,7 @@ func Tools(store *runtime.Store) runtime.PageDecl {
 	return runtime.PageDecl{
 		Title: store.Copy().Text(copy.SettingsTitle),
 		Context: map[string]any{"language": s.Language, "proactivity": s.Proactivity, "visual": visual,
-			"model": s.BrainModel, "voice": s.Voice},
+			"model": s.BrainModel, "voice": s.Voice, "appearance": s.Orb.Resolved()},
 		Actions: []runtime.PageAction{
 			set("set_language", "Change the language Orb shows and speaks.", []string{"en", "zh-Hans"},
 				func(x *application.Settings, v string) { x.Language = application.Language(v) }),

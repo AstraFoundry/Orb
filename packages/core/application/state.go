@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"orb.local/core/domain"
+	"orb.local/core/orbstyle"
 	"orb.local/core/task"
 )
 
@@ -38,6 +39,9 @@ type State struct {
 	// Daemon is the always-on runtime's connection state, seen from the host.
 	Daemon   Dependency
 	Settings Settings
+	// Presence is the expression or gesture Orb chose for this moment
+	// (ADR 028); empty while the face follows the voice on its own.
+	Presence domain.Presence
 	Health   Health
 	// BrainSources are the language models Orb can think with: connected in
 	// Orb or found set up in Arion. Voices are the voices it can speak in.
@@ -135,6 +139,9 @@ type Settings struct {
 	Visual string
 	// MemoryLibrary is the active memory library.
 	MemoryLibrary string
+	// Orb is the Orb's design profile (ADR 028): material, color, face,
+	// resting mood and motion. The user and Orb itself change it.
+	Orb orbstyle.Style
 }
 
 // Readiness is the state of one dependency.

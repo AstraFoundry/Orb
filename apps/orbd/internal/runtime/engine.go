@@ -81,6 +81,7 @@ type engine struct {
 
 	mu        sync.Mutex
 	voice     domain.Voice
+	presence  domain.Presence
 	micReady  application.Dependency
 	turns     []domain.Turn
 	listeners map[uint64]func()
@@ -532,6 +533,7 @@ func (e *engine) Snapshot() application.State {
 	if mic.State != "" {
 		base.Health.Microphone = mic
 	}
+	base.Presence = e.presenceNow()
 	agents := e.catalog.Agents()
 	base.Agents = projectAgents(base.Agents, agents, e.store.AgentPrefs)
 	for i := range base.Agents {

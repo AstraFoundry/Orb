@@ -369,6 +369,12 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 			tools[name] = handler
 		}
 	}
+	if tools == nil {
+		tools = map[string]realtime.ToolHandler{}
+	}
+	for name, handler := range e.appearanceTools() {
+		tools[name] = handler
+	}
 	if root := e.skillRoot(); root != "" {
 		if tools == nil {
 			tools = map[string]realtime.ToolHandler{}

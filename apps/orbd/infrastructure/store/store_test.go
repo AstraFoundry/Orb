@@ -1,6 +1,7 @@
 package store
 
 import (
+	"orb.local/core/orbstyle"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -39,6 +40,7 @@ func TestRoundTrip(t *testing.T) {
 		BrainProfile:  "work",
 		Visual:        "on-demand",
 		MemoryLibrary: "research",
+		Orb:           orbstyle.Style{Material: orbstyle.Glass, Color: "#7C5CFF", Mood: orbstyle.Curious, Liveliness: 80},
 	}
 	if err := s.SaveSettings(wantSettings); err != nil {
 		t.Fatal(err)
@@ -236,7 +238,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("foreign_keys = %d", fk)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 6 {
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 7 {
 		t.Fatalf("migrations = %d err=%v", n, err)
 	}
 	info, err := os.Stat(filepath.Join(dir, "orb.db"))
