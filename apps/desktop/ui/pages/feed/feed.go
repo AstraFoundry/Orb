@@ -9,6 +9,7 @@ package feed
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -177,8 +178,14 @@ func master(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalo
 				if len(goals) == 0 {
 					kit.EmptyNote(c, t, cat.Text(copy.GoalNone), "")
 				}
-				for _, g := range goals {
-					goalRow(c.Key(g.Key), t, cat, g, st)
+				groups := goal.ByProject(goals)
+				for _, grp := range groups {
+					if len(groups) > 1 || grp.Project.ID != "" {
+						projectHead(c.Key("project:"+string(grp.Project.ID)), t, cat, grp)
+					}
+					for _, g := range grp.Goals {
+						goalRow(c.Key(g.Key), t, cat, g, st)
+					}
 				}
 				return
 			}
@@ -191,6 +198,49 @@ func master(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalo
 			}
 		})
 	})
+}
+
+// projectHead names a project's group of goals: its name and how its goals
+// stand. It is a label: no fold, no face (ADR 023).
+func projectHead(c *ui.Context, t theme.Tokens, cat copy.Catalog, grp goal.ProjectGroup) {
+	name := grp.Project.Name
+	if grp.Project.ID == "" {
+		name = cat.Text(copy.GoalNoProject)
+	}
+	var parts []string
+	if grp.Waiting > 0 {
+		parts = append(parts, cat.Format(copy.GoalNeedYouN, grp.Waiting))
+	}
+	if grp.Running > 0 {
+		parts = append(parts, cat.Format(copy.GoalInProgressN, grp.Running))
+	}
+	ui.Row(c).FillWidth().Padding(14, 14, 6, 14).Gap(7).AlignItems(ui.Center).Children(func() {
+		if glyph, ok := icons.Named(grp.Project.Glyph); ok && grp.Project.Color != "" {
+			// The superagent's own mark for a project no image marks.
+			ui.Box(c).Size(16, 16).Radius(4).Center().Background(ui.Hex(grp.Project.Color)).Children(func() {
+				ui.Icon(c, glyph).Size(11, 11).TextColor(glyphInk(t, grp.Project.Color))
+			})
+		} else {
+			ui.Icon(c, icons.Folder).Size(13, 13).TextColor(t.Faint)
+		}
+		ui.Text(c, name).FontSize(theme.Caption).FontWeight(600).TextColor(t.Text).SingleLine().Ellipsis("…")
+		ui.Box(c).Grow(1)
+		if len(parts) > 0 {
+			ui.Text(c, strings.Join(parts, " · ")).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).SingleLine()
+		}
+	})
+}
+
+// glyphInk is the card face on a dark project color and ink on a light
+// one, so the glyph keeps its contrast whatever color the superagent chose.
+// The project color is data the superagent picked, not a view color.
+func glyphInk(t theme.Tokens, hex string) ui.Color {
+	var r, g, b int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(hex, "#"), "%02x%02x%02x", &r, &g, &b); err == nil &&
+		0.299*float64(r)+0.587*float64(g)+0.114*float64(b) > 165 {
+		return t.AccentText
+	}
+	return theme.For(false).Card
 }
 
 func filterChip(c *ui.Context, t theme.Tokens, label string, on bool, onClick func()) {
@@ -206,17 +256,17 @@ func filterChip(c *ui.Context, t theme.Tokens, label string, on bool, onClick fu
 	})
 }
 
-// listRow is a row of the master list, which is flat chrome: a row that
-// waits on the user rests on the flat face, the others have none, and its
-// status shows only as a dot. No row carries an edge bar or a status wash.
-func listRow(c *ui.Context, t theme.Tokens, selected, lit bool, onClick func(), body func(hovered bool)) {
+// listRow is a row of the master list, which is flat chrome: no row has a
+// face at rest, and a row that waits on the user shows it only by its status
+// dot, so a face never reads as pinned. Hover darkens to the flat face; the
+// selected row and a press sit a step darker, never lighter than the list.
+// No row carries an edge bar or a status wash.
+func listRow(c *ui.Context, t theme.Tokens, selected bool, onClick func(), body func(hovered bool)) {
 	e := ui.ButtonBase(c).FillWidth().Padding(11, 14, 11, 14).AlignItems(ui.Stretch).Cursor(ui.CursorPointer).OnClick(onClick)
 	switch {
-	case selected:
-		e.Background(t.Canvas)
-	case e.Hovered():
+	case selected, e.Pressed():
 		e.Background(t.FlatHover)
-	case lit:
+	case e.Hovered():
 		e.Background(t.FlatFace)
 	}
 	hovered := e.Hovered()
@@ -231,7 +281,7 @@ func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catal
 	muted := d.Delivery != nil && d.Delivery.Muted
 	pinned := d.Delivery != nil && d.Delivery.Pinned
 	ink := pick(muted, t.Faint, t.Text)
-	listRow(c, t, selected, p.Rank == domain.FeedBlocking, func() { st.Selected = p.SurfaceTarget }, func(hovered bool) {
+	listRow(c, t, selected, func() { st.Selected = p.SurfaceTarget }, func(hovered bool) {
 		kind, icon := post.Kind(p.PostKind)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
 			ui.Icon(c, icon).Size(12, 12).TextColor(t.Muted)
@@ -287,7 +337,7 @@ func goalRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSumm
 	target := runtime.GoalTarget(g.ID)
 	statusKey, _ := goal.Status(t, g.Status)
 	selected := st.Selected == target
-	listRow(c, t, selected, g.Status == domain.GoalNeedsYou, func() { st.Selected = target }, func(bool) {
+	listRow(c, t, selected, func() { st.Selected = target }, func(bool) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
 			goal.Mark(c, t, g)
 			ui.Text(c, cat.Text(statusKey)).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()

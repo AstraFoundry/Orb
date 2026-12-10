@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -110,6 +111,7 @@ func (b *GoalBook) listOwned(ctx context.Context, owner string) ([]domain.Goal, 
 		}
 		out = append(out, g.Goal)
 	}
+	b.Store.applyFiling(out)
 	return out, nil
 }
 
@@ -124,7 +126,9 @@ func (b *GoalBook) Get(ctx context.Context, owner string, id domain.GoalID) (dom
 	if g.goalOwner != "" && owner != "" && g.goalOwner != owner {
 		return domain.Goal{}, goal.ErrNotFound
 	}
-	return g.Goal, nil
+	out := []domain.Goal{g.Goal}
+	b.Store.applyFiling(out)
+	return out[0], nil
 }
 
 func (b *GoalBook) Open(ctx context.Context, owner, title, brief, request string) (domain.Goal, error) {
@@ -302,6 +306,10 @@ func (b *GoalBook) touchSession(ctx context.Context, owner string, agent domain.
 			continue
 		}
 		if err := b.save(ctx, owner, next); err != nil {
+			return err
+		}
+		// Where the session works is a signal for the goal's project.
+		if err := b.Store.SeeGoalFolder(next.ID, sess.Cwd); err != nil {
 			return err
 		}
 	}
@@ -536,23 +544,18 @@ func (s *Store) writeGoalFile(id domain.GoalID, file goalTasksFile) error {
 	if file.Owner == "" {
 		file.Owner = previous.Owner
 	}
-	doc, _, err := readDocument(root, target)
-	if err != nil {
+	// A goal save rebuilds tasks.json from the domain goal, which has no
+	// delete mark. Keep a soft delete until the user restores it.
+	if file.DeletedAt.IsZero() {
+		file.DeletedAt = previous.DeletedAt
+	}
+	// Nor does it know a goal the user archived while it still had tasks
+	// (goal.UserArchived sees only empty ones); only the user unarchives.
+	if !file.Archived {
+		file.Archived = previous.Archived
+	}
+	if err := s.writeGoalStatus(root, target, file); err != nil {
 		return err
-	}
-	muted := file.Muted || strings.EqualFold(strings.TrimSpace(doc.Attrs["muted"]), "true")
-	status := string(domain.GoalStatusOf(file.Tasks))
-	if file.Archived {
-		status = string(domain.GoalArchived)
-	}
-	if !muted && doc.Attrs["status"] != status {
-		if doc.Attrs == nil {
-			doc.Attrs = map[string]string{}
-		}
-		doc.Attrs["status"] = status
-		if _, err := s.saveDocument(root, target, doc); err != nil {
-			return err
-		}
 	}
 	if err := writeState(root, "tasks.json", file); err != nil {
 		return err
@@ -563,6 +566,29 @@ func (s *Store) writeGoalFile(id domain.GoalID, file goalTasksFile) error {
 	}
 	s.publish(Update{Target: target, Type: "state"})
 	return nil
+}
+
+// writeGoalStatus keeps the goal document's status attribute in step with
+// its tasks, or archived when the goal is; a muted goal keeps its own.
+func (s *Store) writeGoalStatus(root *os.Root, target Target, file goalTasksFile) error {
+	doc, _, err := readDocument(root, target)
+	if err != nil {
+		return err
+	}
+	muted := file.Muted || strings.EqualFold(strings.TrimSpace(doc.Attrs["muted"]), "true")
+	status := string(domain.GoalStatusOf(file.Tasks))
+	if file.Archived {
+		status = string(domain.GoalArchived)
+	}
+	if muted || doc.Attrs["status"] == status {
+		return nil
+	}
+	if doc.Attrs == nil {
+		doc.Attrs = map[string]string{}
+	}
+	doc.Attrs["status"] = status
+	_, err = s.saveDocument(root, target, doc)
+	return err
 }
 
 func taskSessionIDs(tasks []domain.GoalTask) []domain.SessionID {

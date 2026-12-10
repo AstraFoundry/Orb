@@ -37,7 +37,7 @@ func TestReplyRoutingIgnoresMentions(t *testing.T) {
 	recorded := &recordedSubmit{}
 	server := &surface.Server{
 		Store: store, Token: "host-token",
-		OnReply: surfaceReplyHandler(recorded, store),
+		OnReply: surfaceReplyHandler(recorded, store, nil),
 	}
 
 	comment, _ := json.Marshal(map[string]string{"text": "Please verify @claude before merge."})

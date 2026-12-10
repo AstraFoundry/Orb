@@ -142,6 +142,24 @@ func (s *liveSurfaces) ListGoals() ([]runtime.SurfaceSummary, error) {
 	return out, s.do(http.MethodGet, "/surface/goals", nil, &out)
 }
 
+// ListProjects returns the projects, each goal's filing and the tags in use.
+func (s *liveSurfaces) ListProjects() (runtime.Projects, error) {
+	var out runtime.Projects
+	return out, s.do(http.MethodGet, "/surface/projects", nil, &out)
+}
+
+var _ runtime.ProjectSource = (*liveSurfaces)(nil)
+
+// ListArchived returns only the posts or goals the user archived.
+func (s *liveSurfaces) ListArchived(kind surface.Kind) ([]runtime.SurfaceSummary, error) {
+	c, err := collection(kind)
+	if err != nil {
+		return nil, err
+	}
+	var out []runtime.SurfaceSummary
+	return out, s.do(http.MethodGet, "/surface/"+c+"?archived=1", nil, &out)
+}
+
 func (s *liveSurfaces) GetDetail(kind surface.Kind, id string) (runtime.SurfaceDetail, error) {
 	var d runtime.SurfaceDetail
 	p, err := surfacePath(kind, id)
@@ -210,6 +228,36 @@ func (s *liveSurfaces) SetDelivery(id string, pinned, muted bool) error {
 	s.delivery[id] = runtime.PostDeliveryState{Pinned: pinned, Muted: muted}
 	s.mu.Unlock()
 	return nil
+}
+
+// SetDeleted soft-deletes a post or goal on orbd, or restores it. The
+// document stays on disk; list routes omit a deleted item.
+func (s *liveSurfaces) SetDeleted(kind surface.Kind, id string, deleted bool) error {
+	if deleted {
+		p, err := surfacePath(kind, id)
+		if err != nil {
+			return err
+		}
+		return s.do(http.MethodDelete, p, nil, nil)
+	}
+	p, err := surfacePath(kind, id, "restore")
+	if err != nil {
+		return err
+	}
+	return s.do(http.MethodPost, p, struct{}{}, nil)
+}
+
+// SetArchived archives a post or goal on orbd, or unarchives it.
+func (s *liveSurfaces) SetArchived(kind surface.Kind, id string, archived bool) error {
+	action := "unarchive"
+	if archived {
+		action = "archive"
+	}
+	p, err := surfacePath(kind, id, action)
+	if err != nil {
+		return err
+	}
+	return s.do(http.MethodPost, p, struct{}{}, nil)
 }
 
 // Watch follows /surface/ws, reconnecting as the daemon comes and goes. Each

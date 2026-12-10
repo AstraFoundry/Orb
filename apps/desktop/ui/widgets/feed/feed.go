@@ -24,7 +24,7 @@ type Props struct {
 // Render draws the feed column.
 func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props) ui.Element {
 	cat := store.Copy()
-	cards := store.FeedCards()
+	cards := store.PushedCards()
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
 	return ui.Column(c).Width(theme.FeedWidth).FillHeight().Children(func() {

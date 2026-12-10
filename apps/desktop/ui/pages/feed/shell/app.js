@@ -12,8 +12,22 @@ const S = {
   lang: "en",
   ctx: { branches: {} },
   mode: "posts",
-  filter: "all",
-  feed: { posts: [], goals: [] },
+  // view is each section's view (ADR 023): the Feed's inbox, activity or
+  // archived; the Goals' all or archived. query is each section's search;
+  // matches the keys it found, null while no search runs.
+  view: { posts: "inbox", goals: "all" },
+  query: { posts: "", goals: "" },
+  matches: null,
+  feed: { posts: [], goals: [], archived: [], decisions: [], projects: [], tags: [] },
+  // seen is when the user last opened each post (its updatedAt then), so a
+  // live card shows what changed since; prevSeen keeps the time before the
+  // current visit for the stage's "since you last looked" line.
+  seen: load("orb.feed.seen", {}),
+  prevSeen: {},
+  // views are the searches the user saved, per section.
+  views: load("orb.feed.views", []),
+  // collapsed are the project groups the user folded in the Goals list.
+  collapsed: load("orb.goals.collapsed", {}),
   sel: null,
   // last is what each section had selected, to come back to.
   last: { posts: null, goals: null },
@@ -32,13 +46,29 @@ const S = {
   session: null,
 };
 
-const FILTERS = ["all", "blocking", "deliverables", "watch", "ideas"];
+// VIEWS are each section's views, in menu order (ADR 023).
+const VIEWS = { posts: ["inbox", "activity", "archived"], goals: ["all", "archived"] };
+const VIEW_ICON = { inbox: "inbox", activity: "activity", archived: "archive", all: "target" };
 const $ = (id) => document.getElementById(id);
+
+// load and store keep small per-viewer conveniences (what was seen, saved
+// views) in the web view's storage; they fall back quietly without it.
+function load(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is a convenience */ }
+}
 
 function T(key, n) {
   const dict = I18N[S.lang] || I18N.en;
   const s = dict[key] ?? I18N.en[key] ?? key;
-  return n === undefined ? s : s.replace("%d", String(n));
+  return n === undefined ? s : s.replace("%d", String(n)).replace("%s", String(n));
 }
 
 // keys is a shortcut hint, one Sunbeam keycap per key, shown only while ⌘ is
@@ -109,12 +139,15 @@ function bindTips() {
 }
 
 let toastTimer = 0;
-function toast(text, kind) {
+// toast shows text. undo is {label, run}; the toast stays long enough to use it.
+function toast(text, kind, undo) {
   const el = $("toast");
-  el.replaceChildren(h("i", { class: "dot " + (kind === "error" ? "warning" : "success") }), text);
+  const kids = [h("i", { class: "dot " + (kind === "error" ? "warning" : "success") }), h("span", { text: String(text) })];
+  if (undo) kids.push(h("button", { type: "button", class: "undo", onclick: (e) => { e.stopPropagation(); el.classList.remove("on"); undo.run(); } }, undo.label));
+  el.replaceChildren(...kids);
   el.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("on"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("on"), undo ? 6000 : 2600);
 }
 
 function failed(err) {
@@ -159,6 +192,10 @@ async function loadFeed() {
   renderMaster();
   if (S.agent) renderAgent();
   const list = visible();
+  if (S.sel && removed.has(S.sel.kind + ":" + S.sel.id) && !list.some((r) => same(r, S.sel))) {
+    S.sel = null;
+    S.detail = null;
+  }
   if (!S.sel || !find(S.sel)) {
     if (S.sel && S.detail && same(S.sel, S.detail)) return loadDetail();
     if (list[0]) select(list[0], false);
@@ -169,8 +206,14 @@ async function loadFeed() {
 }
 
 function find(t) {
-  return [...S.feed.posts, ...S.feed.goals].find((r) => same(r, t));
+  if (t?.kind === "decision") return decisionRows().find((r) => same(r, t));
+  return [...S.feed.posts, ...S.feed.goals, ...(S.feed.archived || [])].find((r) => same(r, t));
 }
+
+// decisionRows are the queue's questions as list rows.
+const decisionRows = () => (S.feed.decisions || []).map((d) => ({ ...d, kind: "decision", id: d.key.replace(/^decision:/, ""), target: { kind: d.kind, id: d.id } }));
+
+const projectOf = (id) => (S.feed.projects || []).find((p) => p.id === id);
 
 let detailSeq = 0;
 async function loadDetail(treeMoved) {
@@ -178,6 +221,12 @@ async function loadDetail(treeMoved) {
   if (!t) return;
   const row = find(t);
   const seq = ++detailSeq;
+  if (t.kind === "decision") {
+    S.detailJSON = "";
+    S.detail = row ? { kind: "decision", id: row.id, decision: row } : null;
+    renderStage();
+    return;
+  }
   if (row?.derived) {
     S.detailJSON = "";
     S.detail = { kind: "goal", id: row.id, headline: row.headline, status: row.status, document: { blocks: [] }, derived: true };
@@ -207,18 +256,113 @@ function refreshSoon() {
   refreshTimer = setTimeout(() => loadFeed().catch(() => {}), 120);
 }
 
-function visible() {
-  if (S.mode === "goals") return S.feed.goals;
-  const keep = S.feed.posts.filter((p) => {
-    switch (S.filter) {
-      case "blocking": return p.rank === "blocking";
-      case "deliverables": return p.postKind === "deliverable";
-      case "watch": return p.postKind === "watch" || p.postKind === "brief";
-      case "ideas": return p.postKind === "idea";
-    }
-    return true;
+// hideRemoved leaves out the rows that just left list, "active" or
+// "archived"; a deleted row left both.
+function hideRemoved(rows, list = "active") {
+  return (rows || []).filter((r) => {
+    const gone = removed.get(r.kind + ":" + r.id);
+    return gone !== list && gone !== "all";
   });
-  return [...keep.filter((p) => !p.muted), ...keep.filter((p) => p.muted)];
+}
+
+// inArchived reports whether the section shows its Archived filter.
+const inArchived = () => !S.query[S.mode] && S.view[S.mode] === "archived";
+
+// groups are the section's list as the user reads it, top to bottom: each
+// {key, label, icon, note, rows}. visible() is their rows in that order, so
+// j/k walk the list as drawn.
+function groups() {
+  const archived = (kind) => hideRemoved((S.feed.archived || []).filter((r) => r.kind === kind), "archived");
+  const posts = S.mode === "posts";
+  const out = [];
+  const push = (key, label, rows, extra) => { if (rows.length) out.push({ key, label, rows, ...extra }); };
+  if (S.query[S.mode]) {
+    // A search looks through the whole section, every view at once.
+    const hit = (r) => !S.matches || S.matches.has(targetKey(r));
+    const pool = posts
+      ? [...decisionRows(), ...hideRemoved(S.feed.posts), ...archived("post")]
+      : [...hideRemoved(S.feed.goals), ...archived("goal")];
+    push("results", T("results"), pool.filter(hit), { note: String(pool.filter(hit).length) });
+    return out;
+  }
+  if (!posts) {
+    if (S.view.goals === "archived") return [{ key: "archived", rows: archived("goal") }];
+    return projectGroups(hideRemoved(S.feed.goals));
+  }
+  if (S.view.posts === "archived") return [{ key: "archived", rows: archived("post") }];
+  const live = hideRemoved(S.feed.posts);
+  if (S.view.posts === "activity") {
+    return [{ key: "activity", rows: live.filter((p) => p.layer === "activity") }];
+  }
+  const questions = decisionRows().filter((r) => !removed.has(targetKey(r)));
+  // A post blocking on its goal's question is that question: the queue
+  // lists the question, and the post reads as a brief.
+  const asking = new Set(questions.map((q) => q.goalId || (q.target.kind === "goal" ? q.target.id : "")).filter(Boolean));
+  const blocking = (p) => p.layer === "now" && !asking.has(p.goalId);
+  const now = [...questions, ...live.filter(blocking)];
+  push("now", T("needsYou"), now, { note: String(now.length), tone: "warning" });
+  const briefs = live.filter((p) => !blocking(p) && p.layer !== "activity");
+  const unread = briefs.filter(isUnread).length;
+  push("brief", T("briefs"), [...briefs.filter((p) => p.pinned), ...briefs.filter((p) => !p.pinned)],
+    { note: unread ? T("unreadN", unread) : "" });
+  return out;
+}
+
+// projectGroups files goals under their projects: projects with a goal
+// that needs the user first, then the most recently active; goals in no
+// project come last.
+function projectGroups(goals) {
+  const by = new Map();
+  for (const g of goals) {
+    const key = g.projectId || "";
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(g);
+  }
+  const waiting = (rows) => rows.filter((g) => g.status === "needs-you").length;
+  const latest = (rows) => Math.max(...rows.map((g) => Date.parse(g.updatedAt || 0)));
+  const keys = [...by.keys()].sort((a, b) => {
+    if (!a !== !b) return a ? -1 : 1;
+    const wa = waiting(by.get(a)), wb = waiting(by.get(b));
+    if (!wa !== !wb) return wa ? -1 : 1;
+    return latest(by.get(b)) - latest(by.get(a));
+  });
+  return keys.map((key) => {
+    const rows = by.get(key);
+    const p = projectOf(key);
+    const parts = [];
+    const w = waiting(rows), running = rows.filter((g) => g.status === "active").length;
+    if (w) parts.push(T("needYouN", w));
+    if (running) parts.push(T("inProgressN", running));
+    const folded = !!S.collapsed[key || "-"];
+    return { key: "project:" + key, fold: key || "-", folded, label: p?.name || T("noProject"), project: p || null, note: parts.join(" · "), rows, tone: w ? "warning" : "" };
+  });
+}
+
+// visible is the rows the user can reach: a folded project's goals are
+// out of the way until it opens.
+function visible() {
+  return groups().flatMap((g) => (g.folded ? [] : g.rows));
+}
+
+function toggleGroup(fold) {
+  if (S.collapsed[fold]) delete S.collapsed[fold];
+  else S.collapsed[fold] = true;
+  store("orb.goals.collapsed", S.collapsed);
+  renderMaster();
+}
+
+const isUnread = (r) => r.kind === "post" && !!r.updatedAt && (!S.seen[targetKey(r)] || Date.parse(r.updatedAt) > Date.parse(S.seen[targetKey(r)]));
+
+// markSeen remembers the user opened a post as it is now.
+function markSeen(r) {
+  if (!r || r.kind !== "post" || !r.updatedAt) return;
+  const key = targetKey(r);
+  if (S.seen[key] === r.updatedAt) return;
+  S.prevSeen[key] = S.seen[key] || "";
+  S.seen[key] = r.updatedAt;
+  const keys = Object.keys(S.seen);
+  if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete S.seen[k];
+  store("orb.feed.seen", S.seen);
 }
 
 // ---- Drafts ----
@@ -268,7 +412,11 @@ function select(row, scroll = true) {
   S.sel = t;
   S.last[S.mode] = t;
   report();
-  for (const el of $("list").children) el.setAttribute("aria-selected", el.dataset.key === t.kind + ":" + t.id);
+  markSeen(row);
+  for (const el of $("list").querySelectorAll(".row")) {
+    el.setAttribute("aria-selected", el.dataset.key === t.kind + ":" + t.id);
+    if (el.dataset.key === t.kind + ":" + t.id) el.classList.remove("unread");
+  }
   if (scroll) $("list").querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   loadDetail();
 }
@@ -283,7 +431,9 @@ function focusTarget(t) {
   S.mode = mode;
   if (t.id) {
     if (S.agent && S.agent.goalId !== t.id) { S.agent = null; S.session = null; }
-    S.filter = "all";
+    S.view = { posts: "inbox", goals: "all" };
+    S.query = { posts: "", goals: "" };
+    S.matches = null;
     S.sel = { kind: t.kind, id: t.id };
   } else if (switched) {
     S.sel = S.last[mode];
@@ -303,23 +453,200 @@ function focusTarget(t) {
 // report tells Orb what the shell shows, so it sees the page as the user
 // does: the post or goal selected and the Feed's filter.
 function report() {
-  call("ReportView", S.sel?.kind || "", S.sel?.id || "", S.filter).catch(() => {});
+  const kind = S.sel?.kind === "decision" ? "" : S.sel?.kind || "";
+  call("ReportView", kind, kind ? S.sel.id : "", S.view[S.mode], S.query[S.mode]).catch(() => {});
 }
 
 function renderMaster() {
+  // A row on its way out keeps its element until the motion ends; takeAway
+  // renders the list then.
+  if (leaving) return;
   const posts = S.mode === "posts";
   $("master").setAttribute("aria-label", T(posts ? "feed" : "goals"));
-  $("filters").hidden = !posts;
-  $("filters").replaceChildren(...(posts ? FILTERS.map((f) =>
-    h("button", { class: "chip", "aria-pressed": S.filter === f, onclick: () => { S.filter = f; report(); renderMaster(); const first = visible()[0]; if (first && !visible().some((r) => same(r, S.sel))) select(first); } }, T(f))) : []));
-  const list = visible();
-  const rows = list.map((r) => (r.kind === "goal" ? goalRow(r) : postRow(r)));
-  $("list").replaceChildren(...(rows.length ? rows : [h("div", { class: "empty", text: T(posts ? "noneHere" : "noGoals") })]));
+  renderHead();
+  const list = groups();
+  const kids = [];
+  const headed = list.length > 1 || list.some((g) => g.project !== undefined || g.key === "now" || g.key === "results");
+  for (const g of list) {
+    if (headed) kids.push(groupHead(g));
+    if (g.folded) continue;
+    for (const r of g.rows) kids.push(r.kind === "goal" ? goalRow(r) : r.kind === "decision" ? decisionRow(r) : postRow(r));
+  }
+  const moved = measure();
+  $("list").replaceChildren(...(kids.length ? kids : [h("div", { class: "empty", text: emptyText() })]));
+  settle(moved);
+}
+
+// measure and settle animate rows that changed place (a pin, a new rank,
+// a project folding): each row starts where it was and springs to where it
+// is now, so the eye follows it instead of losing it (FLIP).
+function measure() {
+  const at = new Map();
+  for (const el of $("list").querySelectorAll(".row[data-key], .group-h[data-key]")) at.set(el.dataset.key, el.getBoundingClientRect().top);
+  return at;
+}
+
+function settle(was) {
+  if (!was.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const el of $("list").querySelectorAll(".row[data-key], .group-h[data-key]")) {
+    const before = was.get(el.dataset.key);
+    if (before === undefined) continue;
+    const dy = before - el.getBoundingClientRect().top;
+    if (Math.abs(dy) < 1) continue;
+    el.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+      { duration: 460, easing: "cubic-bezier(0.34, 1.32, 0.64, 1)" });
+  }
+}
+
+function emptyText() {
+  if (S.query[S.mode]) return T("noMatches");
+  if (S.mode === "goals") return T(inArchived() ? "noneHere" : "noGoals");
+  return T(S.view.posts === "inbox" ? "allClear" : "noneHere");
+}
+
+// groupHead names a group: a project with its mark and how its goals
+// stand, or a layer of the Feed with its count.
+function groupHead(g) {
+  const mark = g.project !== undefined ? projectMark(g.project) : null;
+  const kids = [mark, g.tone && !mark ? h("i", { class: "dot " + g.tone }) : null,
+    h("span", { class: "label", text: g.label || "" }),
+    g.note ? h("span", { class: "note", text: g.note }) : null];
+  if (g.fold === undefined) return h("div", { class: "group-h" + (g.tone ? " " + g.tone : ""), role: "presentation", "data-key": "head:" + g.key }, kids);
+  // A project's head folds its goals away; folded, it still says how they stand.
+  return h("button", {
+    class: "group-h fold" + (g.tone ? " " + g.tone : "") + (g.folded ? " folded" : ""), "data-key": "head:" + g.key,
+    "aria-expanded": String(!g.folded), tip: T(g.folded ? "expandProject" : "collapseProject"),
+    onclick: () => toggleGroup(g.fold),
+  }, h("span", { class: "chev" }, icon("chevron-right")), kids);
+}
+
+// projectMark is a project's icon, the image Orb found for it; without one,
+// a quiet folder.
+function projectMark(p, size) {
+  const cls = "pmark" + (size === "s" ? " s" : "");
+  if (p?.icon) return h("img", { class: cls, src: p.icon, alt: "", draggable: "false" });
+  // No image marks it: the glyph and color the superagent chose (ADR 024).
+  if (p?.glyph && ICONS[p.glyph] && /^#[0-9a-f]{6}$/i.test(p.color || "")) {
+    return h("span", { class: cls + " glyph" + (lightColor(p.color) ? " light" : ""), style: { background: p.color } }, icon(p.glyph));
+  }
+  return h("span", { class: cls + " none" }, icon("folder"));
+}
+
+// lightColor reports whether ink, not white, reads on a project's color.
+function lightColor(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 165;
+}
+
+// renderHead draws the section's search field and its view menu.
+function renderHead() {
+  const head = $("filters");
+  const mode = S.mode;
+  let input = head.querySelector("input.search-field");
+  if (!input) {
+    input = h("input", {
+      class: "search-field", type: "search", spellcheck: "false", autocomplete: "off",
+      oninput: (e) => setQuery(e.target.value),
+      onkeydown: (e) => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (input.value) setQuery(""); input.blur(); }
+        if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); input.blur(); const first = visible()[0]; if (first) select(first); }
+      },
+    });
+    head.replaceChildren(
+      h("label", { class: "search" }, icon("search"), input, keys("⌘", "K")),
+      h("div", { class: "view-row" }));
+  }
+  input.placeholder = T("searchHint");
+  input.setAttribute("aria-label", T("search"));
+  if (document.activeElement !== input && input.value !== S.query[mode]) input.value = S.query[mode];
+  const saved = savedView();
+  const label = saved ? saved.name : T("view." + S.view[mode]);
+  const viewBtn = h("button", { class: "view-btn", "aria-haspopup": "menu", onclick: (e) => openViews(e.currentTarget) },
+    icon(saved ? "bookmark" : VIEW_ICON[S.view[mode]] || "list-checks"), h("span", { text: S.query[mode] && !saved ? T("results") : label }), icon("chevron-down"));
+  const tools = [];
+  if (S.query[mode] && !saved) {
+    tools.push(h("button", { class: "ghost", tip: T("saveView"), "aria-label": T("saveView"), onclick: saveView }, icon("bookmark")));
+  }
+  head.querySelector(".view-row").replaceChildren(viewBtn, h("span", { class: "spacer" }), ...tools);
+}
+
+// savedView is the saved view whose search is the one shown, if any.
+const savedView = () => S.query[S.mode] && S.views.find((v) => v.section === S.mode && v.query === S.query[S.mode]);
+
+// openViews opens the view menu: the section's views, then the user's
+// saved searches, and removing the one shown.
+function openViews(owner) {
+  const r = owner.getBoundingClientRect();
+  const mode = S.mode;
+  const current = !S.query[mode] ? S.view[mode] : "";
+  const built = VIEWS[mode].map((v) => ({ icon: v === current ? "check" : VIEW_ICON[v], label: T("view." + v), run: () => pickView(v) }));
+  const mine = S.views.filter((v) => v.section === mode).map((v) => ({
+    icon: S.query[mode] === v.query ? "check" : "bookmark", label: v.name, run: () => setQuery(v.query, true),
+  }));
+  const saved = savedView();
+  const remove = saved ? [{ icon: "x", label: T("removeView"), run: () => removeView(saved) }] : [];
+  Menu.open(r.left, r.bottom + 4, [built, mine, remove].filter((g) => g.length), owner);
+}
+
+function pickView(v) {
+  S.view[S.mode] = v;
+  setQuery("", true);
+}
+
+function saveView() {
+  const q = S.query[S.mode].trim();
+  if (!q || savedView()) return;
+  S.views.push({ section: S.mode, name: q, query: q });
+  store("orb.feed.views", S.views);
+  renderHead();
+  toast(T("viewSaved"));
+}
+
+function removeView(v) {
+  S.views = S.views.filter((x) => x !== v);
+  store("orb.feed.views", S.views);
+  renderHead();
+}
+
+// setQuery searches the section; Go matches words and facets (ADR 023).
+let searchSeq = 0;
+let searchTimer = 0;
+function setQuery(q, now) {
+  S.query[S.mode] = q;
+  clearTimeout(searchTimer);
+  const run = async () => {
+    const seq = ++searchSeq;
+    const text = S.query[S.mode].trim();
+    if (!text) S.matches = null;
+    else {
+      const keys = await call("Search", text).catch(() => null);
+      if (seq !== searchSeq) return;
+      S.matches = keys ? new Set(keys) : null;
+    }
+    report();
+    renderMaster();
+    const list = visible();
+    if (list.some((r) => same(r, S.sel))) return;
+    if (list[0]) select(list[0], false);
+    else { S.sel = null; S.detail = null; S.detailJSON = ""; renderStage(); }
+  };
+  if (now) {
+    const input = $("filters").querySelector("input.search-field");
+    if (input) input.value = q;
+    run();
+  } else searchTimer = setTimeout(run, 140);
+}
+
+function focusSearch() {
+  const input = $("filters").querySelector("input.search-field");
+  if (!input) return;
+  input.focus();
+  input.select();
 }
 
 function rowShell(r, kids) {
   return h("div", {
-    class: "row" + (r.muted ? " muted" : ""), role: "option", tabindex: "-1",
+    class: "row" + (r.muted ? " muted" : "") + (r.kind === "decision" ? " decision-row" : "") + (isUnread(r) && !same(r, S.sel) ? " unread" : ""), role: "option", tabindex: "-1",
     "data-key": r.kind + ":" + r.id, "data-rank": r.rank || null, "data-status": r.kind === "goal" ? r.status : null,
     "aria-selected": same(r, S.sel), onclick: () => select(r, false),
   }, kids);
@@ -328,7 +655,7 @@ function rowShell(r, kids) {
 const KIND_ICON = { deliverable: "package", brief: "file-text", watch: "eye", idea: "lightbulb" };
 
 function postRow(r) {
-  const tools = h("span", { class: "tools" },
+  const tools = r.archived ? null : h("span", { class: "tools" },
     h("button", { class: "ghost", tip: T(r.pinned ? "unpin" : "pin"), "aria-label": T(r.pinned ? "unpin" : "pin"), onclick: (e) => { e.stopPropagation(); setDelivery(r.id, !r.pinned, r.muted); } }, icon(r.pinned ? "pin-off" : "pin")),
     h("button", { class: "ghost", tip: T(r.muted ? "unmute" : "mute"), "aria-label": T(r.muted ? "unmute" : "mute"), onclick: (e) => { e.stopPropagation(); setDelivery(r.id, r.pinned, !r.muted); } }, icon(r.muted ? "bell" : "bell-off")));
   return rowShell(r, [
@@ -339,7 +666,7 @@ function postRow(r) {
     r.why ? h("div", { class: "why", text: r.why }) : null,
     h("div", { class: "foot" },
       hasDrafts(r) ? h("span", { class: "draft", text: T("draft") }) : null,
-      r.goalTitle ? h("span", { class: "goal" }, icon("target"), h("span", { text: r.goalTitle })) : null,
+      r.goalTitle ? h("span", { class: "goal" }, r.projectId ? projectMark(projectOf(r.projectId), "s") : icon("target"), h("span", { text: r.goalTitle })) : null,
       r.comments ? h("span", { class: "count", tip: T("commentsN", r.comments) }, icon("message-circle"), String(r.comments)) : null,
       tools),
   ]);
@@ -354,9 +681,28 @@ function goalRow(r) {
     h("div", { class: "foot" },
       hasDrafts(r) ? h("span", { class: "draft", text: T("draft") }) : null,
       r.progress ? h("span", { class: "count", text: r.progress }) : null,
+      (r.tags || []).slice(0, 2).map((tag) => h("button", { class: "tag", tip: T("searchTag"), onclick: (e) => { e.stopPropagation(); setQuery("tag:" + tag, true); } }, icon("tag"), h("span", { text: tag }))),
       r.branch ? h("span", { class: "branch", tip: r.worktree || null }, icon("git-branch"), h("span", { text: r.branch })) : null),
   ]);
 }
+
+// decisionRow is one question in the queue: what is asked, where, and how
+// long it has waited.
+function decisionRow(r) {
+  const p = projectOf(r.projectId);
+  return rowShell(r, [
+    h("div", { class: "top" }, h("i", { class: "dot warning" }), T("askWaiting"),
+      h("span", { class: "time", tip: stamp(r.at), text: since(r.at) })),
+    h("h3", { text: firstLine(r.question) }),
+    h("div", { class: "foot" },
+      h("span", { class: "goal" }, p ? projectMark(p, "s") : icon(r.target.kind === "goal" ? "target" : "file-text"), h("span", { text: r.title }))),
+  ]);
+}
+
+// quoteTerm quotes a facet value with spaces, so "project:Tokyo trip" stays one term.
+const quoteTerm = (v) => (/\s/.test(v) ? '"' + v + '"' : v);
+
+const firstLine = (text) => String(text || "").split("\n").find((l) => l.trim()) || "";
 
 const statusTone = (s) => ({ "needs-you": "warning", "waiting-external": "info", completed: "success", archived: "faint" })[s] || "";
 
@@ -379,7 +725,7 @@ function menuTarget(el) {
   const rowEl = el.closest?.("#list .row[data-key]");
   if (rowEl) {
     const row = visible().find((r) => targetKey(r) === rowEl.dataset.key);
-    return row ? { owner: rowEl, row, d: null } : null;
+    return row && row.kind !== "decision" ? { owner: rowEl, row, d: null } : null;
   }
   const doc = el.closest?.("article.doc[data-key]");
   if (doc && S.detail && targetKey(S.detail) === doc.dataset.key) return { owner: doc, row: find(S.detail) || {}, d: S.detail };
@@ -387,9 +733,10 @@ function menuTarget(el) {
 }
 
 function onContextMenu(e) {
+  e.preventDefault();
+  if (Dialog.el) return;
   const t = menuTarget(e.target);
   if (!t) return;
-  e.preventDefault();
   Tip.hide();
   const { row, d } = t;
   const base = d || row;
@@ -398,12 +745,115 @@ function onContextMenu(e) {
     kind: base.kind, id: base.id, headline: d?.headline || row.headline,
     pinned: !!delivery.pinned, muted: !!delivery.muted, goalId: base.goalId || row.goalId,
     branch: row.branch, worktree: row.worktree, selected: same(S.sel, base),
+    derived: !!(base.derived || row.derived), archived: !!row.archived,
   };
   Menu.open(e.clientX, e.clientY, menuItems(it, {
     open: () => select(row),
     openGoal: (id) => call("SelectGoal", id).catch(failed),
-    setDelivery, copy: copyText,
+    setDelivery, copy: copyText, archive: archiveItem, unarchive: unarchiveItem, remove: removeItem,
   }, T), t.owner);
+}
+
+// removed hides a post or goal the user just moved out of a list, by key:
+// the list it left ("active" or "archived", "all" for a delete), until they
+// undo, so a refresh does not show it there while the list is catching up.
+const removed = new Map();
+
+function removeItem(kind, id) {
+  Dialog.ask(
+    T(kind === "goal" ? "menu.deleteGoalConfirm" : "menu.deletePostConfirm"),
+    T("menu.delete"), T("menu.cancel"),
+  ).then((ok) => { if (ok) takeAway(kind, id, { method: "SetDeleted", on: true, done: "menu.deleted", strike: true }); });
+}
+
+// archiveItem needs no confirmation: the toast offers Undo.
+function archiveItem(kind, id) {
+  takeAway(kind, id, { method: "SetArchived", on: true, done: "menu.archived", strike: true });
+}
+
+// unarchiveItem moves an item from Archived back to its section.
+function unarchiveItem(kind, id) {
+  takeAway(kind, id, { method: "SetArchived", on: false, done: "menu.unarchived", strike: false });
+}
+
+// takeAway moves the row out of the list (struck through first for an
+// archive or delete) while Orb records the change, method called with on,
+// then offers Undo, which calls it with !on. A failure puts the row back.
+async function takeAway(kind, id, { method, on, done, strike }) {
+  const key = kind + ":" + id;
+  const wasOpen = same(S.sel, { kind, id });
+  const from = method === "SetDeleted" ? "all" : inArchived() ? "archived" : "active";
+  const saved = call(method, kind, id, on).then(() => null, (err) => err || new Error("failed"));
+  await leave(key, strike);
+  removed.set(key, from);
+  if (wasOpen) {
+    S.sel = null;
+    S.detail = null;
+    S.detailJSON = "";
+  }
+  renderMaster();
+  if (wasOpen) {
+    const next = visible()[0];
+    if (next) select(next, false);
+    else renderStage();
+  }
+  const err = await saved;
+  if (err) {
+    removed.delete(key);
+    failed(err);
+    renderMaster();
+    refreshSoon();
+    return;
+  }
+  toast(T(done), "", { label: T("menu.undo"), run: () => bringBack(kind, id, method, !on) });
+  refreshSoon();
+}
+
+function bringBack(kind, id, method, value) {
+  const key = kind + ":" + id;
+  const gone = removed.get(key);
+  removed.delete(key);
+  renderMaster();
+  call(method, kind, id, value).then(() => {
+    refreshSoon();
+  }, (err) => {
+    removed.set(key, gone);
+    failed(err);
+    renderMaster();
+  });
+}
+
+// leaving counts rows in motion; renderMaster waits for them.
+let leaving = 0;
+
+// leave plays a row's exit: with strike, a line first draws through its
+// headline; then the row slides out to the left and the rows below close
+// the gap. It resolves at once when the row is not shown or the user asks
+// for reduced motion.
+async function leave(key, strike) {
+  const row = [...$("list").children].find((el) => el.dataset.key === key);
+  if (!row || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  leaving++;
+  try {
+    row.classList.add("leaving");
+    const title = strike && row.querySelector("h3");
+    if (title) {
+      const line = h("span", { class: "strike", text: title.textContent });
+      title.replaceChildren(line);
+      await line.animate([{ backgroundSize: "0% 1.5px" }, { backgroundSize: "100% 1.5px" }],
+        { duration: 300, easing: "cubic-bezier(0.65, 0, 0.35, 1)", fill: "forwards" }).finished;
+    }
+    await row.animate([{ transform: "translateX(0)", opacity: 1 }, { transform: "translateX(-100%)", opacity: 0 }],
+      { duration: 240, delay: 90, easing: "cubic-bezier(0.55, 0, 1, 0.45)", fill: "forwards" }).finished;
+    const height = row.offsetHeight + "px";
+    await row.animate([{ height, paddingTop: "11px", paddingBottom: "11px", borderBottomWidth: "1px" },
+      { height: "0px", paddingTop: "0px", paddingBottom: "0px", borderBottomWidth: "0px" }],
+      { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }).finished;
+  } catch {
+    // An interrupted animation still ends the exit.
+  } finally {
+    leaving--;
+  }
 }
 
 // ---- Stage ----
@@ -413,7 +863,12 @@ function env() {
   return {
     T, refs,
     copy: copyText,
-    openURL: (href) => call("OpenURL", href).catch(failed),
+    openURL: (href) => {
+      const ref = orbRef(href);
+      if (ref) return openRef(ref.kind, ref.id);
+      call("OpenURL", href).catch(failed);
+    },
+    openRef, refTitle,
     asset: (src) => call("Asset", d.kind, d.id, src),
     answer: (askId, value) => call("PostAnswer", d.kind, d.id, askId, value).catch((err) => { failed(err); throw err; }),
   };
@@ -425,9 +880,10 @@ function renderStage(keepScroll) {
   const prev = stage.querySelector(".stage-scroll");
   const top = keepScroll && prev ? prev.scrollTop : 0;
   const d = S.detail;
+  if (d?.kind === "decision") return renderDecision(d.decision, top);
   if (!d) {
     const posts = S.mode === "posts";
-    stage.replaceChildren(h("div", { class: "pick", text: visible().length ? T(posts ? "pick" : "pickGoal") : T(posts ? "noneHere" : "noGoals") }));
+    stage.replaceChildren(h("div", { class: "pick", text: visible().length ? T(posts ? "pick" : "pickGoal") : T(posts || inArchived() ? "noneHere" : "noGoals") }));
     return;
   }
   const row = find(d) || {};
@@ -437,7 +893,6 @@ function renderStage(keepScroll) {
   doc.append(meta(d, row));
   if (!d.derived) new Doc(d, env()).blocks(d.document?.blocks, doc);
   if (d.kind === "goal") doc.append(workflow(row));
-  if (row.requests?.length) doc.append(requests(row.requests));
   const sheet = h("div", { class: "sheet" }, doc);
   if (!d.derived) sheet.append(comments(d));
   const scroll = h("div", { class: "stage-scroll scroll" }, sheet);
@@ -457,13 +912,17 @@ function header(d, row) {
   const pills = [];
   if (d.kind === "goal") {
     pills.push(h("span", { class: "pill" }, h("i", { class: "dot " + statusTone(d.status) }), h("span", { text: T("goal." + (d.status || "active")) })));
+    const p = projectOf(row.projectId);
+    if (p) pills.push(h("button", { class: "pill", tip: T("projectGoals"), onclick: () => setQuery("project:" + quoteTerm(p.name), true) }, projectMark(p, "s"), h("span", { text: p.name })));
+    for (const tag of row.tags || []) pills.push(h("button", { class: "pill tag", tip: T("searchTag"), onclick: () => setQuery("tag:" + tag, true) }, icon("tag"), h("span", { text: tag })));
   } else {
     pills.push(h("span", { class: "pill" }, icon(KIND_ICON[d.postKind] || "file-text"), h("span", { text: T("kind." + (d.postKind || "brief")) })));
     if (d.rank === "blocking") pills.push(h("span", { class: "pill" }, h("i", { class: "dot warning" }), h("span", { text: T("rank.blocking") })));
     if (d.goalId) {
       const goal = S.feed.goals.find((g) => g.id === d.goalId);
+      const p = projectOf(row.projectId);
       pills.push(h("button", { class: "pill", onclick: () => call("SelectGoal", d.goalId).catch(failed) },
-        icon("target"), h("span", { text: goal?.headline || row.goalTitle || d.goalId }), icon("arrow-up-right")));
+        p ? projectMark(p, "s") : icon("target"), h("span", { text: goal?.headline || row.goalTitle || d.goalId }), icon("arrow-up-right")));
     }
   }
   const tools = [];
@@ -483,13 +942,6 @@ function meta(d, row) {
     h("span", { class: "time", tip: stamp(d.updatedAt || row.updatedAt), text: since(d.updatedAt || row.updatedAt) }));
 }
 
-// requests are what the user asked that Orb folded into the goal.
-function requests(list) {
-  return h("div", { class: "requests" }, h("h4", { text: T("requests") }), list.map((q) =>
-    h("div", { class: "request" }, h("span", { class: "q", text: "“" + q.text + "”" }),
-      q.at ? h("span", { class: "time", tip: stamp(q.at), text: since(q.at) }) : null)));
-}
-
 // ---- Comments ----
 
 function comments(d) {
@@ -498,15 +950,55 @@ function comments(d) {
   const box = h("section", { class: "comments", "aria-label": T("comments") },
     h("h4", null, T("comments"), n ? h("span", { class: "n", text: String(n) }) : null),
     d.kind === "goal" ? postLinks(find(d)?.posts) : null);
-  if (!threads.length) box.append(h("div", { class: "empty", style: { padding: "0" }, text: T("noComments") }));
+  const followUps = d.kind === "goal" ? find(d)?.followUps || [] : [];
+  if (!threads.length && !followUps.length) box.append(h("div", { class: "empty", style: { padding: "0" }, text: T("noComments") }));
+  // Threads and follow-ups interleave by when they were written. On a post
+  // the user saw before, a line marks where what is new begins.
+  const seenAt = d.kind === "post" ? Date.parse(S.prevSeen[targetKey(d)] || "") : NaN;
+  let marked = !(seenAt > 0);
+  const mark = (at) => {
+    if (marked || !(Date.parse(at || 0) > seenAt)) return;
+    marked = true;
+    box.append(h("div", { class: "since", role: "separator" }, h("span", { text: T("sinceSeen") })));
+  };
+  let next = 0;
+  const before = (q, t) => t.comments?.[0] && Date.parse(q.at || 0) < Date.parse(t.comments[0].createdAt || 0);
   for (const t of threads) {
     if (!t.comments?.length) continue;
+    while (next < followUps.length && before(followUps[next], t)) box.append(followUp(followUps[next++]));
+    mark(t.comments[t.comments.length - 1]?.createdAt);
     const [root, ...rest] = t.comments;
     const el = h("div", { class: "thread" }, comment(root, t, true));
     if (rest.length) el.append(h("div", { class: "replies" }, rest.map((c) => comment(c, t, false))));
     box.append(el);
   }
+  while (next < followUps.length) box.append(followUp(followUps[next++]));
   return box;
+}
+
+// followUp is what the user added to the goal outside its comments, read as
+// their comment with where they said it: to Orb, or in a comment elsewhere
+// (a pill opens it). It has no thread of its own to answer.
+function followUp(q) {
+  const where = q.sourceKind
+    ? h("button", { class: "role link-pill", onclick: () => openRef(q.sourceKind, q.sourceId) }, h("span", { text: T("followUpComment") }), icon("arrow-up-right"))
+    : h("span", { class: "role", text: T("followUpTalk") });
+  return h("div", { class: "thread" }, h("div", { class: "comment" }, h("span", { class: "avatar human", text: T("you").slice(0, 1) }), h("div", null,
+    h("div", { class: "who" }, h("b", { text: T("you") }), where,
+      q.at ? h("span", { class: "time", tip: stamp(q.at), text: since(q.at) }) : null),
+    body(q.text))));
+}
+
+// openRef opens a goal or post Orb names in its own pages.
+function openRef(kind, id) {
+  call(kind === "goal" ? "SelectGoal" : "SelectPost", id).catch(failed);
+}
+
+// refTitle is how a link to a goal or post is named when its text is only
+// the address: the headline the shell already has.
+function refTitle(kind, id) {
+  const list = kind === "goal" ? S.feed.goals : S.feed.posts;
+  return list?.find((x) => x.id === id)?.headline || "";
 }
 
 // postLinks open, in the Feed, the posts Orb wrote about a goal; they head
@@ -625,6 +1117,99 @@ function flash(blockId) {
   el.animate([{ background: "var(--accent-soft)" }, { background: "transparent" }], { duration: 1400, easing: "ease-out" });
 }
 
+// ---- Decision queue ----
+
+// pendingChoice is an answer the user gave in the queue but Orb has not
+// received yet: it waits a few seconds for Undo, then goes (ADR 023).
+const pendingChoices = new Map();
+const UNDO_MS = 5000;
+
+// renderDecision is a question from the queue on the stage: where it was
+// asked, what and why, the literal command, and the choices, Orb's
+// recommendation first in yellow; ⌘↵ takes it and 1–9 the others.
+function renderDecision(dec, top) {
+  const stage = $("stage");
+  if (!dec) { stage.replaceChildren(h("div", { class: "pick", text: T("allClear") })); return; }
+  const p = projectOf(dec.projectId);
+  const where = h("button", { class: "pill", tip: T(dec.target.kind === "goal" ? "openGoal" : "openPost"), onclick: () => openRef(dec.target.kind, dec.target.id) },
+    p ? projectMark(p, "s") : icon(dec.target.kind === "goal" ? "target" : "file-text"), h("span", { text: dec.title }), icon("arrow-up-right"));
+  const options = [...(dec.options || [])].sort((a, b) => (b.value === dec.recommended) - (a.value === dec.recommended));
+  const row = h("div", { class: "options" });
+  options.forEach((o, i) => {
+    const rec = o.value === dec.recommended;
+    row.append(h("button", {
+      class: "option" + (rec ? " primary" : ""), "data-n": String(i + 1), tip: rec ? T("recommended") : null,
+      onclick: () => choose(dec, o),
+    }, o.kind === "reject" ? h("span", { class: "deny" }, icon("x")) : null, o.label, rec ? keys("⌘", "↵") : keys(String(i + 1))));
+  });
+  const card = h("div", { class: "decision big" },
+    h("div", { class: "who" }, h("i", { class: "dot warning" }), h("b", { text: dec.who }),
+      h("span", { class: "time", tip: stamp(dec.at), text: since(dec.at) })),
+    h("div", { class: "q" }, markdown(dec.question, env())),
+    dec.detail ? h("code", { class: "detail", text: dec.detail }) : null,
+    row,
+    h("div", { class: "aside" }, h("button", { class: "link", onclick: () => discuss(dec) }, T("discuss"))));
+  const doc = h("article", { class: "doc decision-doc", "data-key": targetKey(dec) },
+    h("div", { class: "head" }, where), card);
+  const scroll = h("div", { class: "stage-scroll scroll" }, h("div", { class: "sheet" }, doc));
+  stage.replaceChildren(scroll);
+  scroll.scrollTop = top || 0;
+}
+
+// discuss opens the goal or post where the question was asked, its thread
+// ready for an answer in words.
+function discuss(dec) {
+  S.replyBy[dec.target.kind + ":" + dec.target.id] = dec.threadId;
+  openRef(dec.target.kind, dec.target.id);
+}
+
+// choose answers a question from the queue. The row leaves at once and the
+// next question takes the stage; Orb gets the answer after the Undo window.
+async function choose(dec, option) {
+  const key = targetKey(dec);
+  if (pendingChoices.has(key)) return;
+  const list = visible();
+  const i = list.findIndex((r) => same(r, dec));
+  // The queue moves on to the next question, then to what follows.
+  const isQ = (r) => r.kind === "decision";
+  const next = list.slice(i + 1).find(isQ) || list.slice(0, i).find(isQ) || list[i + 1] || list[i - 1];
+  const send = () => {
+    const pending = pendingChoices.get(key);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingChoices.delete(key);
+    call("PostAnswer", dec.target.kind, dec.target.id, dec.askId, option.value).then(refreshSoon, (err) => {
+      removed.delete(key);
+      failed(err);
+      renderMaster();
+    });
+  };
+  pendingChoices.set(key, { send, timer: setTimeout(send, UNDO_MS) });
+  await leave(key, false);
+  removed.set(key, "all");
+  renderMaster();
+  if (next && !same(next, dec)) select(next, false);
+  else { S.sel = null; S.detail = null; renderStage(); }
+  toast(T("chose", option.label), "", {
+    label: T("menu.undo"), run: () => {
+      const pending = pendingChoices.get(key);
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      pendingChoices.delete(key);
+      removed.delete(key);
+      renderMaster();
+      const row = find(dec);
+      if (row) select(row);
+    },
+  });
+}
+
+// flushChoices sends every answer still waiting for its Undo window, when
+// the page goes away.
+function flushChoices() {
+  for (const pending of [...pendingChoices.values()]) pending.send();
+}
+
 // ---- Composer ----
 
 let composerEl = null;
@@ -643,9 +1228,11 @@ function renderComposer() {
     oninput: (e) => { setDraft(d, S.replyTo, e.target.value); syncSend(); markDraft(d); },
     onkeydown: (e) => onKey(e),
   });
+  // One send key, an icon in the field: it rests until there is something
+  // to send. A review is asked for in words, like any other request.
   const send = h("button", { class: "send", "aria-label": T("send"), tip: T("send"), onclick: () => submit() }, icon("arrow-up"));
-  const field = h("div", { class: "field" }, input);
-  const syncSend = () => { if (draftOf(d, S.replyTo).trim()) { if (!send.isConnected) field.append(send); } else send.remove(); };
+  const field = h("div", { class: "field" }, input, send);
+  const syncSend = () => { send.disabled = !draftOf(d, S.replyTo).trim(); };
   syncSend();
   const context = [];
   if (S.replyTo) {
@@ -656,8 +1243,7 @@ function renderComposer() {
     context.push(h("div", { class: "context" }, icon("message-circle"), h("span", { class: "q", text: "“" + S.quote.quote + "”" }),
       h("button", { class: "ghost", tip: T("close"), "aria-label": T("close"), onclick: () => { S.quote = null; renderComposer(); } }, icon("x"))));
   }
-  const review = h("button", { class: "review", tip: T("askReviewD"), onclick: () => askReview() }, icon("user-check"), T("askReview"));
-  composerEl.replaceChildren(h("div", { class: "inner" }, decisionStrip(d), context, h("div", { class: "compose" }, field, review)));
+  composerEl.replaceChildren(h("div", { class: "inner" }, decisionStrip(d), context, h("div", { class: "compose" }, field)));
 }
 
 function focusInput() {
@@ -701,20 +1287,6 @@ async function submit() {
     setDraft(d, parent, text);
     markDraft(d);
   }
-  loadDetail();
-}
-
-async function askReview() {
-  const d = S.detail;
-  if (!d) return;
-  const parent = S.replyTo;
-  const text = draftOf(d, parent).trim() || T("reviewAsk");
-  optimistic(text);
-  setDraft(d, parent, "");
-  S.replyTo = ""; S.quote = null; S.replyBy[targetKey(d)] = "";
-  renderStage(true);
-  markDraft(d);
-  try { await call("AskReview", d.kind, d.id, parent, text); } catch (err) { failed(err); }
   loadDetail();
 }
 
@@ -780,6 +1352,7 @@ function onCmdKey(e) {
   if (!e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   if (!e.shiftKey && WINDOW_KEYS.has(key)) { e.preventDefault(); call("Shortcut", key).catch(() => {}); return; }
+  if (key === "k" && !e.shiftKey) { e.preventDefault(); focusSearch(); return; }
   if (e.key === "Enter") {
     const typing = e.target.closest?.(".composer input")?.value.trim();
     const primary = document.querySelector(".decision .option.primary:not(:disabled)");
@@ -807,7 +1380,14 @@ function onListKey(e) {
   if (e.metaKey) { onCmdKey(e); return; }
   if (cmdHeld) holdCmd(false);
   if (e.target.closest("input, textarea")) return;
+  if (Menu.el) return;
   if (e.key === "Escape" && S.agent) { e.preventDefault(); closeAgent(); return; }
+  if (e.key === "/") { e.preventDefault(); focusSearch(); return; }
+  if (S.detail?.kind === "decision" && /^[1-9]$/.test(e.key)) {
+    const btn = document.querySelector(`.decision.big .option[data-n="${e.key}"]`);
+    if (btn) { e.preventDefault(); btn.click(); }
+    return;
+  }
   const list = visible();
   if (!list.length) return;
   const i = list.findIndex((r) => same(r, S.sel));
@@ -867,15 +1447,16 @@ async function boot() {
   window.mygo.on("session:update", (ids) => {
     if (S.agent && (ids || []).includes(S.agent.sessionId)) loadSession();
   });
-  // Orb sets the filter as the user's chip does.
+  // Orb shows a view, or searches, as the user's menu and field do.
   window.mygo.on("feed:filter", (f) => {
-    if (!FILTERS.includes(f)) return;
-    S.filter = f;
-    renderMaster();
-    const first = visible()[0];
-    if (first && !visible().some((r) => same(r, S.sel))) select(first);
-    else report();
+    const mode = f === "all" && S.mode === "goals" ? "goals" : "posts";
+    if (!VIEWS[mode].includes(f)) return;
+    S.view[mode] = f;
+    if (mode === S.mode) setQuery("", true);
   });
+  window.mygo.on("feed:search", (q) => setQuery(String(q || ""), true));
+  window.addEventListener("pagehide", flushChoices);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flushChoices(); });
   applyTheme(await call("GetThemeLang"));
   await loadContext();
   const focus = await call("GetFocus");

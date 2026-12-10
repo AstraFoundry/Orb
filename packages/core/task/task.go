@@ -79,8 +79,11 @@ type Artifact struct {
 
 // Task is the public record.
 type Task struct {
-	ID             ID
-	Objective      string // the self-contained instruction, not raw ASR
+	ID        ID
+	Objective string // the self-contained instruction, not raw ASR
+	// Request is the user's own words when the objective wraps them, as
+	// for a comment on a goal; goals record it instead of the objective.
+	Request        string `json:",omitempty"`
 	Origin         Origin
 	Owner          string
 	ConversationID string // originating runtime conversation for permissions and delivery
@@ -137,4 +140,6 @@ type SubmitOptions struct {
 	Cwd   string
 	// Conversation is a bounded user/assistant text snapshot at admission.
 	Conversation string
+	// Request is the user's own words when the objective wraps them.
+	Request string
 }

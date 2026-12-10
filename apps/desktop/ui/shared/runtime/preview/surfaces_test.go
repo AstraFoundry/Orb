@@ -25,7 +25,7 @@ func newStore(t *testing.T, lang application.Language) (*runtime.Store, *Orb) {
 func TestSurfacesInBothLanguages(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		store, _ := newStore(t, lang)
-		if len(store.Surface.Posts) != 6 || len(store.Surface.Goals) != 2 {
+		if len(store.Surface.Posts) != 6 || len(store.Surface.Goals) != 3 {
 			t.Fatalf("%s: %d posts, %d goals", lang, len(store.Surface.Posts), len(store.Surface.Goals))
 		}
 		for target, d := range store.Surface.Details {
@@ -39,7 +39,7 @@ func TestSurfacesInBothLanguages(t *testing.T) {
 func TestGoals(t *testing.T) {
 	store, _ := newStore(t, application.English)
 	goals := store.Goals()
-	if len(goals) != 2 || goals[0].ID != "g-upload-race" {
+	if len(goals) != 3 || goals[0].ID != "g-upload-race" {
 		t.Fatalf("goals = %+v", goals)
 	}
 	upload := goals[0]
@@ -58,6 +58,9 @@ func TestGoals(t *testing.T) {
 	}
 	if len(upload.Posts) != 2 || upload.Posts[0].ID != "p-upload-race" {
 		t.Fatalf("upload goal posts = %+v", upload.Posts)
+	}
+	if upload.Project.Name != "Orb" || len(upload.Tags) != 1 {
+		t.Fatalf("upload goal filing = %+v %v", upload.Project, upload.Tags)
 	}
 	if g, task, ok := store.GoalOfSession("s-codex"); !ok || g.ID != "g-upload-race" || task.ID != "t-fix" {
 		t.Fatalf("goal of s-codex = %v %v %v", g.ID, task.ID, ok)
@@ -82,13 +85,13 @@ func TestSayOpensTheGoalItClaims(t *testing.T) {
 		_, orb := newStore(t, c.lang)
 		s := orb.Surfaces()
 		before, _ := s.ListGoals()
-		if len(before) != 2 {
-			t.Fatalf("%s: %d goals before Say, want the 2 fixtures", c.lang, len(before))
+		if len(before) != 3 {
+			t.Fatalf("%s: %d goals before Say, want the 3 fixtures", c.lang, len(before))
 		}
 		orb.Say(c.text)
 		goals, _ := s.ListGoals()
-		if len(goals) != 3 {
-			t.Fatalf("%s: %d goals after Say, want 3", c.lang, len(goals))
+		if len(goals) != 4 {
+			t.Fatalf("%s: %d goals after Say, want 4", c.lang, len(goals))
 		}
 		if got := goals[0].Headline; got != c.headline {
 			t.Fatalf("%s: newest goal headline = %q, want %q", c.lang, got, c.headline)
@@ -156,8 +159,10 @@ func TestFeedCardsFoldItemsIntoPosts(t *testing.T) {
 	if lead.Post.ID != "p-upload-race" || lead.Rank != domain.FeedBlocking {
 		t.Fatalf("lead card = %+v", lead)
 	}
-	if store.FeedBadge() != 1 {
-		t.Fatalf("badge = %d", store.FeedBadge())
+	// Two questions wait: the upload tests (whose blocking post is that
+	// same question) and the flight choice.
+	if store.FeedBadge() != 2 || len(store.Decisions()) != 2 {
+		t.Fatalf("badge = %d, decisions = %d", store.FeedBadge(), len(store.Decisions()))
 	}
 }
 

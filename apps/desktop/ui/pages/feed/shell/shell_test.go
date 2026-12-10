@@ -301,6 +301,25 @@ assert.strictEqual(flowNode({ id: "g" }, { id: "u", title: "Shots", status: "que
 	}
 }
 
+// TestDeleteConfirmUsesTheShellDialog keeps the delete confirmation off the
+// browser's window.confirm and on the shell's alert dialog.
+func TestDeleteConfirmUsesTheShellDialog(t *testing.T) {
+	app, err := fs.ReadFile(Assets, "app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	menu, err := fs.ReadFile(Assets, "menu.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(app), "window.confirm") || strings.Contains(string(menu), "window.confirm") {
+		t.Fatal("delete confirmation still uses window.confirm")
+	}
+	if !strings.Contains(string(menu), `role: "alertdialog"`) || !strings.Contains(string(app), "Dialog.ask") {
+		t.Fatal("delete confirmation is not the shell alert dialog")
+	}
+}
+
 // TestContextMenu exercises menu.js's items and placement under node.
 func TestContextMenu(t *testing.T) {
 	node, err := exec.LookPath("node")
@@ -320,24 +339,34 @@ const act = {
   openGoal: (id) => calls.push(["openGoal", id]),
   setDelivery: (...a) => calls.push(["setDelivery", ...a]),
   copy: (s) => calls.push(["copy", s]),
+  archive: (kind, id) => calls.push(["archive", kind, id]),
+  unarchive: (kind, id) => calls.push(["unarchive", kind, id]),
+  remove: (kind, id) => calls.push(["remove", kind, id]),
 };
 const labels = (groups) => groups.map((g) => g.map((i) => i.label));
 
-// A post offers open, its goal, pin and mute, and copying its headline.
+// A post offers open, its goal, pin and mute, copying its headline, archive and delete.
 const post = menuItems({ kind: "post", id: "p1", headline: "Ship it", pinned: false, muted: true, goalId: "g1" }, act, T);
-assert.deepStrictEqual(labels(post), [["menu.open", "menu.openGoal"], ["pin", "unmute"], ["menu.copyHeadline"]]);
+assert.deepStrictEqual(labels(post), [["menu.open", "menu.openGoal"], ["pin", "unmute"], ["menu.copyHeadline"], ["menu.archive", "menu.delete"]]);
 post.flat().forEach((i) => i.run());
-assert.deepStrictEqual(calls.splice(0), [["open"], ["openGoal", "g1"], ["setDelivery", "p1", true, true], ["setDelivery", "p1", false, false], ["copy", "Ship it"]]);
+assert.deepStrictEqual(calls.splice(0), [["open"], ["openGoal", "g1"], ["setDelivery", "p1", true, true], ["setDelivery", "p1", false, false], ["copy", "Ship it"], ["archive", "post", "p1"], ["remove", "post", "p1"]]);
 
 // Selected, without a goal, pinned: no Open and no Open goal.
-assert.deepStrictEqual(labels(menuItems({ kind: "post", id: "p2", headline: "x", pinned: true, selected: true }, act, T)), [["unpin", "mute"], ["menu.copyHeadline"]]);
+assert.deepStrictEqual(labels(menuItems({ kind: "post", id: "p2", headline: "x", pinned: true, selected: true }, act, T)), [["unpin", "mute"], ["menu.copyHeadline"], ["menu.archive", "menu.delete"]]);
 
 // A goal never offers pin or mute; branch and worktree only when known.
 const goal = menuItems({ kind: "goal", id: "g1", headline: "Goal", branch: "feat/x", worktree: "/w/x", pinned: true }, act, T);
-assert.deepStrictEqual(labels(goal), [["menu.open"], ["menu.copyHeadline", "menu.copyBranch", "menu.copyWorktree"]]);
+assert.deepStrictEqual(labels(goal), [["menu.open"], ["menu.copyHeadline", "menu.copyBranch", "menu.copyWorktree"], ["menu.archive", "menu.delete"]]);
 goal.flat().slice(1).forEach((i) => i.run());
-assert.deepStrictEqual(calls.splice(0), [["copy", "Goal"], ["copy", "feat/x"], ["copy", "/w/x"]]);
-assert.deepStrictEqual(labels(menuItems({ kind: "goal", id: "g2", headline: "G", selected: true }, act, T)), [["menu.copyHeadline"]]);
+assert.deepStrictEqual(calls.splice(0), [["copy", "Goal"], ["copy", "feat/x"], ["copy", "/w/x"], ["archive", "goal", "g1"], ["remove", "goal", "g1"]]);
+assert.deepStrictEqual(labels(menuItems({ kind: "goal", id: "g2", headline: "G", selected: true }, act, T)), [["menu.copyHeadline"], ["menu.archive", "menu.delete"]]);
+assert.deepStrictEqual(labels(menuItems({ kind: "goal", id: "g3", headline: "Soon", derived: true }, act, T)), [["menu.open"], ["menu.copyHeadline"]]);
+
+// An archived item offers Unarchive in place of Archive; a post loses pin and mute.
+const shelved = menuItems({ kind: "post", id: "p4", headline: "Old", pinned: true, archived: true, selected: true }, act, T);
+assert.deepStrictEqual(labels(shelved), [["menu.copyHeadline"], ["menu.unarchive", "menu.delete"]]);
+shelved[1][0].run();
+assert.deepStrictEqual(calls.splice(0), [["unarchive", "post", "p4"]]);
 
 // The menu stays inside the window, flipping at the right and bottom edges.
 assert.deepStrictEqual(menuPlace(100, 100, 200, 150, 1000, 800), { left: 100, top: 100 });

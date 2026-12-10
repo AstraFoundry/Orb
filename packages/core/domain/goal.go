@@ -40,9 +40,15 @@ type Goal struct {
 	WorktreePath   string
 	WorktreeBranch string
 	Corrections    []string
-	Muted          bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// ProjectID, Project and Tags are how the goal is filed: the project it
+	// belongs to (by ID and name) and its topic tags, from the project
+	// registry. Empty until filed.
+	ProjectID ProjectID
+	Project   string
+	Tags      []string
+	Muted     bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // GoalRequest is one user request the superagent attributed to a goal.
@@ -51,6 +57,9 @@ type GoalRequest struct {
 	At   time.Time `json:"at"`
 	// TaskID is the runtime task that carried the request, if any.
 	TaskID string `json:"taskId,omitempty"`
+	// Conversation is where the user asked: "goal:<id>" or "post:<id>" for
+	// a comment, else the voice or chat conversation.
+	Conversation string `json:"conversation,omitempty"`
 }
 
 type GoalTaskID string

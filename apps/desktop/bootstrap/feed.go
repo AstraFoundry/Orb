@@ -23,6 +23,7 @@ var (
 	surfaceUpdate = mygo.NewEvent[struct{}]("surface:update")
 	contextSync   = mygo.NewEvent[struct{}]("context:sync")
 	feedFilter    = mygo.NewEvent[string]("feed:filter")
+	feedSearch    = mygo.NewEvent[string]("feed:search")
 	sessionUpdate = mygo.NewEvent[[]domain.SessionID]("session:update")
 	keysHints     = mygo.NewEvent[bool]("keys:hints")
 )
@@ -78,6 +79,13 @@ func (b *FeedBridge) changed() { b.app.store.RefreshSurfaces() }
 func (b *FeedBridge) Feed() feed.ShellFeed {
 	var out feed.ShellFeed
 	b.onMain(func(store *runtime.Store) { out = feed.FeedOf(store) })
+	return out
+}
+
+// Search returns the keys of the rows a query matches (ADR 023).
+func (b *FeedBridge) Search(query string) []string {
+	var out []string
+	b.onMain(func(store *runtime.Store) { out = feed.Search(store, query) })
 	return out
 }
 
@@ -176,6 +184,28 @@ func (b *FeedBridge) AskReview(kind surface.Kind, id, parentID, text string) err
 	return b.shellError("review", err)
 }
 
+// SetDeleted soft-deletes a post or goal, or restores it when deleted is false.
+func (b *FeedBridge) SetDeleted(kind surface.Kind, id string, deleted bool) error {
+	p, err := b.provider()
+	if err != nil {
+		return err
+	}
+	err = p.SetDeleted(kind, id, deleted)
+	b.changed()
+	return b.shellError("delete", err)
+}
+
+// SetArchived archives a post or goal, or unarchives it when archived is false.
+func (b *FeedBridge) SetArchived(kind surface.Kind, id string, archived bool) error {
+	p, err := b.provider()
+	if err != nil {
+		return err
+	}
+	err = p.SetArchived(kind, id, archived)
+	b.changed()
+	return b.shellError("archive", err)
+}
+
 // SetDelivery pins or mutes a post.
 func (b *FeedBridge) SetDelivery(id string, pinned, muted bool) error {
 	p, err := b.provider()
@@ -189,8 +219,8 @@ func (b *FeedBridge) SetDelivery(id string, pinned, muted bool) error {
 
 // ReportView tells Orb what the shell shows: the post or goal selected and
 // the Feed's filter, so Orb sees the page as the user does (ADR 013).
-func (b *FeedBridge) ReportView(kind surface.Kind, id, filter string) {
-	b.app.store.ReportShell(runtime.ShellView{Selected: runtime.SurfaceTarget{Kind: kind, ID: id}, Filter: filter})
+func (b *FeedBridge) ReportView(kind surface.Kind, id, filter, query string) {
+	b.app.store.ReportShell(runtime.ShellView{Selected: runtime.SurfaceTarget{Kind: kind, ID: id}, Filter: filter, Query: query})
 }
 
 // SelectGoal shows a goal among the Goals.
@@ -250,6 +280,9 @@ func (a *App) mountFeed() {
 	}
 	store.OnSurfaceFilter = func(filter string) {
 		a.emitShell(func(p *mygo.Page) error { return feedFilter.EmitPage(p, filter) })
+	}
+	store.OnSurfaceSearch = func(query string) {
+		a.emitShell(func(p *mygo.Page) error { return feedSearch.EmitPage(p, query) })
 	}
 	store.OnHints = func(on bool) { a.emitShell(func(p *mygo.Page) error { return keysHints.EmitPage(p, on) }) }
 	store.OnSurfaces = func() { a.emitShell(func(p *mygo.Page) error { return surfaceUpdate.EmitPage(p, struct{}{}) }) }

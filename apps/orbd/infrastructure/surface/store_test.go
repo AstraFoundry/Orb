@@ -102,6 +102,102 @@ func TestStoreRequiresRealEvidenceAndAssets(t *testing.T) {
 	create(t, store, target, `<post><headline>Checks</headline><evidence session="real" seq="1-4"/><dynamic src="assets/widget.html"/></post>`)
 }
 
+func TestSoftDeleteHidesUntilRestored(t *testing.T) {
+	store := testStore(t, t.TempDir(), StoreOptions{})
+	post := Target{Kind: contract.Post, ID: "post-a"}
+	goal := Target{Kind: contract.Goal, ID: "goal-a"}
+	create(t, store, post, postXML)
+	create(t, store, goal, goalXML)
+	if err := store.SetPostDelivery(domain.PostID("post-a"), PostDelivery{Pinned: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDeleted(post, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDeleted(goal, true); err != nil {
+		t.Fatal(err)
+	}
+	posts, err := store.List(contract.Post)
+	if err != nil || len(posts) != 0 {
+		t.Fatalf("deleted post still listed: %+v %v", posts, err)
+	}
+	goals, err := store.List(contract.Goal)
+	if err != nil || len(goals) != 0 {
+		t.Fatalf("deleted goal still listed: %+v %v", goals, err)
+	}
+	detail, err := store.Detail(post)
+	if err != nil || detail.Delivery == nil || detail.Delivery.DeletedAt.IsZero() || !detail.Delivery.Pinned {
+		t.Fatalf("delete dropped the post or its pin: %+v %v", detail.Delivery, err)
+	}
+	if err := store.SetDeleted(post, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDeleted(goal, false); err != nil {
+		t.Fatal(err)
+	}
+	posts, err = store.List(contract.Post)
+	if err != nil || len(posts) != 1 || posts[0].ID != "post-a" {
+		t.Fatalf("restored post: %+v %v", posts, err)
+	}
+	detail, err = store.Detail(post)
+	if err != nil || detail.Delivery == nil || !detail.Delivery.DeletedAt.IsZero() || !detail.Delivery.Pinned {
+		t.Fatalf("restore dropped the pin: %+v %v", detail.Delivery, err)
+	}
+	goals, err = store.List(contract.Goal)
+	if err != nil || len(goals) != 1 || goals[0].ID != "goal-a" {
+		t.Fatalf("restored goal: %+v %v", goals, err)
+	}
+}
+
+func TestGoalSaveDoesNotResurrectSoftDelete(t *testing.T) {
+	dir := t.TempDir()
+	store := testStore(t, dir, StoreOptions{})
+	goal := Target{Kind: contract.Goal, ID: "goal-a"}
+	post := Target{Kind: contract.Post, ID: "post-a"}
+	create(t, store, goal, goalXML)
+	create(t, store, post, postXML)
+	if err := store.SetDeleted(goal, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDeleted(post, true); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.loadGoal("goal-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.saveGoals(loaded.goalOwner, []domain.Goal{loaded.Goal}); err != nil {
+		t.Fatal(err)
+	}
+	goals, err := store.List(contract.Goal)
+	if err != nil || len(goals) != 0 {
+		t.Fatalf("goal save listed a deleted goal: %+v %v", goals, err)
+	}
+	reopened := testStore(t, dir, StoreOptions{})
+	goals, err = reopened.List(contract.Goal)
+	if err != nil || len(goals) != 0 {
+		t.Fatalf("reopen listed a deleted goal: %+v %v", goals, err)
+	}
+	posts, err := reopened.List(contract.Post)
+	if err != nil || len(posts) != 0 {
+		t.Fatalf("reopen listed a deleted post: %+v %v", posts, err)
+	}
+	if err := reopened.SetDeleted(goal, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.SetDeleted(post, false); err != nil {
+		t.Fatal(err)
+	}
+	goals, err = reopened.List(contract.Goal)
+	if err != nil || len(goals) != 1 || goals[0].ID != "goal-a" {
+		t.Fatalf("restored goal after reopen: %+v %v", goals, err)
+	}
+	posts, err = reopened.List(contract.Post)
+	if err != nil || len(posts) != 1 || posts[0].ID != "post-a" {
+		t.Fatalf("restored post after reopen: %+v %v", posts, err)
+	}
+}
+
 func TestConcurrentPatchesCommitDisjointChanges(t *testing.T) {
 	store := testStore(t, t.TempDir(), StoreOptions{})
 	target := Target{Kind: contract.Goal, ID: "goal-a"}
@@ -127,5 +223,56 @@ func TestConcurrentPatchesCommitDisjointChanges(t *testing.T) {
 	block, _ := got.Document.Block("detail")
 	if got.Headline != "User title" || block.Text != "Agent detail" {
 		t.Fatalf("lost concurrent edit: %+v; detail=%+v", got, block)
+	}
+}
+
+func TestArchiveKeepsGoalAndHidesPost(t *testing.T) {
+	dir := t.TempDir()
+	store := testStore(t, dir, StoreOptions{})
+	post := Target{Kind: contract.Post, ID: "post-a"}
+	goal := Target{Kind: contract.Goal, ID: "goal-a"}
+	create(t, store, post, postXML)
+	create(t, store, goal, goalXML)
+	running := domain.Goal{ID: "goal-a", Title: "Goal", Tasks: []domain.GoalTask{{ID: "t1", GoalID: "goal-a", Title: "Run", Status: domain.GoalTaskRunning}}}
+	if err := store.saveGoals("", []domain.Goal{running}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetArchived(post, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetArchived(goal, true); err != nil {
+		t.Fatal(err)
+	}
+	if posts, err := store.List(contract.Post); err != nil || len(posts) != 0 {
+		t.Fatalf("archived post still listed: %+v %v", posts, err)
+	}
+	if d, err := store.Detail(post); err != nil || d.Delivery == nil || d.Delivery.ArchivedAt.IsZero() {
+		t.Fatalf("archived post detail: %+v %v", d.Delivery, err)
+	}
+	// A goal save rebuilds tasks.json; the archive outlives it and a reopen.
+	loaded, err := store.loadGoal("goal-a")
+	if err != nil || loaded.Status != domain.GoalArchived {
+		t.Fatalf("loaded archived goal: %+v %v", loaded.Goal, err)
+	}
+	if err := store.saveGoals(loaded.goalOwner, []domain.Goal{loaded.Goal}); err != nil {
+		t.Fatal(err)
+	}
+	reopened := testStore(t, dir, StoreOptions{})
+	goals, err := reopened.List(contract.Goal)
+	if err != nil || len(goals) != 1 || goals[0].Status != domain.GoalArchived {
+		t.Fatalf("archived goal after save and reopen: %+v %v", goals, err)
+	}
+	if err := reopened.SetArchived(goal, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.SetArchived(post, false); err != nil {
+		t.Fatal(err)
+	}
+	goals, err = reopened.List(contract.Goal)
+	if err != nil || len(goals) != 1 || goals[0].Status != domain.GoalActive {
+		t.Fatalf("unarchived goal: %+v %v", goals, err)
+	}
+	if posts, err := reopened.List(contract.Post); err != nil || len(posts) != 1 {
+		t.Fatalf("unarchived post: %+v %v", posts, err)
 	}
 }

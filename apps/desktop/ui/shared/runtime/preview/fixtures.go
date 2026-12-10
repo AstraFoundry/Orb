@@ -262,3 +262,13 @@ const postInheritZH = `<post version="1" id="p-inherit-claude" topic="inherit:cl
 <option value="later">暂不</option>
 </ask>
 </post>`
+
+const goalTripEN = `<goal version="1" id="g-trip-flights" status="needs-you" status-detail="Waiting for you to pick a flight">
+<headline>Book flights for the Tokyo trip</headline>
+<why>Two flights fit the dates; they differ in price and arrival time.</why>
+</goal>`
+
+const goalTripZH = `<goal version="1" id="g-trip-flights" status="needs-you" status-detail="等你选航班">
+<headline>订东京行程的机票</headline>
+<why>有两个航班符合日期，价格和到达时间不同。</why>
+</goal>`

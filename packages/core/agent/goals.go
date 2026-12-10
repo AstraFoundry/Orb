@@ -13,6 +13,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/core/goal"
 	"orb.local/core/llm"
+	"orb.local/core/project"
 )
 
 const (
@@ -32,6 +33,70 @@ var openGoalTool = llm.Tool{
 		"properties": map[string]any{
 			"title": map[string]string{"type": "string", "description": "Short name of the outcome."},
 			"brief": map[string]string{"type": "string", "description": "Why this goal exists."},
+		},
+	},
+}
+
+// fileGoalTool files a goal in a project and tags it (ADR 023).
+var fileGoalTool = llm.Tool{
+	Name: "file_goal",
+	Description: "File a goal in a project and set its tags. A project is a lasting thing the user cares about (a product, a move, a trip), not a repository: it may span several repositories or none. " +
+		"Reuse a name from projects when the goal belongs there; name a new project only for a new pursuit. Tags are topics across projects, at most 4 per goal, from the tags vocabulary; add a new tag only when none fits. " +
+		"Give source (a folder the project's work happens in) and icon (an image file you saw in that folder that marks the project) when you know them. " +
+		"When no image marks it (a trip, a move, or a repository without one), give glyph and color instead.",
+	Parameters: map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"goal_id"},
+		"properties": map[string]any{
+			"goal_id": map[string]string{"type": "string", "description": "Goal to file."},
+			"project": map[string]string{"type": "string", "description": "Project name, in the user's language."},
+			"tags":    map[string]any{"type": "array", "items": map[string]string{"type": "string"}, "description": "Topic tags such as area:voice; replaces the goal's tags."},
+			"source":  map[string]string{"type": "string", "description": "Absolute folder the project's work happens in; later goals there join the project."},
+			"icon":    map[string]string{"type": "string", "description": "Absolute path of an image file you found that marks the project."},
+			"glyph":   map[string]any{"type": "string", "enum": project.Glyphs, "description": "When no image marks the project: the library icon that fits it best."},
+			"color":   map[string]string{"type": "string", "description": "With glyph: the project's color as #RRGGBB, chosen to suit it and to differ from the other projects."},
+		},
+	},
+}
+
+// lookInFolderTool lists a folder, so the agent finds what a project is
+// and what marks it itself.
+var lookInFolderTool = llm.Tool{
+	Name:        "look_in_folder",
+	Description: "List files and folders under a folder of the user's work, read-only. Use it to see what a project is and to find the image that marks it.",
+	Parameters: map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"path"},
+		"properties": map[string]any{
+			"path":  map[string]string{"type": "string", "description": "Absolute folder path."},
+			"depth": map[string]any{"type": "integer", "minimum": 1, "maximum": 3, "description": "How many levels to list; 1 by default."},
+		},
+	},
+}
+
+// readTextFileTool reads the start of a small text file.
+var readTextFileTool = llm.Tool{
+	Name:        "read_text_file",
+	Description: "Read the start of a small text file in a folder of the user's work, read-only, such as a README or a manifest that names the project.",
+	Parameters: map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"path"},
+		"properties": map[string]any{
+			"path": map[string]string{"type": "string", "description": "Absolute file path."},
+		},
+	},
+}
+
+// mergeTagsTool folds a synonym into the tag that stays.
+var mergeTagsTool = llm.Tool{
+	Name:        "merge_tags",
+	Description: "Fold one tag into another for every goal, when two tags mean the same topic. The old spelling keeps resolving to the tag that stays.",
+	Parameters: map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"from", "into"},
+		"properties": map[string]any{
+			"from": map[string]string{"type": "string", "description": "Tag to retire."},
+			"into": map[string]string{"type": "string", "description": "Tag that stays."},
 		},
 	},
 }
@@ -97,6 +162,8 @@ type goalView struct {
 	Title    string        `json:"title"`
 	Brief    string        `json:"brief"`
 	Status   string        `json:"status"`
+	Project  string        `json:"project,omitempty"`
+	Tags     []string      `json:"tags,omitempty"`
 	Branches []branchView  `json:"branches,omitempty"`
 	Requests []requestView `json:"requests,omitempty"`
 }
@@ -156,7 +223,7 @@ func goalSnapshot(ctx context.Context, book goal.Book, owner string) []goalView 
 func goalToView(g domain.Goal) goalView {
 	view := goalView{
 		ID: string(g.ID), Title: limit(g.Title, 120), Brief: limit(g.Brief, 400),
-		Status: string(g.Status),
+		Status: string(g.Status), Project: g.Project, Tags: g.Tags,
 	}
 	tasks := g.Tasks
 	if len(tasks) > maxBranchViews {
@@ -175,7 +242,166 @@ func goalToView(g domain.Goal) goalView {
 }
 
 func isGoalTool(name string) bool {
-	return name == openGoalTool.Name || name == attachGoalTool.Name || name == mergeGoalsTool.Name
+	switch name {
+	case openGoalTool.Name, attachGoalTool.Name, mergeGoalsTool.Name, fileGoalTool.Name, mergeTagsTool.Name,
+		lookInFolderTool.Name, readTextFileTool.Name:
+		return true
+	}
+	return false
+}
+
+// filer is the goal book's filing side, when it has one.
+func (r *run) filer() (goal.Filer, bool) {
+	f, ok := r.goals.(goal.Filer)
+	return f, ok
+}
+
+// openGoalSchema adds project and tags to open_goal when goals can be filed.
+func openGoalSchema(filing bool) llm.Tool {
+	if !filing {
+		return openGoalTool
+	}
+	tool := openGoalTool
+	tool.Description += " Name its project (and tags) so it is filed at once."
+	tool.Parameters = map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"title", "brief"},
+		"properties": map[string]any{
+			"title":   map[string]string{"type": "string", "description": "Short name of the outcome."},
+			"brief":   map[string]string{"type": "string", "description": "Why this goal exists."},
+			"project": map[string]string{"type": "string", "description": "Project the goal belongs to; reuse a name from projects."},
+			"tags":    map[string]any{"type": "array", "items": map[string]string{"type": "string"}, "description": "Topic tags from the tags vocabulary."},
+		},
+	}
+	return tool
+}
+
+func (r *run) fileGoal(ctx context.Context, raw string) (string, error) {
+	f, ok := r.filer()
+	if !ok {
+		return encodeTool(map[string]string{"error": "Filing is unavailable."})
+	}
+	var input struct {
+		GoalID  string    `json:"goal_id"`
+		Project string    `json:"project"`
+		Tags    *[]string `json:"tags"`
+		Source  string    `json:"source"`
+		Icon    string    `json:"icon"`
+		Glyph   string    `json:"glyph"`
+		Color   string    `json:"color"`
+	}
+	if err := decodeObject(raw, &input); err != nil || strings.TrimSpace(input.GoalID) == "" {
+		return encodeTool(map[string]string{"error": "Name the goal to file."})
+	}
+	req := goal.FileRequest{Project: input.Project, Source: strings.TrimSpace(input.Source), Icon: strings.TrimSpace(input.Icon),
+		Glyph: input.Glyph, Color: input.Color}
+	if input.Tags != nil {
+		req.Tags = append([]string{}, *input.Tags...)
+	}
+	filed, err := f.FileGoal(ctx, r.owner, domain.GoalID(strings.TrimSpace(input.GoalID)), req)
+	if err != nil {
+		return encodeTool(map[string]string{"error": filingError(err)})
+	}
+	return encodeTool(map[string]any{"goal_id": string(filed.ID), "project": filed.Project, "tags": filed.Tags})
+}
+
+func (r *run) lookInFolder(ctx context.Context, raw string) (string, error) {
+	if r.folders == nil {
+		return encodeTool(map[string]string{"error": "Folders are unavailable."})
+	}
+	var input struct {
+		Path  string `json:"path"`
+		Depth int    `json:"depth"`
+	}
+	if err := decodeObject(raw, &input); err != nil || strings.TrimSpace(input.Path) == "" {
+		return encodeTool(map[string]string{"error": "Name an absolute folder."})
+	}
+	entries, err := r.folders.List(ctx, strings.TrimSpace(input.Path), min(max(input.Depth, 1), 3))
+	if err != nil {
+		return encodeTool(map[string]string{"error": err.Error()})
+	}
+	return encodeTool(map[string]any{"entries": entries})
+}
+
+func (r *run) readTextFile(ctx context.Context, raw string) (string, error) {
+	if r.folders == nil {
+		return encodeTool(map[string]string{"error": "Folders are unavailable."})
+	}
+	var input struct {
+		Path string `json:"path"`
+	}
+	if err := decodeObject(raw, &input); err != nil || strings.TrimSpace(input.Path) == "" {
+		return encodeTool(map[string]string{"error": "Name an absolute file."})
+	}
+	text, err := r.folders.ReadText(ctx, strings.TrimSpace(input.Path))
+	if err != nil {
+		return encodeTool(map[string]string{"error": err.Error()})
+	}
+	return encodeTool(map[string]any{"text": text})
+}
+
+func (r *run) mergeTags(ctx context.Context, raw string) (string, error) {
+	f, ok := r.filer()
+	if !ok {
+		return encodeTool(map[string]string{"error": "Filing is unavailable."})
+	}
+	var input struct {
+		From string `json:"from"`
+		Into string `json:"into"`
+	}
+	if err := decodeObject(raw, &input); err != nil {
+		return encodeTool(map[string]string{"error": "Name both tags."})
+	}
+	if err := f.MergeTag(ctx, r.owner, input.From, input.Into); err != nil {
+		return encodeTool(map[string]string{"error": filingError(err)})
+	}
+	return encodeTool(map[string]any{"merged": true})
+}
+
+// filingError is a filing failure the model can act on: the registry's own
+// sentence for a refused name or tag, a plain one otherwise.
+func filingError(err error) string {
+	if errors.Is(err, project.ErrInvalid) {
+		return strings.TrimPrefix(err.Error(), project.ErrInvalid.Error()+": ")
+	}
+	if errors.Is(err, goal.ErrNotFound) {
+		return "That goal does not exist."
+	}
+	return "Filing failed."
+}
+
+// unfiledView is a goal not yet in a project and where its work runs.
+type unfiledView struct {
+	GoalID string `json:"goal_id"`
+	Folder string `json:"folder"`
+}
+
+// vocabulary is the project names and tags the model reuses, and the goals
+// it still has to file.
+func vocabulary(ctx context.Context, book goal.Book, owner string) (projects, tags []string, unfiled []unfiledView) {
+	f, ok := book.(goal.Filer)
+	if !ok {
+		return nil, nil, nil
+	}
+	v, err := f.Vocabulary(ctx, owner)
+	if err != nil {
+		slog.Warn("goal vocabulary", "err", err)
+		return nil, nil, nil
+	}
+	for id, folder := range v.Unfiled {
+		unfiled = append(unfiled, unfiledView{GoalID: string(id), Folder: folder})
+	}
+	slices.SortFunc(unfiled, func(a, b unfiledView) int { return strings.Compare(a.GoalID, b.GoalID) })
+	if len(unfiled) > 8 {
+		unfiled = unfiled[:8]
+	}
+	return v.Projects, v.Tags, unfiled
+}
+
+// filing reports whether the goal book can file goals.
+func (r *run) filing() bool {
+	_, ok := r.filer()
+	return r.goals != nil && ok
 }
 
 func (r *run) execGoalTool(ctx context.Context, call llm.ToolCall) (string, error) {
@@ -189,6 +415,14 @@ func (r *run) execGoalTool(ctx context.Context, call llm.ToolCall) (string, erro
 		return r.attachGoal(ctx, call.Arguments)
 	case mergeGoalsTool.Name:
 		return r.mergeGoals(ctx, call.Arguments)
+	case fileGoalTool.Name:
+		return r.fileGoal(ctx, call.Arguments)
+	case mergeTagsTool.Name:
+		return r.mergeTags(ctx, call.Arguments)
+	case lookInFolderTool.Name:
+		return r.lookInFolder(ctx, call.Arguments)
+	case readTextFileTool.Name:
+		return r.readTextFile(ctx, call.Arguments)
 	default:
 		return encodeTool(map[string]string{"error": "Unknown goal tool."})
 	}
@@ -196,8 +430,10 @@ func (r *run) execGoalTool(ctx context.Context, call llm.ToolCall) (string, erro
 
 func (r *run) openGoal(ctx context.Context, raw string) (string, error) {
 	var input struct {
-		Title string `json:"title"`
-		Brief string `json:"brief"`
+		Title   string   `json:"title"`
+		Brief   string   `json:"brief"`
+		Project string   `json:"project"`
+		Tags    []string `json:"tags"`
 	}
 	if err := decodeObject(raw, &input); err != nil {
 		return encodeTool(map[string]string{"error": "Invalid goal arguments."})
@@ -210,9 +446,7 @@ func (r *run) openGoal(ctx context.Context, raw string) (string, error) {
 		return goalToolError(err)
 	}
 	if found {
-		if err := r.goals.Attach(ctx, r.owner, existing.ID, domain.GoalRequest{
-			Text: r.objective, TaskID: string(r.execution.Task.ID),
-		}); err != nil {
+		if err := r.goals.Attach(ctx, r.owner, existing.ID, r.goalRequest()); err != nil {
 			return goalToolError(err)
 		}
 		r.opened[existing.ID] = true
@@ -222,12 +456,35 @@ func (r *run) openGoal(ctx context.Context, raw string) (string, error) {
 			"reason":   "A goal for this outcome already exists; its branches and results are in active_goals.",
 		})
 	}
-	opened, err := r.goals.Open(ctx, r.owner, input.Title, input.Brief, r.objective)
+	opened, err := r.goals.Open(ctx, r.owner, input.Title, input.Brief, r.goalRequest().Text)
 	if err != nil {
 		return goalToolError(err)
 	}
 	r.opened[opened.ID] = true
-	return encodeTool(map[string]string{"goal_id": string(opened.ID)})
+	out := map[string]any{"goal_id": string(opened.ID)}
+	if f, ok := r.filer(); ok && (strings.TrimSpace(input.Project) != "" || len(input.Tags) > 0) {
+		var tags []string
+		if len(input.Tags) > 0 {
+			tags = input.Tags
+		}
+		if filed, err := f.FileGoal(ctx, r.owner, opened.ID, goal.FileRequest{Project: input.Project, Tags: tags}); err != nil {
+			out["filing_error"] = filingError(err)
+		} else {
+			out["project"], out["tags"] = filed.Project, filed.Tags
+		}
+	}
+	return encodeTool(out)
+}
+
+// goalRequest is the request a goal records: the user's own words when the
+// objective wraps them (a comment), and where they asked.
+func (r *run) goalRequest() domain.GoalRequest {
+	t := r.execution.Task
+	text := t.Request
+	if text == "" {
+		text = r.objective
+	}
+	return domain.GoalRequest{Text: text, TaskID: string(t.ID), Conversation: t.ConversationID}
 }
 
 func (r *run) attachGoal(ctx context.Context, raw string) (string, error) {
@@ -238,9 +495,7 @@ func (r *run) attachGoal(ctx context.Context, raw string) (string, error) {
 		return encodeTool(map[string]string{"error": "Name the goal to attach this request to."})
 	}
 	id := domain.GoalID(strings.TrimSpace(input.GoalID))
-	err := r.goals.Attach(ctx, r.owner, id, domain.GoalRequest{
-		Text: r.objective, TaskID: string(r.execution.Task.ID),
-	})
+	err := r.goals.Attach(ctx, r.owner, id, r.goalRequest())
 	if err != nil {
 		return goalToolError(err)
 	}

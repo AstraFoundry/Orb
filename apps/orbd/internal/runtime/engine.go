@@ -26,6 +26,7 @@ import (
 	"orb.local/orbd/infrastructure/asr"
 	"orb.local/orbd/infrastructure/borrow"
 	"orb.local/orbd/infrastructure/brain"
+	"orb.local/orbd/infrastructure/folders"
 	"orb.local/orbd/infrastructure/gateway/acp"
 	"orb.local/orbd/infrastructure/hearing"
 	"orb.local/orbd/infrastructure/keychain"
@@ -246,9 +247,11 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		return nil, err
 	}
 	stopJournal := branches.Bind(catalog)
+	// The scheduler starts after the Main Agent; its subscriptions bind then.
+	subscriptions := &subscriptionPort{}
 	main, err := agent.New(agent.Config{
 		Model: slot, Gateway: enabled, Sessions: sessions, Memory: memory.Service{Store: libraries},
-		ContextIndex: st.ContextIndex(), Goals: goalBook,
+		ContextIndex: st.ContextIndex(), Goals: goalBook, Folders: folders.Folders{}, Subscriptions: subscriptions,
 		Perception: func(_, _ string) string { return observations.Render(time.Now()) },
 	})
 	if err != nil {
@@ -267,7 +270,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			Store:   surfaceStore,
 			Token:   host.Token,
 			Context: ctx,
-			OnReply: surfaceReplyHandler(manager, surfaceStore),
+			OnReply: surfaceReplyHandler(manager, surfaceStore, goalBook),
 		}
 		host.Surface = surfaceSrv
 	}
@@ -280,9 +283,17 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	if err != nil {
 		return nil, err
 	}
+	subscriptions.bind(scheduler)
 	composer := &surface.PostComposer{
 		Store: surfaceStore,
 		Model: slot,
+		// A goal keeps one live card in the Feed: every result of work on the
+		// goal lands on that card instead of a post of its own (ADR 023).
+		RouteTask: func(ev task.Event, event *surface.ComposeEvent) {
+			if id, ok := goalOfTask(ctx, goalBook, ev.Task.ID); ok {
+				event.GoalID, event.TopicKey = id, "goal:"+string(id)
+			}
+		},
 		OnIndexed: func(idxCtx context.Context, detail surface.Detail) error {
 			if err := indexSurfaceDetail(idxCtx, st.ContextIndex(), detail); err != nil {
 				return err
@@ -403,6 +414,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		}
 	})
 	workers.Go(func() { lookout.Run(ctx) })
+	workers.Go(func() { archiveSettled(ctx, surfaceStore, log) })
 	workers.Go(func() { consolidator.Run(ctx) })
 	workers.Go(func() { e.probe(ctx) })
 	workers.Go(func() { e.voiceLoop(host, slot) })

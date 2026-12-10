@@ -254,7 +254,7 @@ func (m *Runtime) Submit(ctx context.Context, objective string, origin Origin, o
 			return out, nil
 		}
 	}
-	t := Task{ID: ID(rand.Text()), Objective: objective, Owner: opts.Owner, Origin: origin,
+	t := Task{ID: ID(rand.Text()), Objective: objective, Request: strings.TrimSpace(opts.Request), Owner: opts.Owner, Origin: origin,
 		ConversationID: opts.ConversationID, State: Queued, CreatedAt: now, UpdatedAt: now}
 	if err := m.save(ctx, t); err != nil {
 		m.mu.Unlock()

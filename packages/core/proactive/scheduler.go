@@ -25,6 +25,9 @@ type Rule struct {
 	Revision      string
 	AwaitingClear bool
 	CooldownUntil time.Time
+	// Subscription marks a trigger the Main Agent armed for itself; only
+	// those may it remove (ADR 024).
+	Subscription bool
 }
 
 // State is the committed scheduler snapshot. Feed items and trigger transitions

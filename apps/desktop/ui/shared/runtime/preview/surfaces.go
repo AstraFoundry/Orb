@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"encoding/base64"
 	"encoding/xml"
 	"fmt"
 	"maps"
@@ -26,17 +27,51 @@ type Surfaces struct {
 }
 
 type entry struct {
-	summary  runtime.SurfaceSummary
-	doc      surface.Document
-	comments surface.CommentState
-	answers  surface.Answers
-	sessions *runtime.GoalSessionsState
-	tasks    *runtime.GoalTasksState
-	worktree *runtime.GoalWorktreeState
-	delivery *runtime.PostDeliveryState
+	summary   runtime.SurfaceSummary
+	doc       surface.Document
+	comments  surface.CommentState
+	answers   surface.Answers
+	sessions  *runtime.GoalSessionsState
+	tasks     *runtime.GoalTasksState
+	worktree  *runtime.GoalWorktreeState
+	delivery  *runtime.PostDeliveryState
+	deletedAt time.Time
+	// archived takes a post off the feed and shows a goal as archived.
+	archived bool
 }
 
-var _ runtime.SurfaceProvider = (*Surfaces)(nil)
+var (
+	_ runtime.SurfaceProvider = (*Surfaces)(nil)
+	_ runtime.ProjectSource   = (*Surfaces)(nil)
+)
+
+// ListProjects files the preview's goals: Orb's and Arion's goals in their
+// products, the trip in a project with no repository (ADR 023).
+func (s *Surfaces) ListProjects() (runtime.Projects, error) {
+	mark := func(fill string) string {
+		return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(
+			`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="`+fill+
+				`"/><circle cx="16" cy="16" r="7" fill="#fff" fill-opacity=".9"/></svg>`))
+	}
+	zh := s.orb.Snapshot().Settings.Language == application.SimplifiedChinese
+	trip := "Tokyo trip"
+	if zh {
+		trip = "东京行程"
+	}
+	return runtime.Projects{
+		Projects: []runtime.ProjectInfo{
+			{ID: "p-orb", Name: "Orb", Icon: mark("#14110F"), Sources: []domain.ProjectSource{{Kind: domain.SourceRepo, Ref: "~/code/orb"}}},
+			{ID: "p-arion", Name: "Arion", Icon: mark("#335DDB"), Sources: []domain.ProjectSource{{Kind: domain.SourceRepo, Ref: "~/code/arion"}}},
+			{ID: "p-trip", Name: trip, Glyph: "plane", Color: "#2F7D8C"},
+		},
+		Goals: map[domain.GoalID]runtime.GoalFiling{
+			"g-upload-race":  {Project: "p-orb", Tags: []string{"area:reliability"}},
+			"g-dark-mode":    {Project: "p-arion", Tags: []string{"area:ui"}},
+			"g-trip-flights": {Project: "p-trip", Tags: []string{"travel"}},
+		},
+		Tags: []string{"area:reliability", "area:ui", "travel"},
+	}, nil
+}
 
 // Surfaces returns the preview's goals and posts.
 func (o *Orb) Surfaces() *Surfaces { return o.surfaces }
@@ -110,6 +145,26 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 			Requests: []domain.GoalRequest{
 				{Text: pick("Add a dark mode switch to the settings window, following Sunbeam.", "在设置窗口加一个深色模式开关，遵循 Sunbeam。"), At: ago(3 * time.Minute)},
 			},
+		}
+	})
+
+	// A goal outside any repository, in a project of its own (ADR 023).
+	s.add(pick(goalTripEN, goalTripZH), ago(4*time.Minute), func(e *entry) {
+		const g = "g-trip-flights"
+		e.comment(domain.FeedComment{Role: domain.CommentExecutor, CreatedAt: ago(4 * time.Minute),
+			Text: pick("Two flights fit. The morning one is ¥380 cheaper but lands at 06:10; the evening one lands at 18:40.",
+				"有两个航班合适。早班便宜 380 元，但 06:10 落地；晚班 18:40 落地。"),
+			Ask: &domain.CommentAsk{ID: "pick-flight", Recommended: "evening",
+				Options: []domain.CommentReply{
+					{Value: "evening", Label: pick("Evening flight", "晚班")},
+					{Value: "morning", Label: pick("Morning flight", "早班")},
+				}}}, surface.AddCommentOptions{})
+		e.tasks = &runtime.GoalTasksState{
+			Tasks: []domain.GoalTask{
+				{ID: "t-search", GoalID: g, Title: pick("Compare flights", "比较航班"), Status: domain.GoalTaskNeedsYou,
+					Activity: pick("Waiting for you to pick a flight", "等你选航班"), CreatedAt: ago(9 * time.Minute), UpdatedAt: ago(4 * time.Minute)},
+			},
+			Requests: []domain.GoalRequest{{Text: pick("Find flights to Tokyo for the 14th.", "找 14 号去东京的机票。"), At: ago(10 * time.Minute)}},
 		}
 	})
 
@@ -205,12 +260,21 @@ func (e *entry) comment(c domain.FeedComment, opts surface.AddCommentOptions) st
 	return added.ID
 }
 
+// ListArchived returns only the posts or goals the user archived.
+func (s *Surfaces) ListArchived(kind surface.Kind) ([]runtime.SurfaceSummary, error) {
+	return s.listWhere(kind, func(e *entry) bool { return e.archived }), nil
+}
+
 func (s *Surfaces) list(kind surface.Kind) []runtime.SurfaceSummary {
+	return s.listWhere(kind, func(e *entry) bool { return kind == surface.Goal || !e.archived })
+}
+
+func (s *Surfaces) listWhere(kind surface.Kind, keep func(*entry) bool) []runtime.SurfaceSummary {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []runtime.SurfaceSummary
 	for t, e := range s.entries {
-		if t.Kind == kind {
+		if t.Kind == kind && e.deletedAt.IsZero() && keep(e) {
 			out = append(out, e.detail().SurfaceSummary)
 		}
 	}
@@ -228,6 +292,9 @@ func (s *Surfaces) list(kind surface.Kind) []runtime.SurfaceSummary {
 func (e *entry) detail() runtime.SurfaceDetail {
 	d := runtime.SurfaceDetail{SurfaceSummary: e.summary, Document: e.doc, Answers: maps.Clone(e.answers),
 		Sessions: e.sessions, Tasks: e.tasks, Worktree: e.worktree, Delivery: e.delivery}
+	if e.archived && e.summary.Kind == surface.Goal {
+		d.Status = domain.GoalArchived
+	}
 	d.Comments = e.comments.ReadComments(0)
 	for _, t := range d.Comments.Threads {
 		for _, c := range t.Comments {
@@ -372,6 +439,28 @@ func mentioned(text string) domain.AgentID {
 		}
 	}
 	return ""
+}
+
+// SetDeleted soft-deletes a post or goal, or restores it when deleted is false.
+func (s *Surfaces) SetDeleted(kind surface.Kind, id string, deleted bool) error {
+	return s.change(runtime.SurfaceTarget{Kind: kind, ID: id}, func(e *entry) error {
+		if deleted {
+			if e.deletedAt.IsZero() {
+				e.deletedAt = time.Now()
+			}
+			return nil
+		}
+		e.deletedAt = time.Time{}
+		return nil
+	})
+}
+
+// SetArchived archives a post or goal, or unarchives it.
+func (s *Surfaces) SetArchived(kind surface.Kind, id string, archived bool) error {
+	return s.change(runtime.SurfaceTarget{Kind: kind, ID: id}, func(e *entry) error {
+		e.archived = archived
+		return nil
+	})
 }
 
 // SetDelivery pins or mutes a post.

@@ -5,7 +5,9 @@
 package goal
 
 import (
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
@@ -223,4 +225,104 @@ func Path(g runtime.GoalSummary) string {
 // PathOf is where the goal id opens.
 func PathOf(id domain.GoalID) string {
 	return "/goals/" + string(id)
+}
+
+// FollowUps are the requests the user added to a goal after it opened, from
+// a conversation with Orb or a comment elsewhere, oldest first. They read as
+// the user's comments on the goal. The first request opened the goal and
+// its brief already says it; a comment on this goal is already in its
+// thread.
+func FollowUps(id domain.GoalID, requests []domain.GoalRequest) []domain.GoalRequest {
+	if len(requests) < 2 {
+		return nil
+	}
+	here := "goal:" + string(id)
+	var out []domain.GoalRequest
+	for _, q := range requests[1:] {
+		if q.Conversation == here || strings.TrimSpace(q.Text) == "" || legacyCommentObjective(q.Text) {
+			continue
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+// legacyCommentObjective matches requests recorded before goals kept the
+// user's own words: the objective the runtime wrapped a comment in. Those
+// comments are already in their threads.
+func legacyCommentObjective(text string) bool {
+	for _, prefix := range []string{"The user wrote on goal ", "The user answered on goal ", "Have the deliverables of goal "} {
+		if strings.HasPrefix(text, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// FollowUpSource is where a follow-up was asked: the post or goal whose
+// comment carried it, or "" for a conversation with Orb.
+func FollowUpSource(q domain.GoalRequest) (kind, id string) {
+	k, v, ok := strings.Cut(q.Conversation, ":")
+	if !ok || v == "" || (k != "goal" && k != "post") {
+		return "", ""
+	}
+	return k, v
+}
+
+// ProjectGroup is the goals of one project as the Goals list shows them
+// (ADR 023): projects with a goal that needs the user first, then the most
+// recently active; goals in no project come last, under a zero Project.
+type ProjectGroup struct {
+	Project runtime.ProjectInfo
+	Goals   []runtime.GoalSummary
+	Waiting int
+	Running int
+}
+
+// ByProject groups goals by their project, keeping each group's order.
+func ByProject(goals []runtime.GoalSummary) []ProjectGroup {
+	var out []ProjectGroup
+	index := map[domain.ProjectID]int{}
+	for _, g := range goals {
+		i, ok := index[g.Project.ID]
+		if !ok {
+			i = len(out)
+			index[g.Project.ID] = i
+			out = append(out, ProjectGroup{Project: g.Project})
+		}
+		grp := &out[i]
+		grp.Goals = append(grp.Goals, g)
+		switch g.Status {
+		case domain.GoalNeedsYou:
+			grp.Waiting++
+		case domain.GoalActive:
+			grp.Running++
+		}
+	}
+	latest := func(grp ProjectGroup) time.Time {
+		var t time.Time
+		for _, g := range grp.Goals {
+			if g.UpdatedAt.After(t) {
+				t = g.UpdatedAt
+			}
+		}
+		return t
+	}
+	slices.SortStableFunc(out, func(a, b ProjectGroup) int {
+		if (a.Project.ID == "") != (b.Project.ID == "") {
+			return pick(a.Project.ID == "", 1, -1)
+		}
+		if (a.Waiting > 0) != (b.Waiting > 0) {
+			return pick(a.Waiting > 0, -1, 1)
+		}
+		return latest(b).Compare(latest(a))
+	})
+	return out
+}
+
+func pick(cond bool, a, b int) int {
+	if cond {
+		return a
+	}
+	return b
 }

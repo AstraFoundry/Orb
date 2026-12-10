@@ -9,7 +9,11 @@ func Layer1WritingSpec(kind Kind) string {
 	if kind == Post {
 		example = "<post topic=\"worktree\" kind=\"deliverable\" rank=\"quiet\"><headline>Worktree checks passed</headline><takeaways><li>Parallel runs use separate checkouts.</li></takeaways></post>"
 	}
-	return "Orb LiteXML v1. Use one " + string(kind) + " root and one nonempty headline. " + writingVocabulary +
+	brief := ""
+	if kind == Post {
+		brief = briefContract
+	}
+	return "Orb LiteXML v1. Use one " + string(kind) + " root and one nonempty headline. " + writingVocabulary + brief +
 		"\nMinimal example:\n" + example
 }
 
@@ -20,6 +24,13 @@ Visual anchors must come from actual results: diff branch/added/removed/files/wo
 Use evidence session/seq/files (optional comma-separated file paths) and optional goal; seq is an entry number or inclusive start-end. An evidence group can contain ref elements with the same attributes. Cite real timeline entries and files only.
 Give ask a unique kebab-case id, option children with distinct value attributes and readable text, and an optional recommend matching a value. Use dynamic src/title for a single HTML file with inline scripts/styles. Asset src paths start with assets/. Dynamic HTML must avoid external URLs, external scripts, frames, cookies, and browser storage.
 Keep existing block IDs when editing. Patch only the blocks you need using their current revisions. Add comments and submit or settle decisions through the server.
+`
+
+// briefContract is how a post reads at a glance (ADR 023): the conclusion
+// first, a few checkable facts, what the user must do only when they must,
+// then the evidence and the next step.
+const briefContract = `
+A post is read at a glance. The headline states the conclusion, not the topic ("Barge-in now stops speech within 240 ms", not "Barge-in work"). Takeaways hold at most three facts, each with a number, a file or a name. Add an alert only when the user must act, saying what to do. Put evidence after the facts, then one line on the next step and when.
 `
 
 func Layer2MCPInstructions() string {

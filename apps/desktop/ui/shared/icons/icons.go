@@ -5,6 +5,7 @@ package icons
 
 import (
 	"embed"
+	"path"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -87,3 +88,17 @@ var (
 	X             = load("x")
 	Zap           = load("zap")
 )
+
+// Named returns a vendored Lucide icon by name, for icons chosen at run
+// time such as a project's glyph (ADR 024); ok is false for an unknown name.
+func Named(name string) (*ui.SVG, bool) {
+	if name == "" || name != path.Base(name) {
+		return nil, false
+	}
+	data, err := files.ReadFile("svg/" + name + ".svg")
+	if err != nil {
+		return nil, false
+	}
+	svg, err := ui.ParseSVG(data)
+	return svg, err == nil
+}

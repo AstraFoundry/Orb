@@ -38,6 +38,8 @@ type Store struct {
 	// Shell is what the web shell shows; OnSurfaceFilter sets its filter.
 	Shell           ShellView
 	OnSurfaceFilter func(string)
+	// OnSurfaceSearch carries Orb's search to the shell (ADR 023).
+	OnSurfaceSearch func(string)
 
 	// ShellCmd is true while ⌘ is held in the web shell, whose key events
 	// the window never sees. OnHints tells the shell when the window shows

@@ -75,6 +75,8 @@ type run struct {
 	artifacts  []task.Artifact
 	index      contextindex.Index
 	goals      goal.Book
+	folders    Folders
+	subs       Subscriptions
 	planner    *planner
 	leases     map[domain.GoalID]func()
 	leaseOrder []domain.GoalID
@@ -141,6 +143,10 @@ func (r *run) dispatch(ctx context.Context, calls []llm.ToolCall) ([]llm.Message
 			return nil, errors.New("the Main Agent returned invalid tool call IDs")
 		}
 		ids[call.ID] = true
+		if r.subs != nil && (call.Name == subscribeTool.Name || call.Name == unsubscribeTool.Name) {
+			messages[i] = llm.Message{Role: "tool", ToolCallID: call.ID, Content: r.execSubscription(ctx, call)}
+			continue
+		}
 		if r.goals != nil && isGoalTool(call.Name) {
 			content, err := r.execGoalTool(ctx, call)
 			if err != nil {

@@ -24,10 +24,10 @@ Write an ADR when a decision:
 | [`008-agpl-license.md`](008-agpl-license.md) | AGPL-3.0 license | Accepted |
 | [`009-microfrontend-surfaces-and-goals.md`](009-microfrontend-surfaces-and-goals.md) | Micro-frontend surfaces, Goal-first hierarchy, and declarative contracts | Accepted (amended by 010, 011) |
 | [`010-superagent-owned-goals.md`](010-superagent-owned-goals.md) | Superagent-owned goals with branch tasks; the user never addresses sub-agents | Accepted (amended by 011, 018) |
-| [`011-feed-and-goals-as-separate-sections.md`](011-feed-and-goals-as-separate-sections.md) | Feed and Goals as separate sections; every control does one visible thing | Accepted (amended by 012) |
-| [`012-proactive-offers-feed-approvals-plugins.md`](012-proactive-offers-feed-approvals-plugins.md) | Orb offers first, every approval lives in the Feed, plugins replace skills and memory pages | Accepted (amended by 014) |
+| [`011-feed-and-goals-as-separate-sections.md`](011-feed-and-goals-as-separate-sections.md) | Feed and Goals as separate sections; every control does one visible thing | Accepted (amended by 012, 023) |
+| [`012-proactive-offers-feed-approvals-plugins.md`](012-proactive-offers-feed-approvals-plugins.md) | Orb offers first, every approval lives in the Feed, plugins replace skills and memory pages | Accepted (amended by 014, 023) |
 | [`013-open-page-as-orb-tools.md`](013-open-page-as-orb-tools.md) | The open page is Orb's tools (AG-UI frontend tools) | Accepted |
-| [`014-decisions-in-goal-comments.md`](014-decisions-in-goal-comments.md) | Decisions live where the work lives: Orb triages, then asks in the goal's comments | Accepted |
+| [`014-decisions-in-goal-comments.md`](014-decisions-in-goal-comments.md) | Decisions live where the work lives: Orb triages, then asks in the goal's comments | Accepted (amended by 023) |
 | [`015-model-providers-through-republic.md`](015-model-providers-through-republic.md) | Language models through Republic, as Arion does; models picked from the provider's list | Accepted |
 | [`016-unified-models-and-qwen3-tts.md`](016-unified-models-and-qwen3-tts.md) | Unified Models section (LLM, ASR, TTS, Realtime) and Qwen3-TTS local & cloud support | Accepted |
 | [`017-dispatch-gate-for-goal-branches.md`](017-dispatch-gate-for-goal-branches.md) | Dispatch gate for goal branches | Accepted |
@@ -35,5 +35,8 @@ Write an ADR when a decision:
 | [`019-voice-rest-and-stage-length.md`](019-voice-rest-and-stage-length.md) | Voice rest, wake, and a short home stage | Accepted |
 | [`020-self-evolving-harness-skill.md`](020-self-evolving-harness-skill.md) | Self-evolving skill for learning other harnesses | Accepted |
 | [`021-replace-stale-daemon-when-idle.md`](021-replace-stale-daemon-when-idle.md) | Replace a stale daemon only once it is idle | Accepted |
+| [`022-comments-answered-in-thread.md`](022-comments-answered-in-thread.md) | Comments are answered in their thread; follow-ups read as comments; internal links | Accepted (amended by 024) |
+| [`023-projects-layered-feed-and-search.md`](023-projects-layered-feed-and-search.md) | Projects the superagent files goals into, a layered Feed with one queue, live cards, and search | Accepted (amended by 024) |
+| [`024-agent-subscriptions-glyphs-folding.md`](024-agent-subscriptions-glyphs-folding.md) | Superagent-owned subscriptions, project glyphs, folding projects, and one send key | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

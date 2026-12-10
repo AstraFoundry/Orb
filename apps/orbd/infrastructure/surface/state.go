@@ -31,6 +31,8 @@ type goalTasksFile struct {
 	Archived   bool               `json:"archived,omitempty"`
 	Muted      bool               `json:"muted,omitempty"`
 	TriggerIDs []domain.TriggerID `json:"triggerIds,omitempty"`
+	// DeletedAt hides the goal until the user undoes the delete.
+	DeletedAt time.Time `json:"deletedAt,omitzero"`
 }
 
 type GoalWorktree struct {
@@ -42,6 +44,11 @@ type PostDelivery struct {
 	Pinned   bool      `json:"pinned"`
 	Muted    bool      `json:"muted"`
 	SpokenAt time.Time `json:"spokenAt,omitzero"`
+	// DeletedAt hides the post until the user undoes the delete.
+	DeletedAt time.Time `json:"deletedAt,omitzero"`
+	// ArchivedAt keeps the post but takes it off the feed until the user
+	// unarchives it.
+	ArchivedAt time.Time `json:"archivedAt,omitzero"`
 }
 
 type diskComments struct {
@@ -71,6 +78,7 @@ func loadRuntimeState(root *os.Root, detail *Detail) error {
 			detail.goalOwner = file.Owner
 			detail.goalArchived = file.Archived
 			detail.goalMuted = file.Muted
+			detail.deletedAt = file.DeletedAt
 			applyGoalStatus(detail, file)
 		}
 		if err := readState(root, "sessions.json", &detail.Sessions); err != nil {
@@ -78,7 +86,103 @@ func loadRuntimeState(root *os.Root, detail *Detail) error {
 		}
 		return readState(root, "worktree.json", &detail.Worktree)
 	}
-	return readState(root, "delivery.json", &detail.Delivery)
+	if err := readState(root, "delivery.json", &detail.Delivery); err != nil {
+		return err
+	}
+	if detail.Delivery != nil {
+		detail.deletedAt = detail.Delivery.DeletedAt
+		detail.postArchived = !detail.Delivery.ArchivedAt.IsZero()
+	}
+	return nil
+}
+
+// SetDeleted marks a post or goal deleted, or clears that mark when deleted
+// is false. The document stays on disk so undo can restore it. List hides a
+// deleted item; Detail still returns it.
+func (s *Store) SetDeleted(target Target, deleted bool) error {
+	return s.markState(target, func(post *PostDelivery, now time.Time) {
+		post.DeletedAt = stamp(post.DeletedAt, deleted, now)
+	}, func(file *goalTasksFile, now time.Time) {
+		file.DeletedAt = stamp(file.DeletedAt, deleted, now)
+	})
+}
+
+// SetArchived archives a post or goal, or unarchives it when archived is
+// false. An archived post leaves the feed; an archived goal keeps its tasks,
+// shows as archived and takes no new work. Both stay on disk and in Detail.
+func (s *Store) SetArchived(target Target, archived bool) error {
+	return s.markState(target, func(post *PostDelivery, now time.Time) {
+		post.ArchivedAt = stamp(post.ArchivedAt, archived, now)
+	}, func(file *goalTasksFile, now time.Time) {
+		file.Archived = archived
+	}, func(root *os.Root) error {
+		if target.Kind != contract.Goal {
+			return nil
+		}
+		var file goalTasksFile
+		if _, err := readStatePresent(root, "tasks.json", &file); err != nil {
+			return err
+		}
+		return s.writeGoalStatus(root, target, file)
+	})
+}
+
+// stamp sets a mark's time when on, keeping the first one, and clears it
+// when off.
+func stamp(at time.Time, on bool, now time.Time) time.Time {
+	if !on {
+		return time.Time{}
+	}
+	if at.IsZero() {
+		return now
+	}
+	return at
+}
+
+// markState rewrites a post's delivery.json or a goal's tasks.json with one
+// user mark changed, runs any follow-up on the same root, and tells
+// watchers.
+func (s *Store) markState(target Target, post func(*PostDelivery, time.Time), goal func(*goalTasksFile, time.Time), after ...func(*os.Root) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	root, err := s.openTarget(target, false)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if _, _, err := readDocument(root, target); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	switch target.Kind {
+	case contract.Post:
+		var state PostDelivery
+		if _, err := readStatePresent(root, "delivery.json", &state); err != nil {
+			return err
+		}
+		post(&state, now)
+		if err := writeState(root, "delivery.json", state); err != nil {
+			return err
+		}
+	case contract.Goal:
+		var file goalTasksFile
+		if _, err := readStatePresent(root, "tasks.json", &file); err != nil {
+			return err
+		}
+		goal(&file, now)
+		if err := writeState(root, "tasks.json", file); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("%w: surface kind %q", contract.ErrInvalid, target.Kind)
+	}
+	for _, fn := range after {
+		if err := fn(root); err != nil {
+			return err
+		}
+	}
+	s.publish(Update{Target: target, Type: "state"})
+	return nil
 }
 
 // applyGoalStatus sets the summary status from branch tasks. A goal the user
@@ -141,6 +245,9 @@ func (s *Store) addComment(target Target, comment domain.FeedComment, opts contr
 	doc, _, err := readDocument(root, target)
 	if err != nil {
 		return contract.Comment{}, err
+	}
+	if strings.TrimSpace(comment.Text) == "" {
+		return contract.Comment{}, fmt.Errorf("%w: write the comment first", contract.ErrInvalid)
 	}
 	if len(comment.Text) > 64<<10 || len(opts.Quote) > 8<<10 {
 		return contract.Comment{}, fmt.Errorf("%w: comment is too long", contract.ErrInvalid)

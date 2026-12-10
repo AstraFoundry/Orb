@@ -3,6 +3,7 @@ package feed
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"orb.local/core/domain"
@@ -12,8 +13,13 @@ import (
 	"orb.local/desktop/ui/shared/runtime"
 )
 
-// filterNames are the Feed's filters as Orb names them, in strip order.
+// filterNames are the native page's Feed filters as Orb names them, in
+// strip order.
 var filterNames = []string{"all", "blocking", "deliverables", "watch", "ideas"}
+
+// viewNames are the shell's views of the Feed (ADR 023): what waits on the
+// user and Orb's briefs, what merely happened, and what was archived.
+var viewNames = []string{"inbox", "activity", "archived"}
 
 // Tools is what the Feed or the Goals page tells Orb (ADR 013): the list
 // as the user sees it, the post or goal open with its choices, comments and
@@ -35,19 +41,59 @@ func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
 	} else {
 		d.Title = cat.Text(copy.FeedTitle)
 		ctx["section"] = "feed"
-		ctx["filter"] = filter
 		var items []map[string]any
-		for _, p := range posts(store, filterIndex(filter)) {
-			items = append(items, map[string]any{"id": p.ID, "headline": p.Headline, "kind": p.PostKind, "rank": p.Rank})
+		if store.SurfaceView != nil {
+			ctx["view"] = filter
+			var waiting []map[string]any
+			for _, q := range store.Decisions() {
+				waiting = append(waiting, map[string]any{"in": q.Title, "question": q.Comment.Text, "kind": q.Target.Kind, "id": q.Target.ID})
+			}
+			ctx["needs_you"] = limit(waiting, 10)
+			for _, p := range store.PrioritizedPosts() {
+				dd, _ := store.Detail(p.SurfaceTarget)
+				layer := runtime.LayerOf(p, dd)
+				if (filter == "activity") != (layer == runtime.LayerActivity) {
+					continue
+				}
+				items = append(items, map[string]any{"id": p.ID, "headline": p.Headline, "kind": p.PostKind, "layer": layer})
+			}
+		} else {
+			ctx["filter"] = filter
+			for _, p := range posts(store, filterIndex(filter)) {
+				items = append(items, map[string]any{"id": p.ID, "headline": p.Headline, "kind": p.PostKind, "rank": p.Rank})
+			}
 		}
 		ctx["posts"] = limit(items, 15)
+	}
+	if store.SurfaceView != nil && store.Shell.Query != "" {
+		ctx["search"] = store.Shell.Query
 	}
 	if open.ID != "" {
 		ctx["open"] = describe(store, open)
 	}
 	d.Context = ctx
 	d.Actions = append(d.Actions, openAction(store, props))
-	if props.Section == Posts {
+	if store.SurfaceView != nil {
+		d.Actions = append(d.Actions, searchAction(store))
+	}
+	if props.Section == Posts && store.SurfaceView != nil {
+		d.Actions = append(d.Actions, runtime.PageAction{
+			Tool: domain.PageTool{Name: "view", Risk: domain.PageRead,
+				Description: "Show a view of the Feed, as the user's view menu does: inbox (what needs the user, then Orb's briefs), activity (everything that merely happened) or archived.",
+				Parameters:  runtime.Schema([]string{"view"}, map[string]any{"view": runtime.Str("Which view to show.", viewNames...)})},
+			Run: func(raw json.RawMessage) (string, error) {
+				var a struct{ View string }
+				if err := runtime.Args(raw, &a); err != nil {
+					return "", err
+				}
+				if !slices.Contains(viewNames, a.View) {
+					return "", fmt.Errorf("no view %q", a.View)
+				}
+				store.FilterSurface(a.View)
+				return "Showing " + a.View + ".", nil
+			},
+		})
+	} else if props.Section == Posts {
 		d.Actions = append(d.Actions, runtime.PageAction{
 			Tool: domain.PageTool{Name: "filter", Risk: domain.PageRead,
 				Description: "Show the Feed through a filter, as the user's chips do.",
@@ -79,7 +125,10 @@ func openTarget(store *runtime.Store, st *State, section Section) (runtime.Surfa
 	if store.SurfaceView != nil {
 		filter := store.Shell.Filter
 		if filter == "" {
-			filter = "all"
+			filter = "inbox"
+			if section == Goals {
+				filter = "all"
+			}
 		}
 		sel := store.Shell.Selected
 		want := surface.Post
@@ -92,6 +141,35 @@ func openTarget(store *runtime.Store, st *State, section Section) (runtime.Surfa
 		return sel, filter
 	}
 	return selection(store, st, section), filterNames[max(0, min(st.Filter, len(filterNames)-1))]
+}
+
+// searchAction lets Orb search the section for the user, as typing in its
+// search field does, so "find last week's ACP approval" works by voice.
+func searchAction(store *runtime.Store) runtime.PageAction {
+	return runtime.PageAction{
+		Tool: domain.PageTool{Name: "search", Risk: domain.PageRead,
+			Description: "Search the page's list for the user and show the matches. Free words match any text; narrow with project:<name>, tag:<tag>, is:<needs-you|blocked|running|done|failed|archived|pinned|decision|activity> and kind:<goal|deliverable|brief|watch|idea|decision>. An empty query clears the search.",
+			Parameters:  runtime.Schema([]string{"query"}, map[string]any{"query": runtime.Str("The search, as the user would type it.")})},
+		Run: func(raw json.RawMessage) (string, error) {
+			var a struct{ Query string }
+			if err := runtime.Args(raw, &a); err != nil {
+				return "", err
+			}
+			keys := Search(store, a.Query)
+			store.SearchSurface(a.Query)
+			if strings.TrimSpace(a.Query) == "" {
+				return "Search cleared.", nil
+			}
+			return fmt.Sprintf("%d matches: %s", len(keys), strings.Join(limitKeys(keys, 10), ", ")), nil
+		},
+	}
+}
+
+func limitKeys(keys []string, n int) []string {
+	if len(keys) > n {
+		return keys[:n]
+	}
+	return keys
 }
 
 func filterIndex(name string) int {
@@ -298,7 +376,7 @@ func writeActions(store *runtime.Store, t runtime.SurfaceTarget) []runtime.PageA
 		},
 		{
 			Tool: domain.PageTool{Name: "ask_review", Risk: domain.PageWrite,
-				Description: "Have the open item reviewed against its evidence, as the Ask review button does.",
+				Description: "Have the open item reviewed against its evidence, when the user asks for a review.",
 				Parameters:  runtime.Schema(nil, map[string]any{"text": runtime.Str("What to check, if the user said.")})},
 			Work: func(raw json.RawMessage) (string, error) {
 				var a struct{ Text string }

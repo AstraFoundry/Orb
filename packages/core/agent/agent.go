@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"orb.local/core/domain"
 	"strings"
 
 	"orb.local/core/contextindex"
@@ -39,6 +40,38 @@ type Config struct {
 	Goals goal.Book
 	// Perception supplies observations for the given owner and conversation.
 	Perception func(owner, conversationID string) string
+	// Subscriptions lets the Main Agent subscribe itself to schedules and
+	// events, such as a daily digest, and cancel them (ADR 024). Nil leaves
+	// it without subscribe and unsubscribe.
+	Subscriptions Subscriptions
+	// Folders lets the Main Agent look in a project's folders to name the
+	// project and find its icon itself (ADR 023). Nil leaves it without
+	// look_in_folder and read_text_file.
+	Folders Folders
+}
+
+// Subscriptions are the triggers the Main Agent keeps for itself. A fired
+// subscription comes back as a task whose objective is its instruction.
+type Subscriptions interface {
+	Subscribe(ctx context.Context, kind domain.TriggerKind, spec, name, instruction string) (domain.Trigger, error)
+	Unsubscribe(ctx context.Context, id domain.TriggerID) error
+	Subscriptions() []domain.Trigger
+}
+
+// Folders is a read-only view of the user's folders. The adapter decides
+// which folders it serves and how much.
+type Folders interface {
+	// List returns the entries under dir, depth levels deep (1 to 3).
+	List(ctx context.Context, dir string, depth int) ([]FolderEntry, error)
+	// ReadText returns the start of a small text file.
+	ReadText(ctx context.Context, path string) (string, error)
+}
+
+// FolderEntry is one file or folder a listing found.
+type FolderEntry struct {
+	Path string `json:"path"`
+	Dir  bool   `json:"dir,omitempty"`
+	Size int64  `json:"size,omitempty"`
 }
 
 type Agent struct {
@@ -59,7 +92,7 @@ var _ task.Worker = (*Agent)(nil).Run
 func (a *Agent) Run(ctx context.Context, execution *task.Execution) (task.Result, error) {
 	run := a.prepare(ctx, execution)
 	defer run.releaseLeases()
-	request := llm.Request{Messages: run.messages, Tools: agentTools(run.agents, run.index, run.goals != nil), MaxTokens: 4096}
+	request := llm.Request{Messages: run.messages, Tools: agentTools(run.agents, run.index, run.goals != nil, run.filing(), run.folders != nil, run.subs != nil), MaxTokens: 4096}
 	for round := range maxRounds + 1 {
 		if round == maxRounds {
 			execution.Finalize()
@@ -128,10 +161,19 @@ func complete(ctx context.Context, model llm.Model, request llm.Request) (llm.Me
 	}
 }
 
-func agentTools(agents map[string]bool, index contextindex.Index, goals bool) []llm.Tool {
+func agentTools(agents map[string]bool, index contextindex.Index, goals, filing, folders, subs bool) []llm.Tool {
 	var tools []llm.Tool
 	if goals {
-		tools = append(tools, openGoalTool, attachGoalTool, mergeGoalsTool)
+		tools = append(tools, openGoalSchema(filing), attachGoalTool, mergeGoalsTool)
+		if filing {
+			tools = append(tools, fileGoalTool, mergeTagsTool)
+			if folders {
+				tools = append(tools, lookInFolderTool, readTextFileTool)
+			}
+		}
+	}
+	if subs {
+		tools = append(tools, subscribeTool, unsubscribeTool)
 	}
 	if len(agents) > 0 {
 		tools = append(tools, dispatchSchema(goals))

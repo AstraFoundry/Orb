@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"orb.local/core/domain"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/shared/runtime"
 	orbd "orb.local/orbd/infrastructure/surface"
@@ -121,6 +122,76 @@ func TestLiveSurfacesReadAndWrite(t *testing.T) {
 	}
 	if _, err := client.GetDetail("feed", "p-1"); !errors.Is(err, surface.ErrInvalid) {
 		t.Errorf("bad kind: %v", err)
+	}
+}
+
+func TestLiveSurfacesArchive(t *testing.T) {
+	client, _, _ := liveFixture(t)
+	if err := client.SetArchived(surface.Post, "p-1", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetArchived(surface.Goal, "goal-a", true); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := runtime.LoadSurfaces(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Posts) != 0 || len(snap.Goals) != 1 || snap.Goals[0].Status != domain.GoalArchived {
+		t.Fatalf("archive: posts %+v goals %+v", snap.Posts, snap.Goals)
+	}
+	if len(snap.Archived) != 2 {
+		t.Fatalf("archived list: %+v", snap.Archived)
+	}
+	if err := client.SetArchived(surface.Post, "p-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetArchived(surface.Goal, "goal-a", false); err != nil {
+		t.Fatal(err)
+	}
+	back, err := runtime.LoadSurfaces(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Posts) != 1 || len(back.Goals) != 1 || back.Goals[0].Status == domain.GoalArchived || len(back.Archived) != 0 {
+		t.Fatalf("unarchive: posts %+v goals %+v", back.Posts, back.Goals)
+	}
+}
+
+func TestLiveSurfacesSoftDelete(t *testing.T) {
+	client, _, _ := liveFixture(t)
+	if err := client.SetDeleted(surface.Post, "p-1", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetDeleted(surface.Goal, "goal-a", true); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := runtime.LoadSurfaces(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Posts) != 0 || len(snap.Goals) != 0 {
+		t.Fatalf("deleted surfaces still listed: posts %+v goals %+v", snap.Posts, snap.Goals)
+	}
+	again, err := runtime.LoadSurfaces(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again.Posts) != 0 || len(again.Goals) != 0 {
+		t.Fatalf("reload listed deleted surfaces: posts %+v goals %+v", again.Posts, again.Goals)
+	}
+	if err := client.SetDeleted(surface.Post, "p-1", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetDeleted(surface.Goal, "goal-a", false); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := runtime.LoadSurfaces(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(restored.Posts) != 1 || restored.Posts[0].ID != "p-1" || len(restored.Goals) != 1 || restored.Goals[0].ID != "goal-a" {
+		t.Fatalf("restore: posts %+v goals %+v", restored.Posts, restored.Goals)
 	}
 }
 

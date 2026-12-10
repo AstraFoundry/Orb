@@ -2,12 +2,14 @@ package feed
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"orb.local/core/domain"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
+	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/runtime"
 )
@@ -17,6 +19,45 @@ import (
 type ShellFeed struct {
 	Posts []ShellRow `json:"posts"`
 	Goals []ShellRow `json:"goals"`
+	// Archived are the posts and goals the user archived, most recent
+	// first, for the Archived view of each section.
+	Archived []ShellRow `json:"archived"`
+	// Decisions are every question waiting on the user, oldest first: the
+	// head of the Feed's "Needs you" (ADR 023).
+	Decisions []ShellDecision `json:"decisions"`
+	// Projects are the projects goals are filed in, with their icons; rows
+	// name them by ID. Tags are the tags in use.
+	Projects []ShellProject `json:"projects"`
+	Tags     []string       `json:"tags"`
+}
+
+// ShellProject is a project as the shell groups and marks by it.
+type ShellProject struct {
+	ID    domain.ProjectID `json:"id"`
+	Name  string           `json:"name"`
+	Icon  string           `json:"icon,omitempty"`
+	Glyph string           `json:"glyph,omitempty"`
+	Color string           `json:"color,omitempty"`
+}
+
+// ShellDecision is one question in the "Needs you" queue: where it was
+// asked, what it asks, the literal command or detail, and the choices with
+// Orb's recommendation.
+type ShellDecision struct {
+	Key         string                `json:"key"`
+	Kind        surface.Kind          `json:"kind"`
+	ID          string                `json:"id"`
+	AskID       string                `json:"askId"`
+	ThreadID    string                `json:"threadId"`
+	Title       string                `json:"title"`
+	GoalID      domain.GoalID         `json:"goalId,omitempty"`
+	ProjectID   domain.ProjectID      `json:"projectId,omitempty"`
+	Question    string                `json:"question"`
+	Detail      string                `json:"detail,omitempty"`
+	Who         string                `json:"who"`
+	Options     []domain.CommentReply `json:"options"`
+	Recommended string                `json:"recommended,omitempty"`
+	At          time.Time             `json:"at"`
 }
 
 // ShellRow is one row of the shell's list, a post or a goal.
@@ -33,19 +74,26 @@ type ShellRow struct {
 	Branch    string            `json:"branch,omitempty"`
 	Worktree  string            `json:"worktree,omitempty"`
 	Comments  int               `json:"comments"`
-	Pinned    bool              `json:"pinned"`
-	Muted     bool              `json:"muted"`
-	UpdatedAt time.Time         `json:"updatedAt"`
+	// Layer is where a post sits in the Feed: now, brief or activity.
+	Layer runtime.Layer `json:"layer,omitempty"`
+	// ProjectID and Tags are how the goal, or the post's goal, is filed.
+	ProjectID domain.ProjectID `json:"projectId,omitempty"`
+	Tags      []string         `json:"tags,omitempty"`
+	Pinned    bool             `json:"pinned"`
+	Muted     bool             `json:"muted"`
+	Archived  bool             `json:"archived,omitempty"`
+	UpdatedAt time.Time        `json:"updatedAt"`
 	// Progress is how far a goal has come ("2 of 5 done"), Now what matters
 	// in it right now; both in the user's language.
 	Progress string `json:"progress,omitempty"`
 	Now      string `json:"now,omitempty"`
 	// Pace is the progress strip over a goal's task tree.
 	Pace *ShellPace `json:"pace,omitempty"`
-	// Tasks are a goal's branches as a tree, Requests what the user asked
-	// that Orb folded into it.
-	Tasks    []ShellTask    `json:"tasks,omitempty"`
-	Requests []ShellRequest `json:"requests,omitempty"`
+	// Tasks are a goal's branches as a tree. FollowUps are what the user
+	// added to it after it opened (goal.FollowUps); they read as the user's
+	// comments.
+	Tasks     []ShellTask    `json:"tasks,omitempty"`
+	FollowUps []ShellRequest `json:"followUps,omitempty"`
 	// Posts are the Feed posts written about a goal, by priority; its
 	// comments link to them.
 	Posts []ShellPostLink `json:"posts,omitempty"`
@@ -97,10 +145,14 @@ type ShellTask struct {
 	SessionID domain.SessionID `json:"sessionId,omitempty"`
 }
 
-// ShellRequest is a user request Orb folded into a goal.
+// ShellRequest is a follow-up the user added to a goal. SourceKind and
+// SourceID name the post or goal whose comment carried it; both are empty
+// for a conversation with Orb.
 type ShellRequest struct {
-	Text string    `json:"text"`
-	At   time.Time `json:"at,omitzero"`
+	Text       string    `json:"text"`
+	At         time.Time `json:"at,omitzero"`
+	SourceKind string    `json:"sourceKind,omitempty"`
+	SourceID   string    `json:"sourceId,omitempty"`
 }
 
 // ShellContext is what the shell needs to name the work evidence points at,
@@ -143,48 +195,134 @@ func FeedOf(store *runtime.Store) ShellFeed {
 	now := time.Now()
 	for _, g := range goals {
 		titles[g.ID] = g
-		row := ShellRow{
-			Kind: surface.Goal, ID: string(g.ID), Headline: g.Title, Status: g.Status,
-			Branch: g.Branch, Worktree: g.Worktree, UpdatedAt: g.UpdatedAt,
-			Progress: goal.Progress(cat, g), Now: goal.Now(cat, g), Posts: links[g.ID],
-		}
-		pace := goal.PaceOf(g, now)
-		if pace.Total() > 0 {
-			row.Pace = &ShellPace{Done: pace.Done, Running: pace.Running, Waiting: pace.Waiting, Failed: pace.Failed,
-				Left: goal.LeftText(cat, pace.Left), LeftTip: goal.LeftHint(cat, pace.Left)}
-		}
-		for _, r := range g.TaskRows() {
-			t := r.Task
-			left := pace.Branches[t.ID]
-			row.Tasks = append(row.Tasks, ShellTask{ID: t.ID, Depth: r.Depth, Title: t.Title, Status: t.Status,
-				Activity: t.Activity, Outcome: t.Outcome, Branch: t.Branch,
-				Line: goal.Line(cat, r), Attempt: goal.Attempt(cat, t),
-				Left: goal.LeftText(cat, left), LeftTip: goal.LeftHint(cat, left),
-				ParentID: t.ParentID, DependsOn: t.DependsOn, AgentID: t.AgentID, SessionID: t.SessionID})
-		}
-		for _, q := range g.Requests {
-			row.Requests = append(row.Requests, ShellRequest{Text: q.Text, At: q.At})
-		}
-		out.Goals = append(out.Goals, row)
+		out.Goals = append(out.Goals, shellGoal(cat, g, links[g.ID], now))
 	}
 	for _, p := range posts {
-		d, _ := store.Detail(p.SurfaceTarget)
-		row := ShellRow{
-			Kind: p.Kind, ID: p.ID, Headline: p.Headline, Why: d.Why(), PostKind: p.PostKind, Rank: p.Rank,
-			GoalID: p.GoalID, Comments: d.CommentCount(), UpdatedAt: p.UpdatedAt,
+		out.Posts = append(out.Posts, shellPost(store, p, titles))
+	}
+	out.Decisions = []ShellDecision{}
+	for _, d := range store.Decisions() {
+		out.Decisions = append(out.Decisions, shellDecision(store, d, titles))
+	}
+	out.Projects = []ShellProject{}
+	for _, p := range store.Surface.Projects.Projects {
+		out.Projects = append(out.Projects, ShellProject{ID: p.ID, Name: p.Name, Icon: p.Icon, Glyph: p.Glyph, Color: p.Color})
+	}
+	out.Tags = slices.Clone(store.Surface.Projects.Tags)
+	if out.Tags == nil {
+		out.Tags = []string{}
+	}
+	out.Archived = []ShellRow{}
+	archivedGoals := map[domain.GoalID]runtime.GoalSummary{}
+	for _, g := range store.ArchivedGoals() {
+		archivedGoals[g.ID] = g
+	}
+	for _, sum := range store.Archived() {
+		var row ShellRow
+		if sum.Kind == surface.Goal {
+			row = shellGoal(cat, archivedGoals[domain.GoalID(sum.ID)], nil, now)
+		} else {
+			row = shellPost(store, sum, titles)
 		}
-		if row.Why == "" {
-			if ts := d.Takeaways(); len(ts) > 0 {
-				row.Why = ts[0]
+		row.Archived = true
+		out.Archived = append(out.Archived, row)
+	}
+	return out
+}
+
+// shellGoal is a goal's row: its progress, pace, branch tree and requests.
+func shellGoal(cat copy.Catalog, g runtime.GoalSummary, posts []ShellPostLink, now time.Time) ShellRow {
+	row := ShellRow{
+		Kind: surface.Goal, ID: string(g.ID), Headline: g.Title, Status: g.Status,
+		Branch: g.Branch, Worktree: g.Worktree, UpdatedAt: g.UpdatedAt,
+		Progress: goal.Progress(cat, g), Now: goal.Now(cat, g), Posts: posts,
+		ProjectID: g.Project.ID, Tags: g.Tags,
+	}
+	pace := goal.PaceOf(g, now)
+	if pace.Total() > 0 {
+		row.Pace = &ShellPace{Done: pace.Done, Running: pace.Running, Waiting: pace.Waiting, Failed: pace.Failed,
+			Left: goal.LeftText(cat, pace.Left), LeftTip: goal.LeftHint(cat, pace.Left)}
+	}
+	for _, r := range g.TaskRows() {
+		t := r.Task
+		left := pace.Branches[t.ID]
+		row.Tasks = append(row.Tasks, ShellTask{ID: t.ID, Depth: r.Depth, Title: t.Title, Status: t.Status,
+			Activity: t.Activity, Outcome: t.Outcome, Branch: t.Branch,
+			Line: goal.Line(cat, r), Attempt: goal.Attempt(cat, t),
+			Left: goal.LeftText(cat, left), LeftTip: goal.LeftHint(cat, left),
+			ParentID: t.ParentID, DependsOn: t.DependsOn, AgentID: t.AgentID, SessionID: t.SessionID})
+	}
+	for _, q := range goal.FollowUps(g.ID, g.Requests) {
+		kind, id := goal.FollowUpSource(q)
+		row.FollowUps = append(row.FollowUps, ShellRequest{Text: q.Text, At: q.At, SourceKind: kind, SourceID: id})
+	}
+	return row
+}
+
+// shellPost is a post's row; titles are the shown goals by ID.
+func shellPost(store *runtime.Store, p runtime.SurfaceSummary, titles map[domain.GoalID]runtime.GoalSummary) ShellRow {
+	d, _ := store.Detail(p.SurfaceTarget)
+	row := ShellRow{
+		Kind: p.Kind, ID: p.ID, Headline: p.Headline, Why: d.Why(), PostKind: p.PostKind, Rank: p.Rank,
+		GoalID: p.GoalID, Comments: d.CommentCount(), UpdatedAt: p.UpdatedAt,
+	}
+	if row.Why == "" {
+		if ts := d.Takeaways(); len(ts) > 0 {
+			row.Why = ts[0]
+		}
+	}
+	if g, ok := titles[p.GoalID]; ok {
+		row.GoalTitle, row.Branch, row.Worktree = g.Title, g.Branch, g.Worktree
+		row.ProjectID, row.Tags = g.Project.ID, g.Tags
+	}
+	if d.Delivery != nil {
+		row.Pinned, row.Muted = d.Delivery.Pinned, d.Delivery.Muted
+	}
+	row.Layer = runtime.LayerOf(p, d)
+	// A live card's latest update says what changed since its body.
+	if c, ok := latestUpdate(d); ok && c.CreatedAt.After(p.UpdatedAt.Add(-time.Second)) {
+		row.Why = firstLine(c.Text)
+	}
+	return row
+}
+
+// latestUpdate is the newest comment Orb added to a post, the latest state
+// of a live card.
+func latestUpdate(d runtime.SurfaceDetail) (surface.Comment, bool) {
+	var last surface.Comment
+	for _, th := range d.Comments.Threads {
+		for _, c := range th.Comments {
+			if c.Role != domain.CommentHuman && c.Ask == nil && c.CreatedAt.After(last.CreatedAt) {
+				last = c
 			}
 		}
-		if g, ok := titles[p.GoalID]; ok {
-			row.GoalTitle, row.Branch, row.Worktree = g.Title, g.Branch, g.Worktree
-		}
-		if d.Delivery != nil {
-			row.Pinned, row.Muted = d.Delivery.Pinned, d.Delivery.Muted
-		}
-		out.Posts = append(out.Posts, row)
+	}
+	return last, last.ID != ""
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if r := []rune(s); len(r) > 160 {
+		s = string(r[:160]) + "…"
+	}
+	return s
+}
+
+// shellDecision is one question of the queue, named by its goal or post.
+func shellDecision(store *runtime.Store, d runtime.Decision, titles map[domain.GoalID]runtime.GoalSummary) ShellDecision {
+	out := ShellDecision{
+		Key: d.Key(), Kind: d.Target.Kind, ID: d.Target.ID, AskID: d.Ask.ID, ThreadID: d.ThreadID,
+		Title: d.Title, GoalID: d.GoalID, Question: d.Comment.Text, Detail: d.Ask.Detail, Who: author(store, store.Copy(), d.Comment),
+		Options: d.Ask.Options, Recommended: d.Ask.Recommended, At: d.At,
+	}
+	if g, ok := titles[d.GoalID]; ok {
+		out.ProjectID = g.Project.ID
+	}
+	if out.Options == nil {
+		out.Options = []domain.CommentReply{}
 	}
 	return out
 }

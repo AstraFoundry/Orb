@@ -150,6 +150,10 @@ func taskNotice(event task.Event) (ComposeEvent, bool) {
 	if taskRecord.ID == "" || taskRecord.Origin == task.FromTrigger || (event.Kind != "result" && event.Kind != "state") {
 		return ComposeEvent{}, false
 	}
+	// A comment's task answers in that comment's thread, not as a new post.
+	if fromComment(taskRecord.ConversationID) {
+		return ComposeEvent{}, false
+	}
 	notice := ComposeEvent{ID: "task:" + string(taskRecord.ID), TopicKey: "task:" + string(taskRecord.ID),
 		Kind: domain.PostDeliverable, Role: domain.CommentExecutor, Rank: domain.FeedSpeak, Text: taskRecord.Result}
 	switch taskRecord.State {
@@ -166,6 +170,13 @@ func taskNotice(event task.Event) (ComposeEvent, bool) {
 		return ComposeEvent{}, false
 	}
 	return notice, true
+}
+
+// fromComment reports whether a task came from a comment on a post or goal;
+// the runtime names that conversation "<kind>:<id>".
+func fromComment(conversation string) bool {
+	kind, id, ok := strings.Cut(conversation, ":")
+	return ok && id != "" && (kind == string(contract.Goal) || kind == string(contract.Post))
 }
 
 func proactiveNotice(item domain.FeedItem) (ComposeEvent, bool) {

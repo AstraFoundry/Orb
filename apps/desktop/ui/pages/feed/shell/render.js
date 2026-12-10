@@ -141,6 +141,8 @@ class Doc {
       case "br": return h("br");
       case "a": {
         const href = b.attrs?.href || "";
+        const ref = orbRef(href);
+        if (ref) return refPill(ref, plainText(b).trim(), this.env);
         return this.inline(h("a", { tip: href, onclick: (e) => { e.preventDefault(); this.env.openURL(href); } }), b);
       }
       case "evidence": {
@@ -498,6 +500,25 @@ const MD_TASK = /^\[([ xX])\]\s+(.*)$/;
 const MD_TABLE_SEP = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$|^\s*\|\s*:?-{3,}:?\s*\|\s*$/;
 const MD_SAFE_URL = /^(?:https?:\/\/|mailto:)/i;
 
+// orbRef reads an internal link, orb://goal/<id> or orb://post/<id>, the
+// way Orb names a goal or post it opened in a comment or document.
+const ORB_REF = /^orb:\/\/(goal|post)\/([A-Za-z0-9_.:-]{1,128})$/;
+function orbRef(href) {
+  const m = ORB_REF.exec(String(href || ""));
+  return m ? { kind: m[1], id: m[2] } : null;
+}
+
+// refPill draws an internal link as a small pill that opens the goal or post
+// in its own page. Its words are the link's text, else the headline the
+// shell knows, else the address.
+function refPill(ref, label, env) {
+  const text = label || env?.refTitle?.(ref.kind, ref.id) || ref.id;
+  return h("button", {
+    class: "pill ref", tip: T(ref.kind === "goal" ? "openGoal" : "openPost"),
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); env?.openRef?.(ref.kind, ref.id); },
+  }, icon(ref.kind === "goal" ? "target" : "file-text"), h("span", { text }), icon("arrow-up-right"));
+}
+
 // markdown renders CommonMark + GFM tables/strikethrough/tasks + @mentions
 // strictly as DOM nodes (no innerHTML).
 function markdown(text, env) {
@@ -775,6 +796,13 @@ function mdInline(text, env, inLink = false) {
     // Link: [label](url).
     if (ch === "[" && !inLink) {
       const link = mdParseLink(s, i);
+      const ref = link && orbRef(link.href);
+      if (ref) {
+        flush();
+        out.push(refPill(ref, link.label.trim(), env));
+        i = link.end;
+        continue;
+      }
       if (link && MD_SAFE_URL.test(link.href)) {
         flush();
         out.push(h("a", { href: link.href, tip: link.href }, mdInline(link.label, env, true)));
@@ -805,6 +833,18 @@ function mdInline(text, env, inLink = false) {
           break;
         }
         if (matched) continue;
+      }
+    }
+
+    // Internal link: bare orb://goal/<id> or orb://post/<id>.
+    if (!inLink && ch === "o" && s.startsWith("orb://", i)) {
+      const m = /^orb:\/\/(?:goal|post)\/[A-Za-z0-9_.:-]{1,128}/.exec(s.slice(i));
+      const ref = m && orbRef(m[0].replace(/[.,;:]+$/, ""));
+      if (ref) {
+        flush();
+        out.push(refPill(ref, "", env));
+        i += ("orb://" + ref.kind + "/" + ref.id).length;
+        continue;
       }
     }
 

@@ -49,7 +49,7 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 					}
 					if g.Key != "" {
 						r.branches(g)
-						r.requests(g)
+						r.followUps = goal.FollowUps(g.ID, g.Requests)
 					}
 					if ok {
 						r.comments()
@@ -100,6 +100,9 @@ type doc struct {
 	props  Props
 	d      runtime.SurfaceDetail
 	target runtime.SurfaceTarget
+	// followUps are what the user added to the goal after it opened; they
+	// read as the user's comments.
+	followUps []domain.GoalRequest
 }
 
 func (r *doc) header() {
@@ -270,28 +273,6 @@ func (r *doc) branch(c *ui.Context, row runtime.TaskRow, left goal.Estimate) {
 				ui.Text(c, attempt).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
 			}
 		})
-	})
-}
-
-// requests are what the user asked that Orb folded into the goal.
-func (r *doc) requests(g runtime.GoalSummary) {
-	if len(g.Requests) == 0 {
-		return
-	}
-	c, t, cat := r.c, r.t, r.cat
-	ui.Column(c).FillWidth().Gap(8).Margin(8, 0, 0, 0).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			kit.SectionTitle(c, t, cat.Text(copy.GoalRequests))
-			ui.Box(c).Grow(1).Height(1).Background(t.Hairline)
-		})
-		for i, q := range g.Requests {
-			ui.Row(c.Key(i)).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, "“"+q.Text+"”").FontSize(theme.Body).TextColor(t.Text).LineHeight(1.5).Grow(1).MaxLines(3).Ellipsis("…")
-				if !q.At.IsZero() {
-					ui.Text(c, kit.Since(cat, q.At)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).FontFeatures("tnum")
-				}
-			})
-		}
 	})
 }
 
@@ -755,14 +736,4 @@ func evidenceFiles(cat copy.Catalog, paths []string) string {
 		return paths[0]
 	}
 	return paths[0] + " " + cat.Format(copy.FeedMoreFilesN, len(paths)-1)
-}
-
-func (r *doc) askReview() {
-	kind, id, parent := r.target.Kind, r.target.ID, r.st.ReplyTo
-	text := strings.TrimSpace(r.st.Draft)
-	if text == "" {
-		text = r.cat.Text(copy.FeedReviewAsk)
-	}
-	r.st.Draft, r.st.ReplyTo = "", ""
-	do(r.store, r.st, func(p runtime.SurfaceProvider) error { return p.AskReview(kind, id, parent, text) })
 }

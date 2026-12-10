@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/core/surface"
+	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/entities/post"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -31,13 +32,48 @@ func (r *doc) comments() {
 		if r.target.Kind == surface.Goal {
 			r.postLinks()
 		}
-		if len(threads) == 0 {
+		if len(threads) == 0 && len(r.followUps) == 0 {
 			ui.Text(c, cat.Text(copy.FeedNoComments)).FontSize(theme.Body).TextColor(t.Faint)
 			return
 		}
+		// Threads and follow-ups interleave by when they were written.
+		next := 0
 		for _, th := range threads {
+			for next < len(r.followUps) && len(th.Comments) > 0 && r.followUps[next].At.Before(th.Comments[0].CreatedAt) {
+				r.followUp(c.Key("followup:"+itoa(next)), r.followUps[next])
+				next++
+			}
 			r.thread(c.Key(th.ID), th)
 		}
+		for ; next < len(r.followUps); next++ {
+			r.followUp(c.Key("followup:"+itoa(next)), r.followUps[next])
+		}
+	})
+}
+
+// followUp is something the user added to the goal outside its comments,
+// shown as their comment with where they said it. It has no thread to
+// answer; the user answers Orb in the goal's own comments.
+func (r *doc) followUp(c *ui.Context, q domain.GoalRequest) {
+	t, cat := r.t, r.cat
+	where := copy.GoalFollowUpTalk
+	if kind, _ := goal.FollowUpSource(q); kind != "" {
+		where = copy.GoalFollowUpComment
+	}
+	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Transition(kit.Enter).Children(func() {
+		avatar(c, t, cat, domain.FeedComment{Role: domain.CommentHuman}, 28)
+		ui.Column(c).Grow(1).Gap(5).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Height(18).Children(func() {
+				ui.Text(c, cat.Text(copy.RoleHuman)).FontSize(theme.Body).FontWeight(600).TextColor(t.Text).SingleLine()
+				ui.Text(c, cat.Text(where)).FontSize(theme.Caption - 1).FontWeight(500).TextColor(t.Muted).
+					PaddingX(6).Height(16).Radius(8).Background(t.FlatHover).SingleLine()
+				if !q.At.IsZero() {
+					ui.Text(c, kit.Since(cat, q.At)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).
+						Tooltip(q.At.Local().Format(time.DateTime))
+				}
+			})
+			ui.Text(c, q.Text).FontSize(theme.Body).TextColor(t.Text).LineHeight(1.5)
+		})
 	})
 }
 
@@ -190,24 +226,15 @@ func (r *doc) composer() {
 						ui.TextInput(c, &st.Draft).Placeholder(cat.Text(copy.FeedCommentHint)).Grow(1).Height(32).
 							Background(ui.Transparent).Border(0, ui.Transparent).FontSize(theme.Body + 0.5).PlaceholderColor(t.Faint).TextColor(t.Text).
 							FocusRing(false).OnSubmit(r.send)
-						if strings.TrimSpace(st.Draft) != "" {
-							b := ui.ButtonBase(c).Size(32, 32).Radius(16).Center().Cursor(ui.CursorPointer).Label(cat.Text(copy.ComposerSend)).
-								Background(t.Text).TextColor(t.Canvas).OnClick(r.send)
-							b.Transition(ui.ElementTransition{Animation: &theme.Fade, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}})
-							b.Children(func() { ui.Icon(c, icons.ArrowUp).Size(16, 16) })
+						// One send key in the field; it rests until there is
+						// something to send. A review is asked for in words.
+						written := strings.TrimSpace(st.Draft) != ""
+						b := ui.ButtonBase(c).Size(32, 32).Radius(16).Center().Label(cat.Text(copy.ComposerSend)).
+							Background(pick(written, t.Text, t.FlatHover)).TextColor(pick(written, t.Canvas, t.Faint))
+						if written {
+							b.Cursor(ui.CursorPointer).OnClick(r.send)
 						}
-					})
-					review := ui.ButtonBase(c).Height(40).PaddingX(14).Gap(7).Radius(20).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-						Border(1, t.Border).Tooltip(cat.Text(copy.FeedAskReviewD)).OnClick(r.askReview)
-					if review.Hovered() {
-						review.Background(t.FlatFace)
-					}
-					if review.Pressed() {
-						review.Scale(0.98, 0.98)
-					}
-					review.Children(func() {
-						ui.Icon(c, icons.UserCheck).Size(15, 15).TextColor(t.Text)
-						ui.Text(c, cat.Text(copy.FeedAskReview)).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine()
+						b.Children(func() { ui.Icon(c, icons.ArrowUp).Size(16, 16) })
 					})
 				})
 			})

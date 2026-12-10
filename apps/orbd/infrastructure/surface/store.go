@@ -50,7 +50,9 @@ type Detail struct {
 
 	goalOwner    string
 	goalArchived bool
+	postArchived bool
 	goalMuted    bool
+	deletedAt    time.Time
 }
 
 type Update struct {
@@ -572,13 +574,28 @@ func readDetail(root *os.Root, target Target) (Detail, error) {
 	return result, nil
 }
 
+// List returns the posts or goals, most recent first. Deleted items and
+// archived posts are left out; an archived goal stays, with status archived.
 func (s *Store) List(kind contract.Kind) ([]Summary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.list(kind)
 }
 
+// ListArchived returns only the posts or goals the user archived (and did
+// not delete), most recent first.
+func (s *Store) ListArchived(kind contract.Kind) ([]Summary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.listWhere(kind, func(d Detail) bool { return d.postArchived || d.goalArchived })
+}
+
+// list is List for callers that hold s.mu.
 func (s *Store) list(kind contract.Kind) ([]Summary, error) {
+	return s.listWhere(kind, func(d Detail) bool { return !d.postArchived })
+}
+
+func (s *Store) listWhere(kind contract.Kind, keep func(Detail) bool) ([]Summary, error) {
 	name, err := collection(kind)
 	if err != nil {
 		return nil, err
@@ -611,6 +628,9 @@ func (s *Store) list(kind contract.Kind) ([]Summary, error) {
 		}
 		if err != nil {
 			return nil, err
+		}
+		if !detail.deletedAt.IsZero() || !keep(detail) {
+			continue
 		}
 		items = append(items, detail.Summary)
 	}

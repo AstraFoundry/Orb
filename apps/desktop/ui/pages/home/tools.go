@@ -10,7 +10,7 @@ import (
 // so it offers no tools of its own; Orb opens things with go_to.
 func Tools(store *runtime.Store) runtime.PageDecl {
 	var pushed []map[string]any
-	for i, fc := range store.FeedCards() {
+	for i, fc := range store.PushedCards() {
 		if i == 8 {
 			break
 		}

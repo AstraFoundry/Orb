@@ -94,6 +94,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		s.serveAsset(w, req, route)
 	case "goals", "posts", "feed":
 		s.serveCollection(w, req, route)
+	case "projects":
+		if len(route) == 1 && allowMethod(w, req, http.MethodGet) {
+			view, err := s.Store.ProjectsView()
+			writeResult(w, http.StatusOK, view, err)
+		} else if len(route) != 1 {
+			http.NotFound(w, req)
+		}
 	default:
 		http.NotFound(w, req)
 	}
@@ -142,17 +149,44 @@ func (s *Server) serveCollection(w http.ResponseWriter, req *http.Request, route
 	kind := routeKind(route[0])
 	if len(route) == 1 {
 		if allowMethod(w, req, http.MethodGet) {
-			items, err := s.Store.List(kind)
+			list := s.Store.List
+			if req.URL.Query().Get("archived") == "1" {
+				list = s.Store.ListArchived
+			}
+			items, err := list(kind)
 			writeResult(w, http.StatusOK, items, err)
 		}
 		return
 	}
 	target := Target{Kind: kind, ID: route[1]}
 	switch {
+	case len(route) == 2 && req.Method == http.MethodDelete:
+		if !sameOrigin(req) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		writeResult(w, http.StatusOK, map[string]bool{"deleted": true}, s.Store.SetDeleted(target, true))
 	case len(route) == 2:
 		if allowMethod(w, req, http.MethodGet) {
 			detail, err := s.Store.Detail(target)
 			writeResult(w, http.StatusOK, detail, err)
+		}
+	case len(route) == 3 && route[2] == "restore":
+		if req.Method == http.MethodPost && sameOrigin(req) {
+			writeResult(w, http.StatusOK, map[string]bool{"deleted": false}, s.Store.SetDeleted(target, false))
+		} else if req.Method == http.MethodPost {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		} else {
+			allowMethod(w, req, http.MethodPost)
+		}
+	case len(route) == 3 && (route[2] == "archive" || route[2] == "unarchive"):
+		archived := route[2] == "archive"
+		if req.Method == http.MethodPost && sameOrigin(req) {
+			writeResult(w, http.StatusOK, map[string]bool{"archived": archived}, s.Store.SetArchived(target, archived))
+		} else if req.Method == http.MethodPost {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		} else {
+			allowMethod(w, req, http.MethodPost)
 		}
 	case len(route) == 3 && route[2] == "comments":
 		if allowMethod(w, req, http.MethodPost) && sameOrigin(req) {

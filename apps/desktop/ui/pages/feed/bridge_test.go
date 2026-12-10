@@ -32,7 +32,7 @@ func TestFeedOf(t *testing.T) {
 		t.Errorf("lead post %+v", lead)
 	}
 	g := f.Goals[0]
-	if g.ID != "g-upload-race" || len(g.Tasks) < 2 || g.Progress == "" || g.Now == "" || len(g.Requests) == 0 {
+	if g.ID != "g-upload-race" || len(g.Tasks) < 2 || g.Progress == "" || g.Now == "" || len(g.FollowUps) == 0 {
 		t.Errorf("lead goal %+v", g)
 	}
 	data, err := json.Marshal(f)
@@ -142,5 +142,37 @@ func TestSessionOf(t *testing.T) {
 	}
 	if _, ok := SessionInfo(store, "s-opencode"); ok {
 		t.Fatal("a session no branch claims opens on the canvas")
+	}
+}
+
+// The Feed's queue lists every waiting question across goals, and goals
+// and posts carry their project and tags (ADR 023).
+func TestFeedQueuesDecisionsAndFilesByProject(t *testing.T) {
+	store := previewStore(t)
+	f := FeedOf(store)
+	if len(f.Decisions) != 2 || f.Decisions[0].Key == "" || f.Decisions[0].AskID == "" {
+		t.Fatalf("decisions = %+v", f.Decisions)
+	}
+	var trip ShellDecision
+	for _, d := range f.Decisions {
+		if d.ID == "g-trip-flights" {
+			trip = d
+		}
+	}
+	if trip.ProjectID != "p-trip" || trip.Recommended != "evening" || len(trip.Options) != 2 || trip.GoalID != "g-trip-flights" {
+		t.Fatalf("trip decision = %+v", trip)
+	}
+	if len(f.Projects) != 3 || f.Projects[0].Icon == "" {
+		t.Fatalf("projects = %+v", f.Projects)
+	}
+	layers := map[string]string{}
+	for _, p := range f.Posts {
+		layers[p.ID] = string(p.Layer)
+		if p.GoalID == "g-upload-race" && p.ProjectID != "p-orb" {
+			t.Fatalf("post %s project = %q", p.ID, p.ProjectID)
+		}
+	}
+	if layers["p-upload-race"] != "now" || layers["p-dark-mode"] != "activity" || layers["p-pr-142"] != "brief" {
+		t.Fatalf("layers = %v", layers)
 	}
 }

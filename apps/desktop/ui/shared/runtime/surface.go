@@ -70,9 +70,10 @@ type GoalWorktreeState struct {
 
 // PostDeliveryState is how a post was delivered to the user.
 type PostDeliveryState struct {
-	Pinned   bool      `json:"pinned"`
-	Muted    bool      `json:"muted"`
-	SpokenAt time.Time `json:"spokenAt,omitzero"`
+	Pinned    bool      `json:"pinned"`
+	Muted     bool      `json:"muted"`
+	SpokenAt  time.Time `json:"spokenAt,omitzero"`
+	DeletedAt time.Time `json:"deletedAt,omitzero"`
 }
 
 // ErrNotDelivered reports a comment or answer orbd saved but could not hand
@@ -85,6 +86,8 @@ var ErrNotDelivered = errors.New("saved, but not delivered")
 type SurfaceProvider interface {
 	ListPosts() ([]SurfaceSummary, error)
 	ListGoals() ([]SurfaceSummary, error)
+	// ListArchived returns only the posts or goals the user archived.
+	ListArchived(kind surface.Kind) ([]SurfaceSummary, error)
 	GetDetail(kind surface.Kind, id string) (SurfaceDetail, error)
 	PostComment(kind surface.Kind, id, text, parentID, blockID, quote string) error
 	PostAnswer(kind surface.Kind, id, askID, value string) error
@@ -93,16 +96,69 @@ type SurfaceProvider interface {
 	AskReview(kind surface.Kind, id, parentID, text string) error
 	// SetDelivery pins or mutes a post.
 	SetDelivery(id string, pinned, muted bool) error
+	// SetDeleted soft-deletes a post or goal, or restores it when deleted is false.
+	SetDeleted(kind surface.Kind, id string, deleted bool) error
+	// SetArchived archives a post or goal, or unarchives it when archived
+	// is false. An archived post leaves the feed; an archived goal leaves the
+	// goals and takes no new work.
+	SetArchived(kind surface.Kind, id string, archived bool) error
 	// Watch calls fn, from any goroutine, whenever a surface changes, until
 	// stop is called.
 	Watch(fn func(SurfaceTarget)) (stop func())
 }
 
+// Projects is GET /surface/projects (ADR 023): the projects Orb files goals
+// into, how each goal is filed, and the tags in use.
+type Projects struct {
+	Projects []ProjectInfo                `json:"projects"`
+	Goals    map[domain.GoalID]GoalFiling `json:"goals"`
+	Tags     []string                     `json:"tags"`
+}
+
+// ProjectInfo is a project as the window shows it. Icon is a data URL of
+// the image Orb found for it, empty when none.
+type ProjectInfo struct {
+	ID   domain.ProjectID `json:"id"`
+	Name string           `json:"name"`
+	Icon string           `json:"icon,omitempty"`
+	// Glyph and Color mark a project no image marks (ADR 024).
+	Glyph   string                 `json:"glyph,omitempty"`
+	Color   string                 `json:"color,omitempty"`
+	Sources []domain.ProjectSource `json:"sources,omitempty"`
+}
+
+// GoalFiling is the project and tags of one goal.
+type GoalFiling struct {
+	Project domain.ProjectID `json:"project,omitempty"`
+	Tags    []string         `json:"tags,omitempty"`
+}
+
+// ProjectSource is a provider that also lists projects. An orbd without
+// projects, or a test fake, need not be one.
+type ProjectSource interface {
+	ListProjects() (Projects, error)
+}
+
+// Project returns a project by ID.
+func (p Projects) Project(id domain.ProjectID) (ProjectInfo, bool) {
+	for _, x := range p.Projects {
+		if x.ID == id {
+			return x, true
+		}
+	}
+	return ProjectInfo{}, false
+}
+
 // SurfaceSnapshot is the latest goals and posts with their details.
 type SurfaceSnapshot struct {
-	Posts   []SurfaceSummary
-	Goals   []SurfaceSummary
-	Details map[SurfaceTarget]SurfaceDetail
+	// Projects are the projects and filings, when the provider has them.
+	Projects Projects
+	Posts    []SurfaceSummary
+	Goals    []SurfaceSummary
+	// Archived are the posts and goals the user archived, most recent
+	// first; an archived goal is in Goals too, with its detail.
+	Archived []SurfaceSummary
+	Details  map[SurfaceTarget]SurfaceDetail
 }
 
 // maxDetails bounds how many post details a snapshot loads; goals always load.
@@ -121,6 +177,14 @@ func LoadSurfaces(p SurfaceProvider) (SurfaceSnapshot, error) {
 		return snap, err
 	}
 	snap.Posts, snap.Goals = posts, goals
+	for _, kind := range []surface.Kind{surface.Post, surface.Goal} {
+		archived, err := p.ListArchived(kind)
+		if err != nil {
+			return snap, err
+		}
+		snap.Archived = append(snap.Archived, archived...)
+	}
+	slices.SortStableFunc(snap.Archived, func(a, b SurfaceSummary) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
 	load := func(t SurfaceTarget) {
 		if d, err := p.GetDetail(t.Kind, t.ID); err == nil {
 			snap.Details[t] = d
@@ -134,6 +198,12 @@ func LoadSurfaces(p SurfaceProvider) (SurfaceSnapshot, error) {
 	}
 	for _, g := range goals {
 		load(g.SurfaceTarget)
+	}
+	if ps, ok := p.(ProjectSource); ok {
+		// Projects only enrich the goals; without them goals stay unfiled.
+		if projects, err := ps.ListProjects(); err == nil {
+			snap.Projects = projects
+		}
 	}
 	for i, post := range posts {
 		if i == maxDetails {

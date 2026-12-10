@@ -41,7 +41,11 @@ const (
 	GoalArchived        Key = "goal.archived"
 	GoalProgress        Key = "goal.progress"
 	GoalBranches        Key = "goal.branches"
-	GoalRequests        Key = "goal.requests"
+	GoalFollowUpTalk    Key = "goal.followUpTalk"
+	GoalNoProject       Key = "goal.noProject"
+	GoalNeedYouN        Key = "goal.needYouN"
+	GoalInProgressN     Key = "goal.inProgressN"
+	GoalFollowUpComment Key = "goal.followUpComment"
 	GoalNone            Key = "goal.none"
 	GoalPlanning        Key = "goal.planning"
 	GoalWaitsFor        Key = "goal.waitsFor"
@@ -114,9 +118,6 @@ const (
 	FeedAskWaiting   Key = "feed.ask-waiting"
 	FeedAskExpired   Key = "feed.ask-expired"
 	FeedDraft        Key = "feed.draft"
-	FeedAskReview    Key = "feed.ask-review"
-	FeedAskReviewD   Key = "feed.ask-review.d"
-	FeedReviewAsk    Key = "feed.review-ask"
 	FeedAnswered     Key = "feed.answered"
 	FeedRecommended  Key = "feed.recommended"
 	FeedCopy         Key = "feed.copy"
@@ -335,7 +336,7 @@ var en = map[Key]string{
 
 	GoalActive: "In progress", GoalNeedsYou: "Needs you", GoalWaitingExternal: "Waiting on others",
 	GoalCompleted: "Done", GoalArchived: "Archived",
-	GoalProgress: "%d of %d done", GoalBranches: "Branches", GoalRequests: "You asked",
+	GoalProgress: "%d of %d done", GoalBranches: "Branches", GoalFollowUpTalk: "Said to Orb", GoalNoProject: "No project", GoalNeedYouN: "%d need you", GoalInProgressN: "%d in progress", GoalFollowUpComment: "From a comment",
 	GoalNone: "Tell Orb what you want done. It opens a goal and splits the work.", GoalPlanning: "Orb is planning the branches",
 	GoalWaitsFor: "Starts after %s", GoalStuckOn: "Held: %s did not finish", GoalAttempt: "Try %d",
 	GoalsWaitingN:   "%d goals need you",
@@ -365,10 +366,7 @@ var en = map[Key]string{
 	FeedComments: "Comments", FeedCommentsN: "%d comments", FeedNoComments: "No comments yet",
 	FeedOpenPost:    "Open post",
 	FeedCommentHint: "Reply to Orb", FeedReply: "Reply", FeedAskWaiting: "Waiting on you", FeedAskExpired: "No longer needed", FeedDraft: "Draft",
-	FeedAskReview:  "Ask review",
-	FeedAskReviewD: "Orb has this checked against its evidence. Reviews only run when you ask.",
-	FeedReviewAsk:  "Please review this against its evidence.",
-	FeedAnswered:   "Answered", FeedRecommended: "Recommended", FeedCopy: "Copy",
+	FeedAnswered: "Answered", FeedRecommended: "Recommended", FeedCopy: "Copy",
 	FeedFailed:       "That didn't go through. Try again.",
 	FeedNotDelivered: "Saved, but Orb didn't get it. Try again.",
 	FeedPin:          "Pin", FeedUnpin: "Unpin", FeedMute: "Mute", FeedUnmute: "Unmute",
@@ -477,7 +475,7 @@ var zh = map[Key]string{
 
 	GoalActive: "进行中", GoalNeedsYou: "等你处理", GoalWaitingExternal: "等待外部",
 	GoalCompleted: "已完成", GoalArchived: "已归档",
-	GoalProgress: "已完成 %d/%d", GoalBranches: "分支任务", GoalRequests: "你的请求",
+	GoalProgress: "已完成 %d/%d", GoalBranches: "分支任务", GoalFollowUpTalk: "对 Orb 说的", GoalNoProject: "未归入项目", GoalNeedYouN: "%d 个等你", GoalInProgressN: "%d 个进行中", GoalFollowUpComment: "来自评论",
 	GoalNone: "告诉 Orb 你想完成什么，它会建立目标并拆分任务。", GoalPlanning: "Orb 正在拆分任务",
 	GoalWaitsFor: "等%s完成后开始", GoalStuckOn: "暂停：%s没有完成", GoalAttempt: "第 %d 次",
 	GoalsWaitingN:   "%d 个目标等你处理",
@@ -507,10 +505,7 @@ var zh = map[Key]string{
 	FeedComments: "评论", FeedCommentsN: "%d 条评论", FeedNoComments: "还没有评论",
 	FeedOpenPost:    "打开动态",
 	FeedCommentHint: "回复 Orb", FeedReply: "回复", FeedAskWaiting: "等你决定", FeedAskExpired: "已不需要", FeedDraft: "草稿",
-	FeedAskReview:  "请求评审",
-	FeedAskReviewD: "Orb 会对照证据检查这条内容。只有你请求时才会评审。",
-	FeedReviewAsk:  "请对照证据评审这条内容。",
-	FeedAnswered:   "已回答", FeedRecommended: "推荐", FeedCopy: "复制",
+	FeedAnswered: "已回答", FeedRecommended: "推荐", FeedCopy: "复制",
 	FeedFailed:       "没有发送成功，请再试一次。",
 	FeedNotDelivered: "已保存，但 Orb 没有收到，请再试一次。",
 	FeedPin:          "置顶", FeedUnpin: "取消置顶", FeedMute: "静音", FeedUnmute: "取消静音",

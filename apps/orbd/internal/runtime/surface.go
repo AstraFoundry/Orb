@@ -3,10 +3,12 @@ package runtime
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"orb.local/core/proactive"
 	"slices"
 	"strings"
 	"sync"
@@ -244,8 +246,11 @@ type taskResultSource interface {
 }
 
 // surfaceReplyHandler sends every human comment, answer, and review request
-// to the superagent as an unpinned task. @mentions are not routing addresses.
-func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store) func(context.Context, surface.Target, string, string) error {
+// to the superagent as an unpinned task, and answers in the comment's
+// thread when the task settles. @mentions are not routing addresses.
+// goals may be nil; with it, the answer links the goals the task opened or
+// attached elsewhere.
+func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store, goals goalLister) func(context.Context, surface.Target, string, string) error {
 	return func(ctx context.Context, target surface.Target, text, mentionAgent string) error {
 		if manager == nil {
 			return nil
@@ -256,23 +261,32 @@ func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store) func(co
 		objective := replyObjective(goalID, postID, info, text)
 		submitted, err := manager.Submit(ctx, objective, task.FromClient, task.SubmitOptions{
 			Owner:          owner,
-			ConversationID: string(target.Kind) + ":" + target.ID,
+			ConversationID: surfaceConversation(target),
+			Request:        text,
 		})
 		if err != nil {
 			return err
 		}
-		if submitted.Joined {
-			if watch, ok := manager.(taskResultSource); ok && surfaces != nil {
-				watchJoinedReply(watch, surfaces, target, info, submitted.ID)
-			}
+		if watch, ok := manager.(taskResultSource); ok && surfaces != nil {
+			watchReply(watch, surfaces, goals, target, info, submitted.ID)
 		}
 		return nil
 	}
 }
 
-// watchJoinedReply posts the in-flight task's result into the joining
-// comment's thread. The running task only knows the first caller's comment.
-func watchJoinedReply(tasks taskResultSource, surfaces *surface.Store, target surface.Target, info surface.ReplyInfo, id task.ID) {
+// surfaceConversation names the thread a comment-born task answers in.
+func surfaceConversation(target surface.Target) string {
+	return string(target.Kind) + ":" + target.ID
+}
+
+// goalLister finds the goals a task opened or attached.
+type goalLister interface {
+	ListActive(ctx context.Context, owner string) ([]domain.Goal, error)
+}
+
+// watchReply posts the task's result into the comment's thread once it
+// settles. A joined task reaches every comment that joined it.
+func watchReply(tasks taskResultSource, surfaces *surface.Store, goals goalLister, target surface.Target, info surface.ReplyInfo, id task.ID) {
 	var stop func()
 	var once sync.Once
 	deliver := func(receipt task.Task) {
@@ -280,7 +294,7 @@ func watchJoinedReply(tasks taskResultSource, surfaces *surface.Store, target su
 			return
 		}
 		once.Do(func() {
-			postJoinedReply(surfaces, target, info, receipt)
+			postReply(surfaces, target, info, receipt, goalLinks(goals, target, receipt))
 			if stop != nil {
 				stop()
 			}
@@ -296,13 +310,23 @@ func watchJoinedReply(tasks taskResultSource, surfaces *surface.Store, target su
 	}
 }
 
-func postJoinedReply(surfaces *surface.Store, target surface.Target, info surface.ReplyInfo, receipt task.Task) {
+func postReply(surfaces *surface.Store, target surface.Target, info surface.ReplyInfo, receipt task.Task, links []string) {
 	text := strings.TrimSpace(receipt.Result)
 	switch receipt.State {
 	case task.Failed:
 		text = strings.TrimSpace(receipt.Error)
 	case task.Cancelled:
 		text = "The task was cancelled."
+	}
+	var missing []string
+	for _, link := range links {
+		url := strings.TrimSuffix(link[strings.LastIndex(link, "](")+2:], ")")
+		if !strings.Contains(text, url) {
+			missing = append(missing, link)
+		}
+	}
+	if len(missing) > 0 {
+		text = strings.TrimSpace(text + "\n\n" + strings.Join(missing, " "))
 	}
 	if text == "" {
 		return
@@ -314,8 +338,43 @@ func postJoinedReply(surfaces *surface.Store, target surface.Target, info surfac
 		opts.UserTriggered = true
 	}
 	if _, err := surfaces.AddComment(target, comment, opts); err != nil {
-		slog.Debug("joined surface reply was not posted", "task_id", receipt.ID)
+		slog.Debug("surface reply was not posted", "task_id", receipt.ID)
 	}
+}
+
+// goalLinks are Markdown links, as orb://goal/<id>, to the goals the task
+// opened or attached a request to, other than the goal it answers on. The
+// shell draws them as pills that open the goal.
+func goalLinks(goals goalLister, target surface.Target, receipt task.Task) []string {
+	if goals == nil || receipt.State != task.Completed {
+		return nil
+	}
+	list, err := goals.ListActive(context.Background(), owner)
+	if err != nil {
+		return nil
+	}
+	var links []string
+	for _, g := range list {
+		if target.Kind == contract.Goal && string(g.ID) == target.ID {
+			continue
+		}
+		for _, q := range g.Requests {
+			if q.TaskID == string(receipt.ID) {
+				links = append(links, goalLink(g))
+				break
+			}
+		}
+	}
+	return links
+}
+
+// goalLink is the Markdown link that names a goal in a comment.
+func goalLink(g domain.Goal) string {
+	title := strings.NewReplacer("[", "(", "]", ")", "\n", " ").Replace(strings.TrimSpace(g.Title))
+	if title == "" {
+		title = string(g.ID)
+	}
+	return "[" + title + "](orb://goal/" + string(g.ID) + ")"
 }
 
 func replyGoal(surfaces *surface.Store, target surface.Target) (goalID, postID string) {
@@ -342,7 +401,7 @@ func replyObjective(goalID, postID string, info surface.ReplyInfo, text string) 
 	case info.AskID != "":
 		return "The user answered on goal " + goalOrPost(goalID, postID) + ". Reply as Orb. " + ref + "\n" + text
 	default:
-		return "The user wrote on goal " + goalOrPost(goalID, postID) + ". Reply as Orb. The user is not addressing a sub-agent. " + ref + "\n" + text
+		return "The user wrote on goal " + goalOrPost(goalID, postID) + ". Reply as Orb; the reply is posted in the comment's thread. The user is not addressing a sub-agent. When the user asks for a review, have the deliverables reviewed: you choose the reviewer, the review is read-only and stops at depth 1. When you open or attach another goal, say so in one sentence and name it as a Markdown link [its title](orb://goal/<goal_id>). " + ref + "\n" + text
 	}
 }
 
@@ -371,4 +430,88 @@ func replyRefs(goalID, postID string, info surface.ReplyInfo) string {
 		parts = append(parts, "ask="+info.AskID)
 	}
 	return strings.Join(parts, " ")
+}
+
+// goalOfTask finds the goal a task's request was filed under.
+func goalOfTask(ctx context.Context, goals goalLister, id task.ID) (domain.GoalID, bool) {
+	if goals == nil || id == "" {
+		return "", false
+	}
+	list, err := goals.ListActive(ctx, owner)
+	if err != nil {
+		return "", false
+	}
+	for _, g := range list {
+		for _, q := range g.Requests {
+			if q.TaskID == string(id) {
+				return g.ID, true
+			}
+		}
+	}
+	return "", false
+}
+
+// archiveSettled archives goals that finished a week ago and stayed quiet,
+// at start and then hourly, so the Goals list holds what is in play.
+func archiveSettled(ctx context.Context, store *surface.Store, log *slog.Logger) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		if n, err := store.ArchiveSettled(time.Now().UTC()); err != nil && ctx.Err() == nil {
+			log.Warn("archive settled goals", "err", err)
+		} else if n > 0 {
+			log.Info("archived settled goals", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// subscriptionPort hands the Main Agent the scheduler's subscriptions once
+// the scheduler exists (ADR 024).
+type subscriptionPort struct {
+	mu sync.Mutex
+	s  *proactive.Scheduler
+}
+
+func (p *subscriptionPort) bind(s *proactive.Scheduler) {
+	p.mu.Lock()
+	p.s = s
+	p.mu.Unlock()
+}
+
+func (p *subscriptionPort) get() (*proactive.Scheduler, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.s == nil {
+		return nil, errors.New("subscriptions are not ready yet")
+	}
+	return p.s, nil
+}
+
+func (p *subscriptionPort) Subscribe(ctx context.Context, kind domain.TriggerKind, spec, name, instruction string) (domain.Trigger, error) {
+	s, err := p.get()
+	if err != nil {
+		return domain.Trigger{}, err
+	}
+	return s.Subscribe(ctx, kind, spec, name, instruction)
+}
+
+func (p *subscriptionPort) Unsubscribe(ctx context.Context, id domain.TriggerID) error {
+	s, err := p.get()
+	if err != nil {
+		return err
+	}
+	return s.Unsubscribe(ctx, id)
+}
+
+func (p *subscriptionPort) Subscriptions() []domain.Trigger {
+	s, err := p.get()
+	if err != nil {
+		return nil
+	}
+	return s.Subscriptions()
 }

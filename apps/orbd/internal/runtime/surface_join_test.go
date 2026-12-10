@@ -44,7 +44,7 @@ func TestJoinedCommentReceivesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(manager.Close)
-	handler := surfaceReplyHandler(manager, store)
+	handler := surfaceReplyHandler(manager, store, nil)
 	ctx := surface.WithReply(t.Context(), surface.ReplyInfo{CommentID: human.ID})
 	if err := handler(ctx, target, "Please check.", ""); err != nil {
 		t.Fatal(err)

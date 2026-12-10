@@ -28,7 +28,11 @@ type GoalSummary struct {
 	// Sessions carry the branches out; they only feed unread state.
 	Sessions []domain.Session
 	// Posts are this goal's posts by priority.
-	Posts     []SurfaceSummary
+	Posts []SurfaceSummary
+	// Project is the project Orb filed the goal in (zero when unfiled),
+	// Tags its topic tags (ADR 023).
+	Project   ProjectInfo
+	Tags      []string
 	UpdatedAt time.Time
 }
 
@@ -224,62 +228,16 @@ func Attention(s domain.Session) int {
 
 // Goals returns the goals Orb's superagent opened, most urgent first.
 // Sessions no goal claims are Orb's own work in progress and are not shown.
+// Archived goals are left out; ArchivedGoals has them.
 func (s *Store) Goals() []GoalSummary {
-	sessions := map[domain.SessionID]domain.Session{}
-	for _, ss := range s.State.Sessions {
-		sessions[ss.ID] = ss
-	}
+	sessions := s.sessionsByID()
 	posts := s.PrioritizedPosts()
 	var goals []GoalSummary
 	for _, sum := range s.Surface.Goals {
 		if sum.Status == domain.GoalArchived {
 			continue
 		}
-		g := GoalSummary{ID: domain.GoalID(sum.ID), Key: "goal:" + sum.ID, Title: sum.Headline, Status: sum.Status, UpdatedAt: sum.UpdatedAt}
-		if g.Title == "" {
-			g.Title = sum.ID
-		}
-		var ids []domain.SessionID
-		if d, ok := s.Surface.Details[sum.SurfaceTarget]; ok {
-			if d.Worktree != nil {
-				g.Branch, g.Worktree = d.Worktree.Branch, d.Worktree.Path
-			}
-			if d.Tasks != nil {
-				g.Tasks = slices.Clone(d.Tasks.Tasks)
-				g.Requests = slices.Clone(d.Tasks.Requests)
-			}
-			if d.Sessions != nil {
-				ids = d.Sessions.SessionIDs
-			}
-		}
-		for _, t := range g.Tasks {
-			if t.SessionID != "" && !slices.Contains(ids, t.SessionID) {
-				ids = append(ids, t.SessionID)
-			}
-		}
-		for _, id := range ids {
-			if ss, ok := sessions[id]; ok {
-				g.Sessions = append(g.Sessions, ss)
-			}
-		}
-		if g.Tasks == nil {
-			// An orbd without branch tasks: each session stands for one.
-			g.Tasks = tasksFromSessions(g.ID, g.Sessions)
-		}
-		if len(g.Tasks) > 0 && g.Status != domain.GoalArchived {
-			g.Status = domain.GoalStatusOf(g.Tasks)
-		}
-		for _, t := range g.Tasks {
-			if t.UpdatedAt.After(g.UpdatedAt) {
-				g.UpdatedAt = t.UpdatedAt
-			}
-		}
-		for _, p := range posts {
-			if p.GoalID == g.ID {
-				g.Posts = append(g.Posts, p)
-			}
-		}
-		goals = append(goals, g)
+		goals = append(goals, s.goalOf(sum, sessions, posts))
 	}
 	slices.SortStableFunc(goals, func(a, b GoalSummary) int {
 		if ra, rb := a.Attention(), b.Attention(); ra != rb {
@@ -288,6 +246,83 @@ func (s *Store) Goals() []GoalSummary {
 		return b.UpdatedAt.Compare(a.UpdatedAt)
 	})
 	return goals
+}
+
+// ArchivedGoals returns the goals the user archived, most recent first.
+func (s *Store) ArchivedGoals() []GoalSummary {
+	sessions := s.sessionsByID()
+	var goals []GoalSummary
+	for _, sum := range s.Surface.Archived {
+		if sum.Kind == surface.Goal {
+			goals = append(goals, s.goalOf(sum, sessions, nil))
+		}
+	}
+	return goals
+}
+
+// Archived returns the posts and goals the user archived, most recent first.
+func (s *Store) Archived() []SurfaceSummary { return slices.Clone(s.Surface.Archived) }
+
+func (s *Store) sessionsByID() map[domain.SessionID]domain.Session {
+	sessions := map[domain.SessionID]domain.Session{}
+	for _, ss := range s.State.Sessions {
+		sessions[ss.ID] = ss
+	}
+	return sessions
+}
+
+// goalOf builds a goal from its summary and detail, its branches' sessions
+// and the posts written about it.
+func (s *Store) goalOf(sum SurfaceSummary, sessions map[domain.SessionID]domain.Session, posts []SurfaceSummary) GoalSummary {
+	g := GoalSummary{ID: domain.GoalID(sum.ID), Key: "goal:" + sum.ID, Title: sum.Headline, Status: sum.Status, UpdatedAt: sum.UpdatedAt}
+	if g.Title == "" {
+		g.Title = sum.ID
+	}
+	var ids []domain.SessionID
+	if d, ok := s.Surface.Details[sum.SurfaceTarget]; ok {
+		if d.Worktree != nil {
+			g.Branch, g.Worktree = d.Worktree.Branch, d.Worktree.Path
+		}
+		if d.Tasks != nil {
+			g.Tasks = slices.Clone(d.Tasks.Tasks)
+			g.Requests = slices.Clone(d.Tasks.Requests)
+		}
+		if d.Sessions != nil {
+			ids = d.Sessions.SessionIDs
+		}
+	}
+	for _, t := range g.Tasks {
+		if t.SessionID != "" && !slices.Contains(ids, t.SessionID) {
+			ids = append(ids, t.SessionID)
+		}
+	}
+	for _, id := range ids {
+		if ss, ok := sessions[id]; ok {
+			g.Sessions = append(g.Sessions, ss)
+		}
+	}
+	if g.Tasks == nil {
+		// An orbd without branch tasks: each session stands for one.
+		g.Tasks = tasksFromSessions(g.ID, g.Sessions)
+	}
+	if len(g.Tasks) > 0 && g.Status != domain.GoalArchived {
+		g.Status = domain.GoalStatusOf(g.Tasks)
+	}
+	for _, t := range g.Tasks {
+		if t.UpdatedAt.After(g.UpdatedAt) {
+			g.UpdatedAt = t.UpdatedAt
+		}
+	}
+	for _, p := range posts {
+		if p.GoalID == g.ID {
+			g.Posts = append(g.Posts, p)
+		}
+	}
+	if f, ok := s.Surface.Projects.Goals[g.ID]; ok {
+		g.Project, _ = s.Surface.Projects.Project(f.Project)
+		g.Tags = slices.Clone(f.Tags)
+	}
+	return g
 }
 
 // Goal finds a shown goal by ID.
@@ -418,6 +453,19 @@ func (s *Store) FeedCards() []FeedCard {
 	return cards
 }
 
+// PushedCards are the cards Home pushes beside the conversation: what waits
+// on the user and what is worth a look. Quiet cards stay in the Feed's
+// Activity and are never pushed (ADR 023).
+func (s *Store) PushedCards() []FeedCard {
+	var out []FeedCard
+	for _, c := range s.FeedCards() {
+		if c.Rank != domain.FeedQuiet {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func itemRank(it domain.FeedItem) domain.FeedRank {
 	switch it.Kind {
 	case domain.FeedNeedsYou:
@@ -428,11 +476,21 @@ func itemRank(it domain.FeedItem) domain.FeedRank {
 	return domain.FeedSpeak
 }
 
-// FeedBadge counts what blocks on the user in the feed.
+// FeedBadge counts what waits on the user in the Feed's "Needs you": the
+// blocking cards and the decisions asked in goals' comments, which the
+// queue lists too (ADR 023). A post's own ask already makes it blocking.
 func (s *Store) FeedBadge() int {
 	n := 0
+	asking := map[domain.GoalID]bool{}
+	for _, d := range s.Decisions() {
+		if d.Target.Kind == surface.Goal {
+			asking[d.GoalID] = true
+			n++
+		}
+	}
 	for _, c := range s.FeedCards() {
-		if c.Rank == domain.FeedBlocking {
+		// A post blocking on its goal's question is that question.
+		if c.Rank == domain.FeedBlocking && !(c.IsPost() && asking[c.Post.GoalID]) {
 			n++
 		}
 	}

@@ -73,6 +73,82 @@ func TestSurfaceHTTPAndWebSocket(t *testing.T) {
 	}
 }
 
+func TestSoftDeleteRoute(t *testing.T) {
+	dir := t.TempDir()
+	store := testStore(t, dir, StoreOptions{})
+	create(t, store, Target{Kind: contract.Post, ID: "post-a"}, postXML)
+	create(t, store, Target{Kind: contract.Goal, ID: "goal-a"}, goalXML)
+	server := &Server{Store: store, Token: "host-token"}
+	if out := serve(server, http.MethodDelete, "/surface/posts/post-a", "", "host-token"); out.Code != http.StatusOK {
+		t.Fatalf("delete post: %d %s", out.Code, out.Body)
+	}
+	if out := serve(server, http.MethodDelete, "/surface/goals/goal-a", "", "host-token"); out.Code != http.StatusOK {
+		t.Fatalf("delete goal: %d %s", out.Code, out.Body)
+	}
+	if out := serve(server, http.MethodGet, "/surface/posts", "", "host-token"); out.Code != http.StatusOK || strings.TrimSpace(out.Body.String()) != "[]" {
+		t.Fatalf("post list after delete: %d %s", out.Code, out.Body)
+	}
+	if out := serve(server, http.MethodGet, "/surface/goals", "", "host-token"); out.Code != http.StatusOK || strings.TrimSpace(out.Body.String()) != "[]" {
+		t.Fatalf("goal list after delete: %d %s", out.Code, out.Body)
+	}
+	reopened := &Server{Store: testStore(t, dir, StoreOptions{}), Token: "host-token"}
+	if out := serve(reopened, http.MethodGet, "/surface/posts", "", "host-token"); out.Code != http.StatusOK || strings.TrimSpace(out.Body.String()) != "[]" {
+		t.Fatalf("post list after reopen: %d %s", out.Code, out.Body)
+	}
+	if out := serve(reopened, http.MethodGet, "/surface/goals", "", "host-token"); out.Code != http.StatusOK || strings.TrimSpace(out.Body.String()) != "[]" {
+		t.Fatalf("goal list after reopen: %d %s", out.Code, out.Body)
+	}
+	if out := serve(reopened, http.MethodPost, "/surface/posts/post-a/restore", "", "host-token"); out.Code != http.StatusOK {
+		t.Fatalf("restore post: %d %s", out.Code, out.Body)
+	}
+	if out := serve(reopened, http.MethodPost, "/surface/goals/goal-a/restore", "", "host-token"); out.Code != http.StatusOK {
+		t.Fatalf("restore goal: %d %s", out.Code, out.Body)
+	}
+	if out := serve(reopened, http.MethodGet, "/surface/posts", "", "host-token"); out.Code != http.StatusOK || !strings.Contains(out.Body.String(), "post-a") {
+		t.Fatalf("post list after restore: %d %s", out.Code, out.Body)
+	}
+	if out := serve(reopened, http.MethodGet, "/surface/goals", "", "host-token"); out.Code != http.StatusOK || !strings.Contains(out.Body.String(), "goal-a") {
+		t.Fatalf("goal list after restore: %d %s", out.Code, out.Body)
+	}
+}
+
+func TestSurfaceArchiveRoutes(t *testing.T) {
+	store := testStore(t, t.TempDir(), StoreOptions{})
+	create(t, store, Target{Kind: contract.Post, ID: "post-a"}, postXML)
+	create(t, store, Target{Kind: contract.Goal, ID: "goal-a"}, goalXML)
+	server := &Server{Store: store, Token: "host-token"}
+	for _, path := range []string{"/surface/posts/post-a/archive", "/surface/goals/goal-a/archive"} {
+		if out := serve(server, http.MethodPost, path, "", "host-token"); out.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, out.Code, out.Body)
+		}
+	}
+	if out := serve(server, http.MethodGet, "/surface/posts", "", "host-token"); strings.TrimSpace(out.Body.String()) != "[]" {
+		t.Fatalf("post list after archive: %s", out.Body)
+	}
+	if out := serve(server, http.MethodGet, "/surface/goals", "", "host-token"); !strings.Contains(out.Body.String(), `"status":"archived"`) {
+		t.Fatalf("goal list after archive: %s", out.Body)
+	}
+	for _, path := range []string{"/surface/posts?archived=1", "/surface/goals?archived=1"} {
+		if out := serve(server, http.MethodGet, path, "", "host-token"); !strings.Contains(out.Body.String(), "-a") {
+			t.Fatalf("%s: %s", path, out.Body)
+		}
+	}
+	if out := serve(server, http.MethodGet, "/surface/goals/goal-a/archive", "", "host-token"); out.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET archive: %d", out.Code)
+	}
+	for _, path := range []string{"/surface/posts/post-a/unarchive", "/surface/goals/goal-a/unarchive"} {
+		if out := serve(server, http.MethodPost, path, "", "host-token"); out.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, out.Code, out.Body)
+		}
+	}
+	if out := serve(server, http.MethodGet, "/surface/posts", "", "host-token"); !strings.Contains(out.Body.String(), "post-a") {
+		t.Fatalf("post list after unarchive: %s", out.Body)
+	}
+	if out := serve(server, http.MethodGet, "/surface/posts?archived=1", "", "host-token"); strings.TrimSpace(out.Body.String()) != "[]" {
+		t.Fatalf("archived posts after unarchive: %s", out.Body)
+	}
+}
+
 func TestSurfaceAnswersAndAgentReplies(t *testing.T) {
 	store := testStore(t, t.TempDir(), StoreOptions{})
 	target := Target{Kind: contract.Post, ID: "post-a"}
