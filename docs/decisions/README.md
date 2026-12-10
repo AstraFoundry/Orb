@@ -39,5 +39,6 @@ Write an ADR when a decision:
 | [`023-projects-layered-feed-and-search.md`](023-projects-layered-feed-and-search.md) | Projects the superagent files goals into, a layered Feed with one queue, live cards, and search | Accepted (amended by 024) |
 | [`024-agent-subscriptions-glyphs-folding.md`](024-agent-subscriptions-glyphs-folding.md) | Superagent-owned subscriptions, project glyphs, folding projects, and one send key | Accepted |
 | [`025-astrafoundry-account-and-avatar-menu.md`](025-astrafoundry-account-and-avatar-menu.md) | AstraFoundry account sign-in (ported from Arion) and the avatar menu at the sidebar foot | Accepted |
+| [`026-orb-domains-center-and-account-gateway.md`](026-orb-domains-center-and-account-gateway.md) | `orb.astrafoundry.si` static site, `api.orb.astrafoundry.si` center as the API gateway, `astrafoundry.si` as the only account gateway | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.
