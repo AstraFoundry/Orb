@@ -53,6 +53,7 @@ type scripted struct {
 	conn         *sdk.AgentSideConnection
 	delegate     bool
 	version      string
+	sessionDelay time.Duration
 	projectTools func(context.Context, string, string) error
 }
 
@@ -94,7 +95,14 @@ func (s *scripted) Initialize(context.Context, sdk.InitializeRequest) (sdk.Initi
 	return sdk.InitializeResponse{ProtocolVersion: sdk.ProtocolVersionNumber, AgentCapabilities: caps, AgentInfo: info}, nil
 }
 
-func (s *scripted) NewSession(_ context.Context, req sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
+func (s *scripted) NewSession(ctx context.Context, req sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
+	if s.sessionDelay > 0 {
+		select {
+		case <-ctx.Done():
+			return sdk.NewSessionResponse{}, ctx.Err()
+		case <-time.After(s.sessionDelay):
+		}
+	}
 	s.rec.mu.Lock()
 	s.rec.sessions++
 	id := "sess-" + itoa(s.rec.sessions)
@@ -300,6 +308,34 @@ func TestContinuationMustMatchARecordedCoordinator(t *testing.T) {
 	}
 	if rec.sessions != 0 {
 		t.Fatal("invalid continuation started a process")
+	}
+}
+
+func TestCodexSessionOpenWaitsOutASlowAdapter(t *testing.T) {
+	rec := &transcript{}
+	adapter := newTestAdapter(t, &scripted{rec: rec, sessionDelay: 20 * time.Second})
+	if adapter.sessionTimeout() != probeTimeout {
+		t.Fatalf("codex session timeout = %s", adapter.sessionTimeout())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	out, err := adapter.Submit(ctx, gateway.Work{Owner: "owner", Instruction: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Text != "direct" || rec.sessions != 1 {
+		t.Fatalf("outcome = %+v sessions %d", out, rec.sessions)
+	}
+}
+
+func TestOtherAgentsKeepTheShortSessionBudget(t *testing.T) {
+	adapter, err := New(Config{Command: Command{ID: "cursor", Name: "Cursor", Argv: []string{"cursor-agent", "acp"}}, DefaultCwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = adapter.Close() })
+	if adapter.sessionTimeout() != controlTimeout {
+		t.Fatalf("cursor session timeout = %s", adapter.sessionTimeout())
 	}
 }
 

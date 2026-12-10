@@ -27,7 +27,8 @@ import (
 const controlTimeout = 15 * time.Second
 
 // probeTimeout bounds one health probe: boot, initialize and a disposable
-// session/new (research measured up to ~25s for Node-based adapters).
+// session/new. Codex's installed adapter can spend most of this window on
+// session/new; see sessionTimeout.
 const probeTimeout = 45 * time.Second
 
 type Config struct {
@@ -260,6 +261,17 @@ func (a *Adapter) Submit(ctx context.Context, work gateway.Work) (gateway.Outcom
 	return a.coordinate(ctx, work, cwd)
 }
 
+// sessionTimeout is how long session/new, session/load and session/resume may
+// take. Codex's adapter answers initialize at once, then spends the rest of
+// the probe window recovering from a models-cache decode error before
+// session/new returns. Other agents keep the short control budget.
+func (a *Adapter) sessionTimeout() time.Duration {
+	if a.cfg.ID == "codex" {
+		return probeTimeout
+	}
+	return controlTimeout
+}
+
 func (a *Adapter) bind(ctx context.Context, binding gateway.SessionBinding) (*peer, gateway.SessionBinding, error) {
 	a.openMu.Lock()
 	defer a.openMu.Unlock()
@@ -270,7 +282,7 @@ func (a *Adapter) bind(ctx context.Context, binding gateway.SessionBinding) (*pe
 	if err != nil {
 		return nil, binding, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, controlTimeout)
+	ctx, cancel := context.WithTimeout(ctx, a.sessionTimeout())
 	defer cancel()
 	servers := []sdk.McpServer{}
 	if p.init.AgentCapabilities.McpCapabilities.Http {

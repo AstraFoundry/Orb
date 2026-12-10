@@ -40,3 +40,28 @@ func TestLiveCursor(t *testing.T) {
 		t.Fatalf("stop=%s text=%q", out.StopReason, out.Text)
 	}
 }
+
+// TestLiveCodex checks the installed codex-acp answers initialize and
+// session/new. It does not send a prompt.
+func TestLiveCodex(t *testing.T) {
+	if os.Getenv("ORB_IT") != "1" {
+		t.Skip("set ORB_IT=1 to probe the local Codex agent")
+	}
+	var command Command
+	for _, candidate := range Commands() {
+		if candidate.ID == "codex" {
+			command = candidate
+		}
+	}
+	adapter, err := New(Config{Command: command, DefaultCwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = adapter.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	got := adapter.Health(ctx)
+	if got.Availability != gateway.Ready {
+		t.Fatalf("codex health = %+v", got)
+	}
+}
