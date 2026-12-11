@@ -41,6 +41,9 @@ type App struct {
 	models   models.State
 	plugins  plugins.State
 	settings settings.State
+	// Front reports whether Orb is the app the user is in, with a window on
+	// screen. Nil means it is, so a headless window still shows its capsule.
+	Front func() bool
 }
 
 // New makes the main window's state, showing path first.
@@ -168,8 +171,13 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	}
-	// Away from the stage, the conversation rides along in the capsule.
-	if path := a.Router.Path(); path != "/" && voicepill.Active(store.State.Voice.Phase) {
+	// Away from the stage, and only while this window is the one in front.
+	// The screen pill carries the same line when another app is in front.
+	inFront := true
+	if a.Front != nil {
+		inFront = a.Front()
+	}
+	if voicepill.WindowCaption(a.Router.Path(), store.State.Voice.Phase, inFront) {
 		ui.Column(c.Key("voice")).Absolute().Left(theme.SidebarWidth).Right(0).Bottom(84).AlignItems(ui.Center).
 			Transition(ui.ElementTransition{Animation: &theme.Fade, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}}).Children(func() {
 			voicepill.Render(c, store, 560, false, func() { a.Navigate("/") })

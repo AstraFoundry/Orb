@@ -23,6 +23,7 @@ import (
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/runtime/preview"
 	"orb.local/desktop/ui/shared/typography"
+	"orb.local/desktop/ui/widgets/voicepill"
 )
 
 // Options select how Orb starts.
@@ -50,11 +51,13 @@ type App struct {
 	onbWatched  bool
 	tray        *mygo.Tray
 	// guide is the System Settings guide while one is open.
-	guide *guideSession
-	hud   *mygo.Window
-	hudAt time.Time
-	ui    *uiapp.App
-	stop  func()
+	guide   *guideSession
+	hud     *mygo.Window
+	hudLive bool
+	hudHold bool
+	hudGen  int
+	ui      *uiapp.App
+	stop    func()
 	// stopSurfaces ends the watch on goals and posts.
 	stopSurfaces func()
 }
@@ -80,6 +83,7 @@ func New(opts Options) (*App, error) {
 	a.store = runtime.New(a.orb)
 	a.store.Surfaces = surfaces
 	a.ui = uiapp.New(a.store, opts.Path)
+	a.ui.Front = a.orbInFront
 	return a, nil
 }
 
@@ -182,6 +186,8 @@ func (a *App) showMain() {
 		a.main = nil
 		a.store.SurfaceView = nil
 	})
+	main.OnFocus(a.updatePill)
+	main.OnBlur(a.updatePill)
 	// Register once and invalidate the current main window after reopening.
 	if !a.mainWatched {
 		a.mainWatched = true
@@ -211,6 +217,8 @@ func (a *App) showOnboarding() {
 		Content:           ui.View(page.View),
 	})
 	a.onb.OnClosed(func() { a.onb = nil })
+	a.onb.OnFocus(a.updatePill)
+	a.onb.OnBlur(a.updatePill)
 	if !a.onbWatched {
 		a.onbWatched = true
 		a.store.Watch(func() {
@@ -222,8 +230,9 @@ func (a *App) showOnboarding() {
 }
 
 // floatingPill shows the voice pill near the bottom of the screen while Orb
-// hears or speaks and its windows are not in front, and hides it a moment
-// after the exchange settles.
+// hears or speaks and Orb is not the front app, and hides it a moment after
+// the exchange settles. The main window's own capsule is the line while Orb
+// is in front, so the two never show together.
 func (a *App) floatingPill() {
 	page := &hud.Page{Store: a.store, Open: func() { a.showMain() }}
 	area := mygo.Screen.PrimaryDisplay().WorkArea
@@ -244,6 +253,18 @@ func (a *App) floatingPill() {
 		Content:       ui.View(page.View),
 	})
 	a.store.Watch(a.updatePill)
+	mygo.App.OnDidBecomeActive(a.updatePill)
+	mygo.App.OnDidResignActive(a.updatePill)
+}
+
+// orbInFront reports whether the user is in Orb with a window on screen.
+// The goals page is a web view, so keyboard focus is not the signal.
+func (a *App) orbInFront() bool {
+	return voicepill.InFront(mygo.App.IsActive(), a.windowOnScreen(a.main), a.windowOnScreen(a.onb))
+}
+
+func (a *App) windowOnScreen(w *mygo.Window) bool {
+	return w != nil && w.IsVisible() && !w.IsMinimized()
 }
 
 func (a *App) updatePill() {
@@ -251,30 +272,41 @@ func (a *App) updatePill() {
 		return
 	}
 	a.hud.Invalidate()
-	phase := a.store.State.Voice.Phase
-	active := phase == domain.VoiceHearing || phase == domain.VoiceThinking || phase == domain.VoiceSpeaking
-	front := (a.main != nil && a.main.IsVisible() && a.main.IsFocused()) || (a.onb != nil && a.onb.IsFocused())
-	switch {
-	case active && !front:
-		a.hudAt = time.Now()
+	live := voicepill.Active(a.store.State.Voice.Phase)
+	switch voicepill.Floating(live, a.orbInFront(), a.hudLive, a.hudHold) {
+	case voicepill.FloatShow:
+		a.hudLive = true
+		a.hudHold = false
+		a.hudGen++
 		if !a.hud.IsVisible() {
 			a.hud.ShowInactive()
 		}
-	case a.hud.IsVisible() && (front || !active):
-		at := a.hudAt
-		delay := 2500 * time.Millisecond
-		if front {
-			delay = 0
-		}
-		time.AfterFunc(delay, func() {
-			mygo.RunOnMain(func() {
-				p := a.store.State.Voice.Phase
-				still := p == domain.VoiceHearing || p == domain.VoiceThinking || p == domain.VoiceSpeaking
-				if a.hudAt.Equal(at) && (!still || (a.main != nil && a.main.IsFocused())) {
-					a.hud.Hide()
-				}
+	case voicepill.FloatHold:
+		if !a.hudHold {
+			a.hudHold = true
+			gen := a.hudGen
+			time.AfterFunc(voicepill.HUDLinger, func() {
+				mygo.RunOnMain(func() {
+					if a.hudGen != gen {
+						return
+					}
+					a.hudLive = false
+					a.hudHold = false
+					a.hudGen++
+					a.updatePill()
+				})
 			})
-		})
+		}
+		if !a.hud.IsVisible() {
+			a.hud.ShowInactive()
+		}
+	default:
+		a.hudLive = false
+		a.hudHold = false
+		a.hudGen++
+		if a.hud.IsVisible() {
+			a.hud.Hide()
+		}
 	}
 }
 

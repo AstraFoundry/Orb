@@ -1,7 +1,9 @@
 // Package voicepill is the dark capsule that carries the conversation where
-// the stage is not in view: the Orb, small, and the line being said. The
-// floating pill window shows the Orb in it; the main window's other pages
-// leave it out, as their Orb rests at the top right.
+// the stage is not in view: the Orb, small, and the line being said.
+// One live line has one place. Home keeps the stage captions. Another page
+// of the front window draws the capsule without the Orb, which already sits
+// in that window. The floating pill, with the Orb, shows only while Orb is
+// not the app in front.
 package voicepill
 
 import (
