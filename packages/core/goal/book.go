@@ -270,6 +270,12 @@ func UpsertTask(g domain.Goal, task domain.GoalTask, now time.Time) (domain.Goal
 // ApplySession copies a session's status and activity onto the branch that
 // carries that session. Done and cancelled branches stay settled.
 func ApplySession(g domain.Goal, sess domain.Session, now time.Time) (domain.Goal, bool) {
+	return ApplyReceiptSession(g, "", sess, now)
+}
+
+// ApplyReceiptSession only lets the receipt that owns the current attempt
+// update its bound branch. A delayed event from a previous attempt is ignored.
+func ApplyReceiptSession(g domain.Goal, receipt string, sess domain.Session, now time.Time) (domain.Goal, bool) {
 	if sess.ID == "" || UserArchived(g) {
 		return g, false
 	}
@@ -278,7 +284,7 @@ func ApplySession(g domain.Goal, sess domain.Session, now time.Time) (domain.Goa
 	g.Tasks = cloneTasks(g.Tasks)
 	changed := false
 	for i, task := range g.Tasks {
-		if task.SessionID != sess.ID {
+		if task.SessionID != sess.ID || (receipt != "" && task.Receipt != receipt) {
 			continue
 		}
 		if task.Status == domain.GoalTaskDone || task.Status == domain.GoalTaskCancelled {

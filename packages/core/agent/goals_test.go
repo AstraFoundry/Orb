@@ -73,7 +73,7 @@ func TestOpenGoalThenDispatchRecordsTheBranch(t *testing.T) {
 	defer cancel()
 	book := goal.NewMemory()
 	var sawWork gateway.Work
-	left := &mounted{id: "left", work: func(_ context.Context, w gateway.Work) (gateway.Outcome, error) {
+	left := &mounted{id: "left", models: []string{"fast", "deep"}, work: func(_ context.Context, w gateway.Work) (gateway.Outcome, error) {
 		sawWork = w
 		return gateway.Outcome{StopReason: "end_turn", Text: "Branch finished cleanly.", Artifacts: []string{"/tmp/diff.patch"}}, nil
 	}}
@@ -83,6 +83,9 @@ func TestOpenGoalThenDispatchRecordsTheBranch(t *testing.T) {
 		step++
 		switch step {
 		case 1:
+			if !strings.Contains(request.Messages[1].Content, `"models":["fast","deep"]`) {
+				t.Fatalf("Main Agent context did not include mounted models: %s", request.Messages[1].Content)
+			}
 			// Dispatch is listed before open. Goal tools in the batch run first.
 			return completion(llm.Delta{ToolCalls: []llm.ToolCall{
 				call("d", `{"agent":"left","instruction":"Fix the retry","goal_id":"pending","branch":{"title":"Fix retry"}}`),
@@ -112,10 +115,11 @@ func TestOpenGoalThenDispatchRecordsTheBranch(t *testing.T) {
 					t.Fatalf("placeholder dispatch was accepted: %s", joined)
 				}
 			}
-			args := `{"agent":"left","instruction":"Fix the retry","goal_id":"` + goalID + `","branch":{"title":"Fix retry"}}`
+			args := `{"agent":"left","model":"deep","instruction":"Fix the retry","goal_id":"` + goalID + `","branch":{"title":"Fix retry"}}`
 			return completion(llm.Delta{ToolCalls: []llm.ToolCall{call("d2", args)}, Done: true}), nil
 		default:
-			if !strings.Contains(request.Messages[len(request.Messages)-1].Content, "Branch finished cleanly.") {
+			if report := request.Messages[len(request.Messages)-1].Content; !strings.Contains(report, "Branch finished cleanly.") ||
+				!strings.Contains(report, `"model":"deep"`) {
 				t.Fatalf("report: %s", request.Messages[len(request.Messages)-1].Content)
 			}
 			return completion(llm.Delta{Text: "The retry is stable.", Done: true}), nil
@@ -124,7 +128,7 @@ func TestOpenGoalThenDispatchRecordsTheBranch(t *testing.T) {
 	manager := startMainWithGoals(t, ctx, model, book, left)
 	defer manager.Close()
 	submitAndWait(t, ctx, manager, "Stop the flaky payment retry", task.Completed)
-	if sawWork.Instruction != "Fix the retry" {
+	if sawWork.Instruction != "Fix the retry" || sawWork.Model != "deep" {
 		t.Fatalf("work %+v", sawWork)
 	}
 	got, err := book.Get(ctx, "owner", domain.GoalID(goalID))
@@ -135,7 +139,8 @@ func TestOpenGoalThenDispatchRecordsTheBranch(t *testing.T) {
 		t.Fatalf("goal %+v", got)
 	}
 	branch := got.Tasks[0]
-	if branch.Status != domain.GoalTaskDone || branch.AgentID != "left" || branch.SessionID != "session-left" ||
+	if branch.Status != domain.GoalTaskDone || branch.AgentID != "left" || branch.Model != "deep" || sawWork.NewSessionID == "" ||
+		branch.ID != domain.GoalTaskID(sawWork.BranchID) || branch.SessionID != domain.SessionID(sawWork.NewSessionID) ||
 		!strings.Contains(branch.Outcome, "Branch finished cleanly.") || len(branch.Artifacts) != 1 ||
 		len(got.Requests) != 1 || got.Requests[0].Text != "Stop the flaky payment retry" {
 		t.Fatalf("branch %+v requests %+v", branch, got.Requests)

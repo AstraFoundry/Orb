@@ -222,22 +222,44 @@ func TestBatchRunsDependentAfterParallelBlockers(t *testing.T) {
 		start, end  time.Time
 	}
 	var spans []span
-	work := func(_ context.Context, w gateway.Work) (gateway.Outcome, error) {
+	var concurrent atomic.Int32
+	bothStarted := make(chan struct{})
+	work := func(ctx context.Context, w gateway.Work) (gateway.Outcome, error) {
 		start := time.Now()
-		time.Sleep(20 * time.Millisecond)
+		if w.BranchID == "" || w.NewSessionID == "" || w.SessionID != "" {
+			t.Errorf("expected a fresh reserved branch session, got %+v", w)
+		}
+		stored, err := book.Get(ctx, "owner", opened.ID)
+		if err != nil {
+			return gateway.Outcome{}, err
+		}
+		for _, branch := range stored.Tasks {
+			if string(branch.ID) == w.BranchID && string(branch.SessionID) != w.NewSessionID {
+				t.Errorf("branch %s was dispatched before saving its session", branch.ID)
+			}
+		}
+		if w.Instruction != "verify the tests" {
+			if concurrent.Add(1) == 2 {
+				close(bothStarted)
+			}
+			select {
+			case <-bothStarted:
+			case <-ctx.Done():
+				return gateway.Outcome{}, ctx.Err()
+			}
+		}
 		mu.Lock()
 		spans = append(spans, span{instruction: w.Instruction, start: start, end: time.Now()})
 		mu.Unlock()
 		return gateway.Outcome{StopReason: "end_turn", Text: w.Instruction + " done"}, nil
 	}
 	left := &mounted{id: "left", work: work}
-	right := &mounted{id: "right", work: work}
 	model := scriptGoal(t, func(round int, _ string, messages []llm.Message) (<-chan llm.Delta, error) {
 		if round == 1 {
 			return completion(llm.Delta{ToolCalls: []llm.ToolCall{
 				attachCall(opened.ID),
 				call("a", branchArgs("left", "research the client", opened.ID, "Research", "research", nil, false)),
-				call("b", branchArgs("right", "implement retries", opened.ID, "Implement", "implement", nil, false)),
+				call("b", branchArgs("left", "implement retries", opened.ID, "Implement", "implement", nil, false)),
 				call("c", branchArgs("left", "verify the tests", opened.ID, "Verify", "", []string{"research", "implement"}, false)),
 			}, Done: true}), nil
 		}
@@ -247,7 +269,7 @@ func TestBatchRunsDependentAfterParallelBlockers(t *testing.T) {
 		}
 		return completion(llm.Delta{Text: "Research, implementation, and verification are done.", Done: true}), nil
 	})
-	manager := startGated(t, ctx, model, book, 1, left, right)
+	manager := startGated(t, ctx, model, book, 1, left)
 	defer manager.Close()
 	submitAndWait(t, ctx, manager, "Plan the payment work", task.Completed)
 	if len(spans) != 3 {

@@ -34,6 +34,7 @@ const probeTimeout = 45 * time.Second
 type Config struct {
 	Command
 	DefaultCwd, Home string
+	SessionLockDir   string
 	Env              []string
 	Sessions         *gateway.SessionRegistry
 	Worktree         *worktree.Manager
@@ -41,21 +42,24 @@ type Config struct {
 }
 
 type Adapter struct {
-	cfg       Config
-	sessions  *gateway.SessionRegistry
-	worktrees *worktree.Manager
-	events    gateway.Events
-	startMu   sync.Mutex
-	openMu    sync.Mutex
-	mu        sync.Mutex
-	desc      gateway.Descriptor
-	peer      *peer
-	closed    bool
-	loaded    map[string]*peer
-	active    map[string]*prompt
-	queues    map[string]*fifo
-	tools     *sessionTools
-	spawn     func(context.Context, []string, string, []string) (process, error)
+	cfg          Config
+	sessions     *gateway.SessionRegistry
+	worktrees    *worktree.Manager
+	events       gateway.Events
+	startMu      sync.Mutex
+	openMu       sync.Mutex
+	mu           sync.Mutex
+	desc         gateway.Descriptor
+	peer         *peer
+	closed       bool
+	loaded       map[string]*peer
+	active       map[string]*prompt
+	queues       map[string]*fifo
+	tools        *sessionTools
+	spawn        func(context.Context, []string, string, []string, *os.File) (process, error)
+	branchCtx    context.Context
+	stopBranches context.CancelFunc
+	branches     sync.WaitGroup
 }
 
 type peer struct {
@@ -92,8 +96,10 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Worktree == nil {
 		cfg.Worktree = &worktree.Manager{}
 	}
+	branchCtx, stopBranches := context.WithCancel(context.Background())
 	return &Adapter{cfg: cfg, sessions: cfg.Sessions, worktrees: cfg.Worktree, loaded: make(map[string]*peer), active: make(map[string]*prompt),
 		queues: make(map[string]*fifo), spawn: startChild,
+		branchCtx: branchCtx, stopBranches: stopBranches,
 		desc: gateway.Descriptor{ID: cfg.ID, Name: cfg.Name, Protocol: gateway.ACP}}, nil
 }
 
@@ -120,7 +126,7 @@ func (a *Adapter) Health(ctx context.Context) gateway.Descriptor {
 	if err == nil {
 		defer os.RemoveAll(dir)
 		var p *peer
-		p, err = a.boot(ctx, dir)
+		p, err = a.boot(ctx, dir, nil)
 		if err == nil {
 			defer p.proc.kill()
 			var session sdk.NewSessionResponse
@@ -162,6 +168,7 @@ func (a *Adapter) setHealth(p *peer, session *sdk.NewSessionResponse, err error)
 			LoadSession: caps.LoadSession, ResumeSession: caps.SessionCapabilities.Resume != nil,
 			ListSessions: true, Images: caps.PromptCapabilities.Image,
 			Delegation: caps.McpCapabilities.Http, WorkUpdates: p.canSteer(),
+			Modes: a.desc.Capabilities.Modes, Models: a.desc.Capabilities.Models,
 		}
 		if session != nil {
 			a.desc.Capabilities.Modes, a.desc.Capabilities.Models = modesAndModels(session.Modes, session.ConfigOptions)
@@ -189,7 +196,7 @@ func (a *Adapter) connect(ctx context.Context) (*peer, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, controlTimeout)
 	defer cancel()
-	p, err := a.boot(ctx, a.cfg.DefaultCwd)
+	p, err := a.boot(ctx, a.cfg.DefaultCwd, nil)
 	a.setHealth(p, nil, err)
 	if err != nil {
 		return nil, err
@@ -201,12 +208,12 @@ func (a *Adapter) connect(ctx context.Context) (*peer, error) {
 	return p, nil
 }
 
-func (a *Adapter) boot(ctx context.Context, dir string) (*peer, error) {
+func (a *Adapter) boot(ctx context.Context, dir string, lease *os.File) (*peer, error) {
 	argv, err := a.resolveArgv(a.cfg.Argv)
 	if err != nil {
 		return nil, err
 	}
-	proc, err := a.spawn(ctx, argv, dir, a.childEnv(a.cfg.Env))
+	proc, err := a.spawn(ctx, argv, dir, a.childEnv(a.cfg.Env), lease)
 	if err != nil {
 		return nil, fmt.Errorf("start ACP process: %w", err)
 	}
@@ -234,6 +241,15 @@ func (p *peer) canSteer() bool {
 }
 
 func (a *Adapter) Submit(ctx context.Context, work gateway.Work) (gateway.Outcome, error) {
+	if work.BranchID != "" {
+		return a.submitBranch(ctx, work)
+	}
+	if work.NewSessionID != "" {
+		return gateway.Outcome{}, gateway.ErrSession
+	}
+	if work.Model != "" {
+		return gateway.Outcome{}, gateway.ErrModel
+	}
 	if len(work.Continuation) != 0 {
 		return a.continueWork(ctx, work)
 	}
@@ -247,7 +263,7 @@ func (a *Adapter) Submit(ctx context.Context, work gateway.Work) (gateway.Outcom
 	}
 	if work.SessionID != "" {
 		binding, ok := a.sessions.Get(a.cfg.ID, work.Owner, work.SessionID)
-		if !ok || (work.Cwd != "" && cwd != binding.Cwd) {
+		if !ok || binding.BranchID != "" || (work.Cwd != "" && cwd != binding.Cwd) {
 			return gateway.Outcome{}, gateway.ErrSession
 		}
 		if binding.Role == gateway.Project {
@@ -282,6 +298,23 @@ func (a *Adapter) bind(ctx context.Context, binding gateway.SessionBinding) (*pe
 	if err != nil {
 		return nil, binding, err
 	}
+	a.mu.Lock()
+	loaded := a.loaded[binding.ID] == p
+	a.mu.Unlock()
+	if loaded {
+		return p, binding, nil
+	}
+	binding, err = a.openNative(ctx, p, binding)
+	if err != nil {
+		return nil, binding, err
+	}
+	a.mu.Lock()
+	a.loaded[binding.ID] = p
+	a.mu.Unlock()
+	return p, binding, nil
+}
+
+func (a *Adapter) openNative(ctx context.Context, p *peer, binding gateway.SessionBinding) (gateway.SessionBinding, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.sessionTimeout())
 	defer cancel()
 	servers := []sdk.McpServer{}
@@ -289,40 +322,47 @@ func (a *Adapter) bind(ctx context.Context, binding gateway.SessionBinding) (*pe
 		if binding.Role == gateway.Coordinator {
 			server, err := a.toolServer()
 			if err != nil {
-				return nil, binding, err
+				return binding, err
 			}
 			servers = append(servers, server.registration(binding.ID))
 		}
 		servers = append(servers, a.cfg.ExtraMCP...)
 	}
-	a.mu.Lock()
-	loaded := a.loaded[binding.ID] == p
-	a.mu.Unlock()
 	sid := sdk.SessionId(binding.RemoteID)
+	var opts []sdk.SessionConfigOption
+	var err error
 	switch {
-	case loaded:
-		return p, binding, nil
 	case sid == "":
 		session, e := p.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: binding.Cwd, McpServers: servers})
-		err, sid = e, session.SessionId
+		err, sid, opts = e, session.SessionId, session.ConfigOptions
 	case p.init.AgentCapabilities.SessionCapabilities.Resume != nil:
-		_, err = p.conn.ResumeSession(ctx, sdk.ResumeSessionRequest{SessionId: sid, Cwd: binding.Cwd, McpServers: servers})
+		session, e := p.conn.ResumeSession(ctx, sdk.ResumeSessionRequest{SessionId: sid, Cwd: binding.Cwd, McpServers: servers})
+		err, opts = e, session.ConfigOptions
 	case p.init.AgentCapabilities.LoadSession:
-		_, err = p.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sid, Cwd: binding.Cwd, McpServers: servers})
+		session, e := p.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sid, Cwd: binding.Cwd, McpServers: servers})
+		err, opts = e, session.ConfigOptions
 	default:
 		err = gateway.ErrUnsupported
 	}
 	if err != nil {
-		return nil, binding, fmt.Errorf("open ACP session: %w", err)
+		return binding, fmt.Errorf("open ACP session: %w", err)
+	}
+	if binding.Model != "" {
+		if err := selectModel(ctx, p, sid, opts, binding.Model); err != nil {
+			if binding.RemoteID == "" && p.init.AgentCapabilities.SessionCapabilities.Delete != nil {
+				cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+				defer stop()
+				_, cleanupErr := p.conn.DeleteSession(cleanup, sdk.DeleteSessionRequest{SessionId: sid})
+				err = errors.Join(err, cleanupErr)
+			}
+			return binding, err
+		}
 	}
 	binding.RemoteID, binding.UpdatedAt = string(sid), time.Now()
 	if err := a.sessions.Save(ctx, binding); err != nil {
-		return nil, binding, err
+		return binding, err
 	}
-	a.mu.Lock()
-	a.loaded[binding.ID] = p
-	a.mu.Unlock()
-	return p, binding, nil
+	return binding, nil
 }
 
 func (a *Adapter) newBinding(work gateway.Work, cwd, title string, role gateway.SessionRole) gateway.SessionBinding {
@@ -340,29 +380,41 @@ func (a *Adapter) newProject(ctx context.Context, work gateway.Work, cwd, title 
 
 func (a *Adapter) openProject(ctx context.Context, work gateway.Work, cwd, title string) (gateway.SessionBinding, error) {
 	binding := a.newBinding(work, cwd, title, gateway.Project)
+	binding, alloc, err := a.allocateProject(ctx, work, binding)
+	if err != nil {
+		return binding, err
+	}
+	_, binding, err = a.bind(ctx, binding)
+	return binding, a.cleanupAllocation(ctx, alloc, err)
+}
+
+func (a *Adapter) allocateProject(ctx context.Context, work gateway.Work, binding gateway.SessionBinding) (gateway.SessionBinding, worktree.Allocation, error) {
 	var alloc worktree.Allocation
 	if !work.ReadOnly {
-		slug := title
+		slug := binding.Title
 		if slug == "" {
-			slug = filepath.Base(cwd)
+			slug = filepath.Base(binding.Cwd)
 		}
 		var err error
-		alloc, err = a.worktrees.Ensure(ctx, cwd, slug, binding.ID)
+		alloc, err = a.worktrees.Ensure(ctx, binding.Cwd, slug, binding.ID)
 		if err != nil {
-			return gateway.SessionBinding{}, fmt.Errorf("isolate ACP project: %w", err)
+			return binding, alloc, fmt.Errorf("isolate ACP project: %w", err)
 		}
 		binding.Cwd = alloc.Path
 		if alloc.Isolated {
 			binding.WorktreePath, binding.WorktreeBranch = alloc.Path, alloc.Branch
 		}
 	}
-	_, binding, err := a.bind(ctx, binding)
+	return binding, alloc, nil
+}
+
+func (a *Adapter) cleanupAllocation(ctx context.Context, alloc worktree.Allocation, err error) error {
 	if err != nil && alloc.Isolated {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), controlTimeout)
 		defer cancel()
 		err = errors.Join(err, a.worktrees.Remove(cleanup, alloc))
 	}
-	return binding, err
+	return err
 }
 
 func (a *Adapter) isArchived(binding gateway.SessionBinding) bool {
@@ -378,6 +430,13 @@ func (a *Adapter) ArchiveSession(ctx context.Context, owner, sessionID string) e
 	binding, ok := a.sessions.Get(a.cfg.ID, owner, sessionID)
 	if !ok || binding.Role != gateway.Project {
 		return gateway.ErrSession
+	}
+	if binding.BranchID != "" {
+		lease, err := a.lockSession(binding.ID)
+		if err != nil {
+			return err
+		}
+		defer lease.Close()
 	}
 	if a.running(sessionID) != nil {
 		return gateway.ErrBusy
@@ -414,11 +473,13 @@ func (a *Adapter) Close() error {
 	defer a.startMu.Unlock()
 	a.mu.Lock()
 	a.closed = true
+	a.stopBranches()
 	p, server := a.peer, a.tools
 	a.mu.Unlock()
 	if p != nil {
 		p.proc.kill()
 	}
+	a.branches.Wait()
 	if server != nil {
 		return server.server.Close()
 	}

@@ -35,6 +35,10 @@ func (a *Adapter) run(ctx context.Context, work gateway.Work, binding gateway.Se
 	if err != nil {
 		return out, err
 	}
+	return a.runPrompt(ctx, work, p, binding, synthesis)
+}
+
+func (a *Adapter) runPrompt(ctx context.Context, work gateway.Work, p *peer, binding gateway.SessionBinding, synthesis bool) (out gateway.Outcome, err error) {
 	if len(work.Images) != 0 && !p.init.AgentCapabilities.PromptCapabilities.Image {
 		return out, gateway.ErrUnsupported
 	}

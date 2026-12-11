@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"orb.local/core/domain"
+	"orb.local/core/gateway"
 	"orb.local/core/goal"
 	"orb.local/core/llm"
 	"orb.local/core/project"
@@ -137,8 +138,9 @@ func dispatchSchema(withGoal bool) llm.Tool {
 		"required": []string{"agent", "instruction", "goal_id", "branch"},
 		"properties": map[string]any{
 			"agent":       map[string]string{"type": "string", "description": "ID of a ready mounted agent."},
+			"model":       map[string]string{"type": "string", "description": "Exact model ID from this agent's models list. Omit for the default on new work, or to retain a continued session's model. Use a fresh session to change models."},
 			"instruction": map[string]string{"type": "string", "description": "The requested work and the essential context for this assignment."},
-			"session_id":  map[string]string{"type": "string", "description": "Known Orb project session to continue, if needed."},
+			"session_id":  map[string]string{"type": "string", "description": "Resume the session already bound to this branch. Requires branch.task_id. Omit for a fresh session."},
 			"goal_id":     map[string]string{"type": "string", "description": "Goal opened or attached in this run. A branch id of that goal is accepted."},
 			"branch": map[string]any{
 				"type": "object", "additionalProperties": false,
@@ -175,6 +177,9 @@ type branchView struct {
 	Outcome   string   `json:"outcome,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty"`
 	Attempt   int      `json:"attempt,omitempty"`
+	Agent     string   `json:"agent,omitempty"`
+	SessionID string   `json:"session_id,omitempty"`
+	Model     string   `json:"model,omitempty"`
 }
 
 type requestView struct {
@@ -233,6 +238,7 @@ func goalToView(g domain.Goal) goalView {
 		view.Branches = append(view.Branches, branchView{
 			ID: string(task.ID), Title: limit(task.Title, 120), Status: string(task.Status),
 			Outcome: limit(task.Outcome, 300), DependsOn: idStrings(task.DependsOn), Attempt: task.Attempt,
+			Agent: string(task.AgentID), SessionID: string(task.SessionID), Model: task.Model,
 		})
 	}
 	for _, req := range goal.RecentRequests(g.Requests, maxRequestViews) {
@@ -650,15 +656,17 @@ func (r *run) admitJob(ctx context.Context, job assignment) (goal.Admission, str
 		return goal.Admission{Verdict: goal.VerdictStart}, "", nil
 	}
 	adm, err := r.goals.Admit(ctx, r.owner, domain.GoalID(job.GoalID), goal.BranchRequest{
-		TaskID:      domain.GoalTaskID(job.TaskID),
-		Title:       job.BranchTitle,
-		ParentID:    domain.GoalTaskID(job.ParentID),
-		DependsOn:   dependIDs(job),
-		Agent:       domain.AgentID(job.Agent),
-		SessionID:   domain.SessionID(job.SessionID),
-		Instruction: job.Instruction,
-		Rerun:       job.Rerun,
-		Receipt:     string(r.execution.Task.ID),
+		TaskID:       domain.GoalTaskID(job.TaskID),
+		Title:        job.BranchTitle,
+		ParentID:     domain.GoalTaskID(job.ParentID),
+		DependsOn:    dependIDs(job),
+		Agent:        domain.AgentID(job.Agent),
+		SessionID:    domain.SessionID(job.SessionID),
+		NewSessionID: domain.SessionID(job.NewSessionID),
+		Model:        job.Model,
+		Instruction:  job.Instruction,
+		Rerun:        job.Rerun,
+		Receipt:      string(r.execution.Task.ID),
 	}, r.receiptLive)
 	if err == nil {
 		return adm, "", nil
@@ -696,6 +704,12 @@ func (r *run) finishBranch(job assignment, result dispatchResult) {
 		AgentID: domain.AgentID(job.Agent), Attempt: job.Attempt,
 	}
 	switch {
+	case errors.Is(result.err, gateway.ErrBusy):
+		task.Status = domain.GoalTaskQueued
+		task.Activity = "Waiting for the session to become available"
+	case errors.Is(result.err, gateway.ErrModel):
+		task.Status = domain.GoalTaskFailed
+		task.Outcome = "This agent could not use the requested model."
 	case result.err == nil:
 		task.Status = domain.GoalTaskDone
 		task.Outcome = limit(result.outcome.Text, 2000)

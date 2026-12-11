@@ -98,6 +98,7 @@ type GoalTask struct {
 	Artifacts []string     `json:"artifacts,omitempty"`
 	AgentID   AgentID      `json:"agentId,omitempty"`
 	SessionID SessionID    `json:"sessionId,omitempty"`
+	Model     string       `json:"model,omitempty"`
 	// Branch is the git branch the task works on, when it has its own.
 	Branch string `json:"branch,omitempty"`
 	// DispatchKey fingerprints the assignment of the latest attempt: the

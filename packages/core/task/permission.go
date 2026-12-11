@@ -25,10 +25,12 @@ func grantRank(g Grant) int {
 	switch g {
 	case GrantReject:
 		return 1
-	case GrantTask:
+	case GrantOnce:
 		return 2
-	case GrantAlways:
+	case GrantTask:
 		return 3
+	case GrantAlways:
+		return 4
 	default:
 		return 0
 	}
@@ -67,14 +69,14 @@ func (m *Runtime) enqueueRequest(id ID, dst target, event gateway.Event) {
 	if auto {
 		go m.autoApprove(id, req)
 	} else {
-		m.emit(Event{Task: snapshot, Kind: string(event.Kind)})
+		m.emit(Event{Task: snapshot, Kind: string(event.Kind), SessionID: dst.session})
 	}
 }
 
 func (m *Runtime) RespondPermission(ctx context.Context, id ID, permissionID string, grant Grant) error {
 	kind := "allow_once"
 	switch grant {
-	case GrantTask, GrantAlways:
+	case GrantOnce, GrantTask, GrantAlways:
 	case GrantReject:
 		kind = "reject_once"
 	default:
@@ -111,8 +113,12 @@ func (m *Runtime) RespondPermission(ctx context.Context, id ID, permissionID str
 
 	snapshot := m.finishRequestLocked(t, req, err)
 	m.mu.Unlock()
-	m.emit(Event{Task: snapshot, Kind: "permission", Grant: grant})
-	if err == nil && grant != GrantReject {
+	event := Event{Task: snapshot, Kind: "permission", SessionID: req.dst.session}
+	if err == nil {
+		event.Grant, event.ResolvedPermissionID = grant, req.id
+	}
+	m.emit(event)
+	if err == nil && (grant == GrantTask || grant == GrantAlways) {
 		m.flushApprovals(scope{snapshot.Owner, snapshot.ConversationID})
 	}
 	return err
@@ -121,6 +127,9 @@ func (m *Runtime) RespondPermission(ctx context.Context, id ID, permissionID str
 // Apply before responding because the agent may immediately ask again.
 // Rollback is conditional so a failed vote cannot undo a newer decision.
 func (m *Runtime) applyGrant(t *runtimeTask, grant Grant) func() {
+	if grant == GrantOnce {
+		return func() {}
+	}
 	m.decisionVersion++
 	version := m.decisionVersion
 	previousAllowed, previousAllowedAt, previousVersion := t.allowed, t.allowedAt, t.approvalVersion
@@ -211,7 +220,7 @@ func (m *Runtime) autoApprove(id ID, req *request) {
 	if !m.taskGrantActive(t) && !m.sessionGrant(t) {
 		snapshot := m.finishRequestLocked(t, req, ErrRequest)
 		m.mu.Unlock()
-		m.emit(Event{Task: snapshot, Kind: "permission", Grant: GrantReject})
+		m.emit(Event{Task: snapshot, Kind: "permission", SessionID: req.dst.session})
 		return
 	}
 	m.mu.Unlock()
@@ -219,11 +228,11 @@ func (m *Runtime) autoApprove(id ID, req *request) {
 	m.mu.Lock()
 	snapshot := m.finishRequestLocked(t, req, err)
 	m.mu.Unlock()
-	grant := GrantReject
+	event := Event{Task: snapshot, Kind: "permission", SessionID: req.dst.session}
 	if err == nil {
-		grant = GrantTask
+		event.Grant, event.ResolvedPermissionID = GrantTask, req.id
 	}
-	m.emit(Event{Task: snapshot, Kind: "permission", Grant: grant})
+	m.emit(event)
 }
 
 func (m *Runtime) sendPermission(ctx context.Context, req *request, selected string) error {
@@ -254,7 +263,7 @@ func (m *Runtime) RespondInput(ctx context.Context, id ID, inputID, answer strin
 	m.mu.Lock()
 	snapshot := m.finishRequestLocked(t, req, err)
 	m.mu.Unlock()
-	m.emit(Event{Task: snapshot, Kind: "input"})
+	m.emit(Event{Task: snapshot, Kind: "input", SessionID: req.dst.session})
 	return err
 }
 
@@ -297,10 +306,10 @@ func (t *runtimeTask) refreshRequests() {
 		event := req.event
 		switch {
 		case event.Kind == gateway.EvPermission && t.Permission == nil:
-			t.Permission = &Permission{ID: req.id, Title: gateway.SafeDetail(event.ToolTitle, 160),
+			t.Permission = &Permission{ID: req.id, SessionID: req.dst.session, Title: gateway.SafeDetail(event.ToolTitle, 160),
 				Detail: gateway.SafeDetail(event.Text, 500), Kind: event.ToolKind, Agent: req.dst.agent, At: event.At}
 		case event.Kind == gateway.EvInput && t.Input == nil:
-			t.Input = &InputRequest{ID: req.id, Question: gateway.SafeDetail(event.Text, 500), At: event.At}
+			t.Input = &InputRequest{ID: req.id, SessionID: req.dst.session, Question: gateway.SafeDetail(event.Text, 500), At: event.At}
 			for _, choice := range event.Options {
 				t.Input.Options = append(t.Input.Options, gateway.SafeDetail(choice.Name, 100))
 			}

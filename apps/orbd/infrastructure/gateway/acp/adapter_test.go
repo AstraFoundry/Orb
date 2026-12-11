@@ -34,6 +34,7 @@ type transcript struct {
 	sessions int
 	mcp      []string
 	cwds     map[string]string
+	loaded   []sdk.LoadSessionRequest
 }
 
 func (t *transcript) addPrompt(text string) {
@@ -55,6 +56,11 @@ type scripted struct {
 	version      string
 	sessionDelay time.Duration
 	projectTools func(context.Context, string, string) error
+	load         bool
+	onPrompt     func(context.Context, sdk.PromptRequest) error
+	onCancel     func(sdk.SessionId)
+	config       []sdk.SessionConfigOption
+	onSetConfig  func(sdk.SetSessionConfigOptionRequest) (sdk.SetSessionConfigOptionResponse, error)
 }
 
 func (s *scripted) Authenticate(context.Context, sdk.AuthenticateRequest) (sdk.AuthenticateResponse, error) {
@@ -63,7 +69,12 @@ func (s *scripted) Authenticate(context.Context, sdk.AuthenticateRequest) (sdk.A
 func (s *scripted) Logout(context.Context, sdk.LogoutRequest) (sdk.LogoutResponse, error) {
 	return sdk.LogoutResponse{}, nil
 }
-func (s *scripted) Cancel(context.Context, sdk.CancelNotification) error { return nil }
+func (s *scripted) Cancel(_ context.Context, n sdk.CancelNotification) error {
+	if s.onCancel != nil {
+		s.onCancel(n.SessionId)
+	}
+	return nil
+}
 func (s *scripted) CloseSession(context.Context, sdk.CloseSessionRequest) (sdk.CloseSessionResponse, error) {
 	return sdk.CloseSessionResponse{}, nil
 }
@@ -74,9 +85,21 @@ func (s *scripted) ListSessions(context.Context, sdk.ListSessionsRequest) (sdk.L
 	return sdk.ListSessionsResponse{}, nil
 }
 func (s *scripted) ResumeSession(context.Context, sdk.ResumeSessionRequest) (sdk.ResumeSessionResponse, error) {
-	return sdk.ResumeSessionResponse{}, nil
+	return sdk.ResumeSessionResponse{ConfigOptions: s.config}, nil
 }
-func (s *scripted) SetSessionConfigOption(context.Context, sdk.SetSessionConfigOptionRequest) (sdk.SetSessionConfigOptionResponse, error) {
+func (s *scripted) LoadSession(_ context.Context, req sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) {
+	s.rec.mu.Lock()
+	defer s.rec.mu.Unlock()
+	s.rec.loaded = append(s.rec.loaded, req)
+	if _, ok := s.rec.cwds[string(req.SessionId)]; !ok {
+		return sdk.LoadSessionResponse{}, sdk.NewMethodNotFound("unknown session")
+	}
+	return sdk.LoadSessionResponse{ConfigOptions: s.config}, nil
+}
+func (s *scripted) SetSessionConfigOption(_ context.Context, req sdk.SetSessionConfigOptionRequest) (sdk.SetSessionConfigOptionResponse, error) {
+	if s.onSetConfig != nil {
+		return s.onSetConfig(req)
+	}
 	return sdk.SetSessionConfigOptionResponse{}, nil
 }
 func (s *scripted) SetSessionMode(context.Context, sdk.SetSessionModeRequest) (sdk.SetSessionModeResponse, error) {
@@ -84,7 +107,7 @@ func (s *scripted) SetSessionMode(context.Context, sdk.SetSessionModeRequest) (s
 }
 
 func (s *scripted) Initialize(context.Context, sdk.InitializeRequest) (sdk.InitializeResponse, error) {
-	caps := sdk.AgentCapabilities{}
+	caps := sdk.AgentCapabilities{LoadSession: s.load}
 	if s.delegate {
 		caps.McpCapabilities.Http = true
 	}
@@ -114,10 +137,15 @@ func (s *scripted) NewSession(ctx context.Context, req sdk.NewSessionRequest) (s
 		s.rec.mcp = append(s.rec.mcp, req.McpServers[0].Http.Url)
 	}
 	s.rec.mu.Unlock()
-	return sdk.NewSessionResponse{SessionId: sdk.SessionId(id)}, nil
+	return sdk.NewSessionResponse{SessionId: sdk.SessionId(id), ConfigOptions: s.config}, nil
 }
 
 func (s *scripted) Prompt(ctx context.Context, req sdk.PromptRequest) (sdk.PromptResponse, error) {
+	if s.onPrompt != nil {
+		if err := s.onPrompt(ctx, req); err != nil {
+			return sdk.PromptResponse{}, err
+		}
+	}
 	raw, _ := json.Marshal(req.Prompt)
 	text := string(raw)
 	s.rec.addPrompt(text)
@@ -184,17 +212,18 @@ func newTestAdapter(t *testing.T, agent *scripted) *Adapter {
 	}
 	adapter, err := New(Config{
 		Command:    Command{ID: "codex", Name: "Codex", Argv: []string{bin}},
-		DefaultCwd: dir, Home: dir,
+		DefaultCwd: dir, Home: dir, SessionLockDir: filepath.Join(dir, "locks"),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter.spawn = func(context.Context, []string, string, []string) (process, error) {
+	adapter.spawn = func(context.Context, []string, string, []string, *os.File) (process, error) {
 		clientToAgentR, clientToAgentW := io.Pipe()
 		agentToClientR, agentToClientW := io.Pipe()
-		conn := sdk.NewAgentSideConnection(agent, agentToClientW, clientToAgentR)
+		sessionAgent := *agent
+		conn := sdk.NewAgentSideConnection(&sessionAgent, agentToClientW, clientToAgentR)
 		conn.SetLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
-		agent.conn = conn
+		sessionAgent.conn = conn
 		return &pipeProc{in: clientToAgentW, out: agentToClientR, stop: func() {
 			_ = clientToAgentW.Close()
 			_ = agentToClientW.Close()

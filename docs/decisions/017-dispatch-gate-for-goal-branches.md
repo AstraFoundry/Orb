@@ -45,7 +45,7 @@ Two requests can arrive while the first is still planning. The branch gate canno
 ## Consequences
 
 - The same assignment is not submitted twice across runs. A continuation has to name `task_id` and change the instruction, or set `rerun` when the user asked to redo the branch.
-- A branch left `running` by a dead receipt starts again on the next admit. Its attempt increases, so the old settle cannot overwrite it.
+- A branch left `running` or waiting on a permission from a dead receipt can start on the next admit. Its attempt increases, so old events cannot overwrite it. [ADR 029](029-goal-branch-session-isolation.md) defines when it may reuse its session.
 - Dependent work does not start until its blockers are `done`. A failed blocker keeps the downstream branch queued and the goal in `needs-you`.
 - Title identity is whitespace-collapsed and case-folded, and an unsettled branch wins over a settled one with the same title. Two branches that fold to the same title are one branch unless the call names `task_id`.
 - A repeated request can see a goal that finished in the last 24 hours. Opening the same title attaches to that goal, and dispatching the same branch title replays instead of submitting.

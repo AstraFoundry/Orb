@@ -183,7 +183,7 @@ func (r *coordination) call(call toolRequest) (any, error) {
 			limit = 100
 		}
 		for _, binding := range r.adapter.sessions.Sessions(r.binding.AgentID) {
-			if binding.Owner != r.binding.Owner || binding.Role != gateway.Project || binding.Archived ||
+			if binding.Owner != r.binding.Owner || binding.Role != gateway.Project || binding.Archived || binding.BranchID != "" ||
 				(r.allowed != nil && !r.allowed[binding.ID]) ||
 				!strings.Contains(strings.ToLower(binding.Title+" "+binding.Cwd), strings.ToLower(args.Query)) {
 				continue

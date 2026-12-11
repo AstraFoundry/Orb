@@ -187,6 +187,8 @@ func TestPermissionCeiling(t *testing.T) {
 	}{
 		{GrantTask, GrantAlways, ""},
 		{GrantTask, GrantTask, "allow"},
+		{GrantOnce, GrantTask, ""},
+		{GrantOnce, GrantOnce, "allow"},
 		{GrantTask, GrantReject, "no"},
 		{GrantReject, GrantTask, ""},
 		{GrantReject, GrantAlways, ""},
@@ -211,6 +213,29 @@ func TestPermissionCeiling(t *testing.T) {
 				t.Fatalf("decision error = %v, pending = %+v, authorizations = %v; want %q", err, task.Permission, port.auths(), tc.want)
 			}
 		})
+	}
+}
+
+func TestOneTimePermissionLeavesSiblingRequestPending(t *testing.T) {
+	manager, port, id := startPermissionTask(t, Config{})
+	first := requestPermission(t, manager, port, id, "read")
+	port.publish(gateway.Event{TaskID: string(id), SessionID: "sibling", Kind: gateway.EvSession})
+	write := permissionEvent(string(id), "write")
+	write.SessionID = "sibling"
+	port.publish(write)
+
+	if err := manager.RespondPermission(t.Context(), id, first, GrantOnce); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := manager.Get(id)
+	if after.Permission == nil || after.Permission.SessionID != "sibling" || after.Permission.ID == first {
+		t.Fatalf("sibling did not keep its own pending permission: %+v", after.Permission)
+	}
+	manager.mu.Lock()
+	granted := manager.taskGrantActive(manager.tasks[id])
+	manager.mu.Unlock()
+	if granted || !slices.Equal(port.auths(), []string{"allow"}) {
+		t.Fatalf("single approval escaped to the receipt: granted=%t, authorizations=%v", granted, port.auths())
 	}
 }
 

@@ -23,6 +23,10 @@ type SessionBinding struct {
 	AgentID string
 	Owner   string
 	Role    SessionRole
+	// BranchID scopes a project session to the branch that opened it.
+	BranchID string `json:",omitempty"`
+	// Model is pinned when an explicit selection is confirmed by the agent.
+	Model string `json:",omitempty"`
 	// Archived project bindings remain in history and cannot be resumed.
 	Archived bool
 	// PromptTurns counts accepted coordinator rounds. Zero means the next
@@ -86,13 +90,14 @@ func (r *SessionRegistry) validate(b SessionBinding) error {
 	}
 	if (b.WorktreePath == "") != (b.WorktreeBranch == "") ||
 		(b.WorktreePath != "" && (b.Role != Project || b.Cwd != b.WorktreePath)) ||
-		(b.Archived && b.Role != Project) {
+		((b.Archived || b.BranchID != "") && b.Role != Project) || (b.Model != "" && b.BranchID == "") {
 		return fmt.Errorf("invalid agent project session metadata: %w", ErrSession)
 	}
 	for _, other := range r.bindings {
 		if other.ID == b.ID {
 			if other.Owner != b.Owner || other.AgentID != b.AgentID || other.RemoteID != b.RemoteID || other.Role != b.Role || other.Cwd != b.Cwd ||
-				other.WorktreePath != b.WorktreePath || other.WorktreeBranch != b.WorktreeBranch || (other.Archived && !b.Archived) {
+				other.BranchID != b.BranchID || other.Model != b.Model || other.WorktreePath != b.WorktreePath ||
+				other.WorktreeBranch != b.WorktreeBranch || (other.Archived && !b.Archived) {
 				return fmt.Errorf("agent session binding cannot be reassigned: %w", ErrSession)
 			}
 		} else if other.AgentID == b.AgentID && (other.RemoteID == b.RemoteID ||

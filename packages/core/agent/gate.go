@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -53,7 +54,7 @@ func (r *run) dispatchGated(ctx context.Context, calls []llm.ToolCall) ([]llm.Me
 			r.releaseDispatched(ctx, calls)
 			r.runWave(ctx, starters)
 			for _, item := range starters {
-				r.record(r.reportKey(item.job), item.job, item.result)
+				r.record(item.job, item.result)
 				item.report = item.result.report
 				item.settled = true
 			}
@@ -62,13 +63,6 @@ func (r *run) dispatchGated(ctx context.Context, calls []llm.ToolCall) ([]llm.Me
 		if hard != nil || ctx.Err() != nil || !progress {
 			break
 		}
-	}
-	for _, item := range items {
-		if item.settled {
-			continue
-		}
-		item.settled = true
-		r.remember(item.job, item.report)
 	}
 	if hard != nil {
 		return nil, hard
@@ -97,15 +91,8 @@ func (r *run) admitWave(ctx context.Context, items []*gateItem) ([]*gateItem, bo
 		if item.settled {
 			continue
 		}
-		// Same branch in this run reuses its report. An explicit rerun is a new
-		// attempt and has to be admitted again.
-		if item.job.TaskID != "" && !item.job.Rerun {
-			if report, ok := r.reports[r.reportKey(item.job)]; ok {
-				item.report = report
-				item.settled = true
-				progress = true
-				continue
-			}
+		if item.job.SessionID == "" && item.job.NewSessionID == "" {
+			item.job.NewSessionID = rand.Text()
 		}
 		adm, problem, err := r.admitJob(ctx, item.job)
 		if err != nil {
@@ -126,11 +113,11 @@ func (r *run) admitWave(ctx context.Context, items []*gateItem) ([]*gateItem, bo
 		item.blockers = adm.Blockers
 		switch adm.Verdict {
 		case goal.VerdictStart:
+			item.job.Model = adm.Task.Model
 			starters = append(starters, item)
 		case goal.VerdictReplay, goal.VerdictAttach:
 			item.report = reportFromAdmission(item.job, adm)
 			item.settled = true
-			r.remember(item.job, item.report)
 			progress = true
 		case goal.VerdictWait:
 			item.report = reportFromAdmission(item.job, adm)
@@ -175,50 +162,24 @@ func (r *run) admitWave(ctx context.Context, items []*gateItem) ([]*gateItem, bo
 			continue
 		}
 		item.settled = true
-		r.remember(item.job, item.report)
 		progress = true
 	}
 	return starters, progress, hard
 }
 
 func (r *run) runWave(ctx context.Context, starters []*gateItem) {
-	byAgent := map[string][]*gateItem{}
-	var order []string
-	for _, item := range starters {
-		if _, ok := byAgent[item.job.Agent]; !ok {
-			order = append(order, item.job.Agent)
-		}
-		byAgent[item.job.Agent] = append(byAgent[item.job.Agent], item)
-	}
 	var workers sync.WaitGroup
-	for _, agentID := range order {
-		jobs := byAgent[agentID]
+	for _, item := range starters {
 		workers.Go(func() {
-			for _, item := range jobs {
-				item.result = r.submit(ctx, item.job)
-			}
+			item.result = r.submit(ctx, item.job)
 		})
 	}
 	workers.Wait()
 }
 
-func (r *run) reportKey(job assignment) assignment {
-	if r.goals == nil || job.GoalID == "" || job.TaskID == "" {
-		return job
-	}
-	return assignment{GoalID: job.GoalID, TaskID: job.TaskID}
-}
-
-func (r *run) remember(job assignment, report dispatchReport) {
-	if r.reports == nil {
-		return
-	}
-	r.reports[r.reportKey(job)] = report
-}
-
 func reportFromAdmission(job assignment, adm goal.Admission) dispatchReport {
 	report := dispatchReport{
-		Agent: job.Agent, SessionID: string(adm.Task.SessionID), GoalID: job.GoalID,
+		Agent: string(adm.Task.AgentID), Model: adm.Task.Model, SessionID: string(adm.Task.SessionID), GoalID: job.GoalID,
 		TaskID: string(adm.Task.ID), Status: string(adm.Task.Status), Reason: adm.Reason,
 	}
 	switch adm.Verdict {

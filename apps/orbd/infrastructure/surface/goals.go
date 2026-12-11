@@ -251,7 +251,7 @@ func (b *GoalBook) upsertTask(ctx context.Context, owner string, task domain.Goa
 func (b *GoalBook) ApplySession(ctx context.Context, owner string, sess domain.Session) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.touchSession(ctx, owner, "", sess)
+	return b.touchSession(ctx, owner, "", "", sess)
 }
 
 // ObserveTask maps a task receipt onto the branches whose sessions it lists.
@@ -265,6 +265,11 @@ func (b *GoalBook) ObserveTask(ctx context.Context, owner string, ev task.Event)
 		if strings.TrimSpace(id) == "" {
 			continue
 		}
+		if ev.SessionID != "" && ev.SessionID != id &&
+			(ev.Task.Permission == nil || ev.Task.Permission.SessionID != id) &&
+			(ev.Task.Input == nil || ev.Task.Input.SessionID != id) {
+			continue
+		}
 		sessionID := domain.SessionID(id)
 		var stored domain.Session
 		if b.Session != nil {
@@ -275,17 +280,17 @@ func (b *GoalBook) ObserveTask(ctx context.Context, owner string, ev task.Event)
 			continue
 		}
 		var agent domain.AgentID
-		if b.Agent != nil {
+		if ev.Task.ID == "" && b.Agent != nil {
 			agent = domain.AgentID(b.Agent(id))
 		}
-		if err := b.touchSession(ctx, owner, agent, sess); err != nil {
+		if err := b.touchSession(ctx, owner, string(ev.Task.ID), agent, sess); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (b *GoalBook) touchSession(ctx context.Context, owner string, agent domain.AgentID, sess domain.Session) error {
+func (b *GoalBook) touchSession(ctx context.Context, owner, receipt string, agent domain.AgentID, sess domain.Session) error {
 	summaries, err := b.Store.List(contract.Goal)
 	if err != nil {
 		return err
@@ -301,7 +306,10 @@ func (b *GoalBook) touchSession(ctx context.Context, owner string, agent domain.
 		if loaded.goalOwner != "" && loaded.goalOwner != owner {
 			continue
 		}
-		next, ok := goal.ClaimSession(loaded.Goal, agent, sess, b.now())
+		next, ok := goal.ApplyReceiptSession(loaded.Goal, receipt, sess, b.now())
+		if receipt == "" && agent != "" {
+			next, ok = goal.ClaimSession(loaded.Goal, agent, sess, b.now())
+		}
 		if !ok {
 			continue
 		}
@@ -359,12 +367,12 @@ func (b *GoalBook) reindex(ctx context.Context, g domain.Goal) {
 func sessionFromTask(ev task.Event, id domain.SessionID, stored domain.Session) domain.Session {
 	sess := domain.Session{ID: id, Activity: ev.Task.Activity, AgentID: stored.AgentID}
 	switch {
-	case ev.Task.Permission != nil:
+	case ev.Task.Permission != nil && (ev.Task.Permission.SessionID == "" || ev.Task.Permission.SessionID == string(id)):
 		sess.Status = domain.SessionWaiting
 		if ev.Task.Permission.Title != "" {
 			sess.Activity = ev.Task.Permission.Title
 		}
-	case ev.Task.Input != nil:
+	case ev.Task.Input != nil && (ev.Task.Input.SessionID == "" || ev.Task.Input.SessionID == string(id)):
 		sess.Status = domain.SessionWaiting
 		if ev.Task.Input.Question != "" {
 			sess.Activity = ev.Task.Input.Question

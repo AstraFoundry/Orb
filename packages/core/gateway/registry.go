@@ -14,6 +14,7 @@ var (
 	ErrUnsupported = errors.New("the agent does not support this operation")
 	ErrSession     = errors.New("the agent session is unavailable")
 	ErrBusy        = errors.New("the agent session is busy")
+	ErrModel       = errors.New("the requested agent model is unavailable")
 	ErrClosed      = errors.New("the agent gateway is closed")
 )
 

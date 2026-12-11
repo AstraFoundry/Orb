@@ -42,5 +42,7 @@ Write an ADR when a decision:
 | [`026-orb-domains-center-and-account-gateway.md`](026-orb-domains-center-and-account-gateway.md) | `orb.astrafoundry.si` static site, `api.orb.astrafoundry.si` center as the API gateway, `astrafoundry.si` as the only account gateway | Proposed |
 | [`027-home-board-behind-the-reply.md`](027-home-board-behind-the-reply.md) | Home's right rail is the board behind Orb's reply, not a copy of the Feed | Accepted |
 | [`028-expressive-orb-and-design-profile.md`](028-expressive-orb-and-design-profile.md) | The Orb gets a face, materials and gestures from a design profile that the user and Orb itself can change | Accepted |
+| [`029-goal-branch-session-isolation.md`](029-goal-branch-session-isolation.md) | Isolate goal branch sessions | Accepted |
+| [`030-worker-model-selection.md`](030-worker-model-selection.md) | Select a model per worker | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

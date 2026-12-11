@@ -23,14 +23,16 @@ const (
 // BranchRequest is one dispatch_agent assignment the gate admits.
 // A nil DependsOn keeps the dependencies already stored on the branch.
 type BranchRequest struct {
-	TaskID      domain.GoalTaskID
-	Title       string
-	ParentID    domain.GoalTaskID
-	DependsOn   []domain.GoalTaskID
-	Agent       domain.AgentID
-	SessionID   domain.SessionID
-	Instruction string
-	Rerun       bool
+	TaskID       domain.GoalTaskID
+	Title        string
+	ParentID     domain.GoalTaskID
+	DependsOn    []domain.GoalTaskID
+	Agent        domain.AgentID
+	SessionID    domain.SessionID
+	NewSessionID domain.SessionID
+	Model        string
+	Instruction  string
+	Rerun        bool
 	// Receipt is the outer runtime task that carries this attempt.
 	Receipt string
 }
@@ -73,13 +75,33 @@ func Admit(g domain.Goal, req BranchRequest, live func(string) bool, now time.Ti
 	if err != nil {
 		return domain.Goal{}, Admission{}, err
 	}
+	if req.SessionID != "" && req.NewSessionID != "" {
+		return domain.Goal{}, Admission{}, fmt.Errorf("%w: conflicting session requests", ErrInvalid)
+	}
+	if req.SessionID != "" && (!found || req.TaskID == "" || req.Rerun ||
+		existing.SessionID != req.SessionID || existing.AgentID != req.Agent) {
+		return domain.Goal{}, Admission{}, fmt.Errorf("%w: session does not belong to this branch", ErrInvalid)
+	}
+	if req.SessionID != "" && req.Model != "" && req.Model != existing.Model {
+		return domain.Goal{}, Admission{}, fmt.Errorf("%w: model differs from the branch session", ErrInvalid)
+	}
+	if req.Model == "" && (req.SessionID != "" || (req.Rerun && existing.AgentID == req.Agent)) {
+		req.Model = existing.Model
+	}
 	key := DispatchKey(req.Agent, req.Instruction)
+	if req.Model != "" {
+		sum := sha256.Sum256([]byte(key + "\n" + req.Model))
+		key = hex.EncodeToString(sum[:])
+	}
 	if !found {
 		task := domain.GoalTask{ID: NewTaskID(), GoalID: g.ID, CreatedAt: now}
 		return commitStart(g, task, req, key, now)
 	}
 	switch existing.Status {
 	case domain.GoalTaskNeedsYou:
+		if existing.Receipt != "" && (live == nil || !live(existing.Receipt)) {
+			return commitStart(g, existing, req, key, now)
+		}
 		return unchanged(g, Admission{Verdict: VerdictAttach, Task: existing, Reason: "This branch is waiting on the user."})
 	case domain.GoalTaskWaitingExternal:
 		return unchanged(g, Admission{Verdict: VerdictAttach, Task: existing, Reason: "This branch is waiting outside Orb."})
@@ -133,7 +155,7 @@ func commitStart(g domain.Goal, task domain.GoalTask, req BranchRequest, key str
 		task.Status = domain.GoalTaskQueued
 		task.Receipt = ""
 		task.Activity = ""
-		if req.Agent != "" {
+		if task.SessionID == "" && req.Agent != "" {
 			task.AgentID = req.Agent
 		}
 		task.UpdatedAt = now
@@ -149,7 +171,10 @@ func commitStart(g domain.Goal, task domain.GoalTask, req BranchRequest, key str
 	task.Status = domain.GoalTaskRunning
 	task.Activity = "Working"
 	task.AgentID = req.Agent
-	if req.SessionID != "" {
+	task.Model = req.Model
+	if req.NewSessionID != "" {
+		task.SessionID = req.NewSessionID
+	} else if req.SessionID != "" {
 		task.SessionID = req.SessionID
 	}
 	task.DispatchKey = key

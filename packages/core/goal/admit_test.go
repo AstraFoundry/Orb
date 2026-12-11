@@ -53,6 +53,44 @@ func TestDispatchKeyCollapsesWhitespace(t *testing.T) {
 	}
 }
 
+func TestAdmitModelSelectionIsScopedToTheBranchSession(t *testing.T) {
+	now := timeDate()
+	req := BranchRequest{Agent: "left", Title: "Research", Instruction: "check the evidence", Model: "fast", NewSessionID: "first"}
+	g, first, err := Admit(seed(t), req, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _, err = UpsertTask(g, domain.GoalTask{ID: first.Task.ID, Status: domain.GoalTaskDone}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.TaskID = first.Task.ID
+	_, replay, err := Admit(g, req, nil, now)
+	if err != nil || replay.Verdict != VerdictReplay || replay.Task.Model != "fast" {
+		t.Fatalf("same model and assignment should replay: %+v, %v", replay, err)
+	}
+	req.Model, req.NewSessionID = "deep", "second"
+	_, changed, err := Admit(g, req, nil, now)
+	if err != nil || changed.Verdict != VerdictStart || changed.Task.Model != "deep" ||
+		changed.Task.SessionID != "second" || changed.Task.DispatchKey == first.Task.DispatchKey {
+		t.Fatalf("changing models should start a different session and assignment: %+v, %v", changed, err)
+	}
+	req.SessionID, req.NewSessionID = "first", ""
+	if _, _, err := Admit(g, req, nil, now); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("existing session accepted another model: %v", err)
+	}
+	req.Model, req.Instruction = "", "check the updated evidence"
+	_, resumed, err := Admit(g, req, nil, now)
+	if err != nil || resumed.Verdict != VerdictStart || resumed.Task.Model != "fast" || resumed.Task.SessionID != "first" {
+		t.Fatalf("continued session did not inherit its model: %+v, %v", resumed, err)
+	}
+	req.SessionID, req.NewSessionID, req.Rerun = "", "redo", true
+	_, rerun, err := Admit(g, req, nil, now)
+	if err != nil || rerun.Verdict != VerdictStart || rerun.Task.Model != "fast" || rerun.Task.SessionID != "redo" {
+		t.Fatalf("rerun did not carry the branch's model to the new session: %+v, %v", rerun, err)
+	}
+}
+
 func TestAdmitRules(t *testing.T) {
 	now := timeDate().Add(time.Hour)
 	key := DispatchKey("left", "add retries")

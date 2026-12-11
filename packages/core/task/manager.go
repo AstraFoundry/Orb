@@ -48,7 +48,7 @@ type Config struct {
 	MaxPerOwner int
 	ClaimTTL    time.Duration
 	Now         func() time.Time
-	// PermissionCeiling caps grants at Reject, Task, or Always. An empty ceiling is unrestricted.
+	// PermissionCeiling caps grants at Reject, Once, Task, or Always. An empty ceiling is unrestricted.
 	PermissionCeiling Grant
 	// TaskGrantTTL limits how long a task grant lasts. A non-positive value gives it the task's lifetime.
 	TaskGrantTTL time.Duration
@@ -397,7 +397,9 @@ func (m *Runtime) emit(event Event) {
 	}
 	m.mu.Unlock()
 	for _, fn := range listeners {
-		fn(Event{Task: cloneTask(event.Task), Kind: event.Kind})
+		copy := event
+		copy.Task = cloneTask(event.Task)
+		fn(copy)
 	}
 }
 

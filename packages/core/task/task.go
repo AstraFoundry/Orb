@@ -44,9 +44,10 @@ const (
 
 // Permission is a pending authorization a task waits on.
 type Permission struct {
-	ID     string // short, model- and card-facing
-	Title  string
-	Detail string // command, path or URL, secrets redacted
+	ID        string // short, model- and card-facing
+	SessionID string `json:",omitempty"`
+	Title     string
+	Detail    string // command, path or URL, secrets redacted
 	// Kind is the ACP tool kind (read, search, fetch, execute, …).
 	Kind  string
 	Agent string // agent product name
@@ -57,6 +58,7 @@ type Permission struct {
 type Grant string
 
 const (
+	GrantOnce   Grant = "once"   // allow only this request
 	GrantTask   Grant = "task"   // allow this task and its later operations
 	GrantAlways Grant = "always" // allow across tasks for this runtime session
 	GrantReject Grant = "reject" // reject this operation
@@ -64,10 +66,11 @@ const (
 
 // InputRequest is an agent asking the user for information or a choice.
 type InputRequest struct {
-	ID       string
-	Question string
-	Options  []string
-	At       time.Time
+	ID        string
+	SessionID string `json:",omitempty"`
+	Question  string
+	Options   []string
+	At        time.Time
 }
 
 // Artifact is a deliverable a task produced.
@@ -112,10 +115,12 @@ type Task struct {
 
 // Event is a change to a task.
 type Event struct {
-	Task Task
-	Kind string // created, state, activity, permission, input, result
+	Task      Task
+	Kind      string // created, state, activity, permission, input, result
+	SessionID string // the session that changed, when the event came from a target
 	// Grant is set when this event settles a permission.
-	Grant Grant
+	Grant                Grant
+	ResolvedPermissionID string
 }
 
 // Manager is the single authority on task state.

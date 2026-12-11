@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"unicode"
 
 	"orb.local/core/contextindex"
 	"orb.local/core/domain"
@@ -88,21 +89,24 @@ type run struct {
 }
 
 type assignment struct {
-	Agent       string
-	Instruction string
-	SessionID   string
-	GoalID      string
-	BranchTitle string
-	ParentID    string
-	TaskID      string
-	DependsOn   string
-	HasDepends  bool
-	Rerun       bool
-	Attempt     int
+	Agent        string
+	Instruction  string
+	SessionID    string
+	NewSessionID string
+	Model        string
+	GoalID       string
+	BranchTitle  string
+	ParentID     string
+	TaskID       string
+	DependsOn    string
+	HasDepends   bool
+	Rerun        bool
+	Attempt      int
 }
 
 type dispatchReport struct {
 	Agent     string   `json:"agent,omitempty"`
+	Model     string   `json:"model,omitempty"`
 	SessionID string   `json:"session_id,omitempty"`
 	GoalID    string   `json:"goal_id,omitempty"`
 	TaskID    string   `json:"task_id,omitempty"`
@@ -122,7 +126,6 @@ type dispatchResult struct {
 }
 
 type batchEntry struct {
-	key    assignment
 	job    assignment
 	result dispatchResult
 }
@@ -311,7 +314,7 @@ func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.M
 		}
 		ids[call.ID] = true
 		job, problem := r.parse(ctx, call)
-		entry := &batchEntry{key: job, job: job}
+		entry := &batchEntry{job: job}
 		entries[index] = entry
 		if problem != "" {
 			entry.result.report.Error = problem
@@ -337,9 +340,9 @@ func (r *run) dispatchAgents(ctx context.Context, calls []llm.ToolCall) ([]llm.M
 	workers.Wait()
 	messages := make([]llm.Message, 0, len(calls))
 	for index, entry := range entries {
-		if prepared[entry.key] == entry {
-			r.record(entry.key, entry.job, entry.result)
-			delete(prepared, entry.key)
+		if prepared[entry.job] == entry {
+			r.record(entry.job, entry.result)
+			delete(prepared, entry.job)
 		}
 		data, _ := json.Marshal(entry.result.report)
 		messages = append(messages, llm.Message{Role: "tool", ToolCallID: calls[index].ID, Content: string(data)})
@@ -356,6 +359,7 @@ func (r *run) parse(ctx context.Context, call llm.ToolCall) (assignment, string)
 		Agent       string `json:"agent"`
 		Instruction string `json:"instruction"`
 		SessionID   string `json:"session_id"`
+		Model       string `json:"model"`
 		GoalID      string `json:"goal_id"`
 		Branch      *struct {
 			Title     string    `json:"title"`
@@ -375,7 +379,7 @@ func (r *run) parse(ctx context.Context, call llm.ToolCall) (assignment, string)
 	}
 	job := assignment{
 		Agent: input.Agent, Instruction: strings.TrimSpace(input.Instruction),
-		SessionID: input.SessionID, GoalID: strings.TrimSpace(input.GoalID),
+		SessionID: input.SessionID, GoalID: strings.TrimSpace(input.GoalID), Model: strings.TrimSpace(input.Model),
 	}
 	if input.Branch != nil {
 		job.BranchTitle = strings.TrimSpace(input.Branch.Title)
@@ -391,14 +395,26 @@ func (r *run) parse(ctx context.Context, call llm.ToolCall) (assignment, string)
 	if job.Instruction == "" || !r.agents[job.Agent] {
 		return job, "Choose a ready agent and provide an instruction."
 	}
+	if job.Model != "" && (r.goals == nil || len(job.Model) > 256 || strings.ContainsFunc(job.Model, unicode.IsControl)) {
+		return job, "Choose a valid model ID for a goal branch."
+	}
 	if problem := r.rejectDispatch(job); problem != "" {
 		return job, problem
 	}
 	if job.SessionID != "" {
 		key := sessionKey{job.Agent, job.SessionID}
+		if r.goals != nil {
+			if job.TaskID == "" || job.Rerun || r.sessions[key].branchID != job.TaskID {
+				return job, "Continue with the existing branch's own session and task ID, or omit the session to start fresh."
+			}
+			if job.Model != "" && job.Model != r.sessions[key].model {
+				return job, "To change the model, start a fresh session for this branch."
+			}
+			return job, ""
+		}
 		_, known := r.sessions[key]
 		_, opened := r.outcomes[key]
-		if !known && !opened {
+		if r.sessions[key].branchID != "" || (!known && !opened) {
 			return job, "That session is unavailable for this agent."
 		}
 	}
@@ -412,7 +428,10 @@ func (r *run) submit(ctx context.Context, job assignment) dispatchResult {
 	// deep-dive.md §7: a submitted subordinate turn yields admission. Later
 	// calls are ignored once the receipt is already delegated.
 	r.execution.Delegate()
-	work := gateway.Work{SessionID: job.SessionID, Instruction: job.Instruction}
+	work := gateway.Work{SessionID: job.SessionID, NewSessionID: job.NewSessionID, Model: job.Model, Instruction: job.Instruction}
+	if r.goals != nil {
+		work.BranchID = job.TaskID
+	}
 	key := sessionKey{job.Agent, job.SessionID}
 	if job.SessionID == "" {
 		work.Conversation = r.execution.Options.Conversation
@@ -424,17 +443,30 @@ func (r *run) submit(ctx context.Context, job assignment) dispatchResult {
 	report := dispatchReport{Agent: job.Agent, GoalID: job.GoalID, TaskID: job.TaskID}
 	if err != nil {
 		report.Error = "The agent did not produce a final result."
+		switch {
+		case errors.Is(err, gateway.ErrModel):
+			report.Error = "This agent could not use the requested model."
+		case errors.Is(err, gateway.ErrBusy):
+			report.Error = "That session is already in use."
+		case errors.Is(err, gateway.ErrSession):
+			report.Error = "That session is unavailable for this branch."
+		case errors.Is(err, gateway.ErrUnsupported) && job.SessionID != "":
+			report.Error = "This agent cannot restore that session. Omit the session ID to start fresh."
+		}
 	} else {
+		report.Model = job.Model
 		report.SessionID, report.Result = outcome.SessionID, limit(outcome.Text, 12000)
 		report.Artifacts = outcome.Artifacts
 	}
 	return dispatchResult{report: report, outcome: outcome, err: err}
 }
 
-func (r *run) record(key, job assignment, result dispatchResult) {
+func (r *run) record(job assignment, result dispatchResult) {
 	r.attempted = true
 	r.finishBranch(job, result)
-	r.reports[key] = result.report
+	if r.goals == nil {
+		r.reports[job] = result.report
+	}
 	if result.err != nil {
 		return
 	}
@@ -442,6 +474,9 @@ func (r *run) record(key, job assignment, result dispatchResult) {
 	outcome := result.outcome
 	if outcome.SessionID != "" {
 		key := sessionKey{job.Agent, outcome.SessionID}
+		if job.NewSessionID != "" {
+			r.sessions[key] = sessionView{ID: outcome.SessionID, branchID: job.TaskID, model: job.Model}
+		}
 		if outcome.Continuation == nil {
 			outcome.Continuation = r.outcomes[key].Continuation
 		}

@@ -43,12 +43,14 @@ func (memory) Retrieve(context.Context, string) (string, error) {
 type mounted struct {
 	gateway.Port
 	id     string
+	models []string
 	events gateway.Events
 	work   func(context.Context, gateway.Work) (gateway.Outcome, error)
 }
 
 func (m *mounted) Describe() gateway.Descriptor {
-	return gateway.Descriptor{ID: m.id, Name: m.id, Availability: gateway.Ready}
+	return gateway.Descriptor{ID: m.id, Name: m.id, Availability: gateway.Ready,
+		Capabilities: gateway.Capabilities{Models: m.models}}
 }
 
 func (m *mounted) Subscribe(fn func(gateway.Event)) func() { return m.events.Subscribe(fn) }
@@ -57,6 +59,9 @@ func (*mounted) Cancel(context.Context, string) error      { return nil }
 
 func (m *mounted) Submit(ctx context.Context, w gateway.Work) (gateway.Outcome, error) {
 	sid := w.SessionID
+	if w.NewSessionID != "" {
+		sid = w.NewSessionID
+	}
 	if sid == "" {
 		sid = "session-" + m.id
 	}

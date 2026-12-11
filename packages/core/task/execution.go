@@ -32,7 +32,7 @@ func (e *Execution) Dispatch(ctx context.Context, agent string, work gateway.Wor
 		return gateway.Outcome{}, errors.New("the requested agent is unavailable")
 	}
 	work.TaskID, work.Owner = string(e.Task.ID), e.Task.Owner
-	if work.Cwd == "" {
+	if work.Cwd == "" && (work.BranchID == "" || work.SessionID == "") {
 		work.Cwd = e.Options.Cwd
 	}
 	work.Conversation = tail(work.Conversation, 2000)
@@ -41,7 +41,7 @@ func (e *Execution) Dispatch(ctx context.Context, agent string, work gateway.Wor
 	}
 	out, err := port.Submit(ctx, work)
 	if err != nil {
-		return gateway.Outcome{}, fmt.Errorf("submit agent turn: %w", err)
+		return out, fmt.Errorf("submit agent turn: %w", err)
 	}
 	switch out.StopReason {
 	case "end_turn":
@@ -277,5 +277,5 @@ func (m *Runtime) onGatewayEvent(event gateway.Event) {
 	}
 	snapshot := m.checkpointLocked(t)
 	m.mu.Unlock()
-	m.emit(Event{Task: snapshot, Kind: "activity"})
+	m.emit(Event{Task: snapshot, Kind: "activity", SessionID: dst.session})
 }

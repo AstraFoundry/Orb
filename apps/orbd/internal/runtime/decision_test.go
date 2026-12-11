@@ -80,7 +80,7 @@ func TestDecisionCommentAndAnswers(t *testing.T) {
 	if handled, err := d.Words(ctx, target, comment.ID, "可以但只跑一次"); !handled || err != nil {
 		t.Fatalf("words %v %v", handled, err)
 	}
-	if len(perms.calls) != 1 || perms.calls[0].grant != task.GrantTask || perms.calls[0].perm != "perm-1" {
+	if len(perms.calls) != 1 || perms.calls[0].grant != task.GrantOnce || perms.calls[0].perm != "perm-1" {
 		t.Fatalf("grant %+v", perms.calls)
 	}
 	detail, _ = store.Detail(target)
@@ -110,8 +110,8 @@ func TestDecisionTapAlwaysVoiceAndExpiry(t *testing.T) {
 	if _, err := d.Answer(ctx, target, "perm-w", "allow-always"); err != nil {
 		t.Fatal(err)
 	}
-	if perms.calls[0].grant != task.GrantTask {
-		t.Fatalf("always still grants the task once: %+v", perms.calls)
+	if perms.calls[0].grant != task.GrantOnce {
+		t.Fatalf("the goal grant should answer only this request in the task runtime: %+v", perms.calls)
 	}
 	detail, _ := store.Detail(target)
 	if !commentText(detail, "Allowed for this goal.") {
@@ -161,7 +161,7 @@ func TestAllowReadsLeavesANote(t *testing.T) {
 
 	line := `echo "=== Claude Code 版本 ===" && claude --version`
 	_, skip := d.Handle(ctx, permissionEvent("task-r", "sess-1", "perm-r", "execute", line))
-	if !skip || len(perms.calls) != 1 || perms.calls[0].grant != task.GrantTask {
+	if !skip || len(perms.calls) != 1 || perms.calls[0].grant != task.GrantOnce {
 		t.Fatalf("skip %v calls %+v", skip, perms.calls)
 	}
 	detail, err := store.Detail(target)
@@ -177,6 +177,64 @@ func TestAllowReadsLeavesANote(t *testing.T) {
 	posts, _ := store.List(contract.Post)
 	if len(posts) != 0 || len(d.Notices()) != 0 {
 		t.Fatalf("posts %v notices %v", posts, d.Notices())
+	}
+}
+
+func TestParallelBranchPermissionsFollowTheirSessions(t *testing.T) {
+	ctx := t.Context()
+	store, book, goalID := decisionFixture(t)
+	d := newDecisions(book, store, &fakePerms{})
+	if _, err := book.UpsertTask(ctx, owner, domain.GoalTask{
+		GoalID: goalID, Title: "second branch", AgentID: "claude", SessionID: "sess-2", Receipt: "task",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := book.Get(ctx, owner, goalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, branch := range g.Tasks {
+		if _, err := book.UpsertTask(ctx, owner, domain.GoalTask{
+			ID: branch.ID, GoalID: goalID, Status: domain.GoalTaskRunning, Receipt: "task",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := permissionEvent("task", "sess-1", "first-ask", "execute", "make check")
+	first.Task.Sessions = []string{"sess-1", "sess-2"}
+	first.Task.State, first.SessionID, first.Task.Permission.SessionID = task.Delegated, "sess-1", "sess-1"
+	if next, _ := d.Handle(ctx, first); book.ObserveTask(ctx, owner, next) != nil {
+		t.Fatal("failed to observe the first branch permission")
+	}
+	second := first
+	second.Task.Permission = &task.Permission{ID: "second-ask", SessionID: "sess-2", Title: "git status", Kind: "execute"}
+	second.Grant, second.ResolvedPermissionID = task.GrantReject, "first-ask"
+	if next, _ := d.Handle(ctx, second); book.ObserveTask(ctx, owner, next) != nil {
+		t.Fatal("failed to observe the next branch permission")
+	}
+	notices := d.Notices()
+	if len(notices) != 1 || notices[0].SessionID != "sess-2" {
+		t.Fatalf("notice followed the wrong branch: %+v", notices)
+	}
+	detail, err := store.Detail(surface.Target{Kind: contract.Goal, ID: string(goalID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first := findComment(detail, "d-first-ask"); first.Ask == nil || first.Ask.Answered != "reject" {
+		t.Fatalf("first ask was not recorded as rejected: %+v", first)
+	}
+	g, err = book.Get(ctx, owner, goalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, branch := range g.Tasks {
+		want := domain.GoalTaskRunning
+		if branch.SessionID == "sess-2" {
+			want = domain.GoalTaskNeedsYou
+		}
+		if branch.Status != want {
+			t.Errorf("session %s has status %s, want %s", branch.SessionID, branch.Status, want)
+		}
 	}
 }
 

@@ -267,7 +267,7 @@ func (r *coordination) dispatch(id, title, instruction string) (map[string]strin
 	} else {
 		var ok bool
 		binding, ok = r.adapter.sessions.Get(r.binding.AgentID, r.binding.Owner, id)
-		if !ok || binding.Role != gateway.Project || binding.Archived {
+		if !ok || binding.Role != gateway.Project || binding.Archived || binding.BranchID != "" {
 			return nil, gateway.ErrSession
 		}
 		for _, project := range r.projects {

@@ -35,7 +35,7 @@ type decisions struct {
 
 	mu        sync.Mutex
 	open      map[task.ID]*pendingAsk
-	settling  map[task.ID]bool
+	settling  map[string]bool
 	goalAllow map[domain.GoalID]time.Time
 	notices   []domain.FeedItem
 }
@@ -58,7 +58,7 @@ func newDecisions(book *surface.GoalBook, store *surface.Store, tasks permission
 		language:  func() application.Language { return application.English },
 		now:       time.Now,
 		open:      map[task.ID]*pendingAsk{},
-		settling:  map[task.ID]bool{},
+		settling:  map[string]bool{},
 		goalAllow: map[domain.GoalID]time.Time{},
 	}
 }
@@ -71,10 +71,10 @@ func (d *decisions) Handle(ctx context.Context, ev task.Event) (task.Event, bool
 	if d == nil || d.store == nil || d.tasks == nil {
 		return ev, false
 	}
+	d.onClear(ctx, ev)
 	if ev.Task.Permission != nil {
 		return d.onPermission(ctx, ev)
 	}
-	d.onClear(ctx, ev)
 	return ev, false
 }
 
@@ -88,13 +88,12 @@ func (d *decisions) onPermission(ctx context.Context, ev task.Event) (task.Event
 	if !ok {
 		return ev, false
 	}
-	if d.already(ev.Task.ID, perm.ID) {
+	if !d.beginAsk(ev.Task.ID, perm.ID) {
 		return withQuestion(ev, d.question(perm)), false
 	}
+	defer d.markSettling(perm.ID, false)
 	if d.auto(goal.ID, perm) {
-		d.markSettling(ev.Task.ID, true)
-		err := d.tasks.RespondPermission(ctx, ev.Task.ID, perm.ID, task.GrantTask)
-		d.markSettling(ev.Task.ID, false)
+		err := d.tasks.RespondPermission(ctx, ev.Task.ID, perm.ID, task.GrantOnce)
 		if err == nil {
 			d.noteAllowed(goal, branch, domain.SessionID(session), perm)
 			return ev, true
@@ -124,11 +123,15 @@ func (d *decisions) onClear(ctx context.Context, ev task.Event) {
 		d.mu.Unlock()
 		return
 	}
-	if d.settling[ev.Task.ID] {
+	if d.settling[pending.permID] {
 		d.mu.Unlock()
 		return
 	}
 	grant := ev.Grant
+	if ev.ResolvedPermissionID != "" && ev.ResolvedPermissionID != pending.permID {
+		d.mu.Unlock()
+		return
+	}
 	if grant == "" {
 		pending.ask.Expired = true
 		delete(d.open, ev.Task.ID)
@@ -230,14 +233,16 @@ func (d *decisions) skipFeedPost(ctx context.Context, item domain.FeedItem) bool
 }
 
 func (d *decisions) settle(ctx context.Context, pending *pendingAsk, grant task.Grant, value, note string) error {
-	d.markSettling(pending.taskID, true)
+	d.markSettling(pending.permID, true)
 	err := d.tasks.RespondPermission(ctx, pending.taskID, pending.permID, grant)
-	d.markSettling(pending.taskID, false)
+	defer d.markSettling(pending.permID, false)
 	if err != nil {
 		return err
 	}
 	d.mu.Lock()
-	delete(d.open, pending.taskID)
+	if d.open[pending.taskID] == pending {
+		delete(d.open, pending.taskID)
+	}
 	d.removeNotice(pending.notice)
 	d.mu.Unlock()
 	pending.ask.Answered = value
@@ -358,11 +363,15 @@ func (d *decisions) rememberGoal(id domain.GoalID) {
 	d.mu.Unlock()
 }
 
-func (d *decisions) already(id task.ID, permID string) bool {
+func (d *decisions) beginAsk(id task.ID, permID string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	pending := d.open[id]
-	return pending != nil && pending.permID == permID
+	if d.settling[permID] || (pending != nil && pending.permID == permID) {
+		return false
+	}
+	d.settling[permID] = true
+	return true
 }
 
 func (d *decisions) byAsk(target surface.Target, askID string) (*pendingAsk, bool) {
@@ -387,7 +396,7 @@ func (d *decisions) byComment(target surface.Target, commentID string) (*pending
 	return nil, false
 }
 
-func (d *decisions) markSettling(id task.ID, on bool) {
+func (d *decisions) markSettling(id string, on bool) {
 	d.mu.Lock()
 	if on {
 		d.settling[id] = true
@@ -456,6 +465,9 @@ func (d *decisions) warn(msg string, err error) {
 }
 
 func sessionOf(ev task.Event) string {
+	if ev.Task.Permission != nil && ev.Task.Permission.SessionID != "" {
+		return ev.Task.Permission.SessionID
+	}
 	for _, id := range ev.Task.Sessions {
 		if strings.TrimSpace(id) != "" {
 			return id
@@ -477,9 +489,9 @@ func withQuestion(ev task.Event, question string) task.Event {
 func mapChoice(value string) (mapped string, grant task.Grant, always bool, ok bool) {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "allow-once", "allow_once", "once":
-		return "allow-once", task.GrantTask, false, true
+		return "allow-once", task.GrantOnce, false, true
 	case "allow-always", "allow_always", "always":
-		return "allow-always", task.GrantTask, true, true
+		return "allow-always", task.GrantOnce, true, true
 	case "reject", "reject_once", "no":
 		return "reject", task.GrantReject, false, true
 	default:

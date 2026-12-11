@@ -62,6 +62,11 @@ type Work struct {
 	SessionID   string // Orb session to continue; "" starts one
 	Instruction string
 	Cwd         string
+	// BranchID ties an isolated project session to one goal branch. The
+	// caller reserves NewSessionID in the goal before opening a fresh session.
+	BranchID     string
+	NewSessionID string
+	Model        string // exact provider model ID for a goal branch
 	// ReadOnly keeps new ACP project sessions in the shared checkout.
 	ReadOnly bool
 	// Conversation is bounded reference dialogue, never new work.
