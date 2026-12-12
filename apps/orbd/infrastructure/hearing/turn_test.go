@@ -102,3 +102,24 @@ func TestTurnAbandonedAndBlip(t *testing.T) {
 		t.Fatalf("blip state was kept: %+v", st)
 	}
 }
+
+func TestSeparatedTapsCannotAccumulateOnset(t *testing.T) {
+	var st turnState
+	for range 4 {
+		for _, speech := range []bool{true, false} {
+			ev, _ := st.advance(speech, turnRate/10, "", time.Now())
+			if len(ev) != 0 {
+				t.Fatalf("tap opened a turn: %v", ev)
+			}
+		}
+	}
+}
+
+func TestContinuationCueSurvivesASRPunctuation(t *testing.T) {
+	for _, text := range []string{"我想问那个。", "Please check the first report and.", "先看目标页，再看看下面的评论，"} {
+		st := turnState{hypothesis: text}
+		if st.needSilence() != extendedSilenceSamples {
+			t.Errorf("premature endpoint for %q", text)
+		}
+	}
+}

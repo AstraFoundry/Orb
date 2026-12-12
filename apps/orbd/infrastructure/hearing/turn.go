@@ -51,6 +51,11 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 		}
 	} else {
 		st.silenceRun += n
+		// Separated taps must not add up to an onset.
+		if !st.started && st.heard > 0 && st.silenceRun >= turnRate*80/1000 {
+			*st = turnState{}
+			return nil, true
+		}
 	}
 	if text != st.hypothesis {
 		st.hypothesis = text
@@ -89,10 +94,26 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 }
 
 func (st *turnState) needSilence() int {
-	if st.hypothesis != "" && isShort(st.hypothesis) && !endsSentence(st.hypothesis) {
+	if st.hypothesis != "" && (unfinishedClause(st.hypothesis) || (isShort(st.hypothesis) && !endsSentence(st.hypothesis))) {
 		return extendedSilenceSamples
 	}
 	return silenceSamples
+}
+
+// ASR sometimes inserts a period after a hesitation. Use the existing
+// extended pause only for clear continuation cues, including long clauses.
+func unfinishedClause(s string) bool {
+	s = strings.TrimSpace(s)
+	if strings.HasSuffix(s, ",") || strings.HasSuffix(s, "，") || strings.HasSuffix(s, "…") {
+		return true
+	}
+	s = strings.ToLower(strings.TrimRight(s, ".。 "))
+	for _, suffix := range []string{"那个", "然后", "还有", "比如说", " and", " but", " because", " for example"} {
+		if strings.HasSuffix(s, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func isShort(s string) bool {

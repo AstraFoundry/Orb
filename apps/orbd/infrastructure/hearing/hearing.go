@@ -275,6 +275,7 @@ type stream struct {
 	vad      activity
 	hotwords []string
 
+	levels     foreground
 	turn       turnState
 	tail       []float32
 	committed  []string
@@ -381,7 +382,16 @@ func (s *stream) emit(ev []application.HearingEvent) bool {
 func (s *stream) consume(pcm []float32) ([]application.HearingEvent, *previewJob, bool) {
 	s.vad.Accept(pcm)
 	s.tail = append(s.tail, pcm...)
-	ev, finished := s.turn.advance(s.vad.Speech(), len(pcm), s.turn.hypothesis, time.Now())
+	speech := s.levels.accept(pcm, s.vad.Speech(), s.turn.started)
+	if !s.turn.started {
+		// Keep consonants preceding Silero onset without decoding idle
+		// audio or carrying an entire earlier conversation into ASR.
+		const preRoll = sampleRate * 320 / 1000
+		if len(s.tail) > preRoll+len(pcm) {
+			s.tail = s.tail[len(s.tail)-preRoll-len(pcm):]
+		}
+	}
+	ev, finished := s.turn.advance(speech, len(pcm), s.turn.hypothesis, time.Now())
 	if finished {
 		return ev, nil, true
 	}
@@ -389,7 +399,7 @@ func (s *stream) consume(pcm []float32) ([]application.HearingEvent, *previewJob
 }
 
 func (s *stream) maybePreview() *previewJob {
-	if s.previewing || len(s.tail)-s.scheduled < sampleRate {
+	if !s.turn.started || s.previewing || len(s.tail)-s.scheduled < sampleRate {
 		return nil
 	}
 	n := len(s.tail)

@@ -106,12 +106,13 @@ func (e *engine) addTurn(turn domain.Turn) {
 
 type voiceRun struct {
 	*realtime.Runtime
-	ctx      context.Context
-	cancel   context.CancelFunc
-	cleanup  func()
-	audio    bool
-	reply    domain.Turn
-	response string
+	ctx          context.Context
+	cancel       context.CancelFunc
+	cleanup      func()
+	audio        bool
+	reply        domain.Turn
+	response     string
+	announcement bool
 	// refs are the goals and posts a response talks about, by response ID,
 	// for a delivery accepted before its response began (ADR 027).
 	refs     map[string][]domain.TurnAction
@@ -265,6 +266,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 	_, page := tools[toolLookAtPage]
 	opts := realtime.RuntimeOptions{
 		Owner:         owner,
+		ResultsSince:  time.Now(),
 		Cwd:           settings.Workspace,
 		OptionalTools: tools,
 		Profile:       voiceProfile(e.Orb.Snapshot(), page),
@@ -495,6 +497,7 @@ func (e *engine) setPlaybackGain(gain float32) {
 func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	e.finishReply(call, false, true)
 	call.response = event.ResponseID
+	call.announcement = event.DeliveryID != ""
 	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerOrb, At: time.Now()}
 	if refs := call.refs[event.ResponseID]; len(refs) > 0 {
 		call.reply.Actions = append(call.reply.Actions, refs...)
@@ -599,7 +602,8 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 		}
 		e.addTurn(turn)
 		e.saveTurn(turn)
-		if !interrupted {
+		// A background announcement is not an answer to the last user turn.
+		if !interrupted && !call.announcement {
 			call.addDialogue(llm.Message{Role: "assistant", Content: full})
 		}
 	}

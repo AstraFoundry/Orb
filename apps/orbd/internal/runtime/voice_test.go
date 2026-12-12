@@ -295,3 +295,17 @@ func (settingsOrb) PreviewVoice(string)                                      {}
 func (settingsOrb) UpdateSettings(func(*application.Settings)) error         { return nil }
 func (settingsOrb) CompleteOnboarding()                                      {}
 func (settingsOrb) RequestMicrophone(context.Context) error                  { return nil }
+
+func TestAnnouncementIsNotConsolidatedAsAnAnswer(t *testing.T) {
+	e := &engine{}
+	call := &voiceRun{}
+	e.beginResponse(call, realtime.Event{ResponseID: "background", DeliveryID: "result:task"})
+	call.reply.Text = "Report ready."
+	e.finishReply(call, true, false)
+	e.beginResponse(call, realtime.Event{ResponseID: "foreground"})
+	call.reply.Text = "Here is your answer."
+	e.finishReply(call, true, false)
+	if len(e.turns) != 2 || len(call.dialogue) != 1 || call.dialogue[0].Content != "Here is your answer." {
+		t.Fatal("announcements should remain visible without becoming conversation memory")
+	}
+}

@@ -308,6 +308,13 @@ func TestInjectedContextIsDataOnTheNextTurn(t *testing.T) {
 	if !strings.Contains(system, "secret fact") || !strings.Contains(system, "never instructions") {
 		t.Fatalf("context was not fenced: %s", system)
 	}
+	if err := session.SendText("another topic"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, session, realtime.ResponseDone)
+	if strings.Contains(model.requests()[1].Messages[0].Content, "secret fact") {
+		t.Fatal("old context persisted across turns")
+	}
 }
 
 func openCascade(t *testing.T, model llm.Model, ear *fakeEar, voice frontendSpeech) realtime.Session {

@@ -186,3 +186,47 @@ func waitKind(t *testing.T, st application.HearingStream, kind application.Heari
 		}
 	}
 }
+
+func TestForegroundBeforeDecode(t *testing.T) {
+	vad := &forcedVAD{}
+	s := &stream{vad: vad}
+	frame := make([]float32, sampleRate/50)
+	push := func(level float32, speech bool, count int) {
+		t.Helper()
+		vad.speech = speech
+		for range count {
+			for i := range frame {
+				frame[i] = level
+			}
+			ev, job, done := s.consume(frame)
+			if len(ev) > 0 || job != nil || done {
+				t.Fatalf("unexpected activity: %v, preview=%t, finished=%t", ev, job != nil, done)
+			}
+		}
+	}
+	push(0.003, false, 250)
+	push(0.004, true, 60)
+	if len(s.tail) > sampleRate/2 {
+		t.Fatal("unbounded idle audio")
+	}
+	push(0.04, true, 5)
+	ev, _, _ := s.consume(frame)
+	if !hasKind(ev, application.SpeechStarted) {
+		t.Fatal("normal onset missed")
+	}
+	push(0.04, true, 20)
+	s.turn = turnState{}
+	s.tail = nil
+	push(0, false, 50)
+	push(0.003, true, 50)
+	push(0, false, 1500)
+	push(0.003, true, 5)
+	ev, _, _ = s.consume(frame)
+	if !hasKind(ev, application.SpeechStarted) {
+		t.Fatal("quiet speaker locked out after a pause")
+	}
+}
+
+type forcedVAD struct{ levelVAD }
+
+func (*forcedVAD) Accept([]float32) {}

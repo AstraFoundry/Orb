@@ -17,7 +17,10 @@ type RuntimeOptions struct {
 	Owner          string
 	ConversationID string
 	// RecoverOlder allows this connection to present earlier results for its owner.
-	RecoverOlder  bool
+	RecoverOlder bool
+	// ResultsSince keeps older completions in the Feed. Scheduled wakeups
+	// and explicit requests in this conversation remain eligible.
+	ResultsSince  time.Time
 	Cwd           string
 	OptionalTools map[string]ToolHandler
 	// Profile is what the voice prompt states about this Orb: its model,

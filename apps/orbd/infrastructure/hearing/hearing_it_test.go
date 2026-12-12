@@ -203,3 +203,65 @@ func levenshtein(a, b []rune) int {
 	}
 	return prev[len(b)]
 }
+
+// Exercise real Silero onset with an attenuated second voice between two
+// foreground utterances. No microphone, cloud decoder or speaker required.
+func TestForegroundSayClips(t *testing.T) {
+	if os.Getenv("ORB_IT") != "1" {
+		t.Skip("set ORB_IT=1 to run")
+	}
+	ear := New()
+	defer ear.Close()
+	if err := ear.ensureVADOnly(); err != nil {
+		t.Fatal(err)
+	}
+	vad, err := ear.platformVAD()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vad.Close()
+	s := &stream{vad: vad}
+	for _, clip := range []struct {
+		voice, text string
+		gain        float32
+		want        bool
+	}{
+		{"Tingting", "我想问一下今天的工作进展。", 1, true},
+		{"Samantha", "The meeting is just around the corner.", 0.025, false},
+		{"Tingting", "等一下。", 1, true},
+		{"Samantha", "Stop please.", 1, true},
+	} {
+		pcm := sayPCM(t, clip.voice, clip.text)
+		for i := range pcm {
+			pcm[i] *= clip.gain
+		}
+		pcm = append(pcm, make([]float32, sampleRate)...)
+		started := false
+		rawRun, longest := 0, 0
+		for len(pcm) > 0 {
+			n := min(len(pcm), sampleRate/50)
+			ev, _, done := s.consume(pcm[:n])
+			pcm = pcm[n:]
+			if vad.Speech() {
+				rawRun += n
+				longest = max(longest, rawRun)
+			} else {
+				rawRun = 0
+			}
+			if hasKind(ev, application.SpeechStarted) {
+				started = true
+			}
+			if done {
+				vad.Reset()
+				s = &stream{vad: vad, levels: s.levels}
+			}
+		}
+		t.Logf("%s gain %.3f onset %t longest raw VAD %d ms", clip.voice, clip.gain, started, longest*1000/sampleRate)
+		if !clip.want && longest < onsetSamples {
+			t.Fatal("quiet control did not exercise false activation")
+		}
+		if started != clip.want {
+			t.Errorf("want onset %v", clip.want)
+		}
+	}
+}

@@ -70,8 +70,10 @@ func (c *conversation) onResponse(ev Event) {
 	u.deadline = time.Now().Add(turnTimeout)
 	switch ev.Kind {
 	case ResponseText:
-		if u.delivery == nil {
-			u.text = bound(u.text+ev.Text, 2000)
+		if u.delivery == nil || u.delivery.result {
+			// Preserve spaces between streamed English tokens.
+			text := []rune(u.text + ev.Text)
+			u.text = string(text[:min(len(text), 2000)])
 		}
 	case ResponseAudio:
 		if len(ev.Audio) == 0 || len(ev.Audio)%2 != 0 {
@@ -180,6 +182,14 @@ func (c *conversation) finish(u *utterance) {
 				c.tasks.MarkHeard(task.ID(d.TaskID))
 			}
 		}
+		// Like Grok Bot's response gate, distinguish a delivered update
+		// from a pending one. Only the summary the user received belongs
+		// in follow-up context, never an unheard worker report.
+		if d.result && c.caps.ContextOnlyItems && u.text != "" {
+			if err := c.session.InjectContext("Background task update: " + u.text); err != nil {
+				c.emit(Event{Kind: Error, Text: "The task update could not be added to the conversation."})
+			}
+		}
 		c.transition(d, DeliveryHeard, u.id)
 	} else if u.text != "" {
 		c.appendDialogue("Assistant", u.text)
@@ -284,7 +294,7 @@ func (c *conversation) deliver() {
 	d.attempts++
 	ctx, cancel := context.WithTimeout(c.ctx, turnTimeout)
 	defer cancel()
-	if d.taskNotice && c.caps.ContextOnlyItems && !d.contextSet {
+	if d.taskNotice && !d.result && c.caps.ContextOnlyItems && !d.contextSet {
 		d.contextSet = c.session.InjectContext(d.Text) == nil
 	}
 	id, err := c.session.Speak(ctx, announcementInstructions(c.options.Profile.Language, d))
@@ -374,7 +384,7 @@ func announcementInstructions(language string, d *announcement) string {
 		case strings.HasPrefix(d.ID, "input:"):
 			return "这是进行中的工作要问的问题，不是最终结果，也不是新任务。只用简体中文简短提问，只说一遍，不要再说英语。不要调用工具，不要替用户回答，不要把这句话当成同意。问题：" + quoted
 		case d.result:
-			return "这是已经完成的任务结果，不是新的用户请求。只用简体中文说一遍结果、发现或阻碍。不要翻译成英语，不要用两种语言各说一遍。不要空泛应答，不要调用工具，不要编造，不要把没做完的说成完成。如果结果是在请用户选择，只转达这个需要。结果：" + quoted
+			return "这是已经完成的任务结果，不是新的用户请求。先点明是哪项后台任务，再用一句简体中文说出结果、发现或阻碍。不要翻译成英语，不要用两种语言各说一遍。不要空泛应答，不要调用工具，不要编造，不要把没做完的说成完成。如果结果是在请用户选择，只转达这个需要。结果：" + quoted
 		default:
 			return "用简体中文自然地说一遍下面的内容，只说一遍，不要翻译成英语，不要调用工具，事实保持不变。内容：" + quoted
 		}
@@ -386,7 +396,7 @@ func announcementInstructions(language string, d *announcement) string {
 	case strings.HasPrefix(d.ID, "input:"):
 		return "This is a follow-up question from work already in progress, not a final result and not a new task. Briefly ask the user and wait. Do not call tools, answer for the user, or treat this request as consent." + once + " Question: " + quoted
 	case d.result:
-		return "This is a finished task result, not a new user request. Convey the actual result, finding, or blocker. Do not open with an empty acknowledgement, call tools, invent facts, or describe unfinished work as complete. If the result asks for a choice, relay that need only." + once + " Result: " + quoted
+		return "This is a finished task result, not a new user request. Name the background task and give its result, finding, or blocker in one sentence. Do not open with an empty acknowledgement, call tools, invent facts, or describe unfinished work as complete. If the result asks for a choice, relay that need only." + once + " Result: " + quoted
 	default:
 		return "Say this in natural speech. Keep the facts unchanged and do not call tools." + once + " Message: " + quoted
 	}
@@ -436,6 +446,10 @@ func noticeFact(language, title, detail string) string {
 func (c *conversation) syncTasks() {
 	for _, t := range c.tasks.List() {
 		if t.Owner != c.options.Owner || (!c.ownsRequest(t) && !(t.State.Terminal() && c.options.RecoverOlder)) {
+			continue
+		}
+		if t.State.Terminal() && t.Origin != task.FromTrigger && t.Origin != task.FromMonitor &&
+			t.UpdatedAt.Before(c.options.ResultsSince) && !(t.ConversationID != "" && c.ownsRequest(t)) {
 			continue
 		}
 		d, ok := notice(t, c.options.Profile.Language)

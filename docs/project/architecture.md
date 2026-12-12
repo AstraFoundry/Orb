@@ -79,6 +79,10 @@ Mic (16 kHz mono float32, macOS VoiceProcessingIO AEC)
 
 ### Turn arbitration, barge-in, and delivery receipts
 
+The desktop opens a conversation with a result cutoff. Ordinary tasks completed before opening stay in Feed unless explicitly attached to this conversation. Scheduled wakeups remain eligible. Only a delivered result summary is offered as follow-up context, consumed on the next cascade user turn. Announcements stay out of dialogue consolidation.
+
+Cascade hearing keeps a short rolling pre-roll and waits for 120 ms of Silero activity above a stream-local adaptive level threshold before scheduling recognition. A gap of 80 ms resets an unconfirmed onset. A clear continuation cue in the hypothesis extends the endpoint to 900 ms. Native realtime providers own their own audio detection. See [voice interference and conversational relevance](../research/voice-interference.md).
+
 - **Delivery invariant (`packages/core/realtime`, `packages/core/task`):** `Accepted ≠ Completed ≠ Heard`. Proactive completions and permissions flow through `DeliveryQueue`. A voice session confirms a result only when the host emits `playback.started` / `playback.completed`. A text-only session has no playback: opening it holds the backlog until the typed turn is answered, a completed announcement is heard once, and stopping drops that announcement and holds the rest until the next user turn. This matches qwen-audio-agent, which confirms a non-voice client on response completion (`realtime-presentation-runtime.mjs`).
 - **Full-duplex barge-in (`TurnArbitrator`, `packages/core/realtime/arbitrator.go`):** Before flushing playback:
   1. Transient sounds under `200 ms` and recognized bilingual English/Chinese backchannels (such as `"mm"` or `"uh-huh"`) apply audio ducking (`PlaybackDuck` / `PlaybackUnduck`) instead of discarding the response in flight.

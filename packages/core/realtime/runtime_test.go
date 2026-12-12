@@ -27,6 +27,7 @@ func (p *fakeVoice) Open(_ context.Context, config Config) (Session, error) {
 }
 
 type fakeSession struct {
+	updates []string
 	events  chan Event
 	spoken  chan string
 	reply   chan string
@@ -46,8 +47,11 @@ func (s *fakeSession) Events() <-chan Event     { return s.events }
 func (*fakeSession) Close() error               { return nil }
 func (s *fakeSession) SendAudio(b []byte) error { s.sounds <- b; return nil }
 func (*fakeSession) SendImage([]byte) error     { return nil }
-func (*fakeSession) InjectContext(string) error { return nil }
-func (s *fakeSession) SendText(string) error    { return s.textErr }
+func (s *fakeSession) InjectContext(text string) error {
+	s.updates = append(s.updates, text)
+	return nil
+}
+func (s *fakeSession) SendText(string) error { return s.textErr }
 func (s *fakeSession) Speak(_ context.Context, text string) (string, error) {
 	s.spoken <- text
 	return "announcement", nil
@@ -305,6 +309,10 @@ func TestResultIsHeardOnlyAfterTheMatchingPlaybackReceipt(t *testing.T) {
 	if !strings.Contains(spoken, "the file was renamed") || !strings.Contains(spoken, "finished task result") {
 		t.Fatal("result announcement lost its instructions or text")
 	}
+	if len(p.Session.updates) != 0 {
+		t.Fatal("unheard result entered user context")
+	}
+	p.Session.events <- Event{Kind: ResponseText, ResponseID: ev.ResponseID, Text: "Rename complete."}
 	p.Session.events <- Event{Kind: ResponseAudio, ResponseID: ev.ResponseID, Audio: []byte{1, 2}}
 	kind(t, r, ResponseAudio)
 	requireOK(t, r.PlaybackStarted(ev.ResponseID))
@@ -316,6 +324,9 @@ func TestResultIsHeardOnlyAfterTheMatchingPlaybackReceipt(t *testing.T) {
 	deliveryState(t, r, DeliveryHeard)
 	if !box.heard {
 		t.Fatal("playback completion did not confirm the result")
+	}
+	if got := p.Session.updates; len(got) != 1 || got[0] != "Background task update: Rename complete." {
+		t.Fatalf("follow-up context: %v", got)
 	}
 }
 
@@ -521,4 +532,28 @@ func (m *taskBox) AcknowledgeNotification(task.ID, string) error {
 	m.heard = true
 	m.mu.Unlock()
 	return nil
+}
+
+func TestResultsSinceKeepsOldWorkInFeed(t *testing.T) {
+	now := time.Now()
+	box := &taskBox{}
+	for _, id := range []task.ID{"old", "fresh", "alarm", "joined", "legacy"} {
+		item := task.Task{ID: id, Owner: "owner", ConversationID: "previous", State: task.Completed, Result: "done", UpdatedAt: now.Add(-time.Hour)}
+		switch id {
+		case "fresh":
+			item.UpdatedAt = now
+		case "alarm":
+			item.Origin = task.FromTrigger
+		case "joined":
+			item.Audiences = []string{"here"}
+		case "legacy":
+			item.ConversationID = ""
+		}
+		box.tasks = append(box.tasks, item)
+	}
+	c := conversation{Runtime: &Runtime{tasks: box, options: RuntimeOptions{Owner: "owner", ConversationID: "here", RecoverOlder: true, ResultsSince: now}}, deliveries: map[string]*announcement{}}
+	c.syncTasks()
+	if len(c.queue) != 3 || c.deliveries["result:old"] != nil || c.deliveries["result:legacy"] != nil {
+		t.Fatalf("queued results: %v", c.deliveries)
+	}
 }
