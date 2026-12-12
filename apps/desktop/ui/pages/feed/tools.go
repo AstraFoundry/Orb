@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"orb.local/core/domain"
 	"orb.local/core/surface"
+	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
@@ -25,6 +27,10 @@ var viewNames = []string{"inbox", "activity", "archived"}
 // as the user sees it, the post or goal open with its choices, comments and
 // branches, and what Orb may do there for the user.
 func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
+	return toolsAt(store, st, props, time.Now())
+}
+
+func toolsAt(store *runtime.Store, st *State, props Props, now time.Time) runtime.PageDecl {
 	cat := store.Copy()
 	open, filter := openTarget(store, st, props.Section)
 	ctx := map[string]any{}
@@ -34,8 +40,12 @@ func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
 		ctx["section"] = "goals"
 		var items []map[string]any
 		for _, g := range store.Goals() {
-			items = append(items, map[string]any{"id": g.ID, "title": g.Title, "status": g.Status,
-				"now": goal.Now(cat, g), "progress": goal.Progress(cat, g)})
+			item := map[string]any{"id": g.ID, "title": g.Title, "status": g.Status,
+				"now": goal.Now(cat, g), "progress": goal.Progress(cat, g)}
+			if left := goal.LeftText(cat, goal.PaceOf(g, now).Left); left != "" {
+				item["left"] = left
+			}
+			items = append(items, item)
 		}
 		ctx["goals"] = limit(items, 15)
 	} else {
@@ -69,7 +79,7 @@ func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
 		ctx["search"] = store.Shell.Query
 	}
 	if open.ID != "" {
-		ctx["open"] = describe(store, open)
+		ctx["open"] = describe(store, open, now)
 	}
 	d.Context = ctx
 	d.Actions = append(d.Actions, openAction(store, props))
@@ -190,7 +200,7 @@ func limit(items []map[string]any, n int) []map[string]any {
 
 // describe is the open post or goal for Orb: what it says, the choices it
 // waits on, the latest comments and, for a goal, its branches.
-func describe(store *runtime.Store, t runtime.SurfaceTarget) map[string]any {
+func describe(store *runtime.Store, t runtime.SurfaceTarget, now time.Time) map[string]any {
 	out := map[string]any{"kind": t.Kind, "id": t.ID}
 	d, ok := store.Detail(t)
 	if ok {
@@ -224,10 +234,21 @@ func describe(store *runtime.Store, t runtime.SurfaceTarget) map[string]any {
 	}
 	if t.Kind == surface.Goal {
 		if g, ok := store.Goal(domain.GoalID(t.ID)); ok {
+			cat := store.Copy()
+			pace := goal.PaceOf(g, now)
 			out["title"], out["status"] = g.Title, g.Status
+			if left := goal.LeftText(cat, pace.Left); left != "" {
+				out["left"] = left
+			}
 			var branches []map[string]any
 			for _, r := range g.TaskRows() {
 				b := map[string]any{"title": r.Task.Title, "status": r.Task.Status, "depth": r.Depth}
+				if r.Task.AgentID != "" {
+					b["agent"] = agent.Name(store.State.Agents, r.Task.AgentID)
+				}
+				if left := goal.LeftText(cat, pace.Branches[r.Task.ID]); left != "" {
+					b["left"] = left
+				}
 				if r.Task.Activity != "" {
 					b["doing"] = r.Task.Activity
 				}
