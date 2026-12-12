@@ -64,6 +64,7 @@ type Work struct {
 	Cwd         string
 	// BranchID ties an isolated project session to one goal branch. The
 	// caller reserves NewSessionID in the goal before opening a fresh session.
+	GoalID       string // Surface target for an admitted goal branch.
 	BranchID     string
 	NewSessionID string
 	Model        string // exact provider model ID for a goal branch

@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io/fs"
+	"log/slog"
 	"net/http"
 
 	"orb.local/core/domain"
@@ -37,16 +39,20 @@ type mcpRequest struct {
 
 type mcpArguments struct {
 	Target
-	Topic    string                `json:"topic"`
-	GoalID   domain.GoalID         `json:"goal_id"`
-	BlockID  string                `json:"block_id"`
-	Snapshot uint64                `json:"snapshot"`
-	XML      string                `json:"xml"`
-	Patches  []contract.BlockPatch `json:"patches"`
-	Text     string                `json:"text"`
-	ParentID string                `json:"parent_id"`
-	Role     domain.CommentRole    `json:"role"`
-	Evidence []domain.EvidenceRef  `json:"evidence"`
+	Topic       string                `json:"topic"`
+	GoalID      domain.GoalID         `json:"goal_id"`
+	BlockID     string                `json:"block_id"`
+	Title       string                `json:"title"`
+	HTML        string                `json:"html"`
+	Append      []string              `json:"append"`
+	WritingSpec bool                  `json:"writing_spec"`
+	Snapshot    uint64                `json:"snapshot"`
+	XML         string                `json:"xml"`
+	Patches     []contract.BlockPatch `json:"patches"`
+	Text        string                `json:"text"`
+	ParentID    string                `json:"parent_id"`
+	Role        domain.CommentRole    `json:"role"`
+	Evidence    []domain.EvidenceRef  `json:"evidence"`
 }
 
 func (s *MCPServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -90,6 +96,10 @@ func (s *MCPServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		response["result"] = map[string]any{"tools": mcpTools()}
 	case "tools/call":
 		data, err := s.call(req.Context(), call.Params.Name, call.Params.Arguments)
+		switch call.Params.Name {
+		case "orb_surface_open", "orb_surface_asset", "orb_surface_patch", "orb_surface_check", "orb_post_comment", "orb_goal_read":
+			slog.InfoContext(req.Context(), "surface tool", "tool", call.Params.Name, "success", err == nil, "invalid", errors.Is(err, contract.ErrInvalid), "conflict", errors.Is(err, contract.ErrConflict))
+		}
 		if err != nil {
 			data = mcpProblem(err)
 		}
@@ -138,13 +148,29 @@ func (s *MCPServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		return s.Store.Detail(args.Target)
 	case "orb_surface_open":
 		return s.open(args)
+	case "orb_surface_asset":
+		data := []byte(args.HTML)
+		digest := sha256.Sum256(data)
+		name := "assets/" + hex.EncodeToString(digest[:]) + ".html"
+		if err := s.Store.WriteAsset(args.Target, name, data); err != nil {
+			return nil, err
+		}
+		if args.BlockID != "" {
+			fragment := fmt.Sprintf(`<dynamic id="%s" title="%s" src="%s"/>`, html.EscapeString(args.BlockID), html.EscapeString(args.Title), name)
+			doc, err := s.Store.editDocument(args.Target, nil, []string{fragment})
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"src": name, "saved": args.BlockID, "outline": doc.Outline()}, nil
+		}
+		return map[string]string{"src": name}, nil
 	case "orb_surface_patch":
 		switch {
-		case args.XML != "" && len(args.Patches) == 0:
+		case args.XML != "" && len(args.Patches) == 0 && len(args.Append) == 0:
 			doc, err := s.Store.CreateDocument(args.Target, []byte(args.XML))
 			return doc.Outline(), err
-		case args.XML == "" && len(args.Patches) != 0:
-			doc, err := s.Store.PatchDocument(args.Target, args.Patches)
+		case args.XML == "" && (len(args.Patches) != 0 || len(args.Append) != 0):
+			doc, err := s.Store.editDocument(args.Target, args.Patches, args.Append)
 			return doc.Outline(), err
 		default:
 			return nil, fmt.Errorf("%w: supply XML for creation or block patches for an update", contract.ErrInvalid)
@@ -172,7 +198,10 @@ func (s *MCPServer) open(args mcpArguments) (any, error) {
 	}
 	detail, err := s.Store.Detail(args.Target)
 	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]any{"content": "missing", "target": args.Target, "writingSpec": contract.Layer1WritingSpec(args.Kind)}, nil
+		if args.GoalID != "" && args.Topic == "" && args.Kind == contract.Post {
+			args.Topic = "goal:" + string(args.GoalID)
+		}
+		return map[string]any{"content": "missing", "target": args.Target, "writingSpec": contract.Layer1WritingSpec(args.Kind), "goal": args.GoalID, "topic": args.Topic}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -180,6 +209,9 @@ func (s *MCPServer) open(args mcpArguments) (any, error) {
 	result := map[string]any{
 		"content": "existing", "target": args.Target, "outline": detail.Document.Outline(),
 		"unreadComments": detail.Comments.ReadComments(args.Snapshot),
+	}
+	if args.WritingSpec {
+		result["writingSpec"] = contract.Layer1WritingSpec(args.Kind)
 	}
 	if args.BlockID != "" {
 		block, ok := detail.Document.Block(args.BlockID)
@@ -230,6 +262,11 @@ func matchPost(items []Summary, goalID domain.GoalID, topic string) Target {
 			return item.Target
 		}
 	}
+	// Preserve goal-only lookup of custom topics but create new cards
+	// under the same key as the daemon's task delivery.
+	if goalID != "" && topic == "" {
+		topic = "goal:" + string(goalID)
+	}
 	return topicTarget(goalID, topic)
 }
 
@@ -254,9 +291,10 @@ func mcpTools() []map[string]any {
 	return []map[string]any{
 		def("orb_goal_read", "Read Goal content and associated runtime state.", object(map[string]any{"id": stringType}, "id")),
 		def("orb_surface_open", "Open by ID or Post topic and Goal. Pass the last snapshot to read only newer threads or block_id to read a specific block.", object(map[string]any{
-			"kind": kind, "id": stringType, "topic": stringType, "goal_id": stringType, "snapshot": integer, "block_id": stringType}, "kind")),
-		def("orb_surface_patch", "Create from LiteXML or apply revision-checked block patches.", object(map[string]any{
-			"kind": kind, "id": stringType, "xml": stringType, "patches": arrayOf(patch)}, "kind", "id")),
+			"kind": kind, "id": stringType, "topic": stringType, "goal_id": stringType, "snapshot": integer, "block_id": stringType, "writing_spec": map[string]string{"type": "boolean"}}, "kind")),
+		def("orb_surface_asset", "Supply block_id and title to append interactive HTML directly to an existing document. Omit block_id to stage only and receive src.", object(map[string]any{"kind": kind, "id": stringType, "html": stringType, "block_id": stringType, "title": stringType}, "kind", "id", "html")),
+		def("orb_surface_patch", "Create with xml or update with revision-checked patches and/or append (XML blocks with unique stable ids).", object(map[string]any{
+			"kind": kind, "id": stringType, "xml": stringType, "patches": arrayOf(patch), "append": arrayOf(stringType)}, "kind", "id")),
 		def("orb_post_comment", "Append an agent comment to a Post.", object(map[string]any{
 			"id": stringType, "text": stringType, "parent_id": stringType, "role": stringType, "evidence": arrayOf(evidence)}, "id", "text")),
 		def("orb_surface_check", "Run orb-check and return repair feedback before saving.", object(map[string]any{

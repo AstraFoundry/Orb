@@ -63,6 +63,10 @@ Planned attention refinements (M1–M2):
 - **Deterministic `FeedRank` (M2):** Separates attention into `blocking` (may interrupt/speak urgently), `speak` (delivered aloud when idle and unmuted), and `quiet` (external waits, routine briefs, read-only patrol ideas — Feed only).
 - **Explicit silence gating (`staySilentPlan`, M1) and Goal muting (M2):** Muted Goals (`Goal.Muted`) suppress proactive speech without stopping background work, and users can steer frequency conversationally (e.g., asking Orb to report a category less often).
 
+## Proactive visual delivery
+
+Orb can choose a useful format without an explicit visualization request. Comparisons can use tables, measured trends can use charts, workflows can use diagrams, and adjustable scenarios can use interactive HTML on a Goal or Post. Simple answers stay conversational. Workers can extend the current view as results change. Long spoken answers keep their full text in the Feed even if a supplementary visual fails.
+
 ## Editorial Feed and bounded Agent Comments (planned M2)
 
 Currently (`apps/desktop/ui/pages/home/home.go`), resolved/dismissed `FeedItem`s leave the `340px` right-hand list and an empty feed shows one quiet note. Under the settled M2 architecture ([ADR 009](../decisions/009-microfrontend-surfaces-and-goals.md)), the Feed upgrades into a dedicated wide-screen **Editorial Feed** alongside a lightweight Home preview:

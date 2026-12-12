@@ -8,6 +8,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/core/gateway"
 	"orb.local/core/llm"
+	"orb.local/core/surface"
 	"orb.local/core/task"
 )
 
@@ -117,6 +118,9 @@ func (a *Agent) prepare(ctx context.Context, execution *task.Execution) *run {
 	}
 	encoded, _ := json.Marshal(data)
 	system := instructions
+	if r.goals != nil {
+		system += "\n\n" + surface.Layer0RoutingPrompt() + " Include the goal ID and presentation requirements in dispatch_agent instructions. For interactive requests dispatch an author even if you can explain the answer yourself. Only report a published view when the worker confirms its target and saved block."
+	}
 	if a.config.ContextIndex != nil {
 		system += "\n\nUse search_context to look up Orb's own turns, entries, tools, diffs, goals, and feed posts before stating past events. Use read_evidence to read the exact span a hit cites. When a tool returns found false, say that local Orb history has no matching record. Do not invent history."
 	}

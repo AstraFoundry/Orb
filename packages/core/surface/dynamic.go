@@ -1,6 +1,9 @@
 package surface
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"html"
 	"regexp"
@@ -30,4 +33,11 @@ func ValidateDynamicAsset(data []byte) error {
 		}
 	}
 	return nil
+}
+
+// SandboxToken confines the credential visible to an iframe to one asset.
+func SandboxToken(secret, escapedPath string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("orb-sandbox-v1:" + escapedPath))
+	return hex.EncodeToString(mac.Sum(nil))
 }

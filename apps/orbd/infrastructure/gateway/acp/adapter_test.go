@@ -452,3 +452,24 @@ func TestCoordinatorQueueDoesNotOverlap(t *testing.T) {
 	}
 	hold()
 }
+
+func TestBranchPresentationNeedsMountedHTTPTools(t *testing.T) {
+	for _, httpMCP := range []bool{false, true} {
+		rec := &transcript{}
+		adapter := newTestAdapter(t, &scripted{rec: rec, delegate: httpMCP})
+		adapter.cfg.ExtraMCP = []sdk.McpServer{{Http: &sdk.McpServerHttpInline{Type: "http", Name: "orb-surface"}}}
+		_, err := adapter.Submit(t.Context(), gateway.Work{Owner: "test", BranchID: "branch", NewSessionID: "session", GoalID: "goal-pricing", Instruction: "project-body", ReadOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		prompts := rec.snapshot()
+		if len(prompts) != 1 {
+			t.Fatal(prompts)
+		}
+		for _, want := range []string{"goal-pricing", "orb_surface_asset", "orb_surface_open", "orb_surface_patch"} {
+			if strings.Contains(prompts[0], want) != httpMCP {
+				t.Fatalf("HTTP=%v prompt %s", httpMCP, prompts[0])
+			}
+		}
+	}
+}

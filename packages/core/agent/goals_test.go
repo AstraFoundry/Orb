@@ -12,6 +12,7 @@ import (
 	"orb.local/core/gateway"
 	"orb.local/core/goal"
 	"orb.local/core/llm"
+	"orb.local/core/surface"
 	"orb.local/core/task"
 )
 
@@ -83,6 +84,9 @@ func TestOpenGoalThenDispatchRecordsTheBranch(t *testing.T) {
 		step++
 		switch step {
 		case 1:
+			if !strings.Contains(request.Messages[0].Content, surface.Layer0RoutingPrompt()) {
+				t.Fatal("missing visual routing")
+			}
 			if !strings.Contains(request.Messages[1].Content, `"models":["fast","deep"]`) {
 				t.Fatalf("Main Agent context did not include mounted models: %s", request.Messages[1].Content)
 			}
@@ -128,7 +132,7 @@ func TestOpenGoalThenDispatchRecordsTheBranch(t *testing.T) {
 	manager := startMainWithGoals(t, ctx, model, book, left)
 	defer manager.Close()
 	submitAndWait(t, ctx, manager, "Stop the flaky payment retry", task.Completed)
-	if sawWork.Instruction != "Fix the retry" || sawWork.Model != "deep" {
+	if sawWork.GoalID != goalID || sawWork.Instruction != "Fix the retry" || sawWork.Model != "deep" {
 		t.Fatalf("work %+v", sawWork)
 	}
 	got, err := book.Get(ctx, "owner", domain.GoalID(goalID))

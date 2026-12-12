@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -272,6 +273,10 @@ func (s *Store) createDocument(target Target, source []byte) (contract.Document,
 }
 
 func (s *Store) PatchDocument(target Target, patches []contract.BlockPatch) (contract.Document, error) {
+	return s.editDocument(target, patches, nil)
+}
+
+func (s *Store) editDocument(target Target, patches []contract.BlockPatch, additions []string) (contract.Document, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	root, err := s.openTarget(target, false)
@@ -284,6 +289,10 @@ func (s *Store) PatchDocument(target Target, patches []contract.BlockPatch) (con
 		return contract.Document{}, err
 	}
 	doc, err = contract.ApplyPatches(doc, patches)
+	if err != nil {
+		return contract.Document{}, err
+	}
+	doc, err = contract.AppendBlocks(doc, additions)
 	if err != nil {
 		return contract.Document{}, err
 	}
@@ -325,6 +334,19 @@ func (s *Store) saveDocument(root *os.Root, target Target, doc contract.Document
 	if err := atomicWrite(root, string(target.Kind)+".xml", data); err != nil {
 		return contract.Document{}, err
 	}
+	counts := map[string]int{}
+	var count func([]contract.Block)
+	count = func(blocks []contract.Block) {
+		for _, b := range blocks {
+			switch b.Tag {
+			case "table", "chart", "mermaid", "diff", "dynamic", "img", "steps":
+				counts[b.Tag]++
+			}
+			count(b.Children)
+		}
+	}
+	count(doc.Blocks)
+	slog.Info("surface saved", "kind", target.Kind, "visual", len(counts) > 0, "views", counts)
 	s.publish(Update{Target: target, Type: "document"})
 	return doc, nil
 }

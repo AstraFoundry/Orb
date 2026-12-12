@@ -73,7 +73,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 		return
 	}
-	if !authorized(req, s.Token) {
+	sandbox := s.Token != "" && req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/surface/sandbox/") && authorized(req, contract.SandboxToken(s.Token, req.URL.EscapedPath()))
+	if !sandbox && !authorized(req, s.Token) {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return

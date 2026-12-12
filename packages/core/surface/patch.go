@@ -92,3 +92,26 @@ func cloneBlocks(blocks []Block) []Block {
 	}
 	return result
 }
+
+// AppendBlocks requires stable top-level IDs so a retry cannot duplicate a view.
+func AppendBlocks(doc Document, fragments []string) (Document, error) {
+	if len(fragments) == 0 {
+		return doc, nil
+	}
+	blocks := slices.Clone(doc.Blocks)
+	for _, fragment := range fragments {
+		b, err := ParseBlock([]byte(fragment))
+		if err != nil {
+			return Document{}, err
+		}
+		if b.ID == "" {
+			return Document{}, fmt.Errorf("%w: appended blocks need a stable id", ErrInvalid)
+		}
+		blocks = append(blocks, b)
+	}
+	if err := assignIDs(blocks, nil); err != nil {
+		return Document{}, err
+	}
+	doc.Blocks = blocks
+	return doc, nil
+}

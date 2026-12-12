@@ -431,6 +431,7 @@ func (r *run) submit(ctx context.Context, job assignment) dispatchResult {
 	work := gateway.Work{SessionID: job.SessionID, NewSessionID: job.NewSessionID, Model: job.Model, Instruction: job.Instruction}
 	if r.goals != nil {
 		work.BranchID = job.TaskID
+		work.GoalID = job.GoalID
 	}
 	key := sessionKey{job.Agent, job.SessionID}
 	if job.SessionID == "" {

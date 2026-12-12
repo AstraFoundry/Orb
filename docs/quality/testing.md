@@ -90,3 +90,11 @@ cd qta && go run ./cmd/qta test --tag Hearing --tag Hermetic
 ```
 
 Read `.cursor/skills/orb-qta/SKILL.md` before adding or editing a case. Do not add `qta_test.go` beside product code.
+
+## Surface delivery
+
+From the repository root, run `ORB_IT=1 ORB_IT_SURFACE_AGENT=cursor go test -count=1 -v ./apps/orbd/internal/runtime -run '^TestLiveSurfaceDelivery$'` to exercise a configured HTTP MCP-capable ACP agent. This opt-in check sends synthetic pricing data to the selected provider and may consume model credits. It uses a temporary Goal and verifies the saved dynamic block and asset. It does not test the microphone or speech recognition.
+
+For a manual interaction check, move the seat control to 1, 10 and 50. The monthly prices should be $5/$32, $50/$50 and $250/$130. Check that a plain factual question stays conversational.
+
+Use structured daemon logs to measure visual saves (`surface saved`, group by `visual` and `views`), MCP validation failures (`surface tool`, group by `tool`, `success`, `invalid` and `conflict`), and fallback reasons (`surface draft rejected` and `surface note fallback`). Save counts include revisions. They do not represent unique user requests.

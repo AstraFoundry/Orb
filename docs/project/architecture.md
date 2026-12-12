@@ -121,7 +121,7 @@ apps/desktop shell (*mygo.WebView, mygo.call("FeedBridge.*"), mygo events)
 apps/orbd (infrastructure/surface)
    |-- Surface HTTP/WS (/surface/...) + PostComposer
    |-- Local Surface MCP Server (orb_goal_read, orb_surface_open, orb_surface_patch,
-   |                             orb_post_comment, orb_surface_check)
+   |                             orb_post_comment, orb_surface_asset, orb_surface_check)
    '-- Synchronous orb-check Validator (packages/core/surface/validator.go)
           |
           v
@@ -130,16 +130,20 @@ apps/orbd (infrastructure/surface)
 
 1. **MyGo `*mygo.WebView` + `orbd` local Surface HTTP/WS:**
    - The Orb-maintained Shell renders the `Action Dock`, Bloomberg Master-Detail / 2-column Gallery layouts, Post Detail & Comments (`depth=1` hard cap; agent comments never auto-trigger another agent), goal branches, and Sunbeam light/dark tokens. Replies go to Orb only; there is no `@Agent` routing ([ADR 010](../decisions/010-superagent-owned-goals.md)).
-   - Custom interactive tools (for example, benchmark tuners or interactive visual inspections) live as single-file HTML assets in `assets/` and mount via `<dynamic src="assets/...">` inside `<iframe sandbox="allow-scripts">` receiving `window.orbProps`, with cookies, storage, external scripts, and arbitrary network access disabled and interactive state preserved across hot updates.
+   - Custom interactive tools (for example, benchmark tuners or interactive visual inspections) live as single-file HTML assets in `assets/` and mount via `<dynamic src="assets/...">` inside `<iframe sandbox="allow-scripts">` with a path-scoped HMAC in the sandbox URL. The iframe receives no daemon bearer secret. The server rechecks HTML and sets a restrictive CSP on every response.
 2. **Contract-first LiteXML + `orb-check` + server-owned `.state/`:**
    - `packages/core/surface` (stdlib-only) defines the declarative LiteXML schema (`<post>`, `<goal>`, `<headline>`, `<why>`, `<takeaways>`, `<diff>`, `<chart>`, `<section>`, `<evidence>`, `<ask>`, `<dynamic>`) and `orb-check`.
    - Every write or `orb_surface_patch` synchronously verifies: (a) tag/attribute allowlists, (b) ChartSpec JSON and Mermaid validity, (c) real provenance of `<evidence>` refs and `assets/*` files against `orb.db` and disk (preventing hallucinated links), and (d) static sandbox safety for `<dynamic>` HTML.
    - Server saves assign stable top-level block `id`s so agents patch only changed blocks without clobbering user edits. Interactive `<ask>` selections, inline highlights, and replies flow through server-exclusive `.state/comments.json` (`snapshot + draft/submit`) back to `Main Agent` and the owning Goal's sessions.
 3. **Local Surface MCP & 3-layer on-demand prompt injection (Layers 0–3):**
-   - **Layer 0 (Always-on routing, `< 150` tokens):** Tells `Realtime` and `Main Agent` when to create Goals, publish Posts, or append Comments, with zero XML syntax.
-   - **Layer 1 (On-demand spec injection):** `orb_surface_open` injects full LiteXML tags, visual block specs, and a minimal example only when creating a missing document; for existing documents it returns only the outline, block IDs, and unread comment threads.
+   - **Layer 0:** The Main Agent plans a format for each useful view and requests confirmation of a saved block. Realtime delegates interactive work. Goal branches carry the admitted Goal ID separately from the model instruction. Only ACP peers advertising HTTP MCP with the Surface server mounted receive tool-specific instructions.
+   - **Layer 1 (On-demand spec injection):** `orb_surface_open` injects full LiteXML tags, visual block specs, and a minimal example for a missing document or on request with `writing_spec=true`. Existing documents otherwise return the outline, revisions and unread threads.
    - **Layer 2 (Local Orb Surface MCP):** `orbd` attaches the local Surface MCP server to MCP-capable mounted ACP agents (Cursor, Codex, Claude Code, Qwen Code) with `initialize.instructions` kept within a 2 KiB portable budget so subordinate agents author valid posts and evidenced comments directly.
    - **Layer 3 (`orb-check` validation-as-feedback):** Schema errors, fabricated evidence refs, or sandbox violations return structured line-level errors and repair instructions inside the tool response for single-turn self-repair.
+
+For an existing document, workers can publish in one `orb_surface_asset` call with a new `block_id`, a title and self-contained HTML. For creation or replacement, workers omit `block_id` and stage a self-contained HTML string with `orb_surface_asset` for a specific kind and ID. The server selects a content-addressed path under `assets/`. The worker references the returned path in a dynamic block. Existing documents accept `append` (an array of XML fragments with fresh top-level IDs) together with revision-checked replacements in a single validated save. A duplicate ID rejects the batch. Reopen to verify the saved block. Staging alone does not publish a view.
+
+Voice notes save the full text immediately. A daemon worker queues up to eight pending notes and gives the configured model 30 seconds per note to suggest a single supplementary table, chart, flow or sequence. It cannot add actions or scripts. A full queue, timeout or rejected suggestion leaves the text available. The queue is in memory.
 
 ## Orb-only SQLite FTS5 context index and memory
 

@@ -108,7 +108,7 @@ func toolsSection(p Profile) string {
 - Answer directly: conversation, opinions, general knowledge, and the facts about you above.
 `)
 	if p.Tasks {
-		b.WriteString(`- Hand off with spawn_thinking: anything that needs files, code, a repository, commands, the web, current information, something to check on this Mac, research, or more than a moment of work; and whenever the user mentions your hands or names a coding agent. Pass one self-contained objective in the user's own terms. Saying "I can't look that up" while hands are ready is a failure: hand it off instead.
+		b.WriteString(`- Hand off with spawn_thinking: anything that needs files, code, a repository, commands, the web, current information, something to check on this Mac, research, or more than a moment of work; and whenever the user mentions your hands or names a coding agent. Hand off interactive tools, dashboards and visual explorations too, including the desired interaction and data. Pass one self-contained objective in the user's own terms. Saying "I can't look that up" while hands are ready is a failure: hand it off instead.
 - Follow handed-off work with get_agent_task_status, steer it with update_agent_task, stop it with cancel_agent_task.
 `)
 	} else {

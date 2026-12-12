@@ -315,8 +315,7 @@ func (s *liveSurfaces) follow(ctx context.Context, fn func(runtime.SurfaceTarget
 // AssetURL returns a URL the feed shell can show an asset of a surface at:
 // an image inline as a data URL, a dynamic HTML asset at orbd's sandbox
 // route, which serves it with a strict CSP into a sandboxed iframe. The
-// token rides in that URL's query, as orbd's sandbox route expects; the
-// shell keeps it in the iframe's src, out of visible text.
+// iframe receives only a signature for this asset, never the host secret.
 func (s *liveSurfaces) AssetURL(kind surface.Kind, id, src string) (string, error) {
 	name, ok := strings.CutPrefix(src, "assets/")
 	if !ok || name == "" || path.Clean(name) != name || strings.HasPrefix(name, "../") {
@@ -341,7 +340,7 @@ func (s *liveSurfaces) AssetURL(kind surface.Kind, id, src string) (string, erro
 		for _, seg := range segments {
 			p += "/" + url.PathEscape(seg)
 		}
-		return base + p + "?token=" + url.QueryEscape(token), nil
+		return base + p + "?token=" + surface.SandboxToken(token, p), nil
 	}
 	data, contentType, err := s.image(kind, id, segments)
 	if err != nil {

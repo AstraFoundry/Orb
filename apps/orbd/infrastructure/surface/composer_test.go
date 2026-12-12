@@ -285,3 +285,35 @@ func TestPostComposerSubscribesToSources(t *testing.T) {
 		t.Fatalf("subscription results: %+v, stopped=%d, error=%v", indexed, stopped, err)
 	}
 }
+
+func TestNoteVisualsPreserveOriginal(t *testing.T) {
+	for _, draft := range []string{`<table id="note-view"><tr><td>A</td><td>5</td></tr></table>`, "NONE", `<steps id="note-view"><step title="bad"><ask id="unexpected"/></step></steps>`} {
+		store := testStore(t, t.TempDir(), StoreOptions{})
+		calls := 0
+		c := &PostComposer{Store: store, Visuals: make(chan Target, 1), Model: modelFunc(func(ctx context.Context, r llm.Request) (<-chan llm.Delta, error) {
+			calls++
+			results := make(chan llm.Delta, 1)
+			results <- llm.Delta{Text: draft, Done: true}
+			close(results)
+			return results, nil
+		})}
+		event := ComposeEvent{ID: "note", TopicKey: "note", Headline: "Compare", Text: "A costs 5. B costs 10."}
+		d, err := c.Compose(t.Context(), event)
+		if err != nil || calls != 0 {
+			t.Fatalf("blocking composition: %v", err)
+		}
+		if _, err = c.Compose(t.Context(), event); err != nil {
+			t.Fatal(err)
+		}
+		close(c.Visuals)
+		c.RunVisuals(t.Context())
+		after, err := store.Detail(d.Target)
+		if err != nil || calls != 1 || after.Document.Blocks[1].Text != event.Text {
+			t.Fatalf("note changed: %v", err)
+		}
+		_, ok := after.Document.Block("note-view")
+		if ok != strings.HasPrefix(draft, "<table") {
+			t.Fatalf("unexpected result for %s", draft)
+		}
+	}
+}

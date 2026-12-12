@@ -259,7 +259,7 @@ func (r *coordination) dispatch(id, title, instruction string) (map[string]strin
 	if r.allowed != nil && !r.allowed[id] {
 		return nil, gateway.ErrSession
 	}
-	work := gateway.Work{TaskID: r.work.TaskID, Owner: r.work.Owner, Instruction: instruction, ReadOnly: r.work.ReadOnly}
+	work := gateway.Work{TaskID: r.work.TaskID, Owner: r.work.Owner, GoalID: r.work.GoalID, Instruction: instruction, ReadOnly: r.work.ReadOnly}
 	var binding gateway.SessionBinding
 	var err error
 	if id == "" {

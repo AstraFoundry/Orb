@@ -370,7 +370,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
 		pages: newPageTools(),
 	}
-	e.notes = &surface.PostComposer{Store: surfaceStore, OnIndexed: composer.OnIndexed}
+	e.notes = &surface.PostComposer{Store: surfaceStore, OnIndexed: composer.OnIndexed, Model: slot, Visuals: make(chan surface.Target, 8)}
 	if surfaceSrv != nil {
 		surfaceSrv.OnAsk = e.answerAsk
 		surfaceSrv.OnCommentAsk = e.decisions.Answer
@@ -409,6 +409,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	)
 	var workers sync.WaitGroup
 	workers.Go(func() { scheduler.Run(ctx) })
+	workers.Go(func() { e.notes.RunVisuals(ctx) })
 	workers.Go(func() {
 		if err := composer.Run(ctx, manager, e.feedEvents(ctx)); err != nil && ctx.Err() == nil {
 			log.Warn("surface composer stopped", "err", err)

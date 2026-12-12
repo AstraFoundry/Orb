@@ -80,6 +80,9 @@ func TestMCPOpenProgressiveInjection(t *testing.T) {
 	}); !failed {
 		t.Fatalf("accepted automatic agent reply: %s", text)
 	}
+	if text, failed := callTool(t, server, "orb_surface_open", map[string]any{"kind": "post", "goal_id": "goal-a"}); failed || !strings.Contains(text, opened.Target.ID) {
+		t.Fatal("goal-only lookup lost the custom topic")
+	}
 	text, failed = callTool(t, server, "orb_surface_open", args)
 	var existing struct {
 		Content        string
@@ -100,5 +103,72 @@ func TestMCPOpenProgressiveInjection(t *testing.T) {
 	})
 	if !failed || !strings.Contains(text, "Evidence does not exist") || !strings.Contains(text, "issues") {
 		t.Fatalf("validation feedback: %s", text)
+	}
+}
+
+func TestInteractiveDeliveryAndRevisionSafety(t *testing.T) {
+	store := testStore(t, t.TempDir(), StoreOptions{})
+	server := &MCPServer{Store: store, Token: "agent-token"}
+	for _, kind := range []contract.Kind{contract.Goal, contract.Post} {
+		target := Target{Kind: kind, ID: "pricing"}
+		source := goalXML
+		if kind == contract.Post {
+			source = postXML
+		}
+		original := create(t, store, target, source)
+		call := func(name string, fields map[string]any, wantError bool) string {
+			t.Helper()
+			fields["kind"], fields["id"] = kind, target.ID
+			text, failed := callTool(t, server, "orb_surface_"+name, fields)
+			if failed != wantError {
+				t.Fatalf("%s failed=%v: %s", name, failed, text)
+			}
+			return text
+		}
+		if !strings.Contains(call("open", map[string]any{"writing_spec": true}, false), "orb_surface_asset") {
+			t.Fatal("missing writing instructions")
+		}
+		call("asset", map[string]any{"html": "<script src='external.js'></script>"}, true)
+		html := `<label>Seats<input type="range" min="1" max="50" value="2" oninput="this.nextElementSibling.value=this.value*5"><output>10</output></label>`
+		var asset struct{ Src string }
+		if err := json.Unmarshal([]byte(call("asset", map[string]any{"html": html}, false)), &asset); err != nil {
+			t.Fatal(err)
+		}
+		block := `<dynamic id="cost" title="Monthly cost" src="` + asset.Src + `"/>`
+		appendView := map[string]any{"append": []string{block}}
+		call("patch", appendView, false)
+		call("patch", appendView, true)
+		call("patch", map[string]any{"append": []string{"<p>missing id</p>"}}, true)
+		call("patch", map[string]any{"append": []string{`<p id="extra">Extra</p>`, `<dynamic id="broken" src="assets/missing.html"/>`}}, true)
+		current, err := store.Detail(target)
+		if err != nil || len(current.Document.Blocks) != len(original.Blocks)+1 || current.Document.Blocks[0].Revision() != original.Blocks[0].Revision() {
+			t.Fatalf("non-atomic change: %v", err)
+		}
+		if !strings.Contains(call("open", map[string]any{"block_id": "cost"}, false), asset.Src) {
+			t.Fatal("view not persisted")
+		}
+		title := "Seats & \"plans\""
+		direct := map[string]any{"html": html, "title": title, "block_id": "calculator"}
+		if !strings.Contains(call("asset", direct, false), `"saved":"calculator"`) {
+			t.Fatal("direct publish not acknowledged")
+		}
+		call("asset", direct, true)
+		updated, err := store.Detail(target)
+		saved, ok := updated.Document.Block("calculator")
+		if err != nil || !ok || saved.Attrs["title"] != title || saved.Attrs["src"] != asset.Src {
+			t.Fatalf("bad direct publish: %+v %v", saved, err)
+		}
+		path := "/surface/sandbox/" + string(kind) + "s/pricing/" + strings.TrimPrefix(asset.Src, "assets/")
+		host := &Server{Store: store, Token: "host"}
+		query := "?token=" + contract.SandboxToken(host.Token, path)
+		out := serve(host, "GET", path+query, "", "")
+		if out.Code != 200 || out.Body.String() != html || !strings.Contains(out.Header().Get("Content-Security-Policy"), "sandbox allow-scripts") {
+			t.Fatalf("sandbox: %d", out.Code)
+		}
+		for _, other := range []string{"/surface/goals", path + "x"} {
+			if serve(host, "GET", other+query, "", "").Code != 401 {
+				t.Fatal("asset signature escaped its scope")
+			}
+		}
 	}
 }
