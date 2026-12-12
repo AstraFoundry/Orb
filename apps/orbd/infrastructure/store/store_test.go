@@ -19,7 +19,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal("onboarded before setup")
 	}
 	settings, ok, err := s.LoadSettings()
-	if err != nil || ok || settings != (application.Settings{}) {
+	if err != nil || ok || !reflect.DeepEqual(settings, application.Settings{}) {
 		t.Fatalf("settings = %#v ok=%v err=%v", settings, ok, err)
 	}
 
@@ -41,6 +41,7 @@ func TestRoundTrip(t *testing.T) {
 		Visual:        "on-demand",
 		MemoryLibrary: "research",
 		Orb:           orbstyle.Style{Material: orbstyle.Glass, Color: "#7C5CFF", Mood: orbstyle.Curious, Liveliness: 80},
+		Suggestions:   []string{"Summarize open PRs", "Run the test suite"},
 	}
 	if err := s.SaveSettings(wantSettings); err != nil {
 		t.Fatal(err)
@@ -150,7 +151,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal("not onboarded")
 	}
 	gotSettings, ok, err := s.LoadSettings()
-	if err != nil || !ok || gotSettings != wantSettings {
+	if err != nil || !ok || !reflect.DeepEqual(gotSettings, wantSettings) {
 		t.Fatalf("settings = %#v ok=%v err=%v", gotSettings, ok, err)
 	}
 	sessions, err := s.Sessions()
@@ -238,7 +239,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("foreign_keys = %d", fk)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 7 {
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM schema_migrations`).Scan(&n); err != nil || n != 8 {
 		t.Fatalf("migrations = %d err=%v", n, err)
 	}
 	info, err := os.Stat(filepath.Join(dir, "orb.db"))
@@ -247,6 +248,34 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode = %o", info.Mode().Perm())
+	}
+}
+
+func TestSettingsSuggestionsFilterCapAndCorruptFallback(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	in := application.Settings{
+		Language:    application.English,
+		Suggestions: []string{"  one  ", "", "   ", "two", "three", "four", "five", "six", "seven", "eight"},
+	}
+	if err := s.SaveSettings(in); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := s.LoadSettings()
+	if err != nil || !ok {
+		t.Fatalf("LoadSettings() ok=%v err=%v", ok, err)
+	}
+	want := []string{"one", "two", "three", "four", "five", "six"}
+	if !reflect.DeepEqual(got.Suggestions, want) {
+		t.Fatalf("Suggestions = %#v, want %#v", got.Suggestions, want)
+	}
+
+	// Corrupt JSON degrades to empty/default instead of failing LoadSettings.
+	if _, err := s.db.Exec(`UPDATE settings SET suggestions = '{broken-json' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err = s.LoadSettings()
+	if err != nil || !ok || got.Suggestions != nil {
+		t.Fatalf("corrupt fallback = %#v ok=%v err=%v", got.Suggestions, ok, err)
 	}
 }
 

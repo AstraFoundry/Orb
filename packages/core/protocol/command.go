@@ -133,6 +133,11 @@ func Dispatch(ctx context.Context, orb application.Orb, call Call) (any, error) 
 }
 
 func SettingsDiff(before, after application.Settings) (map[string]json.RawMessage, error) {
+	before.Suggestions = application.NormalizeSuggestions(before.Suggestions)
+	after.Suggestions = application.NormalizeSuggestions(after.Suggestions)
+	if len(before.Suggestions) > 0 && after.Suggestions == nil {
+		after.Suggestions = []string{}
+	}
 	a, err := settingsFields(before)
 	if err != nil {
 		return nil, err
@@ -176,5 +181,8 @@ func settingsChange(patch map[string]json.RawMessage) (func(*application.Setting
 	if err := json.Unmarshal(data, &application.Settings{}); err != nil {
 		return nil, fmt.Errorf("invalid settings update: %w", err)
 	}
-	return func(s *application.Settings) { _ = json.Unmarshal(data, s) }, nil
+	return func(s *application.Settings) {
+		_ = json.Unmarshal(data, s)
+		s.Suggestions = application.NormalizeSuggestions(s.Suggestions)
+	}, nil
 }

@@ -95,4 +95,20 @@ func TestPageTools(t *testing.T) {
 	if res := run("nope", `{}`); res.OK || res.Error == "" {
 		t.Fatal("an unknown tool ran")
 	}
+
+	// Settings exposes starter prompts and lets Orb update or reset them.
+	run("go_to", `{"section":"settings"}`)
+	frame()
+	if !strings.Contains(string(a.Store.Page().Context), `"suggestions"`) {
+		t.Fatalf("settings context lacks suggestions: %s", a.Store.Page().Context)
+	}
+	if res := run("set_suggestions", `{"suggestions":["  Check CI  ","","Summarize PRs"]}`); !res.OK {
+		t.Fatalf("set_suggestions: %+v", res)
+	}
+	if got := orb.Snapshot().Settings.Suggestions; len(got) != 2 || got[0] != "Check CI" || got[1] != "Summarize PRs" {
+		t.Fatalf("saved suggestions: %#v", got)
+	}
+	if res := run("set_suggestions", `{"suggestions":[]}`); !res.OK || orb.Snapshot().Settings.Suggestions != nil {
+		t.Fatalf("reset suggestions: %+v %#v", res, orb.Snapshot().Settings.Suggestions)
+	}
 }

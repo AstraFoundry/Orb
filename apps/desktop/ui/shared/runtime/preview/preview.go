@@ -988,7 +988,10 @@ func (o *Orb) Borrow(ids []string) error {
 
 // UpdateSettings applies a change.
 func (o *Orb) UpdateSettings(change func(*application.Settings)) error {
-	o.update(func(st *application.State) { change(&st.Settings) })
+	o.update(func(st *application.State) {
+		change(&st.Settings)
+		st.Settings.Suggestions = application.NormalizeSuggestions(st.Settings.Suggestions)
+	})
 	return nil
 }
 

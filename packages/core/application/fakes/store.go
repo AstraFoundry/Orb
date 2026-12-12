@@ -44,11 +44,14 @@ func NewStore() *Store {
 func (s *Store) LoadSettings() (application.Settings, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.Settings, s.HasSettings, nil
+	out := s.Settings
+	out.Suggestions = append([]string(nil), s.Settings.Suggestions...)
+	return out, s.HasSettings, nil
 }
 
 func (s *Store) SaveSettings(in application.Settings) error {
 	s.mu.Lock()
+	in.Suggestions = application.NormalizeSuggestions(in.Suggestions)
 	s.Settings = in
 	s.HasSettings = true
 	s.mu.Unlock()

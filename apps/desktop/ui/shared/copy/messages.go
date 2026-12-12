@@ -289,6 +289,12 @@ const (
 	VisualLive          Key = "visual.live"
 	VisualOnDemandD     Key = "visual.on-demand.d"
 	VisualLiveD         Key = "visual.live.d"
+	SettingsSuggestions Key = "settings.suggestions"
+	SuggestionsHint     Key = "settings.suggestions.hint"
+	SuggestionsAdd      Key = "settings.suggestions.add"
+	SuggestionsSave     Key = "settings.suggestions.save"
+	SuggestionsRemove   Key = "settings.suggestions.remove"
+	SuggestionsReset    Key = "settings.suggestions.reset"
 	DaemonDown          Key = "daemon.down"
 	LangEnglish         Key = "lang.en"
 	LangChinese         Key = "lang.zh"
@@ -448,9 +454,11 @@ var en = map[Key]string{
 	SettingsAgents: "Hands", LangEnglish: "English", LangChinese: "简体中文",
 	SettingsRealtime: "Voice engine", RealtimeCascade: "On this Mac", RealtimeOpenAI: "OpenAI", RealtimeQwen: "Qwen", RealtimeGemini: "Gemini",
 	SettingsVisual: "Seeing the screen", VisualOff: "Off", VisualOnDemand: "When asked", VisualLive: "Always",
-	VisualOnDemandD: "Orb looks at the screen only when you ask about it.",
-	VisualLiveD:     "Orb keeps a low-rate view of the screen while you talk.",
-	DaemonDown:      "Orb's runtime isn't running. Reconnecting…",
+	VisualOnDemandD:     "Orb looks at the screen only when you ask about it.",
+	VisualLiveD:         "Orb keeps a low-rate view of the screen while you talk.",
+	SettingsSuggestions: "Starter prompts", SuggestionsHint: "Add a starter prompt", SuggestionsAdd: "Add",
+	SuggestionsSave: "Save", SuggestionsRemove: "Remove", SuggestionsReset: "Reset",
+	DaemonDown: "Orb's runtime isn't running. Reconnecting…",
 
 	OnbContinue: "Continue", OnbBack: "Back", OnbSkip: "Skip", OnbFinish: "Say hello",
 	OnbWelcomeTitle:   "One voice for all your agents",
@@ -595,9 +603,11 @@ var zh = map[Key]string{
 	SettingsAgents: "助手", LangEnglish: "English", LangChinese: "简体中文",
 	SettingsRealtime: "语音引擎", RealtimeCascade: "本机", RealtimeOpenAI: "OpenAI", RealtimeQwen: "通义", RealtimeGemini: "Gemini",
 	SettingsVisual: "看屏幕", VisualOff: "关闭", VisualOnDemand: "问到时", VisualLive: "持续",
-	VisualOnDemandD: "只在你问到屏幕时才看一眼。",
-	VisualLiveD:     "通话时以低帧率持续看着屏幕。",
-	DaemonDown:      "Orb 的后台运行时没有在运行，正在重连…",
+	VisualOnDemandD:     "只在你问到屏幕时才看一眼。",
+	VisualLiveD:         "通话时以低帧率持续看着屏幕。",
+	SettingsSuggestions: "建议提问", SuggestionsHint: "添加一条建议提问", SuggestionsAdd: "添加",
+	SuggestionsSave: "保存", SuggestionsRemove: "移除", SuggestionsReset: "恢复默认",
+	DaemonDown: "Orb 的后台运行时没有在运行，正在重连…",
 
 	OnbContinue: "继续", OnbBack: "返回", OnbSkip: "跳过", OnbFinish: "打个招呼",
 	OnbWelcomeTitle:   "一个声音，指挥你所有的助手",

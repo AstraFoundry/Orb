@@ -5,6 +5,7 @@
 package home
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -306,13 +307,23 @@ func moonsOf(ms []moon) []orb.Moon {
 
 type runtimeState = application.State
 
-// suggestions offer three first things to say while the conversation is
-// empty; choosing one says it.
+// Prompts returns the starter prompts shown while the conversation is empty:
+// the configured list when non-empty, or the three localized defaults.
+func Prompts(s application.Settings, cat copy.Catalog) []string {
+	if list := application.NormalizeSuggestions(s.Suggestions); len(list) > 0 {
+		return list
+	}
+	return []string{cat.Text(copy.Suggest1), cat.Text(copy.Suggest2), cat.Text(copy.Suggest3)}
+}
+
+// suggestions offer starter things to say while the conversation is empty;
+// choosing one says it.
 func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
+	items := Prompts(store.State.Settings, cat)
 	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(2).Padding(36, theme.Gutter, 0, theme.Gutter).Children(func() {
-		for _, k := range []copy.Key{copy.Suggest1, copy.Suggest2, copy.Suggest3} {
-			text := cat.Text(k)
-			e := ui.ButtonBase(c.Key(k)).Height(28).PaddingX(4).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+		for i, text := range items {
+			text := text
+			e := ui.ButtonBase(c.Key("suggest-" + strconv.Itoa(i))).Height(28).PaddingX(4).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 				OnClick(func() { store.Orb.Say(text) })
 			color := t.Muted
 			if e.Hovered() {

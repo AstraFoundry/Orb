@@ -4,12 +4,33 @@
 package application
 
 import (
+	"strings"
 	"time"
 
 	"orb.local/core/domain"
 	"orb.local/core/orbstyle"
 	"orb.local/core/task"
 )
+
+// MaxSuggestions caps the starter prompts shown on Home.
+const MaxSuggestions = 6
+
+// NormalizeSuggestions trims starter prompts, drops blanks, and caps the list
+// at MaxSuggestions. An empty list returns nil so Settings uses the defaults.
+func NormalizeSuggestions(in []string) []string {
+	var out []string
+	for _, s := range in {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		out = append(out, s)
+		if len(out) == MaxSuggestions {
+			break
+		}
+	}
+	return out
+}
 
 // State is an immutable snapshot of everything the UI shows. The facade
 // returns a fresh copy from Snapshot; slices in it must not be mutated.
@@ -142,6 +163,9 @@ type Settings struct {
 	// Orb is the Orb's design profile (ADR 028): material, color, face,
 	// resting mood and motion. The user and Orb itself change it.
 	Orb orbstyle.Style
+	// Suggestions are the starter prompts offered on Home while the
+	// conversation is empty; empty uses the localized defaults.
+	Suggestions []string
 }
 
 // Readiness is the state of one dependency.

@@ -86,11 +86,11 @@ func restrict(path string) {
 
 func (s *Store) LoadSettings() (application.Settings, bool, error) {
 	var out application.Settings
-	var orbStyle string
+	var orbStyle, suggestions string
 	err := s.db.QueryRow(`SELECT language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until,
-		realtime, realtime_model, brain_profile, visual, memory_library, asr_source, asr_model, tts_source, tts_model, orb_style FROM settings WHERE id = 1`).Scan(
+		realtime, realtime_model, brain_profile, visual, memory_library, asr_source, asr_model, tts_source, tts_model, orb_style, suggestions FROM settings WHERE id = 1`).Scan(
 		&out.Language, &out.Proactivity, &out.Approval, &out.Workspace, &out.Brain, &out.BrainModel, &out.BrainBaseURL, &out.Voice, &out.HoldToTalk, &out.QuietFrom, &out.QuietUntil,
-		&out.Realtime, &out.RealtimeModel, &out.BrainProfile, &out.Visual, &out.MemoryLibrary, &out.ASRSource, &out.ASRModel, &out.TTSSource, &out.TTSModel, &orbStyle,
+		&out.Realtime, &out.RealtimeModel, &out.BrainProfile, &out.Visual, &out.MemoryLibrary, &out.ASRSource, &out.ASRModel, &out.TTSSource, &out.TTSModel, &orbStyle, &suggestions,
 	)
 	if err == sql.ErrNoRows {
 		return application.Settings{}, false, nil
@@ -105,6 +105,13 @@ func (s *Store) LoadSettings() (application.Settings, bool, error) {
 			out.Orb = style
 		}
 	}
+	if suggestions != "" {
+		// Malformed suggestion JSON falls back to the built-in defaults.
+		var list []string
+		if json.Unmarshal([]byte(suggestions), &list) == nil {
+			out.Suggestions = application.NormalizeSuggestions(list)
+		}
+	}
 	return out, true, nil
 }
 
@@ -117,9 +124,17 @@ func (s *Store) SaveSettings(in application.Settings) error {
 		}
 		orbStyle = string(data)
 	}
+	suggestions := ""
+	if list := application.NormalizeSuggestions(in.Suggestions); len(list) > 0 {
+		data, err := json.Marshal(list)
+		if err != nil {
+			return fmt.Errorf("store: settings: %w", err)
+		}
+		suggestions = string(data)
+	}
 	_, err := s.db.Exec(`INSERT INTO settings(id, language, proactivity, approval, workspace, brain, brain_model, brain_base_url, voice, hold_to_talk, quiet_from, quiet_until,
-		realtime, realtime_model, brain_profile, visual, memory_library, asr_source, asr_model, tts_source, tts_model, orb_style)
-		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		realtime, realtime_model, brain_profile, visual, memory_library, asr_source, asr_model, tts_source, tts_model, orb_style, suggestions)
+		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			language = excluded.language,
 			proactivity = excluded.proactivity,
@@ -141,9 +156,10 @@ func (s *Store) SaveSettings(in application.Settings) error {
 			asr_model = excluded.asr_model,
 			tts_source = excluded.tts_source,
 			tts_model = excluded.tts_model,
-			orb_style = excluded.orb_style`,
+			orb_style = excluded.orb_style,
+			suggestions = excluded.suggestions`,
 		string(in.Language), string(in.Proactivity), string(in.Approval), in.Workspace, string(in.Brain), in.BrainModel, in.BrainBaseURL, in.Voice, in.HoldToTalk, in.QuietFrom, in.QuietUntil,
-		in.Realtime, in.RealtimeModel, in.BrainProfile, in.Visual, in.MemoryLibrary, in.ASRSource, in.ASRModel, in.TTSSource, in.TTSModel, orbStyle,
+		in.Realtime, in.RealtimeModel, in.BrainProfile, in.Visual, in.MemoryLibrary, in.ASRSource, in.ASRModel, in.TTSSource, in.TTSModel, orbStyle, suggestions,
 	)
 	if err != nil {
 		return fmt.Errorf("store: settings: %w", err)

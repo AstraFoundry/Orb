@@ -4,6 +4,7 @@ import "orb.local/core/domain"
 
 func cloneState(in State) State {
 	out := in
+	out.Settings.Suggestions = append([]string(nil), in.Settings.Suggestions...)
 	out.Conversation = cloneTurns(in.Conversation)
 	out.Agents = cloneAgents(in.Agents)
 	out.Sessions = cloneSessions(in.Sessions)

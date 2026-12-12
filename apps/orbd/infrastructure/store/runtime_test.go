@@ -47,7 +47,7 @@ func TestRuntimeMigrationUpgradesExistingSettings(t *testing.T) {
 		Approval: application.AskAlways, Workspace: "/work", Brain: application.BrainLocal, BrainModel: "qwen"}
 	checkSettings := func(want application.Settings) {
 		t.Helper()
-		if got, ok, err := st.LoadSettings(); err != nil || !ok || got != want {
+		if got, ok, err := st.LoadSettings(); err != nil || !ok || !reflect.DeepEqual(got, want) {
 			t.Fatalf("LoadSettings() = %+v, %v, %v", got, ok, err)
 		}
 	}
@@ -55,6 +55,7 @@ func TestRuntimeMigrationUpgradesExistingSettings(t *testing.T) {
 	updated := original
 	updated.Realtime, updated.RealtimeModel = "openai", "gpt-realtime"
 	updated.BrainProfile, updated.Visual, updated.MemoryLibrary = "work", "live", "notes"
+	updated.Suggestions = []string{"Check CI", "Review open tasks"}
 	if err := st.SaveSettings(updated); err != nil {
 		t.Fatal(err)
 	}

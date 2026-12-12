@@ -164,6 +164,7 @@ func (c *Client) UpdateSettings(change func(*application.Settings)) error {
 	}
 	before := c.Snapshot().Settings
 	after := before
+	after.Suggestions = append([]string(nil), before.Suggestions...)
 	change(&after)
 	patch, err := protocol.SettingsDiff(before, after)
 	if err != nil || len(patch) == 0 {

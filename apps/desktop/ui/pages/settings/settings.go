@@ -18,11 +18,12 @@ import (
 
 // State is the page's own state.
 type State struct {
-	workspace string
-	editing   bool
-	proSel    kit.SelectState
-	visSel    kit.SelectState
-	look      appearanceState
+	workspace   string
+	editing     bool
+	proSel      kit.SelectState
+	visSel      kit.SelectState
+	look        appearanceState
+	suggestions suggestionsState
 }
 
 // Render draws the page.
@@ -101,6 +102,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 		})
 
 		appearance(c, t, store, &st.look)
+		suggestions(c, t, store, &st.suggestions)
 
 		kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
 			kit.Rows(c, t, func() {

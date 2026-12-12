@@ -3,6 +3,7 @@ package protocol
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -68,6 +69,52 @@ func TestDispatchSettingsAndUnknownCommand(t *testing.T) {
 	}
 	if _, err := Dispatch(context.Background(), orb, Call{Method: "nope"}); err == nil {
 		t.Fatal("accepted an unknown command")
+	}
+}
+
+func TestDispatchSettingsSuggestionsRoundTripAndReset(t *testing.T) {
+	orb := &recordOrb{settings: application.Settings{Language: application.SimplifiedChinese}}
+
+	// Diff and dispatch custom suggestions (with blanks trimmed and capped).
+	before := orb.settings
+	after := before
+	after.Suggestions = []string{"  Check PRs  ", "", "Run tests", "3", "4", "5", "6", "7"}
+	patch, err := SettingsDiff(before, after)
+	if err != nil || len(patch) != 1 {
+		t.Fatalf("patch = %+v, err = %v", patch, err)
+	}
+	if _, err := Dispatch(context.Background(), orb, Call{Method: "settings", Args: Args{Settings: patch}}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Check PRs", "Run tests", "3", "4", "5", "6"}
+	if !reflect.DeepEqual(orb.settings.Suggestions, want) {
+		t.Fatalf("Suggestions = %#v, want %#v", orb.settings.Suggestions, want)
+	}
+
+	// Clearing via empty slice []string{} resets Suggestions without hitting null rejection.
+	before = orb.settings
+	after = before
+	after.Suggestions = []string{}
+	patch, err = SettingsDiff(before, after)
+	if err != nil || len(patch) != 1 || string(patch["Suggestions"]) != "[]" {
+		t.Fatalf("clear patch = %+v, err = %v", patch, err)
+	}
+	if _, err := Dispatch(context.Background(), orb, Call{Method: "settings", Args: Args{Settings: patch}}); err != nil {
+		t.Fatal(err)
+	}
+	if orb.settings.Suggestions != nil {
+		t.Fatalf("expected nil Suggestions after reset, got %#v", orb.settings.Suggestions)
+	}
+
+	// Direct agent JSON command over the settings channel also works.
+	rawPatch := map[string]json.RawMessage{
+		"Suggestions": json.RawMessage(`["  Ask Orb  ", "   ", "Check status"]`),
+	}
+	if _, err := Dispatch(context.Background(), orb, Call{Method: "settings", Args: Args{Settings: rawPatch}}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(orb.settings.Suggestions, []string{"Ask Orb", "Check status"}) {
+		t.Fatalf("agent Suggestions = %#v", orb.settings.Suggestions)
 	}
 }
 

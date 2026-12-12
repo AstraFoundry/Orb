@@ -483,7 +483,9 @@ func (a *App) UpdateSettings(change func(*Settings)) error {
 	var next Settings
 	a.hub.update(func(st *State) {
 		change(&st.Settings)
+		st.Settings.Suggestions = NormalizeSuggestions(st.Settings.Suggestions)
 		next = st.Settings
+		next.Suggestions = append([]string(nil), st.Settings.Suggestions...)
 	})
 	if a.deps.Store == nil {
 		return nil
