@@ -44,5 +44,6 @@ Write an ADR when a decision:
 | [`028-expressive-orb-and-design-profile.md`](028-expressive-orb-and-design-profile.md) | The Orb gets a face, materials and gestures from a design profile that the user and Orb itself can change | Accepted |
 | [`029-goal-branch-session-isolation.md`](029-goal-branch-session-isolation.md) | Isolate goal branch sessions | Accepted |
 | [`030-worker-model-selection.md`](030-worker-model-selection.md) | Select a model per worker | Accepted |
+| [`031-plugins-everything-orb-can-change.md`](031-plugins-everything-orb-can-change.md) | Plugins are everything Orb can change about itself: one spec, hot swap, micro-frontends, self-improvement | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

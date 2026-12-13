@@ -2,6 +2,11 @@
 
 Orb's desktop interface is a native GPU-drawn Go application built with [MyGo](https://github.com/egoist/mygo) (`v0.8.3`) and Sunbeam (`github.com/AstraFoundry/design/packages/mygo/sunbeam`), organized with **Feature-Sliced Design (FSD)** under `apps/desktop/ui`. Under [ADR 009](../decisions/009-microfrontend-surfaces-and-goals.md), the `/feed` route hosts an embedded `*mygo.WebView` (`apps/desktop/ui/pages/feed/shell`, bridged to `orbd` via `FeedBridge` in `apps/desktop/bootstrap/feed.go`) while `ui/pages/feed` provides a native MyGo fallback for headless tests and `make snapshots`.
 
+Plugins (ADR 031) reach the window through the same contract: `State.Views` puts native Orb View trees on Home's board,
+on pages at `/x/<plugin>/<view>` and on a plugin's own page, drawn by `ui/entities/plugin`; web entries run in
+sandboxed frames hosted by the shell (`plugin.html`, and `<widget>` blocks in `render.js`) that speak `orb-bridge/1`.
+See [docs/plugins/ui-contract.md](../plugins/ui-contract.md).
+
 `apps/desktop/ui/**` is owned exclusively by the lead. Backend and documentation agents must never edit files in this tree.
 
 ## Documents

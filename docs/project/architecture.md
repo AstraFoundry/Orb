@@ -145,6 +145,26 @@ For an existing document, workers can publish in one `orb_surface_asset` call wi
 
 Voice notes save the full text immediately. A daemon worker queues up to eight pending notes and gives the configured model 30 seconds per note to suggest a single supplementary table, chart, flow or sequence. It cannot add actions or scripts. A full queue, timeout or rejected suggestion leaves the text available. The queue is in memory.
 
+## Plugins: everything Orb can change about itself (ADR 031)
+
+Orb's own parts (voice, agent, memory, surface, lookout, inherit, appearance) and everything added to it are plugins
+under one spec ([docs/plugins/spec.md](../plugins/spec.md)): a folder with `orb-plugin.json` and fifteen contribution
+points (skills, connectors, prompt fragments, patches to built-in settings, hooks, triggers, agents, context, intents,
+cards, pages, widget blocks, page tools, themes, evals).
+
+```text
+packages/core/plugin      manifest, check, permissions, prompt slots, patches, scopes, generations, imports
+apps/orbd                 plugin host: load, watch, check, stage, hot swap, health, Feed asks, change history
+   |  State.Plugins / Views / Tools / Themes / Changes      signed web entries at /surface/plugin/…
+   v
+apps/desktop              Plugins page, Orb View renderer, Home cards, /x pages, sandboxed web frames (orb-bridge/1)
+```
+
+A new generation is checked and staged in a scope of its own; only a clean stage replaces the live one, after the
+current voice turn settles, and the old scope's effects are disposed with it. Approvals live in the Feed: a plugin
+whose permissions are new or grew waits there. Orb writes plugins for itself through the same path, under the user's
+Self-improvement setting and a frozen evaluator ([docs/plugins/self-improvement.md](../plugins/self-improvement.md)).
+
 ## Orb-only SQLite FTS5 context index and memory
 
 `packages/core/memory` bounds passive `MEMORY.md` injection (`injectionLimit = 2000`) while `packages/core/contextindex` and `apps/orbd/infrastructure/store/contextindex.go` provide on-demand cold recall:
@@ -170,6 +190,8 @@ Default location: `~/Library/Application Support/Orb` (overridden by `ORB_DATA_D
 ├── skills/               # Command skills (<id>/skill.json) and procedural skills
 │                         # (<category>/<name>/SKILL.md), plus autoload.json pins
 ├── models/               # On-device speech models (dev falls back to workspace/sibling model paths)
+├── plugins/              # <id>/ installed and Orb-made plugins, .archive/<id>/<n>/ generations (last 20),
+│                         # state.json (enabled, grants, settings, live generation, dev links), changes.json
 ├── surfaces/
 │   ├── goals/<goal-id>/  # goal.xml, assets/, server-owned .state/{tasks,sessions,worktree,comments,answers}.json
 │   └── feed/<post-id>/   # post.xml, assets/, server-owned .state/{comments,answers,delivery}.json

@@ -9,6 +9,7 @@ This directory is the source of truth for how Orb is designed, built, tested, an
 - [`backend/`](backend/README.md) — Go Domain-Driven Design (DDD), ports, persistence, logging, and the Phase 1 backend plan.
 - [`operations/`](operations/README.md) — local development, environment variables, TCC permissions, and packaging.
 - [`quality/`](quality/README.md) — testing strategy, snapshots, integration gates, and code review.
+- [`plugins/`](plugins/README.md) — the plugin spec, the micro-frontend UI contract, and how Orb improves itself.
 - [`decisions/`](decisions/README.md) — architecture decision records (ADRs).
 - [`research/`](research/_brief.md) — primary research notes on voice harnesses, ACP agents, and reference teardowns.
 

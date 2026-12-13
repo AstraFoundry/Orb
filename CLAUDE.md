@@ -49,6 +49,7 @@ Use [docs/README.md](docs/README.md) for the full index.
 | Core or infrastructure (`packages/core`, `apps/desktop/infrastructure`) | [Backend DDD](docs/backend/README.md), [Backend plan](docs/backend/orb-backend-plan.md) |
 | Build, local setup, or packaging | [Operations](docs/operations/README.md), [Local development](docs/operations/local-dev.md), [Deployment](docs/operations/deployment.md) |
 | Verification and tests | [Quality](docs/quality/README.md), [Testing](docs/quality/testing.md), [QTA skill](.cursor/skills/orb-qta/SKILL.md) |
+| Plugins, micro-frontends, self-improvement | [Plugins](docs/plugins/README.md), [Plugin spec](docs/plugins/spec.md), [UI contract](docs/plugins/ui-contract.md), [Self-improvement](docs/plugins/self-improvement.md) |
 | Why a technology or boundary was chosen | [ADRs](docs/decisions/README.md) and `docs/research/` |
 
 ---
