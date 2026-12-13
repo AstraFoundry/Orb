@@ -188,3 +188,20 @@ func (o *recordOrb) RemoveConnector(id domain.ConnectorID) error {
 }
 func (o *recordOrb) CompleteOnboarding()                     {}
 func (o *recordOrb) RequestMicrophone(context.Context) error { return nil }
+func (o *recordOrb) InstallPlugin(string) error              { return nil }
+func (o *recordOrb) EnablePlugin(domain.PluginID, bool) error {
+	return nil
+}
+func (o *recordOrb) ReloadPlugin(domain.PluginID) error        { return nil }
+func (o *recordOrb) RollbackPlugin(domain.PluginID, int) error { return nil }
+func (o *recordOrb) RemovePlugin(domain.PluginID) error        { return nil }
+func (o *recordOrb) ConfigurePlugin(domain.PluginID, json.RawMessage) error {
+	return nil
+}
+func (o *recordOrb) RunViewAction(domain.PluginID, string, domain.ViewAction) error {
+	return nil
+}
+func (o *recordOrb) CallViewAction(domain.PluginID, string, domain.ViewAction) (json.RawMessage, error) {
+	return nil, nil
+}
+func (o *recordOrb) UndoChange(domain.ChangeID) error { return nil }

@@ -33,6 +33,10 @@ const (
 	FeedAccept      FeedActionKind = "accept"   // accept a suggestion: Orb carries it out
 	FeedOpenURL     FeedActionKind = "open-url" // Ref is a URL
 	FeedAsk         FeedActionKind = "ask"      // Ref is text Orb is asked, as if spoken
+	// FeedPluginOn turns on a proposed plugin generation and grants the
+	// permissions its card listed (ADR 031). Ref is a PluginID; Option the
+	// generation number.
+	FeedPluginOn FeedActionKind = "plugin-on"
 )
 
 // FeedAction is a button on a feed item.
@@ -59,7 +63,9 @@ type FeedItem struct {
 	SessionID SessionID
 	TriggerID TriggerID
 	SkillID   SkillID
-	Actions   []FeedAction
+	// Plugin is the plugin a proposal or a permission ask is about.
+	Plugin  PluginID
+	Actions []FeedAction
 	// Spoken is set when Orb already said it aloud.
 	Spoken bool
 	// Urgent items interrupt silence: Orb may speak them unprompted.

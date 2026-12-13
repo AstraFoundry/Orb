@@ -27,6 +27,12 @@ type Args struct {
 	Brain     *application.BrainConnect  `json:"brain,omitempty"`
 	Kind      domain.ModelKind           `json:"kind,omitempty"`
 	Speech    *application.SpeechConnect `json:"speech,omitempty"`
+	// N is a plugin generation; Raw is plugin settings; View and Action
+	// carry a plugin view's action (ADR 031).
+	N      int                `json:"n,omitempty"`
+	Raw    json.RawMessage    `json:"raw,omitempty"`
+	View   string             `json:"view,omitempty"`
+	Action *domain.ViewAction `json:"action,omitempty"`
 }
 
 // ActionPageTool is the host action that runs a page tool in the window:
@@ -126,6 +132,30 @@ func Dispatch(ctx context.Context, orb application.Orb, call Call) (any, error) 
 		orb.CompleteOnboarding()
 	case "requestMicrophone":
 		return nil, orb.RequestMicrophone(ctx)
+	case "installPlugin":
+		return nil, orb.InstallPlugin(a.Text)
+	case "enablePlugin":
+		return nil, orb.EnablePlugin(domain.PluginID(a.ID), a.On)
+	case "reloadPlugin":
+		return nil, orb.ReloadPlugin(domain.PluginID(a.ID))
+	case "rollbackPlugin":
+		return nil, orb.RollbackPlugin(domain.PluginID(a.ID), a.N)
+	case "removePlugin":
+		return nil, orb.RemovePlugin(domain.PluginID(a.ID))
+	case "configurePlugin":
+		return nil, orb.ConfigurePlugin(domain.PluginID(a.ID), a.Raw)
+	case "runViewAction":
+		if a.Action == nil {
+			return nil, fmt.Errorf("missing view action")
+		}
+		return nil, orb.RunViewAction(domain.PluginID(a.ID), a.View, *a.Action)
+	case "callViewAction":
+		if a.Action == nil {
+			return nil, fmt.Errorf("missing view action")
+		}
+		return orb.CallViewAction(domain.PluginID(a.ID), a.View, *a.Action)
+	case "undoChange":
+		return nil, orb.UndoChange(domain.ChangeID(a.ID))
 	default:
 		return nil, fmt.Errorf("unknown daemon command")
 	}

@@ -1,0 +1,12 @@
+{
+  "title": "Today",
+  "icon": "timer",
+  "source": { "kind": "static" },
+  "tree": {
+    "type": "stack",
+    "children": [
+      { "type": "stat", "label": "Today", "value": "25" },
+      { "type": "button", "text": "Start", "action": { "kind": "tool", "tool": "start" } }
+    ]
+  }
+}

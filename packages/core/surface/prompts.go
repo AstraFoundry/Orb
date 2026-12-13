@@ -1,5 +1,7 @@
 package surface
 
+import "fmt"
+
 func Layer0RoutingPrompt() string {
 	return "Proactively plan a useful visual deliverable. Assign one worker per view and specify the format: tables for comparisons, charts for measurements, Mermaid for flows, diffs for changes, interactive HTML for exploring scenarios. Use the Goal for evolving work, a Post for delivery, comments for updates. Verify saved results. Keep simple answers and routine progress out of the Feed."
 }
@@ -19,7 +21,7 @@ func Layer1WritingSpec(kind Kind) string {
 
 const writingVocabulary = `
 Root attributes: version="1", id (optional). A goal can set status (active, needs-you, waiting-external, completed, archived) and status-detail. A post can set topic, goal, kind (deliverable, brief, watch, idea), and rank (blocking, speak, quiet).
-Use headline, why, takeaways containing li, section title, p, ul/ol containing li, table containing tr and th/td, codeblock lang, mermaid, chart, diff, img, dynamic, alert type, details summary/open, steps containing step title, ask containing option, and evidence or ref. Inline tags are b, i, u, s, code, a href (HTTP/HTTPS or fragment), and br. Escape XML text and quote attributes.
+Use headline, why, takeaways containing li, section title, p, ul/ol containing li, table containing tr and th/td, codeblock lang, mermaid, chart, diff, img, dynamic, widget plugin and name, alert type, details summary/open, steps containing step title, ask containing option, and evidence or ref. Inline tags are b, i, u, s, code, a href (HTTP/HTTPS or fragment), and br. Escape XML text and quote attributes.
 Choose the simplest useful view without waiting for a request. Compare alternatives in a table, show dependencies with Mermaid, plot measured trends, and use dynamic HTML when changing inputs helps a decision. Keep labels in the user's language. Do not add decorative widgets.
 Table example: <table><tr><th>Plan</th><th>Price</th></tr><tr><td>Basic</td><td>$5</td></tr></table>
 Chart example: <chart>{"version":1,"type":"line","x":"run","series":[{"key":"ms"}],"data":[{"run":"A","ms":24},{"run":"B","ms":17}]}</chart>
@@ -36,6 +38,31 @@ Keep existing block IDs when editing. Patch only the blocks you need using their
 const briefContract = `
 A post is read at a glance. The headline states the conclusion, not the topic ("Barge-in now stops speech within 240 ms", not "Barge-in work"). Takeaways hold at most three facts, each with a number, a file or a name. Add an alert only when the user must act, saying what to do. Put evidence after the facts, then one line on the next step and when.
 `
+
+// WidgetLine is one plugin widget that is on, for the writing spec.
+type WidgetLine struct {
+	Plugin string
+	Name   string
+	Title  string
+}
+
+// WritingSpecWithWidgets appends one line per widget that is on, so a
+// worker knows it can place that widget (ui-contract §4). An empty list
+// leaves the spec unchanged.
+func WritingSpecWithWidgets(spec string, widgets []WidgetLine) string {
+	if len(widgets) == 0 {
+		return spec
+	}
+	b := spec + "\nWidgets that are on. Place one with <widget plugin=\"…\" name=\"…\">{…}</widget> when it helps:\n"
+	for _, widget := range widgets {
+		title := widget.Title
+		if title == "" {
+			title = widget.Name
+		}
+		b += fmt.Sprintf("- %s (%s/%s)\n", title, widget.Plugin, widget.Name)
+	}
+	return b
+}
 
 func Layer2MCPInstructions() string {
 	return "Choose useful visuals proactively. Use orb_goal_read to read Goal context. Open a Goal or Post with orb_surface_open before writing. Missing content returns the LiteXML writing spec and a target ID. For existing content pass writing_spec=true for examples. Existing content returns block IDs, revisions, and unread comment threads. Create missing content with orb_surface_patch using xml. Update existing content with patches using their block IDs and current revisions. To add a view, pass append as an array of XML block strings with unique stable ids. For an existing document publish a new interactive view directly with orb_surface_asset (kind, id, block_id, title, html). Otherwise omit block_id to stage HTML and reference the returned src in dynamic. Reopen after a conflict and preserve human edits. Run orb_surface_check on complete new drafts, use real evidence and local assets, and repair the reported issues before saving. Use orb_post_comment for additive execution or watch updates. Agent comments stay at depth one. Follow another agent's comment only after an explicit user request. The server owns interaction state."

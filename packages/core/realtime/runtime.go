@@ -38,6 +38,9 @@ type RuntimeOptions struct {
 	// OnNote posts a long answer to the Feed. say is the short stage line.
 	// It runs on the tool goroutine and must not call Runtime methods.
 	OnNote func(ctx context.Context, say, body string) error
+	// OnTool observes a finished tool call. The summary is not instructions.
+	// It runs on the tool goroutine and must not call Runtime methods.
+	OnTool func(name, args, summary string)
 	// QuietHours yields non-urgent announcements. Urgent deliveries still
 	// speak when the user is not talking and input is not suspended.
 	QuietHours bool
@@ -656,7 +659,15 @@ func (c *conversation) nextTool() {
 	c.cancelTool = cancel
 	go func() {
 		defer cancel()
-		result := toolResult{toolRequest: req, output: c.runTool(ctx, req), turn: turn}
+		output := c.runTool(ctx, req)
+		if c.options.OnTool != nil {
+			summary := output
+			if len(summary) > 200 {
+				summary = summary[:200]
+			}
+			c.options.OnTool(req.Tool, req.Arguments, summary)
+		}
+		result := toolResult{toolRequest: req, output: output, turn: turn}
 		select {
 		case c.toolResults <- result:
 		case <-c.ctx.Done():

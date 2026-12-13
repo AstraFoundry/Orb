@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"orb.local/core/domain"
+	"orb.local/core/jsonschema"
 )
 
 type Issue struct {
@@ -26,6 +27,15 @@ type ValidateOptions struct {
 	AssetExists    func(relPath string) bool
 	// ReadAsset enables scanning dynamic HTML as part of orb-check.
 	ReadAsset func(relPath string) ([]byte, error)
+	// Widgets resolves a plugin widget block (ui-contract §4). Without it,
+	// a widget is refused.
+	Widgets WidgetCatalog
+}
+
+// WidgetCatalog is the running plugins' widget blocks. Widget returns the
+// block's title and the JSON Schema of its props.
+type WidgetCatalog interface {
+	Widget(plugin, name string) (title string, props json.RawMessage, ok bool)
 }
 
 var attributes = map[string]string{
@@ -34,7 +44,7 @@ var attributes = map[string]string{
 	"p": "", "ul": "", "ol": "", "li": "", "table": "", "tr": "", "th": "", "td": "",
 	"codeblock": "lang", "mermaid": "", "chart": "",
 	"diff": "src branch added removed files worktree", "img": "src alt",
-	"dynamic": "src title", "alert": "type", "details": "summary open",
+	"dynamic": "src title", "widget": "plugin name", "alert": "type", "details": "summary open",
 	"steps": "", "step": "title", "ask": "recommend", "option": "value",
 	"evidence": "goal session seq files", "ref": "goal session seq files",
 	"b": "", "i": "", "u": "", "s": "", "code": "", "a": "href", "br": "",
@@ -123,7 +133,7 @@ func checkEnum(block Block, attr, values string, issue func(Block, string)) {
 const inlineTags = "b i u s code a br evidence ref ask"
 
 func allowedChild(parent, child string) bool {
-	body := "section p ul ol table codeblock mermaid chart diff img dynamic alert details steps ask evidence ref"
+	body := "section p ul ol table codeblock mermaid chart diff img dynamic widget alert details steps ask evidence ref"
 	switch parent {
 	case "goal", "post":
 		return slices.Contains(strings.Fields("headline why takeaways "+body), child)
@@ -156,6 +166,8 @@ func checkContent(doc Document, block Block, opts ValidateOptions, issue func(Bl
 		if err := validateChart(block.Text); err != nil {
 			issue(block, err.Error())
 		}
+	case "widget":
+		checkWidget(block, opts, issue)
 	case "mermaid":
 		if err := validateMermaid(block.Text); err != nil {
 			issue(block, err.Error())
@@ -180,6 +192,45 @@ func checkContent(doc Document, block Block, opts ValidateOptions, issue func(Bl
 		if !validLink(block.Attrs["href"]) {
 			issue(block, "Use an HTTP, HTTPS, or internal fragment link.")
 		}
+	}
+}
+
+func checkWidget(block Block, opts ValidateOptions, issue func(Block, string)) {
+	pluginName := strings.TrimSpace(block.Attrs["plugin"])
+	widgetName := strings.TrimSpace(block.Attrs["name"])
+	if pluginName == "" || widgetName == "" {
+		issue(block, "Name the plugin and the widget, as plugin=\"focus-timer\" name=\"burndown\".")
+		return
+	}
+	if len(block.Children) > 0 {
+		issue(block, "Give a widget a JSON object and no nested tags.")
+	}
+	body := strings.TrimSpace(block.Text)
+	if body == "" {
+		body = "{}"
+	}
+	if !json.Valid([]byte(body)) || body[0] != '{' {
+		issue(block, "Give the widget a JSON object of its props.")
+		return
+	}
+	if opts.Widgets == nil {
+		issue(block, "Turn on the plugin that provides this widget.")
+		return
+	}
+	_, schema, ok := opts.Widgets.Widget(pluginName, widgetName)
+	if !ok {
+		issue(block, "Turn on the plugin that provides this widget, or use a widget name it declares.")
+		return
+	}
+	if len(strings.TrimSpace(string(schema))) == 0 {
+		return
+	}
+	for _, problem := range jsonschema.Validate(schema, json.RawMessage(body)) {
+		message := problem.Message
+		if problem.Hint != "" {
+			message += " " + problem.Hint
+		}
+		issue(block, message)
 	}
 }
 
@@ -321,6 +372,10 @@ type ChartSeries struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 }
+
+// ValidateChart checks a ChartSpec JSON object, the same check a chart
+// block and an Orb View chart node use.
+func ValidateChart(value string) error { return validateChart(value) }
 
 func validateChart(value string) error {
 	var spec ChartSpec

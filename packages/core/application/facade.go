@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 
 	"orb.local/core/domain"
 )
@@ -112,4 +113,34 @@ type Orb interface {
 
 	// RequestMicrophone asks the OS for microphone permission.
 	RequestMicrophone(ctx context.Context) error
+
+	// Plugins (ADR 031). Each change to Orb itself lands in State.Changes.
+
+	// InstallPlugin adds a plugin from a folder on this Mac or a git URL.
+	// It is checked and stays off; turning it on asks for its permissions.
+	InstallPlugin(source string) error
+	// EnablePlugin turns a plugin on or off. Turning on a plugin whose
+	// permissions were not granted posts the ask to the Feed and returns;
+	// it goes live once the user allows it there.
+	EnablePlugin(id domain.PluginID, on bool) error
+	// ReloadPlugin reads a plugin from its folder again and swaps the new
+	// generation in when it checks clean; the running one stays otherwise.
+	ReloadPlugin(id domain.PluginID) error
+	// RollbackPlugin makes an earlier generation live again.
+	RollbackPlugin(id domain.PluginID, generation int) error
+	// RemovePlugin turns a plugin off and moves its folder to the Trash.
+	RemovePlugin(id domain.PluginID) error
+	// ConfigurePlugin sets a plugin's settings; values are checked against
+	// its schema and a bad one is refused whole.
+	ConfigurePlugin(id domain.PluginID, values json.RawMessage) error
+	// RunViewAction carries out an action of a plugin view or page tool
+	// the user (or Orb, through a page tool) used. A toggle, select or field
+	// adds {"value": …} to the action's arguments before calling.
+	RunViewAction(id domain.PluginID, view string, action domain.ViewAction) error
+	// CallViewAction is RunViewAction for a web entry's call over
+	// orb-bridge/1: it also returns what a tool answered, as JSON (null for
+	// the other kinds of action).
+	CallViewAction(id domain.PluginID, view string, action domain.ViewAction) (json.RawMessage, error)
+	// UndoChange reverts one change in State.Changes.
+	UndoChange(id domain.ChangeID) error
 }

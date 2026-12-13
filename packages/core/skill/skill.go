@@ -402,6 +402,16 @@ func (l Library) remove(req Request) error {
 	return nil
 }
 
+// CheckDocument checks a SKILL.md the way a new skill is admitted.
+// name must match the frontmatter, the description is at most 60
+// characters, and the body is present and at most 100,000 characters.
+func CheckDocument(name, text string) error {
+	if err := validName(name); err != nil {
+		return err
+	}
+	return checkDocument(name, text, true)
+}
+
 func checkNewDocument(name, text string) error {
 	return checkDocument(name, text, true)
 }

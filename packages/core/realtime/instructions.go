@@ -24,6 +24,17 @@ type Profile struct {
 	Tasks bool
 	// Page reports that Orb can see and use the page open in its window.
 	Page bool
+	// Slots are composed plugin prompt fragments, keyed by slot name
+	// (voice.persona, voice.instructions, and the other spec §4.3 slots
+	// the voice prompt can carry).
+	Slots map[string]string
+	// PersonaReplace replaces the role section with Slots["voice.persona"].
+	PersonaReplace bool
+	// ReplyLength is "short" (the default) or "normal", from orb.voice.
+	ReplyLength string
+	// Plugins reports that plugin_list and plugin_view are available, and
+	// that changing a plugin is handed to the Main Agent.
+	Plugins bool
 }
 
 // Instructions is the prompt with nothing known about this Orb: every
@@ -36,8 +47,37 @@ var Instructions = BuildInstructions(Profile{Tasks: true, Page: true})
 // Harness (realtime/instructions.ts), with Orb's goal model (ADR 010),
 // Feed approvals (ADR 012), and stage length (ADR 019).
 func BuildInstructions(p Profile) string {
-	parts := []string{roleSection, toneSection, contextSection(p), toolsSection(p), rulesSection, flowSection}
+	role := roleSection
+	if persona := strings.TrimSpace(slotText(p, "voice.persona")); persona != "" {
+		if p.PersonaReplace {
+			role = persona
+		} else {
+			role = roleSection + "\n\n" + persona
+		}
+	}
+	tone := toneFor(p.ReplyLength)
+	if extra := strings.TrimSpace(slotText(p, "voice.instructions")); extra != "" {
+		tone += "\n\n" + extra
+	}
+	parts := []string{role, tone, contextSection(p), toolsSection(p), rulesSection, flowSection}
 	return strings.Join(parts, "\n\n")
+}
+
+func slotText(p Profile, name string) string {
+	if p.Slots == nil {
+		return ""
+	}
+	return p.Slots[name]
+}
+
+func toneFor(length string) string {
+	if length != "normal" {
+		return toneSection
+	}
+	return strings.Replace(toneSection,
+		"Answer in one or two short sentences, leading with the point.",
+		"Answer in a few spoken sentences when the question needs it, still leading with the point.",
+		1)
 }
 
 const roleSection = `# Role and objective
@@ -116,6 +156,9 @@ func toolsSection(p Profile) string {
 	}
 	if p.Page {
 		b.WriteString("- Your own window: look_at_page to see the page the user has open and its tools; use_page to act on it, as the user's own click would (open, answer, reply, switch, go to another section). Prefer this to saying you cannot see it.\n")
+	}
+	if p.Plugins {
+		b.WriteString("- Plugins are read-only here: plugin_list and plugin_view. To change how you answer, or to make something like a focus timer, hand that to the Main Agent with spawn_thinking. You do not write or turn on plugins yourself.\n")
 	}
 	if p.Screen == "on-demand" || p.Screen == "live" {
 		b.WriteString("- The rest of the screen: look_at_screen, only when the question is about what is on it.\n")

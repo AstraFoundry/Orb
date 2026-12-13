@@ -29,6 +29,12 @@ func nextFire(rule Rule, after time.Time, first bool) (time.Time, error) {
 	}
 	switch rule.Trigger.Kind {
 	case domain.TriggerSchedule:
+		if every, ok := parseInterval(rule.Trigger.Spec); ok {
+			if every < time.Minute {
+				return time.Time{}, fmt.Errorf("an interval is at least a minute")
+			}
+			return after.Add(every), nil
+		}
 		return nextCron(rule.Trigger.Spec, after.In(loc))
 	case domain.TriggerReminder:
 		start, err := time.Parse(time.RFC3339Nano, rule.Trigger.Spec)
@@ -54,6 +60,21 @@ func nextFire(rule Rule, after time.Time, first bool) (time.Time, error) {
 		}
 	}
 	return time.Time{}, nil
+}
+
+// parseInterval reads a plugin interval stored as a schedule spec:
+// "every 15m". A cron spec does not match.
+func parseInterval(spec string) (time.Duration, bool) {
+	spec = strings.TrimSpace(spec)
+	rest, ok := strings.CutPrefix(spec, "every ")
+	if !ok {
+		return 0, false
+	}
+	d, err := time.ParseDuration(strings.TrimSpace(rest))
+	if err != nil || d <= 0 {
+		return 0, false
+	}
+	return d, true
 }
 
 func nextOccurrence(start, after time.Time, loc *time.Location, repeat Recurrence) (time.Time, error) {

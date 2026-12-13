@@ -152,6 +152,12 @@ Boil water, then steep.
 	if _, err := lib.View("make-tea"); err == nil {
 		t.Fatal("deleted skill is still visible")
 	}
+	if err := CheckDocument("make-tea", "---\nname: make-tea\ndescription: Boil water and steep tea.\n---\nBoil, then steep.\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckDocument("make-tea", "---\nname: other\ndescription: Boil water and steep tea.\n---\nBoil.\n"); err == nil {
+		t.Fatal("mismatched skill name")
+	}
 	names, err = lib.List()
 	if err != nil || len(names) != 1 || names[0] != Name {
 		t.Fatalf("names = %#v err=%v", names, err)

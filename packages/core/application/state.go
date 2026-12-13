@@ -77,6 +77,18 @@ type State struct {
 	SpeechModel domain.SpeechModel
 	// Page is what the user has open in the window, as SetPage last told.
 	Page domain.Page
+	// Plugins are everything that makes up Orb, built-in parts first, then
+	// the plugins the user installed and those Orb wrote (ADR 031).
+	Plugins []domain.Plugin
+	// Views are the UI running plugins put in the window's slots, checked
+	// and filled in by orbd; Tools are the page tools they add; Themes are
+	// the looks they offer.
+	Views  []domain.PluginView
+	Tools  []domain.PluginTool
+	Themes []domain.Theme
+	// Changes are the changes made to Orb itself, by the user or by Orb,
+	// newest first (at most 200).
+	Changes []domain.Change
 	// Onboarded is set once the user finished first-run setup.
 	Onboarded bool
 }
@@ -166,6 +178,11 @@ type Settings struct {
 	// Suggestions are the starter prompts offered on Home while the
 	// conversation is empty; empty uses the localized defaults.
 	Suggestions []string
+	// SelfImprove is how freely Orb changes itself (ADR 031); empty is
+	// domain.SelfImproveAsk.
+	SelfImprove domain.SelfImprove
+	// Theme names a plugin theme (domain.Theme.ID); empty is Orb's own.
+	Theme string
 }
 
 // Readiness is the state of one dependency.

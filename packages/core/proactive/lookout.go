@@ -124,19 +124,39 @@ func (l *Lookout) RunOnce(ctx context.Context) error {
 	return emitErr
 }
 
+// SetInterval changes how often Run patrols. The next tick uses it.
+func (l *Lookout) SetInterval(d time.Duration) {
+	if l == nil || d <= 0 {
+		return
+	}
+	l.mu.Lock()
+	l.cfg.Interval = d
+	l.mu.Unlock()
+}
+
+func (l *Lookout) interval() time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.cfg.Interval <= 0 {
+		return 15 * time.Minute
+	}
+	return l.cfg.Interval
+}
+
 // Run starts the patrol on the first tick and stops when ctx is canceled.
 func (l *Lookout) Run(ctx context.Context) {
-	ticker := time.NewTicker(l.cfg.Interval)
-	defer ticker.Stop()
+	timer := time.NewTimer(l.interval())
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
 			err := l.RunOnce(ctx)
 			if ctx.Err() == nil {
 				l.report(err)
 			}
+			timer.Reset(l.interval())
 		}
 	}
 }

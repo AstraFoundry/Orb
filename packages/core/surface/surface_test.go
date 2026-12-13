@@ -1,6 +1,7 @@
 package surface
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -260,5 +261,64 @@ func TestPromptBudgets(t *testing.T) {
 		if issues := Validate(parseDoc(t, source), ValidateOptions{}); len(issues) != 0 {
 			t.Fatalf("invalid example for %s: %+v", kind, issues)
 		}
+	}
+}
+
+type widgetCatalog struct {
+	title  string
+	schema json.RawMessage
+	ok     bool
+}
+
+func (c widgetCatalog) Widget(plugin, name string) (string, json.RawMessage, bool) {
+	if !c.ok || plugin != "focus-timer" || name != "burndown" {
+		return "", nil, false
+	}
+	return c.title, c.schema, true
+}
+
+func TestWidgetBlock(t *testing.T) {
+	const chart = `{"version":1,"type":"bar","x":"suite","series":[{"key":"ms","label":"Time"}],"data":[{"suite":"create","ms":180}]}`
+	if err := ValidateChart(chart); err != nil {
+		t.Fatal(err)
+	}
+	source := `<post><headline>Focus</headline><widget plugin="focus-timer" name="burndown">{"days":[1,2]}</widget></post>`
+	doc := parseDoc(t, source)
+	schema := json.RawMessage(`{"type":"object","properties":{"days":{"type":"array","items":{"type":"integer"}}}}`)
+	if issues := Validate(doc, ValidateOptions{Widgets: widgetCatalog{title: "Burndown", schema: schema, ok: true}}); len(issues) != 0 {
+		t.Fatalf("%+v", issues)
+	}
+	again, err := Serialize(doc)
+	if err != nil || !strings.Contains(string(again), `plugin="focus-timer"`) || !strings.Contains(string(again), `name="burndown"`) {
+		t.Fatalf("%s %v", again, err)
+	}
+	if issues := Validate(doc, ValidateOptions{}); len(issues) != 1 || issues[0].Message != "Turn on the plugin that provides this widget." {
+		t.Fatalf("%+v", issues)
+	}
+	if issues := Validate(doc, ValidateOptions{Widgets: widgetCatalog{}}); len(issues) != 1 || !strings.Contains(issues[0].Message, "widget name it declares") {
+		t.Fatalf("%+v", issues)
+	}
+	bad := parseDoc(t, `<post><headline>Focus</headline><widget plugin="focus-timer" name="burndown">{"days":["no"]}</widget></post>`)
+	if issues := Validate(bad, ValidateOptions{Widgets: widgetCatalog{title: "Burndown", schema: schema, ok: true}}); len(issues) == 0 {
+		t.Fatal("bad props passed")
+	}
+	missing := parseDoc(t, `<post><headline>Focus</headline><widget>{}</widget></post>`)
+	if issues := Validate(missing, ValidateOptions{Widgets: widgetCatalog{ok: true}}); len(issues) == 0 || !strings.Contains(issues[0].Message, "plugin") {
+		t.Fatalf("%+v", issues)
+	}
+	nested := parseDoc(t, `<post><headline>Focus</headline><widget plugin="focus-timer" name="burndown"><p>no</p></widget></post>`)
+	if issues := Validate(nested, ValidateOptions{Widgets: widgetCatalog{title: "Burndown", schema: schema, ok: true}}); len(issues) == 0 {
+		t.Fatal("nested widget passed")
+	}
+	inside := parseDoc(t, `<post><headline>Focus <widget plugin="focus-timer" name="burndown">{}</widget></headline></post>`)
+	if issues := Validate(inside, ValidateOptions{}); len(issues) == 0 || !strings.Contains(issues[0].Message, "headline") {
+		t.Fatalf("%+v", issues)
+	}
+	if got := WritingSpecWithWidgets("Spec.", nil); got != "Spec." {
+		t.Fatal(got)
+	}
+	got := WritingSpecWithWidgets("Spec.", []WidgetLine{{Plugin: "focus-timer", Name: "burndown", Title: "Burndown"}})
+	if !strings.Contains(got, "Burndown (focus-timer/burndown)") {
+		t.Fatal(got)
 	}
 }
