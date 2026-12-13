@@ -12,10 +12,20 @@ import (
 type QTATurn struct{ st turnState }
 
 // QTAOnsetSamples is the voice activity SpeechStarted waits for.
-func QTAOnsetSamples() int { return onsetSamples }
+func QTAOnsetSamples() int {
+	if n := int(liveOnset.Load()); n > 0 {
+		return n
+	}
+	return onsetSamples
+}
 
 // QTASilenceSamples is the trailing silence that ends a sentence.
-func QTASilenceSamples() int { return silenceSamples }
+func QTASilenceSamples() int {
+	if n := int(liveSilence.Load()); n > 0 {
+		return n
+	}
+	return silenceSamples
+}
 
 // QTATurnRate is the sample rate turn timing is counted in.
 func QTATurnRate() int { return turnRate }

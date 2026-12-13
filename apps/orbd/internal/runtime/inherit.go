@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"orb.local/core/memory"
+	"orb.local/core/plugin"
 	"orb.local/core/skill"
 )
 
@@ -29,6 +30,9 @@ func (e *engine) CompleteOnboarding() {
 }
 
 func (e *engine) kickInherit() {
+	if e.plugins != nil && !e.plugins.Enabled(plugin.IDInherit) {
+		return
+	}
 	// The prompt is armed even when no borrow offer is configured, so the
 	// first start still tells the agent to load the harness skill.
 	e.armSkillPrompt()

@@ -70,6 +70,13 @@ type Store struct {
 	options     StoreOptions
 	mu          sync.Mutex
 	subscribers map[chan Update]struct{}
+	// Widgets resolves plugin widget blocks. WidgetLines lists the ones
+	// that are on, for the writing spec. Both are nil until the plugin host
+	// is bound.
+	Widgets     contract.WidgetCatalog
+	WidgetLines func() []contract.WidgetLine
+	// PromptExtra is composed plugin text for the surface.writing slot.
+	PromptExtra func() string
 }
 
 func NewStore(dataDir string, opts StoreOptions) (*Store, error) {
@@ -375,8 +382,25 @@ func (s *Store) checkDocument(target Target, doc contract.Document) ([]contract.
 	return contract.Validate(doc, s.validation(root)), nil
 }
 
+func (s *Store) writingSpec(kind contract.Kind) string {
+	spec := contract.Layer1WritingSpec(kind)
+	if s == nil {
+		return spec
+	}
+	if s.WidgetLines != nil {
+		spec = contract.WritingSpecWithWidgets(spec, s.WidgetLines())
+	}
+	if s.PromptExtra != nil {
+		if extra := strings.TrimSpace(s.PromptExtra()); extra != "" {
+			spec += "\n\n" + extra
+		}
+	}
+	return spec
+}
+
 func (s *Store) validation(root *os.Root) contract.ValidateOptions {
 	return contract.ValidateOptions{
+		Widgets:        s.Widgets,
 		EvidenceExists: s.evidenceExists,
 		AssetExists: func(name string) bool {
 			if root == nil {

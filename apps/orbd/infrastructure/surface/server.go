@@ -27,8 +27,11 @@ const (
 )
 
 type Server struct {
-	Store   *Store
-	Token   string
+	Store *Store
+	Token string
+	// Plugin serves signed plugin web entries and plugin MCP before the
+	// bearer check. The signature or the plugin token is the credential.
+	Plugin  http.Handler
 	Context context.Context
 	OnReply func(ctx context.Context, target Target, text, mentionAgent string) error
 	// OnAsk carries out a feed or inheritance choice before the answer is stored.
@@ -71,6 +74,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !strings.HasPrefix(req.URL.Path, "/surface/") {
 		http.NotFound(w, req)
+		return
+	}
+	if s.Plugin != nil && (strings.HasPrefix(req.URL.Path, "/surface/plugin/") || strings.HasPrefix(req.URL.Path, "/surface/plugin-mcp/")) {
+		s.Plugin.ServeHTTP(w, req)
 		return
 	}
 	sandbox := s.Token != "" && req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/surface/sandbox/") && authorized(req, contract.SandboxToken(s.Token, req.URL.EscapedPath()))

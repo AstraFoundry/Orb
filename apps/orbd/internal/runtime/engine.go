@@ -31,6 +31,7 @@ import (
 	"orb.local/orbd/infrastructure/hearing"
 	"orb.local/orbd/infrastructure/keychain"
 	memoryDisk "orb.local/orbd/infrastructure/memory"
+	"orb.local/orbd/infrastructure/plugins"
 	proactiveDisk "orb.local/orbd/infrastructure/proactive"
 	"orb.local/orbd/infrastructure/speech"
 	"orb.local/orbd/infrastructure/speechmodel"
@@ -78,6 +79,8 @@ type engine struct {
 	pages        *pageTools
 	live         *voiceRun
 	pageShown    string
+	plugins      *plugins.Manager
+	pluginTools  *surface.ToolBridge
 
 	mu        sync.Mutex
 	voice     domain.Voice
@@ -175,6 +178,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		return nil, fmt.Errorf("configure speech registry: %w", err)
 	}
 	settings := base.Snapshot().Settings
+	hooks := &pluginHooks{}
 	sessions, err := gateway.NewSessionRegistry(ctx, st)
 	if err != nil {
 		return nil, err
@@ -199,12 +203,14 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	for _, cmd := range commands {
 		agentIDs = append(agentIDs, cmd.ID)
 	}
-	surfaceMCP, stopSurfaceMCP, err := startSurfaceMCP(surfaceStore, agentIDs)
+	gate := &pluginGate{}
+	pluginTools := &surface.ToolBridge{}
+	surfaceMCP, mcpBase, stopSurfaceMCP, err := startSurfaceMCPExtra(surfaceStore, agentIDs, gate, pluginTools)
 	if err != nil {
 		return nil, err
 	}
 	*release = append(*release, stopSurfaceMCP)
-	catalog, err = mountACP(settings.Workspace, sessions, surfaceMCP)
+	catalog, err = mountACP(settings.Workspace, sessions, surfaceMCP, hooks)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +316,9 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			ProactiveReader: scheduler,
 			Surfaces:        surfaceStore,
 		},
-		Enabled: func() bool { return base.Snapshot().Settings.Proactivity != application.Quiet },
+		Enabled: func() bool {
+			return hooks.lookoutOn(base.Snapshot().Settings.Proactivity != application.Quiet)
+		},
 		Emit: func(emitCtx context.Context, idea proactive.LookoutIdea) error {
 			_, err := composer.Compose(emitCtx, surface.ComposeEvent{
 				ID:           idea.ID,
@@ -368,7 +376,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		speechReg: speechReg, ttsRouter: ttsRouter,
 		voice: domain.Voice{Phase: domain.VoiceOff}, listeners: make(map[uint64]func()),
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
-		pages: newPageTools(),
+		pages: newPageTools(), pluginTools: pluginTools,
 	}
 	e.notes = &surface.PostComposer{Store: surfaceStore, OnIndexed: composer.OnIndexed, Model: slot, Visuals: make(chan surface.Target, 8)}
 	if surfaceSrv != nil {
@@ -378,6 +386,12 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	}
 	composer.Skip = func(item domain.FeedItem) bool {
 		return e.decisions.skipFeedPost(ctx, item)
+	}
+	if dir != "" {
+		if err := e.openPlugins(dir, gate, hooks, keys, scheduler, surfaceStore, surfaceSrv, mcpBase); err != nil {
+			return nil, err
+		}
+		*release = append(*release, func() { _ = e.plugins.Close() })
 	}
 	if base.Snapshot().Onboarded {
 		e.kickInherit()
@@ -404,6 +418,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			if err := scheduler.ObserveTask(ctx, ev); err != nil && ctx.Err() == nil {
 				log.Warn("observe proactive task", "err", err)
 			}
+			e.observePluginTask(ev)
 			e.changed()
 		}),
 	)
@@ -436,7 +451,7 @@ func (e *engine) hasActiveTasks() bool {
 	return false
 }
 
-func mountACP(cwd string, sessions *gateway.SessionRegistry, surfaceMCP map[string]sdk.McpServer) (*gateway.Registry, error) {
+func mountACP(cwd string, sessions *gateway.SessionRegistry, surfaceMCP map[string]sdk.McpServer, hooks *pluginHooks) (*gateway.Registry, error) {
 	catalog, err := gateway.NewRegistry()
 	if err != nil {
 		return nil, err
@@ -446,7 +461,10 @@ func mountACP(cwd string, sessions *gateway.SessionRegistry, surfaceMCP map[stri
 		if mcp, ok := surfaceMCP[command.ID]; ok {
 			extraMCP = []sdk.McpServer{mcp}
 		}
-		port, err := acp.New(acp.Config{Command: command, DefaultCwd: cwd, Sessions: sessions, ExtraMCP: extraMCP})
+		port, err := acp.New(acp.Config{
+			Command: command, DefaultCwd: cwd, Sessions: sessions, ExtraMCP: extraMCP,
+			PluginMCP: hooks.mcpServers, MainPrompt: hooks.mainPrompt, WorkerPrompt: hooks.workerPrompt,
+		})
 		if err == nil {
 			err = catalog.Mount(port)
 		}
@@ -567,6 +585,9 @@ func (e *engine) Snapshot() application.State {
 	if e.decisions != nil {
 		base.Feed = append(e.decisions.Notices(), base.Feed...)
 	}
+	if e.plugins != nil {
+		base.Feed = append(base.Feed, e.plugins.FeedItems()...)
+	}
 	sort.SliceStable(base.Feed, func(i, j int) bool {
 		return base.Feed[i].CreatedAt.After(base.Feed[j].CreatedAt)
 	})
@@ -582,6 +603,15 @@ func (e *engine) Snapshot() application.State {
 	projected := application.ProjectRuntime(base, voice, e.tasks.List(), e.models.Profiles(), names, bindings)
 	if e.branches != nil {
 		projected.Sessions = branchjournal.Overlay(projected.Sessions, e.branches.Sessions())
+	}
+	if e.plugins != nil {
+		proj, theme := e.plugins.Project(projected.Settings.Theme)
+		projected.Plugins = proj.Plugins
+		projected.Views = proj.Views
+		projected.Tools = proj.Tools
+		projected.Themes = proj.Themes
+		projected.Changes = proj.Changes
+		projected.Settings.Theme = theme
 	}
 	return projected
 }

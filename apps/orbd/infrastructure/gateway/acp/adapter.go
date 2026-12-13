@@ -39,6 +39,11 @@ type Config struct {
 	Sessions         *gateway.SessionRegistry
 	Worktree         *worktree.Manager
 	ExtraMCP         []sdk.McpServer
+	// PluginMCP, MainPrompt and WorkerPrompt are read when a session opens
+	// or a prompt is built, so the plugin host can change them after mount.
+	PluginMCP    func() []sdk.McpServer
+	MainPrompt   func() string
+	WorkerPrompt func() string
 }
 
 type Adapter struct {
@@ -327,6 +332,9 @@ func (a *Adapter) openNative(ctx context.Context, p *peer, binding gateway.Sessi
 			servers = append(servers, server.registration(binding.ID))
 		}
 		servers = append(servers, a.cfg.ExtraMCP...)
+		if a.cfg.PluginMCP != nil {
+			servers = append(servers, a.cfg.PluginMCP()...)
+		}
 	}
 	sid := sdk.SessionId(binding.RemoteID)
 	var opts []sdk.SessionConfigOption

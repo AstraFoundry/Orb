@@ -196,11 +196,19 @@ func collectRefFiles(refs []domain.EvidenceRef) []string {
 }
 
 func startSurfaceMCP(surfaceStore *surface.Store, agentIDs []string) (map[string]sdk.McpServer, func(), error) {
+	servers, _, stop, err := startSurfaceMCPExtra(surfaceStore, agentIDs, nil, nil)
+	return servers, stop, err
+}
+
+func startSurfaceMCPExtra(surfaceStore *surface.Store, agentIDs []string, extra http.Handler, tools *surface.ToolBridge) (map[string]sdk.McpServer, string, func(), error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return nil, nil, fmt.Errorf("listen surface MCP: %w", err)
+		return nil, "", nil, fmt.Errorf("listen surface MCP: %w", err)
 	}
 	mux := http.NewServeMux()
+	if extra != nil {
+		mux.Handle("/plugin-mcp/", extra)
+	}
 	servers := make(map[string]sdk.McpServer, len(agentIDs))
 	base := "http://" + listener.Addr().String()
 	for _, id := range agentIDs {
@@ -212,6 +220,7 @@ func startSurfaceMCP(surfaceStore *surface.Store, agentIDs []string) (map[string
 			Store:   surfaceStore,
 			Token:   tok,
 			AgentID: domain.AgentID(id),
+			Extra:   tools,
 		}
 		endpoint := "/mcp/" + id
 		mux.Handle(endpoint, handler)
@@ -233,7 +242,7 @@ func startSurfaceMCP(surfaceStore *surface.Store, agentIDs []string) (map[string
 		WriteTimeout:      30 * time.Second,
 	}
 	go func() { _ = srv.Serve(listener) }()
-	return servers, func() { _ = srv.Close() }, nil
+	return servers, base, func() { _ = srv.Close() }, nil
 }
 
 type taskSubmitter interface {

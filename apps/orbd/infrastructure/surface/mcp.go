@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"sync"
 
 	"orb.local/core/domain"
 	contract "orb.local/core/surface"
@@ -24,6 +25,8 @@ type MCPServer struct {
 	AgentID domain.AgentID
 	// ReviewRequested confirms a user-triggered review using trusted runtime context.
 	ReviewRequested func(context.Context, Target, string) bool
+	// Extra lists and calls tools served beside the surface tools.
+	Extra *ToolBridge
 }
 
 type mcpRequest struct {
@@ -93,7 +96,11 @@ func (s *MCPServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case "ping":
 		response["result"] = struct{}{}
 	case "tools/list":
-		response["result"] = map[string]any{"tools": mcpTools()}
+		tools := mcpTools()
+		if s.Extra != nil {
+			tools = append(tools, s.Extra.List()...)
+		}
+		response["result"] = map[string]any{"tools": tools}
 	case "tools/call":
 		data, err := s.call(req.Context(), call.Params.Name, call.Params.Arguments)
 		switch call.Params.Name {
@@ -133,6 +140,12 @@ func mcpProblem(err error) any {
 }
 
 func (s *MCPServer) call(ctx context.Context, name string, raw json.RawMessage) (any, error) {
+	if s.Extra != nil {
+		if result, handled, err := s.Extra.Call(ctx, name, raw); handled {
+			s.noteCheck(name, err)
+			return result, err
+		}
+	}
 	if s.Store == nil {
 		return nil, fmt.Errorf("surface store unavailable")
 	}
@@ -182,6 +195,7 @@ func (s *MCPServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		if err == nil && len(issues) != 0 {
 			err = &CheckError{Issues: issues}
 		}
+		s.noteCheck(name, err)
 		return map[string]any{"valid": err == nil, "issues": issues}, err
 	default:
 		return nil, fmt.Errorf("%w: unknown tool", contract.ErrInvalid)
@@ -201,7 +215,7 @@ func (s *MCPServer) open(args mcpArguments) (any, error) {
 		if args.GoalID != "" && args.Topic == "" && args.Kind == contract.Post {
 			args.Topic = "goal:" + string(args.GoalID)
 		}
-		return map[string]any{"content": "missing", "target": args.Target, "writingSpec": contract.Layer1WritingSpec(args.Kind), "goal": args.GoalID, "topic": args.Topic}, nil
+		return map[string]any{"content": "missing", "target": args.Target, "writingSpec": s.Store.writingSpec(args.Kind), "goal": args.GoalID, "topic": args.Topic}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -211,7 +225,7 @@ func (s *MCPServer) open(args mcpArguments) (any, error) {
 		"unreadComments": detail.Comments.ReadComments(args.Snapshot),
 	}
 	if args.WritingSpec {
-		result["writingSpec"] = contract.Layer1WritingSpec(args.Kind)
+		result["writingSpec"] = s.Store.writingSpec(args.Kind)
 	}
 	if args.BlockID != "" {
 		block, ok := detail.Document.Block(args.BlockID)
@@ -268,6 +282,71 @@ func matchPost(items []Summary, goalID domain.GoalID, topic string) Target {
 		topic = "goal:" + string(goalID)
 	}
 	return topicTarget(goalID, topic)
+}
+
+// ToolBridge is a set of tools listed beside the surface tools. The host
+// fills it after the server is listening.
+type ToolBridge struct {
+	mu      sync.Mutex
+	list    func() []map[string]any
+	call    func(context.Context, string, json.RawMessage) (any, bool, error)
+	checked func(bool)
+}
+
+func (b *ToolBridge) Set(list func() []map[string]any, call func(context.Context, string, json.RawMessage) (any, bool, error)) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.list, b.call = list, call
+	b.mu.Unlock()
+}
+
+func (b *ToolBridge) SetChecked(fn func(bool)) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.checked = fn
+	b.mu.Unlock()
+}
+
+func (b *ToolBridge) List() []map[string]any {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	fn := b.list
+	b.mu.Unlock()
+	if fn == nil {
+		return nil
+	}
+	return fn()
+}
+
+func (b *ToolBridge) Call(ctx context.Context, name string, raw json.RawMessage) (any, bool, error) {
+	if b == nil {
+		return nil, false, nil
+	}
+	b.mu.Lock()
+	fn := b.call
+	b.mu.Unlock()
+	if fn == nil {
+		return nil, false, nil
+	}
+	return fn(ctx, name, raw)
+}
+
+func (s *MCPServer) noteCheck(name string, err error) {
+	if name != "orb_surface_check" || s == nil || s.Extra == nil {
+		return
+	}
+	s.Extra.mu.Lock()
+	fn := s.Extra.checked
+	s.Extra.mu.Unlock()
+	if fn != nil {
+		fn(err == nil)
+	}
 }
 
 func mcpTools() []map[string]any {

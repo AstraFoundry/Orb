@@ -295,6 +295,19 @@ func (settingsOrb) PreviewVoice(string)                                      {}
 func (settingsOrb) UpdateSettings(func(*application.Settings)) error         { return nil }
 func (settingsOrb) CompleteOnboarding()                                      {}
 func (settingsOrb) RequestMicrophone(context.Context) error                  { return nil }
+func (settingsOrb) InstallPlugin(string) error                               { return nil }
+func (settingsOrb) EnablePlugin(domain.PluginID, bool) error                 { return nil }
+func (settingsOrb) ReloadPlugin(domain.PluginID) error                       { return nil }
+func (settingsOrb) RollbackPlugin(domain.PluginID, int) error                { return nil }
+func (settingsOrb) RemovePlugin(domain.PluginID) error                       { return nil }
+func (settingsOrb) ConfigurePlugin(domain.PluginID, json.RawMessage) error   { return nil }
+func (settingsOrb) RunViewAction(domain.PluginID, string, domain.ViewAction) error {
+	return nil
+}
+func (settingsOrb) CallViewAction(domain.PluginID, string, domain.ViewAction) (json.RawMessage, error) {
+	return nil, nil
+}
+func (settingsOrb) UndoChange(domain.ChangeID) error { return nil }
 
 func TestAnnouncementIsNotConsolidatedAsAnAnswer(t *testing.T) {
 	e := &engine{}

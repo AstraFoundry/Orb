@@ -82,7 +82,18 @@ func (a *Adapter) runPrompt(ctx context.Context, work gateway.Work, p *peer, bin
 		}
 		// Rounds 1, 21, 41, … carry the standing prefix. A missing count is zero.
 		if binding.PromptTurns%coordinatorRefreshInterval == 0 {
-			work.Instruction = coordinatorPrefix(p.init.AgentCapabilities.McpCapabilities.Http) + "\n\n" + work.Instruction
+			prefix := coordinatorPrefix(p.init.AgentCapabilities.McpCapabilities.Http)
+			if a.cfg.MainPrompt != nil {
+				if extra := strings.TrimSpace(a.cfg.MainPrompt()); extra != "" {
+					prefix += "\n\n" + extra
+				}
+			}
+			work.Instruction = prefix + "\n\n" + work.Instruction
+		}
+	}
+	if binding.BranchID != "" && a.cfg.WorkerPrompt != nil {
+		if extra := strings.TrimSpace(a.cfg.WorkerPrompt()); extra != "" {
+			work.Instruction += "\n\n" + extra
 		}
 	}
 

@@ -146,6 +146,16 @@ func (e *engine) feedEvents(ctx context.Context) surface.ProactiveEvents {
 }
 
 func (e *engine) Act(id domain.FeedID, actionID string) error {
+	if e.plugins != nil {
+		handled, err := e.plugins.Act(id, actionID)
+		if handled {
+			if err != nil {
+				return err
+			}
+			e.changed()
+			return nil
+		}
+	}
 	if err := e.Orb.Act(id, actionID); err != nil {
 		return err
 	}
@@ -184,6 +194,16 @@ func (e *engine) answerAsk(ctx context.Context, target surface.Target, askID, va
 		e.resolveFeedItem(id)
 		if e.settler != nil {
 			e.settler.Note(id, value)
+		}
+		e.changed()
+		return true, nil
+	case len(detail.TopicKey) > len("plugin:") && detail.TopicKey[:len("plugin:")] == "plugin:":
+		if e.plugins == nil {
+			return false, nil
+		}
+		id := domain.PluginID(detail.TopicKey[len("plugin:"):])
+		if err := e.plugins.Answer(id, value); err != nil {
+			return true, err
 		}
 		e.changed()
 		return true, nil

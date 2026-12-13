@@ -2,6 +2,7 @@ package hearing
 
 import (
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -21,6 +22,53 @@ const (
 	abandonMinSamples = turnRate * 60 / 1000
 	shortRunes        = 12
 )
+
+var (
+	liveOnset    atomic.Int64
+	liveSilence  atomic.Int64
+	liveExtended atomic.Int64
+)
+
+func init() {
+	liveOnset.Store(int64(onsetSamples))
+	liveSilence.Store(int64(silenceSamples))
+	liveExtended.Store(int64(extendedSilenceSamples))
+}
+
+func samplesFor(d time.Duration) int64 {
+	n := int64(d) * turnRate / int64(time.Second)
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
+
+// SetSpeechOnset is how much voice activity starts a turn. orbd applies
+// orb.voice onset_ms here. The zero duration leaves the current value.
+func SetSpeechOnset(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	liveOnset.Store(samplesFor(d))
+}
+
+// SetEndpointSilence is the trailing silence that ends a sentence.
+// orbd applies orb.voice end_of_turn_ms here.
+func SetEndpointSilence(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	liveSilence.Store(samplesFor(d))
+}
+
+// SetContinuationSilence is the longer pause after an unfinished clause.
+// orbd applies orb.voice continuation_ms here.
+func SetContinuationSilence(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	liveExtended.Store(samplesFor(d))
+}
 
 // turnState decides hearing events from VAD flags and the current hypothesis.
 // It does not know about the recognizer. Reset it after finished comes back true.
@@ -45,7 +93,7 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 	if speech {
 		st.silenceRun = 0
 		st.heard += n
-		if !st.started && st.heard >= onsetSamples {
+		if !st.started && st.heard >= int(liveOnset.Load()) {
 			st.started = true
 			ev = append(ev, application.HearingEvent{Kind: application.SpeechStarted, At: now})
 		}
@@ -95,9 +143,17 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 
 func (st *turnState) needSilence() int {
 	if st.hypothesis != "" && (unfinishedClause(st.hypothesis) || (isShort(st.hypothesis) && !endsSentence(st.hypothesis))) {
-		return extendedSilenceSamples
+		n := int(liveExtended.Load())
+		if n <= 0 {
+			return extendedSilenceSamples
+		}
+		return n
 	}
-	return silenceSamples
+	n := int(liveSilence.Load())
+	if n <= 0 {
+		return silenceSamples
+	}
+	return n
 }
 
 // ASR sometimes inserts a period after a hesitation. Use the existing

@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -18,10 +20,12 @@ import (
 	"orb.local/core/llm"
 	"orb.local/core/memory"
 	"orb.local/core/perception"
+	"orb.local/core/plugin"
 	"orb.local/core/protocol"
 	"orb.local/core/realtime"
 	"orb.local/orbd/infrastructure/keychain"
 	screen "orb.local/orbd/infrastructure/perception"
+	"orb.local/orbd/infrastructure/plugins"
 	"orb.local/orbd/infrastructure/realtime/cascade"
 	"orb.local/orbd/infrastructure/realtime/factory"
 	"orb.local/orbd/infrastructure/surface"
@@ -115,11 +119,14 @@ type voiceRun struct {
 	announcement bool
 	// refs are the goals and posts a response talks about, by response ID,
 	// for a delivery accepted before its response began (ADR 027).
-	refs     map[string][]domain.TurnAction
-	playing  bool
-	playDone chan playbackResult
-	dialogue []llm.Message
-	cascade  bool
+	refs       map[string][]domain.TurnAction
+	playing    bool
+	playDone   chan playbackResult
+	dialogue   []llm.Message
+	cascade    bool
+	started    time.Time
+	firstAudio time.Duration
+	audioNoted bool
 }
 
 func (c *voiceRun) Close() error {
@@ -269,8 +276,8 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		ResultsSince:  time.Now(),
 		Cwd:           settings.Workspace,
 		OptionalTools: tools,
-		Profile:       voiceProfile(e.Orb.Snapshot(), page),
-		Arbitration:   realtime.DefaultArbitrationPolicy(),
+		Profile:       e.voiceProfile(e.Orb.Snapshot(), page),
+		Arbitration:   e.arbitration(),
 		QuietHours:    inQuietHours(quietFrom, quietUntil, time.Now()),
 		ShouldYield: func() bool {
 			return inQuietHours(quietFrom, quietUntil, time.Now())
@@ -281,6 +288,14 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 			}
 		},
 		OnPresence: e.requestPresence,
+		OnTool: func(name, args, summary string) {
+			if e.plugins == nil {
+				return
+			}
+			e.plugins.Dispatch(context.Background(), "tool.after", map[string]any{"tool": name, "summary": summary})
+			ok := !strings.Contains(strings.ToLower(summary), "error")
+			e.plugins.NoteVoice(plugins.VoiceSample{ToolOK: &ok})
+		},
 		OnNote: func(ctx context.Context, say, body string) error {
 			if err := e.publishNote(ctx, say, body); err != nil {
 				if e.log != nil {
@@ -337,6 +352,9 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		e.micReady = application.Dependency{State: application.Ready, Progress: -1}
 		e.mu.Unlock()
 	}
+	if e.plugins != nil {
+		e.plugins.Dispatch(ctx, "session.start", map[string]any{"audio": audio})
+	}
 	return call, nil
 }
 
@@ -375,7 +393,27 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 		tools = map[string]realtime.ToolHandler{}
 	}
 	for name, handler := range e.appearanceTools() {
+		if name == toolSetAppearance && e.plugins != nil && (!e.plugins.Enabled(plugin.IDAppearance) || !plugins.ParseSelfLook(e.plugins.Effective(plugin.IDAppearance))) {
+			continue
+		}
 		tools[name] = handler
+	}
+	if e.plugins != nil {
+		for _, tool := range e.plugins.VoiceTools() {
+			qualified := tool
+			tools[qualified.Name] = realtime.ToolHandler{
+				Tool: realtime.Tool{
+					Name: qualified.Name, Description: qualified.Description,
+					Parameters: jsonObject(qualified.Input),
+				},
+				Run: func(ctx context.Context, args json.RawMessage) (any, error) {
+					if reason, deny := e.plugins.BeforeTool(ctx, qualified.Name, args); deny {
+						return nil, errors.New(reason)
+					}
+					return e.plugins.CallVoice(ctx, qualified.Name, args)
+				},
+			}
+		}
 	}
 	if root := e.skillRoot(); root != "" {
 		if tools == nil {
@@ -384,8 +422,150 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 		for name, handler := range skillTools(root) {
 			tools[name] = handler
 		}
+		e.markPluginSkills(tools)
+	}
+	if e.plugins != nil {
+		for _, tool := range e.plugins.VoiceReadTools() {
+			qualified := tool
+			tools[qualified.Name] = realtime.ToolHandler{
+				Tool: realtime.Tool{
+					Name: qualified.Name, Description: qualified.Description,
+					Parameters: jsonObject(qualified.Input),
+				},
+				Run: func(ctx context.Context, args json.RawMessage) (any, error) {
+					switch qualified.Name {
+					case "plugin_list":
+						return e.plugins.ListText(), nil
+					case "plugin_view":
+						var body struct {
+							ID string `json:"id"`
+						}
+						if err := json.Unmarshal(args, &body); err != nil {
+							return nil, err
+						}
+						return e.plugins.ViewText(domain.PluginID(body.ID))
+					default:
+						return nil, errors.New("That plugin tool is read-only.")
+					}
+				},
+			}
+		}
 	}
 	return tools
+}
+
+func (e *engine) arbitration() realtime.ArbitrationPolicy {
+	policy := realtime.DefaultArbitrationPolicy()
+	if e.plugins == nil {
+		return policy
+	}
+	voice := plugins.ParseVoice(e.plugins.Effective(plugin.IDVoice))
+	policy.BackchannelGuard = voice.Backchannel
+	if voice.BackchannelWindow > 0 {
+		policy.MinBargeInDuration = voice.BackchannelWindow
+	}
+	return policy
+}
+
+func jsonObject(raw json.RawMessage) map[string]any {
+	if len(raw) == 0 {
+		return map[string]any{"type": "object"}
+	}
+	var obj map[string]any
+	if json.Unmarshal(raw, &obj) != nil || obj == nil {
+		return map[string]any{"type": "object"}
+	}
+	return obj
+}
+
+func (e *engine) markPluginSkills(tools map[string]realtime.ToolHandler) {
+	if e.plugins == nil {
+		return
+	}
+	owned := map[string]string{}
+	for _, skill := range e.plugins.Skills() {
+		name := skill.Name
+		if name == "" {
+			continue
+		}
+		owned[name] = string(skill.Plugin)
+	}
+	if len(owned) == 0 {
+		return
+	}
+	if view, ok := tools[toolViewSkill]; ok && view.Run != nil {
+		inner := view.Run
+		view.Run = func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var args struct {
+				Name string `json:"name"`
+				File string `json:"file"`
+			}
+			if json.Unmarshal(raw, &args) == nil {
+				for _, ref := range e.plugins.Skills() {
+					if ref.Name != args.Name && filepath.Base(ref.Name) != args.Name {
+						continue
+					}
+					text, ok, err := pluginSkillText(ref, args.File)
+					if !ok {
+						break
+					}
+					if err != nil {
+						return nil, err
+					}
+					return map[string]any{"text": text, "plugin": string(ref.Plugin)}, nil
+				}
+			}
+			return inner(ctx, raw)
+		}
+		tools[toolViewSkill] = view
+	}
+	if list, ok := tools[toolListSkills]; ok && list.Run != nil {
+		inner := list.Run
+		list.Run = func(ctx context.Context, raw json.RawMessage) (any, error) {
+			out, err := inner(ctx, raw)
+			if err != nil {
+				return nil, err
+			}
+			body, _ := out.(map[string]any)
+			if body == nil {
+				body = map[string]any{}
+			}
+			names, _ := body["names"].([]string)
+			for name := range owned {
+				names = append(names, name)
+			}
+			body["names"] = names
+			body["plugins"] = owned
+			return body, nil
+		}
+		tools[toolListSkills] = list
+	}
+}
+
+func pluginSkillText(ref plugins.SkillRef, file string) (string, bool, error) {
+	base := filepath.Join(ref.Dir, filepath.FromSlash(ref.Name))
+	info, err := os.Stat(base)
+	if err != nil {
+		return "", false, nil
+	}
+	target := base
+	if info.IsDir() {
+		if file == "" {
+			file = "SKILL.md"
+		}
+		target = filepath.Join(base, filepath.FromSlash(file))
+	} else if file != "" {
+		target = filepath.Join(filepath.Dir(base), filepath.FromSlash(file))
+	}
+	rel, err := filepath.Rel(ref.Dir, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", true, errors.New("That file is outside the plugin.")
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		return "", true, err
+	}
+	return string(data), true, nil
 }
 
 func screenTools(capture screen.Screen, model llm.Model) map[string]realtime.ToolHandler {
@@ -420,6 +600,12 @@ func (e *engine) userTurn(call *voiceRun, text string, typed bool) {
 	e.addTurn(turn)
 	e.saveTurn(turn)
 	call.addDialogue(llm.Message{Role: "user", Content: text})
+	if e.plugins != nil {
+		e.plugins.Dispatch(call.ctx, "turn.user", map[string]any{"typed": typed})
+		if looksLikeCorrection(text) {
+			e.plugins.NoteVoice(plugins.VoiceSample{Correction: true})
+		}
+	}
 	e.setVoice(domain.VoiceThinking, "", "")
 }
 
@@ -498,6 +684,9 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	e.finishReply(call, false, true)
 	call.response = event.ResponseID
 	call.announcement = event.DeliveryID != ""
+	call.started = time.Now()
+	call.audioNoted = false
+	call.firstAudio = 0
 	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerOrb, At: time.Now()}
 	if refs := call.refs[event.ResponseID]; len(refs) > 0 {
 		call.reply.Actions = append(call.reply.Actions, refs...)
@@ -532,6 +721,12 @@ func (e *engine) playResponse(call *voiceRun, event realtime.Event) {
 		return
 	}
 	e.audio.Play(pcm)
+	if !call.audioNoted {
+		call.audioNoted = true
+		if !call.started.IsZero() {
+			call.firstAudio = time.Since(call.started)
+		}
+	}
 	if !call.playing {
 		call.playing = true
 		e.setVoice(domain.VoiceSpeaking, "", "")
@@ -602,12 +797,28 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 		}
 		e.addTurn(turn)
 		e.saveTurn(turn)
+		if e.plugins != nil && !call.announcement {
+			e.plugins.Dispatch(call.ctx, "turn.done", map[string]any{"interrupted": interrupted})
+			e.plugins.NoteVoice(plugins.VoiceSample{
+				Barge: interrupted, ReplyChars: len(turn.Text), FirstAudio: call.firstAudio,
+			})
+		}
 		// A background announcement is not an answer to the last user turn.
 		if !interrupted && !call.announcement {
 			call.addDialogue(llm.Message{Role: "assistant", Content: full})
 		}
 	}
 	call.reply, call.response, call.playing = domain.Turn{}, "", false
+}
+
+func looksLikeCorrection(text string) bool {
+	t := strings.ToLower(strings.TrimSpace(text))
+	for _, part := range []string{"too long", "that's wrong", "that is wrong", "不对", "太长", "错了"} {
+		if strings.Contains(t, part) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *engine) requestPresence(awake bool) {
@@ -687,6 +898,9 @@ func (e *engine) publishNote(ctx context.Context, say, body string) error {
 	})
 	if err != nil {
 		return fmt.Errorf("publish voice note: %w", err)
+	}
+	if e.plugins != nil {
+		e.plugins.Dispatch(ctx, "feed.posted", map[string]any{"kind": "note"})
 	}
 	return nil
 }
