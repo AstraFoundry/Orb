@@ -870,6 +870,8 @@ function env() {
     },
     openRef, refTitle,
     asset: (src) => call("Asset", d.kind, d.id, src),
+    widget: (plugin, name) => call("Widget", plugin, name),
+    widgetAction: (plugin, name, action) => call("WidgetAction", plugin, name, action),
     answer: (askId, value) => call("PostAnswer", d.kind, d.id, askId, value).catch((err) => { failed(err); throw err; }),
   };
 }
@@ -1404,6 +1406,7 @@ function applyTheme(th) {
   if (th.colors) for (const [k, v] of Object.entries(th.colors)) root.style.setProperty(k, v);
   root.dataset.theme = th.dark ? "dark" : "light";
   root.style.colorScheme = th.dark ? "dark" : "light";
+  widgetTheme();
   const lang = th.lang === "zh-Hans" ? "zh-Hans" : "en";
   if (lang !== S.lang) {
     S.lang = lang;

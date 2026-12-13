@@ -60,6 +60,8 @@ type App struct {
 	stop    func()
 	// stopSurfaces ends the watch on goals and posts.
 	stopSurfaces func()
+	// frames are the main window's plugin web views.
+	frames pluginFrames
 }
 
 // New connects the facade and builds the UI state. Windows open in Run.
@@ -185,6 +187,7 @@ func (a *App) showMain() {
 	main.OnClosed(func() {
 		a.main = nil
 		a.store.SurfaceView = nil
+		a.dropFrames()
 	})
 	main.OnFocus(a.updatePill)
 	main.OnBlur(a.updatePill)

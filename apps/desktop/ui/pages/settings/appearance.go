@@ -18,24 +18,31 @@ import (
 // appearanceState is the section's own state: its dropdowns, and the
 // gesture the preview plays when clicked.
 type appearanceState struct {
-	material, eyes, mood kit.SelectState
-	preview              domain.Presence
+	theme, material, eyes, mood kit.SelectState
+	preview                     domain.Presence
 }
 
 // appearance is the Orb's design profile (ADR 028): a live Orb that shows
 // every change as it is made, its color, material, eyes, resting mood and
 // liveliness. Orb changes the same profile when asked to (set_appearance).
+// Running plugins may offer named looks (ADR 031): picking one shows it in
+// place of the user's own; changing anything here makes the look on show
+// the user's own again, starting from it.
 func appearance(c *ui.Context, t theme.Tokens, store *runtime.Store, st *appearanceState) {
 	cat := store.Copy()
-	style := store.State.Settings.Orb
+	style := store.OrbStyle()
 	look := style.Resolved()
 	set := func(f func(*orbstyle.Style)) {
-		_ = store.Orb.UpdateSettings(func(x *application.Settings) { f(&x.Orb) })
+		_ = store.Orb.UpdateSettings(func(x *application.Settings) {
+			x.Orb = style
+			f(&x.Orb)
+			x.Theme = ""
+		})
 	}
 	trailing := func() {
-		if style != (orbstyle.Style{}) {
+		if store.State.Settings.Orb != (orbstyle.Style{}) || store.State.Settings.Theme != "" {
 			kit.Ghost(c, t, icons.RefreshCw, cat.Text(copy.AppearanceReset)).OnClick(func() {
-				set(func(s *orbstyle.Style) { *s = orbstyle.Style{} })
+				_ = store.Orb.UpdateSettings(func(x *application.Settings) { x.Orb, x.Theme = orbstyle.Style{}, "" })
 			})
 		}
 	}
@@ -71,6 +78,19 @@ func appearance(c *ui.Context, t theme.Tokens, store *runtime.Store, st *appeara
 					})
 				})
 			})
+			if themes := store.State.Themes; len(themes) > 0 {
+				kit.Row(c.Key("theme")).Children(func() {
+					kit.Label(c, t, cat.Text(copy.ThemeLabel), "")
+					opts := []kit.Option{{Value: "", Label: cat.Text(copy.ThemeOwn)}}
+					for _, th := range themes {
+						opts = append(opts, kit.Option{Value: th.ID, Label: th.Name})
+					}
+					v := store.State.Settings.Theme
+					if kit.Select(c, t, &st.theme, &v, opts).Label(cat.Text(copy.ThemeLabel)).Changed() {
+						_ = store.Orb.UpdateSettings(func(x *application.Settings) { x.Theme = v })
+					}
+				})
+			}
 			choose := func(sel *kit.SelectState, label copy.Key, kind string, values []string, current string, apply func(*orbstyle.Style, string), hint copy.Key) {
 				kit.Row(c.Key(kind)).Children(func() {
 					h := ""

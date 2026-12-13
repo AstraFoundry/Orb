@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/core/domain"
@@ -20,6 +19,7 @@ import (
 	"orb.local/desktop/ui/pages/plugins"
 	"orb.local/desktop/ui/pages/settings"
 	"orb.local/desktop/ui/pages/triggers"
+	"orb.local/desktop/ui/pages/xpage"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/runtime"
@@ -40,6 +40,7 @@ type App struct {
 	goals    feed.State
 	models   models.State
 	plugins  plugins.State
+	xpage    xpage.State
 	settings settings.State
 	// Front reports whether Orb is the app the user is in, with a window on
 	// screen. Nil means it is, so a headless window still shows its capsule.
@@ -144,9 +145,14 @@ func (a *App) View(c *ui.Context) {
 				case r.Match("/models"):
 					r.Title(cat.Text(copy.NavModels))
 					models.Render(c, t, store, &a.models)
-				case r.Match("/plugins"):
+				case r.Match("/plugins/{rest...}"):
 					r.Title(cat.Text(copy.NavPlugins))
-					plugins.Render(c, t, store, &a.plugins)
+					plugins.Render(c, t, store, &a.plugins, plugins.Props{Path: r.Path(), Navigate: a.Navigate})
+				case r.Match("/x/{rest...}"):
+					if v, ok := a.pluginPage(r.Path()); ok {
+						r.Title(v.Title)
+					}
+					xpage.Render(c, t, store, &a.xpage, xpage.Props{Path: r.Path(), Navigate: a.Navigate})
 				case r.Match("/triggers"):
 					r.Title(cat.Text(copy.TriggersTitle))
 					triggers.Render(c, t, store)
@@ -183,7 +189,42 @@ func (a *App) View(c *ui.Context) {
 			voicepill.Render(c, store, 560, false, func() { a.Navigate("/") })
 		})
 	}
-	sunbeam.Toasts(c, cat.Text(copy.Close))
+	a.notices(c, cat)
+	kit.Toasts(c, cat.Text(copy.Close))
+}
+
+// pluginPage is the plugin page a path shows, while its plugin runs.
+func (a *App) pluginPage(path string) (domain.PluginView, bool) {
+	id, view, ok := xpage.Of(path)
+	if !ok {
+		return domain.PluginView{}, false
+	}
+	return a.Store.View(id, view)
+}
+
+// notices turns what happened off screen into toasts: failures of plugin
+// actions, and each change Orb made to itself, said once with a way back
+// (ADR 031). The full record is Plugins → History.
+func (a *App) notices(c *ui.Context, cat copy.Catalog) {
+	store := a.Store
+	for _, n := range store.TakeNotices() {
+		c.AddToast(ui.Toast{Title: n.Text, Type: n.Type, Action: n.Label, OnAction: n.Action})
+	}
+	for _, ch := range store.NewChanges() {
+		toast := ui.Toast{ID: "change:" + string(ch.ID), Title: ch.Title, Description: ch.Why, Timeout: 8 * time.Second}
+		if ch.Undoable && ch.Undone == "" {
+			id := ch.ID
+			toast.Action = cat.Text(copy.HistoryUndo)
+			toast.OnAction = func() {
+				go func() {
+					if err := store.Orb.UndoChange(id); err != nil {
+						store.Fail(err)
+					}
+				}()
+			}
+		}
+		c.AddToast(toast)
+	}
 }
 
 // stream shows the Feed or the Goals. Both draw in the one web view of the
@@ -216,8 +257,10 @@ func (a *App) declarePage() {
 		d = feed.Tools(store, &a.feed, feed.Props{Section: feed.Posts, Navigate: a.Navigate, Focus: focus})
 	case path == "/models":
 		d = models.Tools(store, &a.models)
-	case path == "/plugins":
-		d = plugins.Tools(store, &a.plugins)
+	case strings.HasPrefix(path, "/plugins"):
+		d = plugins.Tools(store, &a.plugins, plugins.Props{Path: path, Navigate: a.Navigate})
+	case strings.HasPrefix(path, "/x/"):
+		d = xpage.Tools(store, xpage.Props{Path: path, Navigate: a.Navigate})
 	case path == "/triggers":
 		d = triggers.Tools(store)
 	case path == "/settings":
@@ -225,6 +268,7 @@ func (a *App) declarePage() {
 	default:
 		d = home.Tools(store)
 	}
+	d.Actions = append(d.Actions, pluginTools(store, path)...)
 	d.Actions = append(d.Actions, runtime.PageAction{
 		Tool: domain.PageTool{Name: "go_to", Risk: domain.PageRead,
 			Description: "Show another part of Orb's window.",
@@ -244,6 +288,29 @@ func (a *App) declarePage() {
 		},
 	})
 	store.DeclarePage(path, d)
+}
+
+// pluginTools are the page tools running plugins offer on path (ADR 031):
+// each runs its plugin's action with the arguments Orb gives. Their names
+// carry the plugin's ID, so two plugins never clash with each other or with
+// the page's own tools.
+func pluginTools(store *runtime.Store, path string) []runtime.PageAction {
+	var out []runtime.PageAction
+	for _, pt := range store.PluginTools(path) {
+		pt := pt
+		tool := pt.Tool
+		tool.Name = string(pt.Plugin) + "__" + tool.Name
+		if p, ok := store.Plugin(pt.Plugin); ok {
+			tool.Description = "(" + p.Name + ") " + tool.Description
+		}
+		out = append(out, runtime.PageAction{
+			Tool: tool,
+			Work: func(raw json.RawMessage) (string, error) {
+				return "Done.", store.Orb.RunViewAction(pt.Plugin, "", runtime.MergeArgs(pt.Action, raw))
+			},
+		})
+	}
+	return out
 }
 
 // dockFlight is how the Orb flies between the stage and its dock: quick,

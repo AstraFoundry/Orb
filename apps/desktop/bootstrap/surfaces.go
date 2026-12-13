@@ -312,6 +312,20 @@ func (s *liveSurfaces) follow(ctx context.Context, fn func(runtime.SurfaceTarget
 	}
 }
 
+// PluginURL turns a plugin web entry's path, as orbd signed it in
+// State.Views, into a URL on orbd's loopback surface server. The path
+// carries its own signature; the host token never goes into it.
+func (s *liveSurfaces) PluginURL(p string) (string, bool) {
+	if !strings.HasPrefix(p, "/surface/plugin/") || strings.Contains(p, "..") || strings.Contains(p, "token=") {
+		return "", false
+	}
+	base, _, ok := s.endpoint()
+	if !ok {
+		return "", false
+	}
+	return base + p, true
+}
+
 // AssetURL returns a URL the feed shell can show an asset of a surface at:
 // an image inline as a data URL, a dynamic HTML asset at orbd's sandbox
 // route, which serves it with a strict CSP into a sandboxed iframe. The

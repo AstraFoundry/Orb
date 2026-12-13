@@ -5,15 +5,13 @@
 package connector
 
 import (
-	"bytes"
-	"encoding/base64"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/shared/icons"
+	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/theme"
 )
 
@@ -89,61 +87,13 @@ func Allowed(ic domain.Icon) bool {
 	return false
 }
 
-var (
-	mu    sync.Mutex
-	cache = map[string]ui.ImageSource{}
-)
-
 // Decode turns an allowed icon into an image, once per source; nil when it
 // does not decode, is too large, or its bytes are not the type it claims.
 func Decode(ic domain.Icon) ui.ImageSource {
 	if !Allowed(ic) {
 		return nil
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if img, ok := cache[ic.Src]; ok {
-		return img
-	}
-	img := decode(ic.Src)
-	cache[ic.Src] = img
-	return img
-}
-
-func decode(src string) ui.ImageSource {
-	head, payload, _ := strings.Cut(src, ",")
-	if base64.StdEncoding.DecodedLen(len(payload)) > maxIconBytes {
-		return nil
-	}
-	data, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil || len(data) == 0 {
-		return nil
-	}
-	if !sniff(strings.TrimSuffix(strings.TrimPrefix(head, "data:"), ";base64"), data) {
-		return nil
-	}
-	img, err := ui.DecodeImage(data)
-	if err != nil {
-		return nil
-	}
-	return img
-}
-
-// sniff checks the bytes are the type the icon claims.
-func sniff(mime string, data []byte) bool {
-	switch mime {
-	case "image/png":
-		return bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n"))
-	case "image/jpeg", "image/jpg":
-		return bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF})
-	case "image/webp":
-		return len(data) > 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP"
-	case "image/svg+xml":
-		head := strings.ToLower(string(data[:min(len(data), 512)]))
-		body := strings.ToLower(string(data))
-		return strings.Contains(head, "<svg") && !strings.Contains(body, "<script") && !strings.Contains(body, "foreignobject")
-	}
-	return false
+	return kit.DataImage(ic.Src, maxIconBytes)
 }
 
 // Tile draws a connector's mark in a size×size tile: its own icon when it

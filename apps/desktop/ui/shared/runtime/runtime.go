@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"orb.local/core/application"
+	"orb.local/core/domain"
 	"orb.local/desktop/ui/shared/copy"
 )
 
@@ -29,6 +30,12 @@ type Store struct {
 	// SurfaceView is the feed's embedded web shell in the live window; nil
 	// headless, where the feed page draws itself natively.
 	SurfaceView *mygo.WebView
+	// PluginWeb gives the web view that shows a plugin view's web entry
+	// (ADR 031): the shell's sandboxed plugin host around its signed URL,
+	// one per view, and the height the entry asked for (0 until it asks).
+	// Nil where there are no web views (headless, previews); the web view
+	// is nil while orbd is out of reach.
+	PluginWeb func(v domain.PluginView) (*mygo.WebView, float32)
 	// OnSurfaceTheme and OnSurfaceFocus let the host tell the shell what
 	// ReportSurfaceTheme and FocusSurface record.
 	OnSurfaceTheme func(SurfaceTheme)
@@ -65,6 +72,11 @@ type Store struct {
 	mu      sync.Mutex
 	windows []func()
 	pending bool
+	notices []Notice
+
+	// changesSeen and lastChange track the history for NewChanges. Main thread.
+	changesSeen bool
+	lastChange  domain.ChangeID
 
 	// page is the open page Orb can see and use (ADR 013). Main thread.
 	page pageRecord

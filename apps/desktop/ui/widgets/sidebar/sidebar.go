@@ -4,7 +4,8 @@
 // the avatar opens one menu with the account and the rarely visited pages,
 // Models, Plugins and Settings (ADR 025). What Orb remembers has no page: it is
 // Orb's own. Every row goes to a page; none folds, expands or repeats a
-// list some page already shows.
+// list some page already shows. Below the sections sit the pages running
+// plugins asked a row for (ADR 031), in their order, with no shortcut.
 package sidebar
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
+	"orb.local/desktop/ui/entities/plugin"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -42,6 +44,13 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props) ui
 			stream(c, t, icons.Newspaper, cat.Text(copy.NavFeed), "/feed", "2", store.FeedBadge(), cat.Format(copy.FeedBlockingN, store.FeedBadge()), props)
 			stream(c, t, icons.Target, cat.Text(copy.NavGoals), "/goals", "3", store.GoalsBadge(), cat.Format(copy.GoalsWaitingN, store.GoalsBadge()), props)
 			nav(c, t, icons.Zap, cat.Text(copy.NavTriggers), "/triggers", "4", props, enabledTriggers(state.Triggers))
+			if pages := store.SidebarPages(); len(pages) > 0 {
+				ui.Box(c).Height(theme.GapRelated)
+				for _, v := range pages {
+					path := runtime.PagePath(v)
+					nav(c.Key(path), t, plugin.Icon(v.Icon, icons.Puzzle), v.Title, path, "", props, "")
+				}
+			}
 		})
 		ui.Box(c).Grow(1)
 		// The foot is the account; the pages a user visits rarely live in
@@ -158,9 +167,9 @@ func nav(c *ui.Context, t theme.Tokens, icon *ui.SVG, label, path, key string, p
 	row(c, t, selected).Label(label).OnClick(func() { props.Navigate(path) }).Children(func() {
 		ui.Icon(c, icon).Size(16, 16).TextColor(pick(selected, t.Text, t.Muted))
 		ui.Text(c, label).FontSize(theme.Body).TextColor(pick(selected, t.Text, t.Muted)).Grow(1)
-		if props.Hints {
+		if props.Hints && key != "" {
 			kit.Keys(c, "⌘", key)
-		} else if badge != "" {
+		} else if badge != "" && !props.Hints {
 			ui.Text(c, badge).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum")
 		}
 	})

@@ -22,6 +22,7 @@ type State struct {
 	editing     bool
 	proSel      kit.SelectState
 	visSel      kit.SelectState
+	selfSel     kit.SelectState
 	look        appearanceState
 	suggestions suggestionsState
 }
@@ -68,6 +69,23 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				i := index(policies, s.Approval, 1)
 				if kit.Segmented(c, &i, cat.Text(copy.ApprovalAsk), cat.Text(copy.ApprovalReads)).Label(cat.Text(copy.SettingsApproval)).Changed() {
 					set(func(x *application.Settings) { x.Approval = policies[i] })
+				}
+			})
+			// How freely Orb changes itself (ADR 031). Only the user sets it,
+			// here: no tool or plugin can.
+			kit.Row(c).Children(func() {
+				kit.Label(c, t, cat.Text(copy.SelfImprove), cat.Text(copy.SelfImproveD))
+				v := string(s.SelfImprove)
+				if v == "" {
+					v = string(domain.SelfImproveAsk)
+				}
+				opts := []kit.Option{
+					{Value: string(domain.SelfImproveOff), Label: cat.Text(copy.SelfImproveOff)},
+					{Value: string(domain.SelfImproveAsk), Label: cat.Text(copy.SelfImproveAsk)},
+					{Value: string(domain.SelfImproveAuto), Label: cat.Text(copy.SelfImproveAuto)},
+				}
+				if kit.Select(c, t, &st.selfSel, &v, opts).Label(cat.Text(copy.SelfImprove)).Changed() {
+					set(func(x *application.Settings) { x.SelfImprove = domain.SelfImprove(v) })
 				}
 			})
 			kit.Row(c).Children(func() {

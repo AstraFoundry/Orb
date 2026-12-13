@@ -35,6 +35,8 @@ type State struct {
 	// window coordinates; empty until Home has been laid out.
 	Slot  ui.Rect
 	hover string
+	// Cards keeps what the user is doing in plugin cards on the board.
+	Cards board.Cards
 }
 
 // OrbProps are the Orb's props as the stage shows it: its moons, the moon
@@ -46,7 +48,7 @@ func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
 		Size:     OrbSize,
 		Phase:    s.Voice.Phase,
 		Levels:   store.Orb.Levels,
-		Style:    s.Settings.Orb,
+		Style:    store.OrbStyle(),
 		Presence: s.Presence,
 		Moons:    moonsOf(ms),
 		Hover:    &st.hover,
@@ -115,9 +117,9 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 		})
 		// The rail is the board behind Orb's reply, or the work running now;
 		// with neither, Home has none (ADR 027).
-		if mode, items := board.Content(store); mode != board.None {
+		if mode, items := board.Content(store); board.Shown(store, mode) {
 			ui.Box(c).Width(1).FillHeight().Background(t.Border)
-			board.Render(c, t, store, mode, items, board.Props{Navigate: props.Navigate})
+			board.Render(c, t, store, mode, items, board.Props{Navigate: props.Navigate, Cards: &st.Cards})
 		}
 	})
 }

@@ -1,4 +1,4 @@
-package feed
+package kit
 
 import (
 	"encoding/json"
@@ -54,7 +54,9 @@ func palette(t theme.Tokens) []ui.Color {
 }
 
 // chart draws a ChartSpec with its legend; values are in the tooltip.
-func chart(c *ui.Context, t theme.Tokens, cat copy.Catalog, text string) {
+// Chart draws a ChartSpec (surface.ChartSpec) as goals, posts and plugin
+// views show it.
+func Chart(c *ui.Context, t theme.Tokens, cat copy.Catalog, text string) {
 	p, ok := readPlot(text)
 	if !ok {
 		return
@@ -213,4 +215,11 @@ func niceMax(v float64) float64 {
 		}
 	}
 	return 10 * exp
+}
+
+func pick[T any](cond bool, a, b T) T {
+	if cond {
+		return a
+	}
+	return b
 }

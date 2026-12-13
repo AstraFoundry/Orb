@@ -225,6 +225,35 @@ const postIdeaZH = `<post version="1" id="p-ci-check" topic="trigger:t-ci" kind=
 </ask>
 </post>`
 
+// A plugin Orb made for itself, waiting for the user (ADR 031): what it
+// adds, what it may do, and how it did on its checks. Turning it on is
+// answered here, in the Feed, and nowhere else.
+const postPluginEN = `<post version="1" id="p-plugin-pr-radar" topic="plugin:pr-radar" kind="idea" rank="speak">
+<headline>Show reviews waiting on you on Home?</headline>
+<why>You opened GitHub to check review requests 6 times this week. I made PR radar to put them on Home.</why>
+<section title="It would">
+<ul><li>Reach <code>api.github.com</code> with your GitHub token</li><li>Add a card to Home</li></ul>
+</section>
+<p>Passed 5 of 5 checks. You can turn it off or undo it any time in Plugins.</p>
+<ask id="plugin-pr-radar" recommend="on">
+<option value="on">Turn on</option>
+<option value="not-now">Not now</option>
+</ask>
+</post>`
+
+const postPluginZH = `<post version="1" id="p-plugin-pr-radar" topic="plugin:pr-radar" kind="idea" rank="speak">
+<headline>在首页显示等你审查的 PR？</headline>
+<why>这周你打开 GitHub 查看审查请求 6 次。我做了 PR 雷达，把它们放在首页。</why>
+<section title="它会">
+<ul><li>用你的 GitHub token 访问 <code>api.github.com</code></li><li>在首页加一张卡片</li></ul>
+</section>
+<p>5 项检查全部通过。随时可以在插件里关闭或撤销。</p>
+<ask id="plugin-pr-radar" recommend="on">
+<option value="on">开启</option>
+<option value="not-now">暂不</option>
+</ask>
+</post>`
+
 // The superagent's offer to take over another agent's setup: an ask in the
 // Feed, never a step the user has to go through (ADR 012).
 const postInheritEN = `<post version="1" id="p-inherit-claude" topic="inherit:claude" kind="idea" rank="speak">

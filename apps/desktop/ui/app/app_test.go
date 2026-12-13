@@ -40,7 +40,7 @@ func TestPagesBuild(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		a, _ := newApp(lang, "/")
 		tt := ui.NewTester(a.View, 1280, 800)
-		for _, p := range []string{"/", "/session/s-codex", "/goals/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/goals/g-upload-race", "/goals", "/goals/missing", "/feed/missing", "/feed", "/models", "/plugins", "/memory", "/triggers", "/settings"} {
+		for _, p := range []string{"/", "/session/s-codex", "/goals/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/goals/g-upload-race", "/goals", "/goals/missing", "/feed/missing", "/feed", "/models", "/plugins", "/plugins/brief-replies", "/plugins/focus-timer", "/plugins/standup-notes", "/plugins/pr-radar", "/plugins/meeting-prep", "/plugins/orb.voice", "/plugins/missing", "/x/focus-timer/week", "/x/weather/today", "/x/missing", "/memory", "/triggers", "/settings"} {
 			a.Navigate(p)
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -81,6 +81,23 @@ func TestSectionsAreSeparate(t *testing.T) {
 	}
 }
 
+// TestWaitingPluginOpensItsPost: a plugin waiting for the user links
+// straight to the Feed post that asks, where the answer is given.
+func TestWaitingPluginOpensItsPost(t *testing.T) {
+	a, _ := newApp(application.English, "/plugins/pr-radar")
+	tt := ui.NewTester(a.View, 1280, 800)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("Answer"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if got := a.Router.Path(); got != "/feed/p-plugin-pr-radar" {
+		t.Fatalf("Answer went to %s", got)
+	}
+}
+
 // TestSnapshots writes the main window's pages to ORB_SNAPSHOT when set.
 func TestSnapshots(t *testing.T) {
 	dir := os.Getenv("ORB_SNAPSHOT")
@@ -109,6 +126,21 @@ func TestSnapshots(t *testing.T) {
 		{"plugins", "/plugins", application.English, false},
 		{"plugins-connectors-zh", "/plugins", application.SimplifiedChinese, false},
 		{"plugins-connectors-dark", "/plugins", application.English, true},
+		{"plugins-dark", "/plugins", application.English, true},
+		{"plugins-zh", "/plugins", application.SimplifiedChinese, false},
+		{"plugins-history", "/plugins", application.English, false},
+		{"plugins-history-zh-dark", "/plugins", application.SimplifiedChinese, true},
+		{"plugin-orb-made", "/plugins/brief-replies", application.English, false},
+		{"plugin-user", "/plugins/focus-timer", application.English, false},
+		{"plugin-user-dark", "/plugins/focus-timer", application.English, true},
+		{"plugin-invalid", "/plugins/standup-notes", application.English, false},
+		{"plugin-proposed-zh", "/plugins/pr-radar", application.SimplifiedChinese, false},
+		{"plugin-draft", "/plugins/meeting-prep", application.English, false},
+		{"plugin-draft-zh-dark", "/plugins/meeting-prep", application.SimplifiedChinese, true},
+		{"plugin-builtin", "/plugins/orb.voice", application.English, false},
+		{"plugin-page", "/x/focus-timer/week", application.English, false},
+		{"plugin-page-zh-dark", "/x/focus-timer/week", application.SimplifiedChinese, true},
+		{"plugin-page-off", "/x/weather/today", application.English, false},
 		{"triggers", "/triggers", application.English, false},
 		{"settings", "/settings", application.English, false},
 		{"home-empty", "/", application.English, false},
@@ -132,6 +164,9 @@ func TestSnapshots(t *testing.T) {
 		}
 		if p.name == "plugins-connectors-zh" || p.name == "plugins-connectors-dark" {
 			a.plugins.Tab = plugins.TabConnectors
+		}
+		if strings.HasPrefix(p.name, "plugins-history") {
+			a.plugins.Tab = plugins.TabHistory
 		}
 		if p.name == "home-empty" {
 			_ = a.Store.Orb.UpdateSettings(func(*application.Settings) {})

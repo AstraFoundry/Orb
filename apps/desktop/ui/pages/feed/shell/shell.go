@@ -1,7 +1,9 @@
 // Package shell is the feed's embedded web shell: plain HTML, CSS and
 // JavaScript with no network dependencies, served from the app at
 // mygo://localhost/ and drawn in the feed page's web view. It reaches Orb
-// only through the FeedBridge Go service.
+// only through the FeedBridge Go service. plugin.html is the host of one
+// plugin web entry (docs/plugins/ui-contract.md §3), which reaches Orb only
+// through the PluginBridge Go service.
 package shell
 
 import (
@@ -12,7 +14,7 @@ import (
 	"orb.local/desktop/ui/shared/typography"
 )
 
-//go:embed index.html style.css icons.js i18n.js render.js flow.js menu.js app.js
+//go:embed index.html style.css icons.js i18n.js render.js flow.js menu.js app.js plugin.html plugin.js
 var Assets embed.FS
 
 // Frontend is the shell's files with Orb's bundled fonts under fonts/.

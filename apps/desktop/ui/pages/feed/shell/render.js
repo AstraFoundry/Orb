@@ -95,6 +95,8 @@ class Doc {
         return this.media(b, false);
       case "dynamic":
         return this.media(b, true);
+      case "widget":
+        return this.widget(b);
       case "alert":
         return this.inline(h("div", { class: "alert", "data-block": b.id, "data-type": b.attrs?.type || "info" },
           icon(b.attrs?.type === "warning" || b.attrs?.type === "danger" ? "triangle-alert" : b.attrs?.type === "success" ? "circle-check" : "info")), b, h("div"));
@@ -200,6 +202,28 @@ class Doc {
         ? h("iframe", { sandbox: "allow-scripts", loading: "lazy", referrerpolicy: "no-referrer", title: label || "", src: asset.url })
         : h("img", { alt: label || "", src: asset.url, loading: "lazy" });
       box.replaceChildren(el);
+    }, () => {});
+    return box;
+  }
+
+  // widget frames a plugin's block (docs/plugins/ui-contract.md §4) and
+  // speaks orb-bridge/1 for it. While its plugin is off the block keeps a
+  // quiet placeholder with its title; the document keeps the block, so
+  // turning the plugin back on restores it.
+  widget(b) {
+    const a = b.attrs || {};
+    const label = h("span", { text: a.name || "" });
+    const box = h("div", { class: "media widget", "data-block": b.id },
+      h("div", { class: "placeholder" }, icon("app-window"), label));
+    let props = {};
+    try { props = JSON.parse(b.text || "{}"); } catch { props = {}; }
+    if (!this.env.widget) return box;
+    this.env.widget(a.plugin || "", a.name || "").then((w) => {
+      if (w && w.title) label.textContent = w.title;
+      if (!w || !w.url) return;
+      const frame = h("iframe", { sandbox: "allow-scripts", referrerpolicy: "no-referrer", title: w.title || a.name || "", src: w.url });
+      widgetFrames.add({ frame, props, plugin: a.plugin, name: a.name, act: this.env.widgetAction });
+      box.replaceChildren(frame);
     }, () => {});
     return box;
   }
@@ -879,3 +903,69 @@ function mdInline(text, env, inLink = false) {
   flush();
   return out;
 }
+
+// ---- Plugin widgets: orb-bridge/1 (docs/plugins/ui-contract.md §3) ----
+//
+// Widget frames are served from orbd's loopback origin without
+// allow-same-origin, so they reach the shell only by message. The shell
+// answers only a frame it made, and runs actions as that frame's widget.
+
+const BRIDGE = "orb-bridge/1";
+const widgetFrames = new Set();
+const WIDGET_COLORS = ["--canvas", "--card", "--text", "--muted", "--faint", "--border", "--accent", "--accent-text",
+  "--success", "--danger", "--warning", "--info"];
+
+function widgetVars() {
+  const css = getComputedStyle(document.documentElement);
+  const out = {
+    "--font-text": css.getPropertyValue("--font-ui").trim(),
+    "--font-display": css.getPropertyValue("--font-display").trim(),
+    "--font-mono": css.getPropertyValue("--font-mono").trim(),
+    "--radius-card": css.getPropertyValue("--r-card").trim(),
+    "--radius-control": css.getPropertyValue("--r-control").trim(),
+  };
+  for (const k of WIDGET_COLORS) out[k] = css.getPropertyValue(k).trim();
+  return out;
+}
+
+function widgetPost(w, m) {
+  if (w.frame.contentWindow) w.frame.contentWindow.postMessage({ bridge: BRIDGE, ...m }, "*");
+}
+
+// widgetTheme tells every widget the shell's theme changed.
+function widgetTheme() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  for (const w of widgetFrames) if (w.frame.isConnected) widgetPost(w, { type: "theme", dark, vars: widgetVars() });
+}
+
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("message", async (e) => {
+  let w = null;
+  for (const f of widgetFrames) {
+    if (!f.frame.isConnected) { widgetFrames.delete(f); continue; }
+    if (f.frame.contentWindow === e.source) w = f;
+  }
+  const m = e.data;
+  if (!w || !m || typeof m !== "object" || m.bridge !== BRIDGE) return;
+  switch (m.type) {
+    case "ready":
+      widgetPost(w, { type: "init", props: w.props, lang: document.documentElement.lang || "en", plugin: w.plugin,
+        view: w.name, settings: {}, theme: { dark: document.documentElement.dataset.theme === "dark", vars: widgetVars() } });
+      break;
+    case "resize": {
+      const hgt = Number(m.height);
+      if (Number.isFinite(hgt)) w.frame.style.height = Math.min(2000, Math.max(100, Math.round(hgt))) + "px";
+      break;
+    }
+    case "call":
+      try {
+        const value = await w.act(w.plugin, w.name, m.action && typeof m.action === "object" ? m.action : {});
+        widgetPost(w, { type: "result", id: m.id, ok: true, value: value === undefined ? null : value });
+      } catch (err) {
+        widgetPost(w, { type: "result", id: m.id, ok: false, error: String((err && err.message) || err) });
+      }
+      break;
+    case "open":
+      if (typeof m.path === "string") w.act(w.plugin, w.name, { kind: "open", path: m.path }).catch(() => {});
+      break;
+  }
+});

@@ -419,7 +419,8 @@ func (s *Store) FeedCards() []FeedCard {
 	}
 	covering := func(it domain.FeedItem) (int, bool) {
 		for _, p := range posts {
-			if p.TopicKey == "feed:"+string(it.ID) || (it.TriggerID != "" && p.TopicKey == "trigger:"+string(it.TriggerID)) {
+			if p.TopicKey == "feed:"+string(it.ID) || (it.TriggerID != "" && p.TopicKey == "trigger:"+string(it.TriggerID)) ||
+				(it.Plugin != "" && p.TopicKey == "plugin:"+string(it.Plugin)) {
 				i, ok := index[p.ID]
 				return i, ok
 			}

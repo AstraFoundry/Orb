@@ -154,6 +154,21 @@ assert.strictEqual(
 const dyn = doc([{ tag: "dynamic", id: "b4", attrs: { src: "assets/tuner.html", title: "Tuner" } }]);
 assert.strictEqual(assetSrc, "assets/tuner.html");
 assert(dyn.includes('<iframe sandbox="allow-scripts"'), dyn);
+
+// A plugin widget mounts its signed entry in a sandboxed iframe; while its
+// plugin is off it keeps a placeholder with its title.
+env.widget = (plugin, name) => ({ then: (ok) => ok(plugin === "focus-timer"
+  ? { url: "http://127.0.0.1/surface/plugin/focus-timer/2/burndown.html?sig=s", title: "Burndown" }
+  : { url: "", title: "Weather" }) });
+env.widgetAction = async () => {};
+const wOn = doc([{ tag: "widget", id: "b5", attrs: { plugin: "focus-timer", name: "burndown" }, text: '{"days":[3,5]}' }]);
+assert(wOn.includes('<iframe sandbox="allow-scripts"'), wOn);
+assert(wOn.includes("surface/plugin/focus-timer/2/burndown.html"), wOn);
+assert.strictEqual(widgetFrames.size, 1);
+assert.deepStrictEqual([...widgetFrames][0].props, { days: [3, 5] });
+const wOff = doc([{ tag: "widget", id: "b6", attrs: { plugin: "weather", name: "today" }, text: "{}" }]);
+assert(!wOff.includes("<iframe"), wOff);
+assert(wOff.includes("Weather"), wOff);
 `
 	cmd := exec.Command(node, "-e", harness)
 	if out, err := cmd.CombinedOutput(); err != nil {

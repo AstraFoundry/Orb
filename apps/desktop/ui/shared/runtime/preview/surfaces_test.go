@@ -25,7 +25,7 @@ func newStore(t *testing.T, lang application.Language) (*runtime.Store, *Orb) {
 func TestSurfacesInBothLanguages(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		store, _ := newStore(t, lang)
-		if len(store.Surface.Posts) != 6 || len(store.Surface.Goals) != 3 {
+		if len(store.Surface.Posts) != 7 || len(store.Surface.Goals) != 3 {
 			t.Fatalf("%s: %d posts, %d goals", lang, len(store.Surface.Posts), len(store.Surface.Goals))
 		}
 		for target, d := range store.Surface.Details {
@@ -148,8 +148,8 @@ func TestFeedCardsFoldItemsIntoPosts(t *testing.T) {
 	store, _ := newStore(t, application.English)
 	cards := store.FeedCards()
 	// The cursor review's item folds into the upload goal, whose branch
-	// runs in that session.
-	if len(cards) != 6 {
+	// runs in that session; the plugin proposal folds into its post.
+	if len(cards) != 7 {
 		for _, c := range cards {
 			t.Logf("card post=%q item=%q", c.Post.ID, c.Item.ID)
 		}

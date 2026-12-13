@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -253,6 +254,47 @@ func (b *FeedBridge) OpenURL(href string) error {
 	return b.shellError("open", mygo.Shell.OpenExternal(u.String()))
 }
 
+// ShellWidget is a plugin widget the shell frames in a document: its
+// entry's URL and title. URL is empty when the plugin is off or orbd is out
+// of reach; the shell then keeps a quiet placeholder with the title.
+type ShellWidget struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+}
+
+// Widget returns where to frame the plugin widget a document places
+// (docs/plugins/ui-contract.md §4).
+func (b *FeedBridge) Widget(plugin domain.PluginID, name string) ShellWidget {
+	var out ShellWidget
+	b.onMain(func(store *runtime.Store) {
+		for _, v := range store.State.Views {
+			if v.Slot != domain.SlotWidget || v.Plugin != plugin || v.ID != name {
+				continue
+			}
+			out.Title = v.Title
+			if o, ok := store.Surfaces.(pluginOrigin); ok {
+				out.URL, _ = o.PluginURL(v.Web)
+			}
+		}
+	})
+	return out
+}
+
+// WidgetAction runs a widget's view action as that widget. A widget asks
+// its own confirmations; opening goes to a page of Orb only.
+func (b *FeedBridge) WidgetAction(plugin domain.PluginID, name string, action domain.ViewAction) (json.RawMessage, error) {
+	action.Confirm = ""
+	if action.Kind == domain.ActOpen {
+		p := action.Path
+		if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\x00") {
+			return nil, errFramePath
+		}
+		go mygo.RunOnMain(func() { b.app.ui.Navigate(p) })
+		return nil, nil
+	}
+	return b.app.store.Orb.CallViewAction(plugin, name, action)
+}
+
 // Asset returns where to show an asset of a post or goal.
 func (b *FeedBridge) Asset(kind surface.Kind, id, src string) (ShellAsset, error) {
 	p, err := b.provider()
@@ -270,10 +312,12 @@ func (b *FeedBridge) Asset(kind surface.Kind, id, src string) (ShellAsset, error
 // mountFeed serves the shell and binds the bridge. Call it before Run.
 func (a *App) mountFeed() {
 	mygo.SetFrontend(shell.Frontend())
-	mygo.Bind(&FeedBridge{app: a})
+	mygo.Bind(&FeedBridge{app: a}, &PluginBridge{app: a})
 	store := a.store
+	store.PluginWeb = a.pluginWeb
 	store.OnSurfaceTheme = func(th runtime.SurfaceTheme) {
 		a.emitShell(func(p *mygo.Page) error { return themeSync.EmitPage(p, th) })
+		a.emitFrames(func(p *mygo.Page) error { return themeSync.EmitPage(p, th) })
 	}
 	store.OnSurfaceFocus = func(t runtime.SurfaceTarget) {
 		a.emitShell(func(p *mygo.Page) error { return feedFocus.EmitPage(p, t) })

@@ -326,7 +326,7 @@ func (r *doc) block(c *ui.Context, b surface.Block) {
 	case "mermaid":
 		r.code(c, "mermaid", strings.TrimSpace(b.Text), icons.Workflow)
 	case "chart":
-		chart(c, t, r.cat, b.Text)
+		kit.Chart(c, t, r.cat, b.Text)
 	case "diff":
 		r.diff(c, b)
 	case "img":

@@ -2,6 +2,7 @@ package orbclient
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"orb.local/core/application"
@@ -177,4 +178,44 @@ func (c *Client) CompleteOnboarding() { c.notify("completeOnboarding", protocol.
 
 func (c *Client) RequestMicrophone(ctx context.Context) error {
 	return c.call(ctx, "requestMicrophone", protocol.Args{}, nil)
+}
+
+// Plugins (ADR 031).
+
+func (c *Client) InstallPlugin(source string) error {
+	return c.call(context.Background(), "installPlugin", protocol.Args{Text: source}, nil)
+}
+
+func (c *Client) EnablePlugin(id domain.PluginID, on bool) error {
+	return c.call(context.Background(), "enablePlugin", protocol.Args{ID: string(id), On: on}, nil)
+}
+
+func (c *Client) ReloadPlugin(id domain.PluginID) error {
+	return c.call(context.Background(), "reloadPlugin", protocol.Args{ID: string(id)}, nil)
+}
+
+func (c *Client) RollbackPlugin(id domain.PluginID, generation int) error {
+	return c.call(context.Background(), "rollbackPlugin", protocol.Args{ID: string(id), N: generation}, nil)
+}
+
+func (c *Client) RemovePlugin(id domain.PluginID) error {
+	return c.call(context.Background(), "removePlugin", protocol.Args{ID: string(id)}, nil)
+}
+
+func (c *Client) ConfigurePlugin(id domain.PluginID, values json.RawMessage) error {
+	return c.call(context.Background(), "configurePlugin", protocol.Args{ID: string(id), Raw: values}, nil)
+}
+
+func (c *Client) RunViewAction(id domain.PluginID, view string, action domain.ViewAction) error {
+	return c.call(context.Background(), "runViewAction", protocol.Args{ID: string(id), View: view, Action: &action}, nil)
+}
+
+func (c *Client) CallViewAction(id domain.PluginID, view string, action domain.ViewAction) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := c.call(context.Background(), "callViewAction", protocol.Args{ID: string(id), View: view, Action: &action}, &out)
+	return out, err
+}
+
+func (c *Client) UndoChange(id domain.ChangeID) error {
+	return c.call(context.Background(), "undoChange", protocol.Args{ID: string(id)}, nil)
 }

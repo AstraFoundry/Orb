@@ -136,13 +136,41 @@ func Segmented(c *ui.Context, selected *int, labels ...string) ui.Element {
 // Page frames a list page: a draggable top under the title bar, the title
 // and lead, and a scrolling body centered at a readable width.
 func Page(c *ui.Context, t theme.Tokens, title, lead string, trailing func(), body func()) {
+	page(c, t, nil, title, lead, trailing, body)
+}
+
+// SubPage frames a page one level down a list page, as a plugin's page
+// under Plugins: Page's frame with a link back above the title. ⌘[ goes
+// back too.
+func SubPage(c *ui.Context, t theme.Tokens, backLabel string, back func(), title, lead string, trailing func(), body func()) {
+	page(c, t, func(root ui.Element) {
+		if root.Shortcut(ui.Cmd, ui.KeyBracketLeft) {
+			back()
+		}
+		b := ui.ButtonBase(c).Label(backLabel).Cursor(ui.CursorPointer).Row().Gap(3).AlignItems(ui.Center).AlignSelf(ui.Start).
+			Height(26).PaddingX(8).Margin(0, 0, -10, -8).Radius(13).TextColor(t.Muted).OnClick(back)
+		if b.Hovered() {
+			b.TextColor(t.Text).Background(t.FlatFace)
+		}
+		b.Children(func() {
+			ui.Icon(c, icons.ChevronLeft).Size(14, 14)
+			ui.Text(c, backLabel).FontSize(theme.Body)
+		})
+	}, title, lead, trailing, body)
+}
+
+func page(c *ui.Context, t theme.Tokens, above func(root ui.Element), title, lead string, trailing func(), body func()) {
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
 	ui.Column(c).Fill().Children(func() {
 		ui.Box(c).Height(top).FillWidth().DragWindow()
 		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(12, theme.Gutter, 48, theme.Gutter).Children(func() {
-				ui.Column(c).FillWidth().MaxWidth(760).Gap(theme.GapGroup).Children(func() {
+				col := ui.Column(c).FillWidth().MaxWidth(760).Gap(theme.GapGroup)
+				col.Children(func() {
+					if above != nil {
+						above(col)
+					}
 					ui.Row(c).FillWidth().AlignItems(ui.End).Gap(12).Children(func() {
 						ui.Column(c).Grow(1).Children(func() { PageTitle(c, t, title, lead) })
 						if trailing != nil {

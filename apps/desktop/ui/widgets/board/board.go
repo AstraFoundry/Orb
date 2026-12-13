@@ -2,7 +2,9 @@
 // (ADR 027). Orb's reply gives the conclusion; the board shows the goals and
 // posts that reply talks about. With none, it shows the work running now.
 // With neither, Home has no rail. It never lists the Feed: the Feed is its
-// own page, and what waits on the user is counted by the sidebar.
+// own page, and what waits on the user is counted by the sidebar. Under
+// them sit the cards running plugins put on Home (ADR 031), at a glance;
+// with no reply board and no running work, the cards are the rail.
 package board
 
 import (
@@ -13,6 +15,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/entities/goal"
+	"orb.local/desktop/ui/entities/plugin"
 	"orb.local/desktop/ui/entities/post"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
@@ -24,6 +27,30 @@ import (
 // Props wire the board to navigation.
 type Props struct {
 	Navigate func(path string)
+	// Cards keeps what the user is doing in plugin cards between frames.
+	Cards *Cards
+}
+
+// Cards is the state of the plugin cards on Home, one per card.
+type Cards struct {
+	views map[string]*plugin.ViewState
+}
+
+func (cs *Cards) state(key string) *plugin.ViewState {
+	if cs.views == nil {
+		cs.views = map[string]*plugin.ViewState{}
+	}
+	vs, ok := cs.views[key]
+	if !ok {
+		vs = &plugin.ViewState{}
+		cs.views[key] = vs
+	}
+	return vs
+}
+
+// Shown reports whether Home has a rail: a board to show, or plugin cards.
+func Shown(store *runtime.Store, mode Mode) bool {
+	return mode != None || len(store.Views(domain.SlotHomeBoard)) > 0
 }
 
 // Mode is what the board shows.
@@ -98,9 +125,16 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, mode Mode, item
 	bar := c.TitleBar()
 	top := max(bar.Height, theme.TitleBar)
 	title := cat.Text(copy.BoardMentioned)
-	if mode == Running {
+	switch mode {
+	case Running:
 		title = cat.Text(copy.BoardRunning)
+	case None:
+		title = cat.Text(copy.ViewAtAGlance)
 	}
+	if props.Cards == nil {
+		props.Cards = &Cards{}
+	}
+	cards := store.Views(domain.SlotHomeBoard)
 	return ui.Column(c).Width(theme.FeedWidth).FillHeight().Transition(kit.Enter).Children(func() {
 		ui.Row(c).Height(top + 8).PaddingStart(theme.Gutter).PaddingEnd(14).AlignItems(ui.End).DragWindow().Children(func() {
 			ui.Row(c).Grow(1).Height(28).AlignItems(ui.Center).Children(func() {
@@ -117,6 +151,12 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, mode Mode, item
 					continue
 				}
 				goalCard(c.Key(it.Goal.Key), t, cat, it.Goal, decisions, mode, now, props)
+			}
+			if len(cards) > 0 && len(items) > 0 {
+				kit.SectionTitle(c, t, cat.Text(copy.ViewAtAGlance)).PaddingX(4).Margin(8, 0, 0, 0)
+			}
+			for _, v := range cards {
+				pluginCard(c.Key("card:"+string(v.Plugin)+"/"+v.ID), t, store, cat, v, props)
 			}
 		})
 	})
@@ -207,6 +247,38 @@ func postCard(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Cata
 			}
 		}
 	})
+}
+
+// pluginCard is a view a running plugin puts on Home, drawn with Orb's own
+// components under the plugin's icon and title; the title leads to the
+// plugin.
+func pluginCard(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, v domain.PluginView, props Props) {
+	box := kit.Card(c, t).Padding(14).Gap(10).Transition(kit.Enter)
+	box.Children(func() {
+		head := ui.ButtonBase(c).Label(v.Title).Cursor(ui.CursorPointer).Row().Gap(7).AlignItems(ui.Center).Height(22).
+			OnClick(func() { props.Navigate(runtime.PluginPath(v.Plugin)) })
+		head.Children(func() {
+			ui.Icon(c, plugin.Icon(v.Icon, icons.Puzzle)).Size(14, 14).TextColor(t.Muted)
+			ui.Text(c, v.Title).FontSize(theme.Caption).TextColor(pick(head.Hovered(), t.Text, t.Muted)).Grow(1)
+		})
+		switch {
+		case v.Problem != "":
+			ui.Text(c, v.Problem).FontSize(theme.Body).TextColor(t.Muted)
+		case v.Tree != nil:
+			plugin.View(c, t, cat, *v.Tree, plugin.ViewProps{
+				State: props.Cards.state(string(v.Plugin) + "/" + v.ID),
+				Open:  props.Navigate,
+				Run:   func(a domain.ViewAction) { store.RunView(v.Plugin, v.ID, a) },
+			})
+		}
+	})
+}
+
+func pick[T any](cond bool, a, b T) T {
+	if cond {
+		return a
+	}
+	return b
 }
 
 func firstLine(s string) string {

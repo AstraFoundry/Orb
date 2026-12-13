@@ -198,6 +198,7 @@ func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 			Text: pick("From the releases page I watch for you. No breaking changes are listed.", "来自我替你关注的发布页。没有列出破坏性变更。")}, surface.AddCommentOptions{})
 	})
 	s.add(pick(postIdeaEN, postIdeaZH), ago(35*time.Minute), nil)
+	s.add(pick(postPluginEN, postPluginZH), ago(25*time.Minute), nil)
 	s.add(pick(postInheritEN, postInheritZH), ago(8*time.Minute), nil)
 	return s
 }
@@ -368,8 +369,12 @@ func (s *Surfaces) PostComment(kind surface.Kind, id, text, parentID, blockID, q
 	return err
 }
 
-// PostAnswer submits the user's choice for an ask.
+// PostAnswer submits the user's choice for an ask. A plugin's ask turns
+// the plugin on, or leaves it a draft (ADR 031).
 func (s *Surfaces) PostAnswer(kind surface.Kind, id, askID, value string) error {
+	if plugin, ok := strings.CutPrefix(askID, "plugin-"); ok && s.orb != nil {
+		defer s.orb.answerPlugin(domain.PluginID(plugin), value == "on")
+	}
 	return s.change(runtime.SurfaceTarget{Kind: kind, ID: id}, func(e *entry) error {
 		// A decision in a comment (ADR 014) settles there.
 		for i := range e.comments.Threads {

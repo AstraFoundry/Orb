@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ type Orb struct {
 	next      int
 	start     time.Time
 	surfaces  *Surfaces
+	pl        *pluginWorld
 	// Static freezes time-driven behavior (levels, replies) for snapshots.
 	Static bool
 }
@@ -93,6 +95,7 @@ func New(lang application.Language, fresh bool) *Orb {
 		}
 		o.st.Health.Microphone = application.Dependency{State: application.NotReady, Progress: -1}
 		o.st.Borrowables = borrowables()
+		o.seedBuiltIns(zh, now)
 		return o
 	}
 
@@ -212,6 +215,7 @@ func New(lang application.Language, fresh bool) *Orb {
 	}
 	o.st.Conversation[1].Spoken = len(o.st.Conversation[1].Text)
 	o.surfaces = newSurfaces(o, zh, now)
+	o.seedPlugins(zh, now)
 	return o
 }
 
@@ -279,6 +283,11 @@ func (o *Orb) Snapshot() application.State {
 	st.BrainSources = append([]domain.BrainSource(nil), o.st.BrainSources...)
 	st.Borrowables = append([]domain.Borrowable(nil), o.st.Borrowables...)
 	st.Facts = append([]domain.Fact(nil), o.st.Facts...)
+	st.Plugins = slices.Clone(o.st.Plugins)
+	st.Views = slices.Clone(o.st.Views)
+	st.Tools = slices.Clone(o.st.Tools)
+	st.Themes = slices.Clone(o.st.Themes)
+	st.Changes = slices.Clone(o.st.Changes)
 	return st
 }
 
@@ -534,6 +543,10 @@ func (o *Orb) Act(item domain.FeedID, actionID string) error {
 		})
 	case domain.FeedAsk:
 		o.Say(act.Ref)
+	case domain.FeedPluginOn:
+		if err := o.EnablePlugin(domain.PluginID(act.Ref), true); err != nil {
+			return err
+		}
 	}
 	o.Dismiss(item)
 	return nil
