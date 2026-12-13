@@ -1,0 +1,13 @@
+{
+  "title": "Focus",
+  "icon": "timer",
+  "source": { "kind": "static" },
+  "tree": {
+    "type": "stack",
+    "children": [
+      { "type": "text", "text": "Focus", "style": "title" },
+      { "type": "stat", "label": "Left", "value": "25" },
+      { "type": "button", "text": "Start", "action": { "kind": "tool", "tool": "start" } }
+    ]
+  }
+}

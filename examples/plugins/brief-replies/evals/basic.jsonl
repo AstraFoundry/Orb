@@ -1,0 +1,1 @@
+{"id":"short-reply","say":"keep the numbers","expect":{"reply_max_chars":180,"contains":["numbers"]}}

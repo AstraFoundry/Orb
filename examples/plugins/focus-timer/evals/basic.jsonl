@@ -1,0 +1,2 @@
+{"id":"starts-timer","say":"start a 25 minute focus block","expect":{"tool":"start_focus","args":{"minutes":25}}}
+{"id":"card-valid","view":"today","expect":{"valid":true}}

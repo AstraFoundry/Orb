@@ -1,0 +1,15 @@
+{
+  "spec": 1,
+  "id": "brief-replies",
+  "name": "Brief replies",
+  "version": "1.0.0",
+  "description": "Keeps spoken answers to a sentence or two.",
+  "icon": "audio-lines",
+  "engines": { "orb": ">=0.9" },
+  "permissions": ["harness"],
+  "contributes": {
+    "prompts": [{ "slot": "voice.instructions", "file": "prompts/brief.md" }],
+    "patches": [{ "plugin": "orb.voice", "settings": { "reply_length": "short" } }],
+    "evals": [{ "file": "evals/basic.jsonl" }]
+  }
+}

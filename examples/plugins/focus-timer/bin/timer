@@ -1,0 +1,33 @@
+#!/bin/sh
+# A minimal MCP server over stdio, one JSON-RPC message per line, in plain sh
+# so the example runs on any Mac. Its one tool, "start", records when the
+# focus block ends and answers with the minutes left.
+state="${TMPDIR:-/tmp}/orb-focus-timer.end"
+
+reply() { printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$1" "$2"; }
+
+minutes_default() {
+  m=$(printf '%s' "${ORB_PLUGIN_SETTINGS:-}" | sed -n 's/.*"minutes":\([0-9][0-9]*\).*/\1/p')
+  echo "${m:-25}"
+}
+
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+  case "$line" in
+    *'"method":"initialize"'*)
+      reply "$id" '{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"focus-timer","version":"1.0.0"}}'
+      ;;
+    *'"method":"tools/list"'*)
+      reply "$id" '{"tools":[{"name":"start","description":"Start a focus block.","inputSchema":{"type":"object","properties":{"minutes":{"type":"integer","minimum":1,"maximum":180}}}}]}'
+      ;;
+    *'"method":"tools/call"'*)
+      minutes=$(printf '%s' "$line" | sed -n 's/.*"arguments":{[^}]*"minutes":\([0-9][0-9]*\).*/\1/p')
+      [ -n "$minutes" ] || minutes=$(minutes_default)
+      echo $(( $(date +%s) + minutes * 60 )) > "$state"
+      reply "$id" "{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"left\\\":$minutes}\"}]}"
+      ;;
+    *'"id":'*)
+      printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"Unknown method"}}\n' "$id"
+      ;;
+  esac
+done

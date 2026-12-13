@@ -1,0 +1,19 @@
+{
+  "spec": 1,
+  "id": "shell-guard",
+  "name": "Shell guard",
+  "version": "1.0.0",
+  "description": "Stops a few commands that wipe a machine or run remote code.",
+  "icon": "shield",
+  "engines": { "orb": ">=0.9" },
+  "permissions": ["exec"],
+  "contributes": {
+    "hooks": [{
+      "event": "tool.before",
+      "match": "shell|exec|bash",
+      "command": "hooks/guard",
+      "timeout_ms": 1500
+    }],
+    "evals": [{ "file": "evals/basic.jsonl" }]
+  }
+}

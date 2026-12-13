@@ -1,0 +1,58 @@
+{
+  "spec": 1,
+  "id": "focus-timer",
+  "name": "Focus timer",
+  "version": "1.0.0",
+  "description": "Starts a focus block and shows the time that is left.",
+  "icon": "timer",
+  "engines": { "orb": ">=0.9" },
+  "permissions": ["window", "exec"],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "minutes": {
+        "type": "integer",
+        "title": "Minutes",
+        "minimum": 5,
+        "maximum": 90,
+        "default": 25
+      }
+    }
+  },
+  "contributes": {
+    "connectors": [{ "id": "timer", "command": "bin/timer" }],
+    "cards": [{ "id": "today", "slot": "home.board", "view": "ui/today.json", "order": 10 }],
+    "pages": [{ "id": "timer", "title": "Focus", "icon": "timer", "view": "ui/page.json", "sidebar": true }],
+    "blocks": [{
+      "name": "burndown",
+      "title": "Burndown",
+      "entry": "ui/timer.html",
+      "props": {
+        "type": "object",
+        "properties": {
+          "days": { "type": "array", "items": { "type": "integer" } }
+        }
+      }
+    }],
+    "tools": [{
+      "name": "start_focus",
+      "description": "Start a focus block.",
+      "risk": "write",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "minutes": { "type": "integer", "minimum": 1, "maximum": 180 }
+        }
+      },
+      "pages": ["*"],
+      "action": { "kind": "tool", "tool": "start" }
+    }],
+    "themes": [{
+      "id": "dusk",
+      "name": "Dusk",
+      "accent": "#7C6CF2",
+      "orb": { "material": "glass", "color": "#7C6CF2", "eyes": "round" }
+    }],
+    "evals": [{ "file": "evals/basic.jsonl" }]
+  }
+}

@@ -1,0 +1,4 @@
+- Keep spoken answers to one or two sentences. <!-- id: short -->
+- Put the rest in the Feed. <!-- id: feed -->
+- Stay in the user's language. <!-- id: language -->
+- Do not add a second language after it. <!-- id: one-language -->

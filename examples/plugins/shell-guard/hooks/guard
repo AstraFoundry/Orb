@@ -1,0 +1,10 @@
+#!/bin/sh
+input=$(cat)
+case "$input" in
+  *'rm -rf /'*|*'git push --force'*|*'| sh'*)
+    printf '%s\n' '{"decision":"deny","reason":"That command is refused."}'
+    ;;
+  *)
+    printf '%s\n' '{}'
+    ;;
+esac
