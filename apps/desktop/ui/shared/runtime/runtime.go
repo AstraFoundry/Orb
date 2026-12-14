@@ -18,6 +18,8 @@ import (
 type Store struct {
 	Orb   application.Orb
 	State application.State
+	// Guard controls this Mac’s microphone only. Nil in previews.
+	Guard application.VoiceGuard
 
 	// Dispatch runs a function on the main thread without waiting for it;
 	// tests replace it to run without an app loop.

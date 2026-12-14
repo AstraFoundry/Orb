@@ -143,6 +143,7 @@ func TestSnapshots(t *testing.T) {
 		{"plugin-page-off", "/x/weather/today", application.English, false},
 		{"triggers", "/triggers", application.English, false},
 		{"settings", "/settings", application.English, false},
+		{"settings-zh-dark", "/settings", application.SimplifiedChinese, true},
 		{"home-empty", "/", application.English, false},
 		{"account-menu", "/", application.English, false},
 		{"account-menu-zh-dark", "/", application.SimplifiedChinese, true},
@@ -153,6 +154,9 @@ func TestSnapshots(t *testing.T) {
 			continue
 		}
 		a, _ := newApp(p.lang, p.path)
+		if p.name == "settings-zh-dark" {
+			a.Store.Guard = previewGuard{}
+		}
 		if p.name == "models-asr" {
 			a.models.Tab = models.TabASR
 		}
@@ -309,3 +313,14 @@ type noAccounts struct{}
 func (noAccounts) SignIn()       {}
 func (noAccounts) CancelSignIn() {}
 func (noAccounts) SignOut()      {}
+
+type previewGuard struct{ application.VoiceGuard }
+
+func (previewGuard) Status() application.VoiceGuardStatus {
+	return application.VoiceGuardStatus{
+		Wake: true, Restricted: true,
+		Profiles: []application.Voiceprint{{ID: 1, Trusted: true}, {ID: 2}},
+	}
+}
+
+func (previewGuard) Record() {}

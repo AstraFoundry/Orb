@@ -19,6 +19,7 @@ import (
 	"orb.local/desktop/infrastructure/audio"
 	"orb.local/desktop/infrastructure/datapath"
 	"orb.local/desktop/infrastructure/orbclient"
+	"orb.local/desktop/infrastructure/voiceguard"
 )
 
 func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error) {
@@ -30,10 +31,12 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 	if err != nil {
 		return nil, fmt.Errorf("resolve daemon data directory: %w", err)
 	}
+	guard := voiceguard.New(dir, func() application.AudioDuplex { return audio.New() })
+	notify.app.guard = guard
 	bundled, known, packaged := bundledDaemon()
 	return orbclient.New(orbclient.Options{
 		Dir: dir, Logger: log,
-		NewAudio:     func() application.AudioDuplex { return micDuplex{audio.New()} },
+		NewAudio:     func() application.AudioDuplex { return &micDuplex{Duplex: audio.New(), guard: guard} },
 		Start:        func() error { return startDaemon(dir) },
 		Packaged:     packaged,
 		Bundled:      bundled,
@@ -182,8 +185,33 @@ func captureScreen(ctx context.Context, action protocol.Action) ([]byte, error) 
 	return data, nil
 }
 
-type micDuplex struct{ *audio.Duplex }
+type micDuplex struct {
+	*audio.Duplex
+	guard  *voiceguard.Guard
+	stream *voiceguard.Stream
+}
 
-func (d micDuplex) RequestMicrophone(ctx context.Context) error {
+func (d *micDuplex) Start(ctx context.Context, send func([]float32)) error {
+	stream, err := d.guard.Open(send)
+	if err != nil {
+		return err
+	}
+	d.stream = stream
+	if err = d.Duplex.Start(ctx, stream.Feed); err != nil {
+		_ = d.Stop()
+		return err
+	}
+	return nil
+}
+func (d *micDuplex) Stop() error {
+	err := d.Duplex.Stop()
+	if d.stream != nil {
+		d.stream.Finish()
+		d.stream = nil
+	}
+	return err
+}
+
+func (d *micDuplex) RequestMicrophone(ctx context.Context) error {
 	return d.Duplex.RequestPermission(ctx)
 }

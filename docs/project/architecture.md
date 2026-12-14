@@ -70,12 +70,15 @@ End-to-end realtime adapters (`apps/orbd/infrastructure/realtime/{dashscope,open
 
 ```text
 Mic (16 kHz mono float32, macOS VoiceProcessingIO AEC)
+  -> Optional local voiceprint and wake checks on the desktop (also before native realtime audio)
   -> Silero VAD + Qwen3-ASR 1.7B Q8_0 on the pinned speech.cpp worker (Metal; previews ~1 s, final at end of turn; hotwords from the enabled agents), reusing Arion's verified model and worker when present
   -> End-of-turn detection
   -> Low-latency LLM (streamed) -> Clause chunker
   -> Kokoro TTS (24 kHz mono float32; macOS say fallback)
   -> Speaker (same VoiceProcessingIO unit for AEC reference)
 ```
+
+The desktop's `micDuplex` applies [voice protection](../decisions/032-local-voice-protection.md) before `orbclient` sends audio. The local `application.VoiceGuard` contract exposes numbered profiles and switches to `runtime.Store`. The desktop holds the embeddings separately from daemon settings, conversation history and snapshots.
 
 ### Turn arbitration, barge-in, and delivery receipts
 

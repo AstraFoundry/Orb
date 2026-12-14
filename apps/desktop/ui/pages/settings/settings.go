@@ -119,6 +119,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 			})
 		})
 
+		protection(c, t, store)
 		appearance(c, t, store, &st.look)
 		suggestions(c, t, store, &st.suggestions)
 

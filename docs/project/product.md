@@ -15,6 +15,16 @@ Developers on Apple silicon Macs who already use local coding agents (Cursor, Cl
 4. **Act on what needs you — in the Feed.** Every decision (a permission, a failure to handle, Orb's offers) is a Feed post you answer in one tap; Home only pushes the message. Finished work, external waits, and discoveries land in the Feed too ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)).
 5. **Recall, extend, and automate.** Ask Orb about past Orb-driven work using **orb-only** on-demand evidence recall (planned M2). What Orb remembers has no page: ask Orb what it knows, correct it, or tell it to forget. Extend Orb under **Plugins** (`/plugins`, ⌘4): skills it learned or took over, and connectors (MCP servers). Configure triggers to watch a schedule, session event, URL, or path.
 
+## Voice protection
+
+Both options in **Settings › Voice protection** start off. They apply to the local cascade and native realtime conversations.
+
+1. Turn off the conversation mic and choose **Record voiceprint**. Speak alone until five seconds of speech register. Cancel discards the sample. Repeat to add Voiceprint 1, Voiceprint 2 and more. Each successful recording enables **Only trusted voices** and trusts the new profile.
+2. Turn the conversation mic back on. With the restriction on, only a matching voice can start a request or interrupt a reply. Each profile has its own trust switch and delete button. With no trusted profiles, voice input stays blocked until you trust a profile, record another or switch off the restriction.
+3. Optionally enable **Require a wake phrase**. With the mic open, start each request with “Hey Orbit” or the Chinese phrase shown on Home in Simplified Chinese. Speak in one go or wait for the listening cue and speak within six seconds. Both phrases work in both interface languages. A wake phrase cannot bypass speaker verification. Turning off the mic or entering rest ends wake detection.
+
+Matching adds a short delay and may miss brief commands or confuse similar voices. You can still type, interrupt manually or record a fresh sample. See [ADR 032](../decisions/032-local-voice-protection.md).
+
 ## Goal-first cognitive model
 
 | Concept | Status | Role in Orb |

@@ -68,6 +68,12 @@ cd apps/desktop && ORB_IT=1 go test -v ./infrastructure/acp/...
 cd apps/desktop && ORB_IT=1 go test -v ./infrastructure/brain/...
 ```
 
+### Voice protection
+
+`cd apps/desktop && ORB_IT=1 go test -race ./infrastructure/voiceguard -run TestLocalVoiceProtection -count=1` downloads the pinned models into a temporary directory and uses macOS say voices Samantha, Daniel and Tingting. This exercises enrollment, cancellation, persistence, revoked trust and bilingual keyword detection without opening a microphone.
+
+On hardware, enroll two consenting speakers, disable one and play a long reply. Check that a third speaker and the disabled voice cannot duck or stop playback, even with a wake phrase. Re-enable the second profile and verify both can interrupt. Repeat with wake mode off and on, a pause after the phrase and a timeout. Check typed requests and manual stop throughout.
+
 ## 4. End-to-end acceptance checklist
 
 Before calling Phase 1 ready on an Apple silicon Mac (using `make app` so TCC attributes microphone permission to `Orb.app`):

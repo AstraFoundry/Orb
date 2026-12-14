@@ -68,6 +68,12 @@ make asr-runtime
 
 That writes `apps/desktop/resources/darwin-arm64/asr/speech` plus license files. `mygo` copies `resources/darwin-arm64` into the app the same way it copies `orbd`, so the binary is bundled at `Contents/Resources/asr/speech`. `make check` does not run this target.
 
+### Local voice protection
+
+Recording a voiceprint downloads the bilingual CAM++ model (about 28 MB). Wake detection downloads a bilingual Zipformer archive (about 32 MB). Both use Silero. The desktop verifies SHA-256 pins and caches the required files in `<data>/models/voiceguard`. Later runs use the cache offline. The [model source and policy](../decisions/032-local-voice-protection.md) are independent of ASR selection.
+
+`<data>/voiceprints.json` contains sensitive speaker embeddings and switches, with file mode 0600. No enrollment audio is saved. Settings can delete individual profiles. A configuration reset keeps voice protection, a data reset deletes it, and a models reset keeps profiles but requires the models again.
+
 ## Microphone permission and macOS TCC attribution
 
 macOS attributes microphone access (TCC) to the responsible app bundle, not to an unbundled binary launched from a shell. Running `go run .` from a terminal inherits the terminal's TCC identity and can fail or trigger misleading prompts.

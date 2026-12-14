@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/desktop/infrastructure/voiceguard"
 	uiapp "orb.local/desktop/ui/app"
 	"orb.local/desktop/ui/pages/hud"
 	"orb.local/desktop/ui/pages/onboarding"
@@ -44,6 +45,7 @@ type Options struct {
 type App struct {
 	opts        Options
 	orb         application.Orb
+	guard       *voiceguard.Guard
 	store       *runtime.Store
 	main        *mygo.Window
 	mainWatched bool
@@ -83,6 +85,10 @@ func New(opts Options) (*App, error) {
 		surfaces = newLiveSurfaces(c.SurfaceEndpoint, opts.Log)
 	}
 	a.store = runtime.New(a.orb)
+	if a.guard != nil {
+		a.store.Guard = a.guard
+		a.guard.OnChange(func() { a.store.Apply(func() {}) })
+	}
 	a.store.Surfaces = surfaces
 	a.ui = uiapp.New(a.store, opts.Path)
 	a.ui.Front = a.orbInFront
@@ -124,6 +130,7 @@ func (a *App) Run() error {
 	}
 	if a.stop != nil {
 		a.stop()
+		a.guard.Close()
 	}
 	return err
 }

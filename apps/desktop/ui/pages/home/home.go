@@ -134,6 +134,24 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 		slot := ui.Box(c).Size(OrbSize*1.9, OrbSize*1.32).AccessHidden(true)
 		st.Slot = slot.LayoutBounds()
 		ui.Row(c).Height(24).AlignItems(ui.Center).Children(func() {
+			if s.Voice.Phase == domain.VoiceListening && st.hover == "" && store.Guard != nil {
+				guard := store.Guard.Status()
+				key := copy.Key("")
+				switch {
+				case guard.Problem == application.GuardLoad || guard.Problem == application.GuardModel:
+					key = copy.GuardCheck
+				case guard.Preparing:
+					key = copy.GuardPreparing
+				case guard.Awakened:
+					key = copy.GuardReady
+				case guard.Wake:
+					key = copy.GuardPrompt
+				}
+				if key != "" {
+					ui.Text(c, cat.Text(key)).FontSize(theme.Body).TextColor(t.Muted)
+					return
+				}
+			}
 			statusLine(c, t, cat, s, goals, moons(store), st.hover, props)
 		})
 	})

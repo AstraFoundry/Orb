@@ -45,5 +45,6 @@ Write an ADR when a decision:
 | [`029-goal-branch-session-isolation.md`](029-goal-branch-session-isolation.md) | Isolate goal branch sessions | Accepted |
 | [`030-worker-model-selection.md`](030-worker-model-selection.md) | Select a model per worker | Accepted |
 | [`031-plugins-everything-orb-can-change.md`](031-plugins-everything-orb-can-change.md) | Plugins are everything Orb can change about itself: one spec, hot swap, micro-frontends, self-improvement | Accepted |
+| [`032-local-voice-protection.md`](032-local-voice-protection.md) | Verify trusted voices and wake phrases on the microphone host | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.
