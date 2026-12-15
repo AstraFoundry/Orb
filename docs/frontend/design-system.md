@@ -12,6 +12,25 @@ Orb uses **Sunbeam**, AstraFoundry's design system, rendered natively with MyGo 
 
 ## Tokens (`ui/shared/theme`)
 
+**How do native views and web content share a theme?** · [Data flow · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    S["Sunbeam palette and geometry"] -->|base tokens| T["Orb semantic tokens"]
+    M["Light or dark appearance"] -->|appearance| T
+    T -->|semantic roles| N["Native MyGo views"]
+    T -->|CSS variables| B["Web shell theme variables"]
+    B -->|theme sync| W["Goals and Feed"]
+    B -->|bridge theme| P["Plugin frames"]
+    O["Orb style and selected theme"] -->|design profile| F["Orb figure"]
+```
+
+Native views consume semantic tokens. The shell exports a scoped representation for embedded content.
+
+[`theme/theme.go`](../../apps/desktop/ui/shared/theme/theme.go) · [`SurfaceThemeNow`](../../apps/desktop/ui/shared/runtime/surface.go#L320) · [`shell/plugin.js`](../../apps/desktop/ui/shared/shell/plugin.js)
+
+See the [frame bridge](../plugins/ui-contract.md#33-the-bridge-orb-bridge1) for theme updates after a web view opens.
+
 `theme.Resolve` maps Sunbeam's light and dark palettes into `theme.Tokens` and adds one semantic color Sunbeam does not define (`Warning`):
 
 | Token | Source (light / dark) | Use |

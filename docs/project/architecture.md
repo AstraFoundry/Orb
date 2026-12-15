@@ -4,42 +4,46 @@ Orb runs on Apple silicon macOS as **two cooperating Go binaries** built from on
 
 ## Context diagram
 
-```text
-+------------------------------------------------------------------------------+
-|                        apps/desktop (Native MyGo Host)                       |
-|  - Mic / Speaker (VoiceProcessingIO AEC via infrastructure/audio) [shipped]  |
-|  - Menu bar, Alt+Space, 60fps GPU Orb, overlays, screen capture   [shipped]  |
-|  - Native FSD UI (ui/shared/runtime.Store -> application.Orb)     [shipped]  |
-|  - *mygo.WebView host for Goal & Editorial Feed canvases          [shipped]  |
-+---------------------+----------------------------------+---------------------+
-                      | Orb Client Protocol (WS + PCM)   | Surface HTTP/WS
-                      | (127.0.0.1 + token) [shipped]    | (127.0.0.1 + token via Go bridge)
-                      v                                  v
-+------------------------------------------------------------------------------+
-|                       apps/orbd (Resident Local Daemon)                      |
-|  - LaunchAgent single-instance daemon & WS server (internal/server) [shipped]|
-|  - Realtime Runtime & DeliveryQueue (packages/core/realtime)        [shipped]|
-|      * Native-with-cascade-fallback factory                         [shipped]|
-|      * TurnArbitrator (200ms backchannel ducking, staySilentPlan)   [shipped]|
-|  - Main Agent & Task Manager (packages/core/{agent,task})           [shipped]|
-|      * Task.Reattach + PermissionCeiling / TaskGrantTTL             [shipped]|
-|  - BackendPort Gateway (ACP / A2A / Native)                         [shipped]|
-|      * WorktreeManager (git worktree write isolation)               [shipped]|
-|  - Surface Contract, orb-check, PostComposer & Local Surface MCP    [shipped]|
-|  - Orb-only ContextIndex (SQLite FTS5) & read-only Lookout patrol   [shipped]|
-+--------------+------------------------+------------------------+-------------+
-               |                        |                        |
-               v                        v                        v
-   Local Coding Agents          LLM / Realtime APIs     ~/Library/Application
-   (ACP stdio / A2A / Native)   (HTTPS / WS + Keychain) Support/Orb/
-                                                        - orb.db (WAL + FTS5)
-                                                        - memory/, skills/
-                                                        - surfaces/{goals,feed}/
+**Which calls cross the process boundary?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    subgraph Desktop["apps/desktop · macOS host"]
+        UI["Native UI and audio"] <-->|Actions, state and PCM| C["orbclient"]
+        Web["Goals and Feed WebViews"] <-->|Page calls and events| B["Go bridges"]
+    end
+    subgraph Daemon["apps/orbd · local daemon"]
+        WS["Control server"] <-->|Commands and events| E["Runtime engine"]
+        S["Surface server"] <-->|Queries and changes| G["Goal boards and reader"]
+        end
+    C <-->|WebSocket /ws| WS
+    B <-->|HTTP and WS /surface/| S
 ```
+
+A control socket carries state and audio. Go bridges use the surface endpoints for documents and change events. The [system overview](../../README.md#architecture) shows agents, storage and model providers beyond this boundary.
+
+[`connectDaemon`](../../apps/desktop/bootstrap/core.go#L25) · [`ServeHTTP`](../../apps/orbd/internal/server/server.go#L67) · [`openEngine`](../../apps/orbd/internal/runtime/engine.go#L130)
 
 ## Module and layer stack
 
-The Go workspace (`go.work`) contains three modules:
+[The workspace](../../go.work) contains three product modules and a test module. Arrows here denote Go dependencies, unlike the runtime messages above. The desktop and daemon communicate through the shared protocol. See [backend dependencies](../backend/README.md#dependency-rule) for package boundaries.
+
+**Which modules depend on one another at build time?** · [Imports · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart LR
+    Q["qta"] -->|UI trials| D["apps/desktop"]
+    Q -->|Agent adapters| R["apps/orbd"]
+    Q -->|Test contracts| C["packages/core"]
+    D -->|Compatibility| R
+    R -->|Audio and legacy ACP| D
+    D -->|UI contract| C
+    R -->|Runtime contracts| C
+```
+
+Desktop compatibility packages and daemon adapters create a cycle at module granularity. Go packages remain acyclic. For example, [desktop store aliases](../../apps/desktop/infrastructure/store/compat.go) reference daemon code while [daemon speech](../../apps/orbd/infrastructure/speech/speech.go) uses desktop audio helpers.
+
+[`go.work`](../../go.work) · [`borrow/compat.go`](../../apps/desktop/infrastructure/borrow/compat.go) · [`runtime/phase1.go`](../../apps/orbd/internal/runtime/phase1.go) · [`orbtrial/live.go`](../../qta/cmd/orbtrial/live.go)
 
 1. **`packages/core`** (`orb.local/core`) — depends **only on the Go standard library**.
    - `domain`: entities and value types (`Agent`, `Session`, `Entry`, `Turn`, `Voice`, `FeedItem`, `Trigger`, `Skill`, `Fact`, `Borrowable`, `Goal`, `EvidenceRef`, `FeedPost`, `FeedComment`, `FeedRank`, `SessionWaitingExternal`).
@@ -48,91 +52,229 @@ The Go workspace (`go.work`) contains three modules:
 
 2. **`apps/orbd`** (`orb.local/orbd`) — resident daemon (`main.go`, `launchagent.go`).
    - `internal/server`: loopback HTTP/WebSocket control (`/ws`), Surface delegation (`/surface/`), and binary audio framing (`server.go`, `audio.go`).
-   - `internal/runtime`: engine wiring (`engine.go`, `voice.go`, `reattach.go`, `surface.go`, `phase1.go`). `openEngine()` imports legacy `tasks.json` / `sessions.json` into `orb.db` (`runtime_tasks`, `gateway_sessions` in migration `003_runtime_convergence.sql`), wires `Reattach`, `factory.Select` (`native-with-cascade-fallback`), `TurnArbitrator`, `surface.Server`, per-agent loopback `surface.MCPServer`, `surface.PostComposer`, `Lookout`, `Consolidator`, and optional voice tools (`look_at_screen`, `memory`, `recall_evidence`); `openLegacy()` remains active for Phase 1 settings/skills/direct-session routes.
-   - `infrastructure`: adapters for `gateway/{acp,a2a,native,worktree}`, `realtime/{cascade,dashscope,factory,gemini,openai}`, `surface`, `llm`, `store` (pure-Go SQLite `modernc.org/sqlite` in WAL mode + `contextindex.go` FTS5), `memory` (`USER.md` / `MEMORY.md` libraries with `.docs-*` previous-generation undo), `perception`, `proactive` (`DaemonLookoutSource`, `Watcher`), `hearing` (Silero VAD + speech.cpp Qwen3-ASR worker, `asr`, `speechmodel` installer), `speech` (Kokoro + `say`), `borrow`, `skills`, `keychain`, `models`, and `datapath`.
+   - `internal/runtime`: engine wiring (`engine.go`, `voice.go`, `reattach.go`, `surface.go`, `phase1.go`). `openEngine()` imports legacy `tasks.json` / `sessions.json` into `orb.db` (`runtime_tasks`, `gateway_sessions` in migration `003_runtime_convergence.sql`), wires `Reattach`, `factory.SelectWithOptions` (`native-with-cascade-fallback`), `TurnArbitrator`, `surface.Server`, per-agent loopback `surface.MCPServer`, the editorial reader, `Lookout`, `Consolidator`, and optional voice tools (`look_at_screen`, `memory`, `recall_evidence`); `openLegacy()` remains active for Phase 1 settings/skills/direct-session routes.
+   - `infrastructure`: adapters for `gateway/{acp,a2a,native,worktree}`, `realtime/{cascade,dashscope,factory,gemini,openai}`, `surface`, `llm`, `store` (pure-Go SQLite `modernc.org/sqlite` in WAL mode + `contextindex.go` FTS5), `memory` (`USER.md` / `MEMORY.md` libraries with `.docs-*` previous-generation undo), `perception`, `proactive` (`DaemonLookoutSource`, `Watcher`), `hearing` (Silero VAD + speech.cpp Qwen3-ASR worker, `asr`, `speechmodel` installer), `speech` (local and cloud synthesis), `borrow`, `skills`, `keychain`, `models`, and `datapath`.
 
 3. **`apps/desktop`** (`orb.local/desktop`) — native MyGo host (`github.com/egoist/mygo` v0.8.3, Sunbeam `github.com/AstraFoundry/design/packages/mygo`).
    - **Shipped:**
      - `bootstrap`: connects to `orbd` (auto-launching it when absent) via `infrastructure/orbclient`, handles host actions (`screen.snapshot`, `notification.show`), installs the menu bar item, and registers `Alt+Space`. A packaged host compares the running daemon's build stamp with the bundled `orbd` and, when they differ, asks the daemon to exit once it is idle ([ADR 021](../decisions/021-replace-stale-daemon-when-idle.md)).
      - `infrastructure/audio`: macOS `VoiceProcessingIO` capture/playback with OS-level acoustic echo cancellation.
      - `infrastructure/orbclient`: implements `application.Orb` over `packages/core/protocol`.
-     - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a sidebar of sections, a `340px` feed rail, and the `/feed` and `/goals` master-detail pages. There is no session page: the user talks to Orb, never to a sub-agent. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
+     - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a sidebar of sections, Home actions and separate `/feed` and `/goals` pages. There is no session page: the user talks to Orb, never to a sub-agent. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
      - Two embedded documents in `ui/shared/shell` serve independent pages. `/goals` opens the work directory and latest board via GoalsBridge. Earlier delivery links open the compatibility view there. `/feed` opens reader.html via FeedBridge. The host keeps navigation, native fallback, theme, audio, moons and local transport. Scoped WebSocket subscriptions follow goals, actions and reading independently. The host adds the bearer credential in Go. See [ADR 033](../decisions/033-goal-boards-and-editorial-reader.md).
+
+4. **`qta`** (`orb.local/qta`) — [acceptance cases and the trial runner](../../qta/). These are separate from the two shipped processes.
 
 ## Realtime voice policy and turn arbitration
 
 ### Settled policy: native Realtime with local Cascade fallback
 
-End-to-end realtime adapters (`apps/orbd/infrastructure/realtime/{dashscope,openai,gemini}`) and the local cascade (`cascade`) are wired through `factory.Select` (`apps/orbd/infrastructure/realtime/factory`) in `apps/orbd/internal/runtime/voice.go`:
+End-to-end realtime adapters (`apps/orbd/infrastructure/realtime/{dashscope,openai,gemini}`) and the local cascade (`cascade`) are wired through `factory.SelectWithOptions` (`apps/orbd/infrastructure/realtime/factory`) in `apps/orbd/internal/runtime/voice.go`:
 
 - **Preferred native path:** `Settings.Realtime` routes to native end-to-end realtime models (`dashscope` for Qwen Omni / Qwen Audio Realtime, `openai` for OpenAI Realtime, or `gemini` for Gemini Live) when credentials exist and the handshake succeeds.
-- **Automatic local fallback:** When cloud credentials are missing, the Mac is offline, or opening the session fails, `openVoice()` falls back to local `cascade`:
+- **Cascade path.** The [factory](../../apps/orbd/infrastructure/realtime/factory/factory.go) selects cascade directly or as a fallback when native voice cannot open. Recognition, reasoning and synthesis can each use a configured provider. Local orchestration alone does not guarantee offline operation.
 
-```text
-Mic (16 kHz mono float32, macOS VoiceProcessingIO AEC)
-  -> Optional local voiceprint and wake checks on the desktop (also before native realtime audio)
-  -> Silero VAD + Qwen3-ASR 1.7B Q8_0 on the pinned speech.cpp worker (Metal; previews ~1 s, final at end of turn; hotwords from the enabled agents), reusing Arion's verified model and worker when present
-  -> End-of-turn detection
-  -> Low-latency LLM (streamed) -> Clause chunker
-  -> Kokoro TTS (24 kHz mono float32; macOS say fallback)
-  -> Speaker (same VoiceProcessingIO unit for AEC reference)
+**How does microphone audio become a spoken reply?** · [Data flow · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    M["Microphone · echo cancellation"] -->|capture| V["Desktop voice protection"]
+    V -->|Admitted audio| R{"Native voice?"}
+    R -->|Yes| N["Native speech model"]
+    R -->|No or cascade selected| A["Silero VAD and selected ASR"]
+    A -->|transcript| L["Streaming language model"]
+    L -->|streamed text| K["Clause chunker and TTS"]
+    K -->|PCM| O["Daemon playback stream"]
+    N -->|response audio| O
+    O -->|audio frames| P["Desktop speaker"]
 ```
+
+Admitted audio enters the selected voice path. Native and cascaded speech converge on desktop playback. Text-only sessions skip device I/O.
+
+[`openVoice`](../../apps/orbd/internal/runtime/voice.go#L288) · [`cascade/response.go`](../../apps/orbd/infrastructure/realtime/cascade/response.go) · [`server/audio.go`](../../apps/orbd/internal/server/audio.go)
 
 The desktop's `micDuplex` applies [voice protection](../decisions/032-local-voice-protection.md) before `orbclient` sends audio. The local `application.VoiceGuard` contract exposes numbered profiles and switches to `runtime.Store`. The desktop holds the embeddings separately from daemon settings, conversation history and snapshots.
 
 ### Turn arbitration, barge-in, and delivery receipts
 
-The desktop opens a conversation with a result cutoff. Ordinary tasks completed before opening stay with their Goal or in Home history unless explicitly attached to this conversation. Scheduled wakeups remain eligible. Only a delivered result summary is offered as follow-up context, consumed on the next cascade user turn. Announcements stay out of dialogue consolidation.
+For an audio result, the [delivery queue](../../packages/core/realtime/delivery.go) tracks generation separately from the [device receipts](../../apps/orbd/internal/server/audio.go). The host can start playing while generation continues.
+
+**When is a spoken result considered heard?** · [Sequence · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Q as Realtime queue
+    participant T as Tasks
+    participant V as Voice provider
+    participant H as Desktop audio
+    Q->>T: Claim eligible result
+    T-->>Q: Notification lease
+    Q->>V: Request speech
+    V--)Q: Stream response audio
+    Q-)H: Forward audio by ID
+    opt Host starts playback
+        H-->>Q: Started
+        Q->>T: Mark notified
+    end
+    alt Response ends and matching playback drains
+        Q->>T: Acknowledge heard
+    else User interrupts
+        Q->>H: Flush playback
+        Q->>T: Release lease without marking heard
+    end
+```
+
+Playback start marks a notification. Hearing requires completion of the response and matching device playback.
+
+[`receipt`](../../packages/core/realtime/delivery.go#L128) · [`AcknowledgeNotification`](../../packages/core/task/delivery.go#L142) · [`receipt`](../../apps/orbd/internal/server/audio.go#L166)
+
+#### Interruption policy
+
+**When does speech stop a reply?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    S["Speech onset"] -->|Check active reply| G{"Guard active?"}
+    G -->|Ordinary guarded reply| D["Duck playback"]
+    D -->|Assess overlap| B{"Backchannel or noise?"}
+    B -->|Brief overlap| U["Restore volume"]
+    B -->|Caller takes turn| F["Flush playback"]
+    G -->|Return update or guard off| F
+    F -->|Admit input| I["Listen for the new turn"]
+```
+
+Guarded playback can recover from a brief overlap. A return update yields immediately, and ongoing tasks continue independently.
+
+[`guardedPlayback`](../../packages/core/realtime/runtime.go#L565) · [`realtime/arbitrator.go`](../../packages/core/realtime/arbitrator.go)
+
+The daemon sets a result cutoff when opening a conversation. Ordinary tasks completed before opening stay with their Goal or in Home history unless explicitly attached to this conversation. Scheduled wakeups remain eligible. An [explicit return](product.md#returning-to-a-goal) may admit one prepared receipt across the cutoff. Only a delivered result summary is offered as follow-up context, consumed on the next cascade user turn. Announcements stay out of dialogue consolidation.
 
 Cascade hearing keeps a short rolling pre-roll and waits for 120 ms of Silero activity above a stream-local adaptive level threshold before scheduling recognition. A gap of 80 ms resets an unconfirmed onset. A clear continuation cue in the hypothesis extends the endpoint to 900 ms. Native realtime providers own their own audio detection. See [voice interference and conversational relevance](../research/voice-interference.md).
 
 - **Delivery invariant (`packages/core/realtime`, `packages/core/task`):** `Accepted ≠ Completed ≠ Heard`. Proactive completions and permissions flow through `DeliveryQueue`. A voice session confirms a result only when the host emits `playback.started` / `playback.completed`. A text-only session has no playback: opening it holds the backlog until the typed turn is answered, a completed announcement is heard once, and stopping drops that announcement and holds the rest until the next user turn. This matches qwen-audio-agent, which confirms a non-voice client on response completion (`realtime-presentation-runtime.mjs`).
-- **Full-duplex barge-in (`TurnArbitrator`, `packages/core/realtime/arbitrator.go`):** Before flushing playback:
+- **Ordinary guarded playback.** The [turn arbitrator](../../packages/core/realtime/arbitrator.go) distinguishes brief overlap from a new turn.
   1. Transient sounds under `200 ms` and recognized bilingual English/Chinese backchannels (such as `"mm"` or `"uh-huh"`) apply audio ducking (`PlaybackDuck` / `PlaybackUnduck`) instead of discarding the response in flight.
   2. Genuine user speech executes `AudioDuplex.Flush()`, marks the interrupted reply (`Turn.Interrupted = true`), leaves running background tasks untouched, and keeps listening active for the new utterance.
   3. `staySilentPlan` gates proactive speech against recent user speech, pending receipts, and quiet hours while `OnBargeIn` emits overlap and interruption metrics.
 
 ### Fast-talker / slow-thinker delegation
 
-Orb never blocks a voice turn on a coding agent:
+Voice stays available during delegated work. The two branches below can overlap.
 
-```text
-User request -> Realtime Layer (foreground tools: spawn_thinking, update_agent_task,
-                get_agent_task_status, cancel_agent_task, respond_permission,
-                get_current_time, rest, wake, post_note + OptionalTools)
-  |
-  +--> Main Agent (packages/core/agent) attributes intent to a Goal [M2]
-  |    and dispatches via task.Manager -> BackendPort (ACP / A2A / Native)
-  |
-  +--> Realtime speaks a one-sentence acknowledgement and returns to listening.
+**How can the caller check progress while a worker runs?** · [Sequence · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant V as Realtime
+    participant T as Tasks
+    participant M as Main Agent
+    participant A as ACP
+    U->>V: Request
+    V->>T: spawn_thinking
+    T->>T: Schedule task
+    par Foreground
+        T-->>V: Task ID
+        V-->>U: Acknowledge
+        opt User asks for progress
+            U->>V: Progress?
+            V->>T: Query by ID
+            T-->>V: Current state
+        end
+    and Background
+        T-)M: Start worker
+        M->>M: Plan work
+        M->>A: Dispatch via gateway
+        A-->>M: Outcome and evidence
+        M-->>T: Final result
+        T--)V: Result event
+    end
 ```
+
+The task manager returns a receipt while its worker runs asynchronously. In this example the Main Agent delegates a branch over ACP.
+
+[`realtime/tools.go`](../../packages/core/realtime/tools.go) · [`Submit`](../../packages/core/task/manager.go#L220) · [`openEngine`](../../apps/orbd/internal/runtime/engine.go#L130)
+
+The [manager](../../packages/core/task/manager.go) can join matching in-flight work. A joined caller receives the existing receipt. See [goal ownership](../backend/domain.md#goal-ownership) for how requests relate to branches.
 
 ## Worktree isolation and crash reattach
 
-- **Crash reattach (`Task.Reattach`, `apps/orbd/internal/runtime/reattach.go`):** Coordinator and project session bindings (`gateway_sessions`) and runtime tasks (`runtime_tasks`) persist atomically in `orb.db`. When `orbd` restarts, `reattachTask` verifies process liveness or ACP `session/load` support and resumes event streaming without replaying already-submitted prompts.
-- **Git worktree isolation (`WorktreeManager`, `apps/orbd/infrastructure/gateway/worktree`):** Before dispatching a new write project session in a Git repository, `acp.Adapter` creates an isolated worktree at `<repo>/.orb/worktrees/<slug>-<shortid>` on branch `orb/<slug>-<shortid>` (excluding `.orb/` via `.git/info/exclude`). Read-only inspections (`work.ReadOnly`) share the main checkout, and `ArchiveSession` removes idle worktree checkouts cleanly.
+### Branch allocation
+
+**Where does a fresh branch run?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    B["New branch attempt"] -->|admit work| S["Reserve distinct ACP session"]
+    S -->|check mode| A{"Write access?"}
+    A -->|No| R["Read original folder"]
+    A -->|Yes| G{"Git HEAD exists?"}
+    G -->|Yes| W["Allocate isolated worktree"]
+    G -->|No| D["Use project directory"]
+    W -->|worktree| P["Dispatch in bound directory"]
+    R -->|folder| P
+    D -->|path| P
+```
+
+The session identifies an attempt. Only writes in a repository with a commit receive a separate Git checkout on this path.
+
+[`allocateProject`](../../apps/orbd/infrastructure/gateway/acp/adapter.go#L399) · [`Ensure`](../../apps/orbd/infrastructure/gateway/worktree/manager.go#L32)
+
+**Git worktree isolation.** Before dispatching a new write project session in a Git repository with a commit, `acp.Adapter` creates an isolated worktree at `<repo>/.orb/worktrees/<slug>-<shortid>` on branch `orb/<slug>-<shortid>` (excluding `.orb/` via `.git/info/exclude`). Read-only inspections (`work.ReadOnly`) share the main checkout, and `ArchiveSession` removes idle worktree checkouts cleanly.
+
+### Recovery after restart
+
+[Restart recovery](../../apps/orbd/internal/runtime/reattach.go) requires a backend that can verify and observe the original turn. Loading session history alone cannot prove that this turn is still running. The [task manager](../../packages/core/task/manager.go) does not resend the prompt. The observer path below is exercised by a [test backend](../../apps/orbd/internal/runtime/reattach_test.go). The mounted ACP adapter currently lacks this observer contract.
+
+**What can the daemon recover after restart?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    R["Reload runtime_tasks"] -->|read receipt| S{"Persisted state"}
+    S -->|Terminal| K["Keep existing result"]
+    S -->|Cancelling| C["Mark cancelled"]
+    S -->|Delegated or finalizing| B{"Bindings found?"}
+    B -->|Yes| V{"All turns verified?"}
+    V -->|Yes| W["WaitTask on original turns"]
+    W -->|agent outcomes| O["Record recovered outcome"]
+    S -->|Other unfinished| F["Record recovery failure"]
+    B -->|No| F
+    V -->|No| F
+```
+
+Recovery requires every observer to verify its original turn. Unrecoverable work fails without replaying a prompt.
+
+[`task/manager.go`](../../packages/core/task/manager.go) · [`reattachTask`](../../apps/orbd/internal/runtime/reattach.go#L30)
 
 ## Goal and Feed micro-frontend surface (ADR 009)
 
-To avoid hardcoding native Go UI components for every rich artifact while keeping zero Electron overhead, Goal and Feed surfaces use a contract-driven micro-frontend architecture across three pillars:
+[ADR 033](../decisions/033-goal-boards-and-editorial-reader.md) separates work from reading. A completed task can update a board even when the reader has no sources. Earlier delivery links remain available in the work shell.
 
-```text
-apps/desktop shell (*mygo.WebView, mygo.call("FeedBridge.*"), mygo events)
-   ^
-   | FeedBridge in Go: 127.0.0.1 HTTP/WS + Bearer token
-   v
-apps/orbd (infrastructure/surface)
-   |-- Surface HTTP/WS (/surface/...) + PostComposer
-   |-- Local Surface MCP Server (orb_goal_read, orb_surface_open, orb_surface_patch,
-   |                             orb_post_comment, orb_surface_asset, orb_surface_check)
-   '-- Synchronous orb-check Validator (packages/core/surface/validator.go)
-          |
-          v
-   surfaces/goals/<id>/goal.xml & surfaces/feed/<id>/post.xml (+ assets/, .state/)
+**Does a completed task publish a story?** · [Data flow · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    T["Task checkpoint"] -->|save result| J["Receipt journal"]
+    J -->|Goal binding| G["Goal board"]
+    J -->|Unbound result| H["Home actions"]
+    G -->|board snapshot| B["GoalsBridge"]
+    B -->|render| W["index.html · work"]
+    S["Consented reading sources"] -->|fetch text| R["Editorial research"]
+    R -->|Verified publication| P["Stories and preferences"]
+    P -->|story page| F["FeedBridge"]
+    F -->|render| D["reader.html · reading"]
+    D -.->|Explicit delegation| A["Task manager"]
 ```
 
-1. **MyGo `*mygo.WebView` + `orbd` local Surface HTTP/WS:**
-   - The Orb-maintained Shell renders the `Action Dock`, Bloomberg Master-Detail / 2-column Gallery layouts, Post Detail & Comments (`depth=1` hard cap; agent comments never auto-trigger another agent), goal branches, and Sunbeam light/dark tokens. Replies go to Orb only; there is no `@Agent` routing ([ADR 010](../decisions/010-superagent-owned-goals.md)).
+Task receipts feed goals and Home. Reading uses independent sources and only an explicit delegation creates new work from discussion.
+
+[`recordResult`](../../apps/orbd/infrastructure/store/boards.go#L23) · [`Scan`](../../apps/orbd/infrastructure/surface/research.go#L46) · [`surfaceReplyHandler`](../../apps/orbd/internal/runtime/surface.go#L260)
+
+See [board storage](../backend/database.md#board-journal), [reader publication](product.md#editorial-feed) and [desktop bridges](../frontend/ui-patterns.md#embedded-documents-uisharedshell).
+
+1. **MyGo WebViews and local transport.** The Go bridges hold credentials and fetch authoritative data after scoped change events.
    - Custom interactive tools (for example, benchmark tuners or interactive visual inspections) live as single-file HTML assets in `assets/` and mount via `<dynamic src="assets/...">` inside `<iframe sandbox="allow-scripts">` with a path-scoped HMAC in the sandbox URL. The iframe receives no daemon bearer secret. The server rechecks HTML and sets a restrictive CSP on every response.
 2. **Contract-first LiteXML + `orb-check` + server-owned `.state/`:**
    - `packages/core/surface` (stdlib-only) defines the declarative LiteXML schema (`<post>`, `<goal>`, `<headline>`, `<why>`, `<takeaways>`, `<diff>`, `<chart>`, `<section>`, `<evidence>`, `<ask>`, `<dynamic>`) and `orb-check`.
@@ -144,6 +286,27 @@ apps/orbd (infrastructure/surface)
    - **Layer 2 (Local Orb Surface MCP):** `orbd` attaches the local Surface MCP server to MCP-capable mounted ACP agents (Cursor, Codex, Claude Code, Qwen Code) with `initialize.instructions` kept within a 2 KiB portable budget so subordinate agents author valid posts and evidenced comments directly.
    - **Layer 3 (`orb-check` validation-as-feedback):** Schema errors, fabricated evidence refs, or sandbox violations return structured line-level errors and repair instructions inside the tool response for single-turn self-repair.
 
+### Surface authoring and validation
+
+**How does an agent publish a valid block?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    A["ACP worker with Surface MCP"] -->|Open| O["Outline or writing spec"]
+    O -->|author blocks| P["Propose document or patch"]
+    P -->|check request| V["Validate schema, evidence and assets"]
+    V -->|Errors and hints| A
+    V -->|Valid| S["Save blocks and revision"]
+    S -->|surface event| N["Notify subscribed host"]
+    N -->|refetch| R["Read current document"]
+```
+
+The agent can repair a rejected patch using validation feedback. A successful save lets subscribers refresh the document.
+
+[`call`](../../apps/orbd/infrastructure/surface/mcp.go#L143) · [`surface/validator.go`](../../packages/core/surface/validator.go) · [`surface/store.go`](../../apps/orbd/infrastructure/surface/store.go)
+
+The [surface contract](../../packages/core/surface/) validates authored content. Server-owned interaction state and typed permissions have separate write paths.
+
 For an existing document, workers can publish in one `orb_surface_asset` call with a new `block_id`, a title and self-contained HTML. For creation or replacement, workers omit `block_id` and stage a self-contained HTML string with `orb_surface_asset` for a specific kind and ID. The server selects a content-addressed path under `assets/`. The worker references the returned path in a dynamic block. Existing documents accept `append` (an array of XML fragments with fresh top-level IDs) together with revision-checked replacements in a single validated save. A duplicate ID rejects the batch. Reopen to verify the saved block. Staging alone does not publish a view.
 
 Voice notes save the full text immediately. A daemon worker queues up to eight pending notes and gives the configured model 30 seconds per note to suggest a single supplementary table, chart, flow or sequence. It cannot add actions or scripts. A full queue, timeout or rejected suggestion leaves the text available. The queue is in memory.
@@ -151,17 +314,26 @@ Voice notes save the full text immediately. A daemon worker queues up to eight p
 ## Plugins: everything Orb can change about itself (ADR 031)
 
 Orb's own parts (voice, agent, memory, surface, lookout, inherit, appearance) and everything added to it are plugins
-under one spec ([docs/plugins/spec.md](../plugins/spec.md)): a folder with `orb-plugin.json` and fifteen contribution
+under one spec ([lifecycle](../plugins/spec.md#8-lifecycle-and-hot-swap)): a folder with `orb-plugin.json` and fifteen contribution
 points (skills, connectors, prompt fragments, patches to built-in settings, hooks, triggers, agents, context, intents,
 cards, pages, widget blocks, page tools, themes, evals).
 
-```text
-packages/core/plugin      manifest, check, permissions, prompt slots, patches, scopes, generations, imports
-apps/orbd                 plugin host: load, watch, check, stage, hot swap, health, Feed asks, change history
-   |  State.Plugins / Views / Tools / Themes / Changes      signed web entries at /surface/plugin/…
-   v
-apps/desktop              Plugins page, Orb View renderer, Home cards, /x pages, sandboxed web frames (orb-bridge/1)
+**How does an enabled plugin reach the desktop?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    F["Plugin directory"] -->|manifest| C["Core manifest and scope checks"]
+    C -->|validated contributions| H["Daemon plugin host"]
+    H -->|Stage and activate| G["Live generation"]
+    G -->|State projection| D["Desktop plugin views and tools"]
+    G -->|Signed web entry| W["Sandboxed frame"]
+    W <-->|orb-bridge/1| B["Desktop bridge"]
+    B -->|Scoped action| H
 ```
+
+Native contributions arrive in projected state. Web entries use a signed URL and a scoped action bridge.
+
+[`Project`](../../apps/orbd/infrastructure/plugins/project.go#L25) · [`ServeHTTP`](../../apps/orbd/infrastructure/plugins/web.go#L54) · [`bootstrap/plugins.go`](../../apps/desktop/bootstrap/plugins.go)
 
 A new generation is checked and staged in a scope of its own; only a clean stage replaces the live one, after the
 current voice turn settles, and the old scope's effects are disposed with it. Approvals live in the Feed: a plugin
@@ -169,6 +341,29 @@ whose permissions are new or grew waits there. Orb writes plugins for itself thr
 Self-improvement setting and a frozen evaluator ([docs/plugins/self-improvement.md](../plugins/self-improvement.md)).
 
 ## Orb-only SQLite FTS5 context index and memory
+
+**Which information can be recalled or rewritten?** · [Data flow · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    O["Orb turns and session entries"] -->|index history| I["context_records"]
+    G["Goals, posts and comments"] -->|index content| I
+    I -->|tokenize| F["context_fts · FTS5"]
+    F -->|query hits| Q["Evidence search"]
+    Q -->|References or no match| A["Voice and Main Agent"]
+    U["USER.md · active library"] -->|select preferences| P["Preference context"]
+    P -->|user context| A
+    M["MEMORY.md"] -->|retrieved facts| A
+    M -->|Idle| C["Tool-free consolidation"]
+    C -->|Validated replacement| N["New memory generation"]
+    N -->|Restore prior text| M
+```
+
+Search returns references into local history. Consolidation can replace memory text independently of user preferences.
+
+[`Search`](../../apps/orbd/infrastructure/store/contextindex.go#L86) · [`memory/consolidate.go`](../../packages/core/memory/consolidate.go)
+
+See [preference selection](../backend/application.md#preference-context-across-restarts) for how Orb bounds the context sent to the model.
 
 `packages/core/memory` bounds passive `MEMORY.md` injection (`injectionLimit = 2000`) while `packages/core/contextindex` and `apps/orbd/infrastructure/store/contextindex.go` provide on-demand cold recall:
 
@@ -181,25 +376,21 @@ Self-improvement setting and a frozen evaluator ([docs/plugins/self-improvement.
 
 Default location: `~/Library/Application Support/Orb` (overridden by `ORB_DATA_DIR`).
 
-```text
-~/Library/Application Support/Orb/
-├── orb.db                # SQLite (WAL): settings, sessions, entries, turns, feed, triggers, skills,
-│                         # facts, agent_prefs, runtime_tasks, gateway_sessions, context_records, context_fts
-├── tasks.json            # Legacy journal, imported into orb.db on startup
-├── sessions.json         # Legacy journal, imported into orb.db on startup
-├── memory/               # Selectable memory libraries (USER.md, MEMORY.md, .docs-* previous generation)
-├── borrowed.json         # Redacted record of borrowed MCP servers, mounted skill paths, and rules
-├── watch-state.json      # Last content fingerprints and excerpts for URL and path triggers
-├── skills/               # Command skills (<id>/skill.json) and procedural skills
-│                         # (<category>/<name>/SKILL.md), plus autoload.json pins
-├── models/               # On-device speech models (dev falls back to workspace/sibling model paths)
-├── plugins/              # <id>/ installed and Orb-made plugins, .archive/<id>/<n>/ generations (last 20),
-│                         # state.json (enabled, grants, settings, live generation, dev links), changes.json
-├── surfaces/
-│   ├── goals/<goal-id>/  # goal.xml, assets/, server-owned .state/{tasks,sessions,worktree,comments,answers}.json
-│   └── feed/<post-id>/   # post.xml, assets/, server-owned .state/{comments,answers,delivery}.json
-└── orbd.log              # Daemon log plus local endpoint discovery/lock files (orbd.json, 0600; includes the running binary's build stamp)
-```
+| Path under the data directory | Contents |
+| --- | --- |
+| `orb.db` | SQLite in WAL mode. Holds settings, sessions, entries, turns, notices, triggers, skills, facts, agent preferences, runtime tasks, gateway bindings, context search, board revisions and reader records. |
+| `tasks.json` | Legacy task journal imported into `orb.db` at startup. |
+| `sessions.json` | Legacy session journal imported into `orb.db` at startup. |
+| `memory/` | Selectable libraries with `USER.md`, `MEMORY.md` and the prior `.docs-*` generation. |
+| `borrowed.json` | Redacted MCP configuration and paths to borrowed skills and rules. |
+| `watch-state.json` | Content fingerprints and excerpts for URL and path triggers. |
+| `skills/` | Command definitions in `<id>/skill.json`, procedures in `<category>/<name>/SKILL.md` and pins in `autoload.json`. |
+| `models/` | On-device speech models. Development builds also check workspace and sibling model paths. |
+| `plugins/` | Installed plugins, the last 20 generations, `state.json` and `changes.json`. See the [plugin layout](../plugins/spec.md#2-folder-layout). |
+| `surfaces/goals/<goal-id>/` | `goal.xml`, assets and server-owned `.state/` records for tasks, sessions, worktrees, comments and answers. |
+| `surfaces/feed/<post-id>/` | `post.xml`, assets and server-owned `.state/` records for comments, answers and delivery. |
+| `orbd.log` | Daemon log. |
+| `orbd.json` | Local endpoint discovery record with the running binary’s build stamp. File mode is `0600`. |
 
 Secrets are never written into this directory, the FTS5 index, or prompts. API keys and borrowed secrets are stored in the macOS keychain (service `si.astrafoundry.orb`, plus existing user DeepSeek credentials).
 
@@ -218,4 +409,4 @@ M0–M3 remain strictly local to one Mac. Three architectural seams keep Phase 2
 
 1. **Application facade (`application.Orb`) & `protocol`:** The UI talks only to `application.Orb` (`Snapshot`, `Subscribe`, actions), already transported over local WebSocket between `apps/desktop` and `apps/orbd`.
 2. **Agent transport (`gateway.Port` / `BackendPort`):** The domain tracks Orb's own `SessionID` alongside remote agent IDs without leaking PIDs or stdio handles, allowing local child processes and tunneled remote agents to share one session and permission model.
-3. **Daemon-hosted micro-frontend (`infrastructure/surface`, M2):** Because Goal and Feed shells are served over `orbd`'s local HTTP/WS endpoint, future mobile or browser companion clients can tunnel to the same surface without rewriting native views.
+3. **Daemon-hosted micro-frontend (`infrastructure/surface`, M2):** The desktop embeds the shells. A future companion could use the same surface data contract through an authenticated tunnel. See the [planned boundary](../operations/deployment.md#phase-2-remote-tunnel-security-boundary).

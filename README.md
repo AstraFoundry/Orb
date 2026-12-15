@@ -21,11 +21,32 @@ Orb is an AstraFoundry desktop app that gives you one conversational agent to ta
 - **One voice, many hands.** Orb mounts local coding agents (Cursor, Antigravity, Claude Code, Codex, OpenCode, Kimi, Qwen) over the Agent Client Protocol (ACP). It owns session IDs and titles, routes follow-ups to the right session, and reports outcomes aloud.
 - **Full duplex.** You can talk over Orb at any time (barge-in). Orb stops speaking without cancelling running ACP sessions, and keeps talking while slow work runs in the background.
 - **Skill-ifies sites and apps.** Orb delegates authoring to a mounted coding agent to turn a website or Electron app into a reusable command with a JSON envelope, then runs it without re-exploring the page.
-- **Proactive feed.** Operational items (permission requests, finished or failed sessions, watch changes, learned skills) appear in the feed beside the stage. Orb speaks only when an item clears its attention policy.
+- **Proactive updates.** Home and Goals surface pending decisions and results. Feed has separate reading sources and preferences. Orb speaks only when an item clears its attention policy.
 - **Self-configured triggers.** Schedules, session events, URL watches, and path watches run locally with unchanged-content suppression. Triggers Orb creates itself start disabled until you arm them.
 - **Borrows configuration.** Orb scans `~/.claude`, `~/.codex`, `~/.cursor`, `~/.gemini`, `~/.config/opencode`, `~/.kimi-code`, and `~/.qwen` to mount existing skills, rules, and MCP servers, moving secrets into the macOS keychain.
 
 Phase 1 runs locally on a single Mac for one user. Cross-device access through a cloud steward is planned for Phase 2.
+
+## Architecture
+
+Both processes run on the Mac. The selected model and agent determine which requests leave the device.
+
+**Which work continues after the window closes?** · [Runtime · `61b87c8`](docs/README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    U["User"] <-->|Voice and keyboard| D["Orb desktop · MyGo"]
+    D <-->|Authenticated loopback| R["orbd · resident daemon"]
+    R <-->|ACP| A["Local coding agents"]
+    R <-->|Configured providers| M["Language and speech models"]
+    R <-->|History and goals| S["SQLite and local files"]
+```
+
+The host connects to a separate daemon. Its workers can finish tasks while the UI is closed.
+
+[`connectDaemon`](apps/desktop/bootstrap/core.go#L25) · [`openEngine`](apps/orbd/internal/runtime/engine.go#L130)
+
+[Explore the architecture diagrams](docs/README.md#architecture-diagrams) · [Follow a voice request](docs/project/architecture.md#fast-talker--slow-thinker-delegation)
 
 ## Screenshots
 
@@ -41,7 +62,7 @@ Phase 1 runs locally on a single Mac for one user. Cross-device access through a
 
 | Platform | Architecture | Status |
 | --- | --- | --- |
-| macOS 14+ | Apple silicon (`arm64`) | Phase 1 target. Native UI, preview runtime, and core infrastructure packages (`acp`, `brain`, `store`, `borrow`, `watch`, `skills`, `keychain`) are in the tree. Duplex audio, on-device hearing/speech, and core facade wiring are in progress. |
+| macOS 14+ | Apple silicon (`arm64`) | Native MyGo host and resident daemon. Speech can use local workers or configured providers. |
 
 ## Quick start
 
@@ -55,9 +76,9 @@ Phase 1 runs locally on a single Mac for one user. Cross-device access through a
 ### Commands
 
 ```sh
-make run        # run Orb from source with the real core (falls back to preview until wired)
+make run        # run the host from source with the live daemon
 make preview    # run the native interface on the scripted preview Orb (ORB_PREVIEW=1)
-make check      # run go vet and go test in both packages/core and apps/desktop
+make check      # vet and test all four workspace modules
 make snapshots  # render headless UI screenshots to .workspace/snap
 ```
 
@@ -74,22 +95,23 @@ See [Local development](docs/operations/local-dev.md) for environment variables,
 
 ## Repository layout
 
-```text
-.
-├── packages/core/             # Go module orb.local/core (std library only)
-│   ├── domain/                # Business vocabulary: agents, sessions, turns, feed, triggers, skills, facts, borrowables
-│   └── application/           # UI contract (State, Orb facade), ports, and use cases
-├── apps/desktop/              # Go module orb.local/desktop
-│   ├── main.go                # Entry point
-│   ├── mygo.json              # macOS bundle configuration
-│   ├── bootstrap/             # Composition root: core wiring, windows, menu bar, global shortcut
-│   ├── infrastructure/        # Concrete adapters: acp, brain, store, borrow, watch, skills, keychain, datapath (+ audio, hearing, speech planned)
-│   └── ui/                    # Native MyGo UI in Feature-Sliced Design (app, pages, widgets, features, entities, shared)
-├── docs/                      # Architecture, product, frontend, backend, operations, quality, ADRs, research
-├── scripts/                   # Helper scripts
-├── Makefile                   # Standard local workflows
-└── go.work                    # Go workspace joining packages/core and apps/desktop
-```
+| Repository path | Responsibility |
+| --- | --- |
+| `packages/core/` | Go module orb.local/core (std library only) |
+| `packages/core/domain/` | Business vocabulary: agents, sessions, turns, feed, triggers, skills, facts, borrowables |
+| `packages/core/application/` | UI contract (State, Orb facade), ports, and use cases |
+| `apps/desktop/` | Go module orb.local/desktop |
+| `apps/desktop/main.go` | Entry point |
+| `apps/desktop/mygo.json` | macOS bundle configuration |
+| `apps/desktop/bootstrap/` | Composition root: core wiring, windows, menu bar, global shortcut |
+| `apps/desktop/infrastructure/` | Audio, voice protection and daemon client |
+| `apps/desktop/ui/` | Native MyGo UI in Feature-Sliced Design (app, pages, widgets, features, entities, shared) |
+| `apps/orbd/` | Resident daemon, runtime, server and adapters |
+| `qta/` | Acceptance cases and trial runner |
+| `docs/` | Architecture, product, frontend, backend, operations, quality, ADRs, research |
+| `scripts/` | Helper scripts |
+| `Makefile` | Standard local workflows |
+| `go.work` | Go workspace for the four modules |
 
 ## Documentation
 

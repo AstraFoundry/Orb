@@ -212,15 +212,7 @@ Sessions: ephemeral by default (`site:<site>:<uuid>`), or persistent `site:<site
 
 Default path (`docs/guide/browser-bridge.md`, `src/daemon.ts`, `extension/src/background.ts`, `extension/src/cdp.ts`):
 
-```text
-opencli (Node)
-  → HTTP POST 127.0.0.1:19825/command
-  → daemon
-  → WebSocket
-  → MV3 extension in the user's Chrome profile
-  → chrome.debugger.sendCommand   (this hop is CDP)
-  → an owned tab in that profile
-```
+The Node CLI sends an HTTP POST to `127.0.0.1:19825/command`. The daemon forwards the command over WebSocket to the MV3 extension in the user's Chrome profile. The extension uses `chrome.debugger.sendCommand` to address an owned tab via CDP.
 
 The daemon is loopback-only, port 19825, auto-started, and stays up until `opencli daemon stop`. The extension holds `debugger`, `tabs`, `cookies`, and `<all_urls>`. Page JS runs via CDP `Runtime.evaluate`. A separate `cdp` action is an allowlist (Accessibility, DOM, Input, screenshot, layout). Arbitrary CDP methods are rejected.
 

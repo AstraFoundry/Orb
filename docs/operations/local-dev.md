@@ -2,7 +2,7 @@
 
 ## Toolchain
 
-- **Go 1.27.3** with `cgo` enabled. `go.work` pins `go 1.27.3` and joins `packages/core` and `apps/desktop`.
+- **Go 1.27.3** with `cgo` enabled. `go.work` pins `go 1.27.3` and joins `packages/core`, `apps/desktop`, `apps/orbd` and `qta`.
 - **macOS 14+ on Apple silicon** with Apple Command Line Tools (`xcode-select --install`).
 - **MyGo CLI** is declared as a Go tool in `apps/desktop/go.mod` (`tool github.com/egoist/mygo/cmd/mygo`) and invoked via `go tool mygo`.
 
@@ -14,7 +14,7 @@
 make run
 ```
 
-Runs `cd apps/desktop && go run .`. Until `apps/desktop/bootstrap/core.go` wires the full core, `main.go` logs a warning and falls back to the scripted preview Orb.
+Runs `cd apps/desktop && go run .`. The [live bootstrap](../../apps/desktop/bootstrap/core.go) connects to the resident daemon or starts it if absent.
 
 ### Scripted preview
 
@@ -25,7 +25,7 @@ make preview
 Runs `ORB_PREVIEW=1 go run .` inside `apps/desktop`, driving the real native UI with `ui/shared/runtime/preview`. Use `make fresh` (`ORB_PREVIEW=1 ORB_FRESH=1`) to start at the first-run onboarding window, or pass `ORB_PATH` to open a specific route directly:
 
 ```sh
-cd apps/desktop && ORB_PREVIEW=1 ORB_PATH=/session/s-codex go run .
+cd apps/desktop && ORB_PREVIEW=1 ORB_PATH=/goals go run .
 ```
 
 ## Headless UI snapshots

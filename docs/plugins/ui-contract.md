@@ -135,14 +135,40 @@ The window draws it in `<iframe sandbox="allow-scripts">` (no same-origin, no fo
 - **Pages** (`page` slot): each view with a web entry gets its own web view in the main window, loading the shell's
   host page `plugin.html`, which frames the entry and relays the bridge to the `PluginBridge` Go service. The service
   knows the view from the calling page, so an entry can only act as itself.
-- **Widgets** (§4): the feed shell frames them itself (`render.js`) and relays the bridge to `FeedBridge.Widget` and
-  `FeedBridge.WidgetAction`.
+- **Widgets** (§4): the work shell frames them (`render.js`) and relays the bridge to `GoalsBridge.Widget` and
+  `GoalsBridge.WidgetAction`.
 
 In both, the host answers only messages from the frame it made and tagged `orb-bridge/1`, passes only the theme
 variables listed below, strips `confirm` from actions (an entry asks its own questions), and lets `open` go only to a
 page of Orb (a path starting with one `/`).
 
 ### 3.3 The bridge, `orb-bridge/1`
+
+**How does a sandboxed page invoke an action?** · [Sequence · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant F as Sandbox frame
+    participant H as Parent shell
+    participant B as Go bridge
+    participant P as Plugin host
+    F->>H: ready
+    H->>H: Check source frame and bridge version
+    H-->>F: init with scoped props and theme
+    F->>H: Request action
+    H->>B: Forward allowed message
+    B->>P: Invoke scoped contribution
+    P-->>B: Result or error
+    B-->>H: Reply
+    H-->>F: Deliver to originating frame
+```
+
+The parent checks the sender. The Go bridge binds an action to the calling frame before invoking the plugin.
+
+[`shell/plugin.js`](../../apps/desktop/ui/shared/shell/plugin.js) · [`Call`](../../apps/desktop/bootstrap/plugins.go#L179) · [`RunAction`](../../apps/orbd/infrastructure/plugins/actions.go#L15)
+
+The host keeps the daemon credential. The frame receives only its scoped bridge messages.
 
 All messages are `postMessage` objects with `bridge: "orb-bridge/1"`. The host ignores anything else and anything
 from a frame other than the one it made.

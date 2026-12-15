@@ -17,6 +17,24 @@ Developers on Apple silicon Macs who already use local coding agents (Cursor, Cl
 
 ## Voice protection
 
+**Where does Orb filter microphone input?** · [Data flow · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    M["Echo-cancelled microphone"] -->|capture| G["Desktop voice guard"]
+    P["Local profiles and switches"] -->|filter settings| G
+    G -->|Blocked| D["Discard locally"]
+    G -->|Admitted| C["orbclient audio stream"]
+    C -->|PCM frames| R["Daemon realtime session"]
+    T["Typed request"] -->|No microphone| R
+```
+
+The desktop filters audio before sending it. A typed request bypasses the microphone entirely.
+
+[`Start`](../../apps/desktop/bootstrap/core.go#L194) · [`voiceguard/filter.go`](../../apps/desktop/infrastructure/voiceguard/filter.go)
+
+Only admitted microphone input reaches the [voice pipeline](architecture.md#realtime-voice-policy-and-turn-arbitration). A capture grant and a request to start listening are separate decisions.
+
 Both options in **Settings › Voice protection** start off. They apply to the local cascade and native realtime conversations.
 
 1. Turn off the conversation mic and choose **Record voiceprint**. Speak alone until five seconds of speech register. Cancel discards the sample. Repeat to add Voiceprint 1, Voiceprint 2 and more. Each successful recording enables **Only trusted voices** and trusts the new profile.
@@ -75,6 +93,33 @@ Planned attention refinements (M1–M2):
 
 ### Returning to a goal
 
+The [background worker](../../apps/orbd/internal/runtime/briefing.go) prepares evidence before the [voice runtime](../../packages/core/realtime/return.go) decides whether to take the first turn.
+
+**What lets Orb speak first on return?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    T["Latest task finishes while listening is off"] -->|Check goal and receipt| G{"New eligible fact?"}
+    G -->|No| S["Stay silent"]
+    G -->|Balanced| B["Select a line locally"]
+    G -->|Eager| E["Tool-free model selection"]
+    E -->|Decline| S
+    E -->|Selected fact| R["Hold one update in memory"]
+    B -->|Selected fact| R
+    R -->|Optional Eager offer| P["Post goal comment"]
+    R -->|Explicit return| A{"Still eligible?"}
+    A -->|No| S
+    A -->|Yes| W["Listen first for 650 ms"]
+    W -->|User input or other notice| S
+    W -->|Still eligible| V["Offer once with original receipt"]
+```
+
+Preparation needs a recent result from the focused goal. The one-shot invitation can expire or yield to the caller without losing the goal comment.
+
+[`prepareReturn`](../../apps/orbd/internal/runtime/briefing.go#L161) · [`tryOpening`](../../packages/core/realtime/return.go#L41)
+
+The proposal and the spoken update have separate lifetimes. Opening the full receipt cancels the pending opening. See [the regression checks](../quality/testing.md#returning-to-a-goal).
+
 When work finishes while listening is off, Orb can prepare a short update in the background. It uses the latest explicit voice, typed or desktop task linked to a single goal. It compares the two most recent receipts and skips matching lines and common no-change messages. A new conversation turn clears the previous focus. Orb does not inspect the foreground app for this feature.
 
 - **Balanced** takes one short line from the result locally. **Eager** can send the goal title and up to six candidate lines to the configured model for one tool-free selection. The model can decline or suggest comparing, verifying or explaining. Orb posts a proposed next step to the goal discussion, where it remains available even without voice. A suggestion does not authorize a new job.
@@ -92,6 +137,28 @@ Compare a prior revision or restore its editable fields. Expand results for comp
 
 ## Editorial Feed
 
+**Which source changes can become stories?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    S["Opted-in reading source"] -->|fetch and redact| C{"New digest?"}
+    C -->|Yes| R["Tool-free research"]
+    R -->|candidate| V{"Checks pass?"}
+    V -->|Yes| P["Publish or update story"]
+    V -->|No| N["No new story"]
+    C -->|No| N
+    P -->|load story| A["Recheck access on read"]
+    A -->|Allowed| F["For You or Latest"]
+    F -->|Signed votes| L["Preference and ranking signals"]
+    L -.->|For You| F
+```
+
+Research checks a new source digest before evaluating a candidate. Votes affect personalized ranking while Latest stays chronological.
+
+[`check`](../../apps/orbd/infrastructure/surface/research.go#L76) · [`Rank`](../../packages/core/editorial/reader.go#L170)
+
+Publication checks cover consent, a verbatim quote, a stable subject and image renditions. A watch used for work does not grant reading access. The [editorial reader](../decisions/033-goal-boards-and-editorial-reader.md) keeps its own feedback and source history.
+
 Choose allowed public HTTPS pages in reading preferences. Orb sends readable source text to the configured model. Interests are optional. Pausing stops new research. Removing a URL revokes its stories. Ordinary tasks, private Goal logs and raw conversations are excluded from discovery.
 
 For You ranks by relevance, feedback and freshness. Latest stays chronological. Discussions returns to participating threads. Saved is independent of votes. Every visible item has an image, author, headline and summary before opening. Open the article to inspect evidence, interpretation, uncertainty and the cited source. New arrivals wait above the current reading position.
@@ -106,6 +173,27 @@ Vote up or down, tap again to clear or undo a change. Optional reasons adjust fu
 - **Tool-less consolidation (`packages/core/memory/consolidate.go`):** Idle `Consolidator` passes `Tools: nil`, compacts only `MEMORY.md` (leaving `USER.md` untouched), and keeps the prior generation on disk for atomic `UndoStore` rollback.
 
 ## Self-configured triggers and Lookout patrol
+
+**Which background paths can launch work?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    P["Orb proposes a trigger"] -->|create rule| D["Disabled rule"]
+    D -->|User enables| R["Scheduler"]
+    R -->|Schedule or event| T["Eligible run"]
+    R -->|URL or path watch| F{"Changed?"}
+    F -->|Yes| T
+    F -->|No| S["Wait for next check"]
+    T -->|Delegated work| M["Task manager"]
+    T -->|Reminder| A["Attention policy"]
+    M -->|Result| A
+    L["Read-only Lookout"] -->|patrol findings| V["Verify references and cooldown"]
+    V -->|Useful finding| G["Goal suggestion"]
+```
+
+Enabled rules can schedule work. Lookout validates evidence and publishes suggestions without running the suggested task.
+
+[`proactive/scheduler.go`](../../packages/core/proactive/scheduler.go) · [`proactive/watch.go`](../../packages/core/proactive/watch.go) · [`RunOnce`](../../packages/core/proactive/lookout.go#L84)
 
 Triggers (`domain.Trigger`, shipped) automate recurring checks and reactions:
 
@@ -126,6 +214,25 @@ Open **Settings › Computer use** in Orb.app to check Screen Recording and Acce
 For screen viewing alone, use the arrow beside **Screen Recording** when both permissions are missing. Accessibility allows control of other apps and is optional for viewing. Granting either permission leaves the screen viewing preference and agent approval policy unchanged. The guide does not add an automation tool.
 
 ## Permissions policy
+
+**How does a permission answer reach its owner?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    Q["Agent requests an operation"] -->|request ID and options| P["Resolve policy and valid grants"]
+    P -->|Ask| U["Pending decision for owner"]
+    U -->|Explicit answer| C["Check scope and grant ceiling"]
+    C -->|Allowed option| A["Respond to original request"]
+    C -->|Invalid| B["Reject invalid answer"]
+    P -->|Already permitted| A
+    P -->|Denied| D["Decline operation"]
+```
+
+A pending operation needs an applicable grant or an explicit answer. The task manager validates grant scope before responding.
+
+[`allowsGrant`](../../packages/core/task/permission.go#L39) · [`RespondAuthorization`](../../apps/orbd/infrastructure/gateway/acp/client.go#L218)
+
+A discussion comment alone grants no permission. See [the ACP exchange](../backend/api-conventions.md#acp-wire-conventions-infrastructureacp) and [task grant handling](../../packages/core/task/permission.go).
 
 Mounted agents ask before sensitive actions over ACP `session/request_permission`.
 

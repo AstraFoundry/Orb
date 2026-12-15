@@ -1,11 +1,11 @@
 # Project overview
 
-Orb is AstraFoundry's full-duplex voice super agent for macOS. It is a single native Go application built with [MyGo](https://github.com/egoist/mygo).
+Orb is AstraFoundry's full-duplex voice super agent for macOS. A [MyGo](https://github.com/egoist/mygo) desktop host connects to a resident daemon on the same Mac.
 
 ## Documents
 
 - [`product.md`](product.md) — who Orb is for, core loop, proactivity, feed, triggers, permissions, and Phase 1 scope.
-- [`architecture.md`](architecture.md) — single-process Go architecture, voice loop, barge-in, fast-talker/slow-thinker flow, data directory, and the Phase 2 boundary.
+- [`architecture.md`](architecture.md) — [process and module diagrams](../README.md#architecture-diagrams), daemon and desktop architecture, voice loop, barge-in, fast-talker/slow-thinker flow, data directory, and the Phase 2 boundary.
 - [`handoff.md`](handoff.md) — session handoff log.
 
 ## Summary
@@ -17,13 +17,6 @@ Orb is AstraFoundry's full-duplex voice super agent for macOS. It is a single na
 
 ## Current implementation status
 
-- **In tree now:**
-  - `packages/core/domain` vocabulary and `packages/core/application` contract (`State`, `Orb` facade, `ports.go`).
-  - `apps/desktop/ui` native MyGo UI in FSD (home stage, Orb shader and moons, captions, composer, feed, session timeline, skills, triggers, memory, settings, onboarding, scripted preview runtime).
-  - `apps/desktop/bootstrap` window shell, menu bar item, and `Alt+Space` global shortcut.
-  - `apps/desktop/infrastructure` adapters for `acp`, `brain` (DeepSeek / OpenAI-compatible), `store` (SQLite), `borrow`, `watch`, `skills`, `keychain`, and `datapath`.
-- **In progress / planned:**
-  - `packages/core/application` concrete use-case implementation.
-  - `apps/desktop/infrastructure/{audio,hearing,speech}` duplex voice cascade (macOS VoiceProcessingIO AEC, sherpa-onnx streaming ASR + Silero VAD, Kokoro TTS + `say` fallback).
-  - `apps/desktop/bootstrap/core.go` wiring all adapters into the application facade (`main.go` currently falls back to `ORB_PREVIEW=1`).
-  - `scripts/models.sh` for downloading on-device speech models.
+The desktop owns native windows, audio devices, voice protection and the two embedded web documents. It connects to `orbd` through `orbclient`. Scripted preview uses a separate implementation of the same UI contract.
+
+The daemon owns conversation, agent orchestration, local persistence, background work and model adapters. Both processes share `packages/core`. The fourth module, `qta`, exercises these boundaries. See [the system context](architecture.md#context-diagram) and [test layers](../quality/README.md#test-boundaries).

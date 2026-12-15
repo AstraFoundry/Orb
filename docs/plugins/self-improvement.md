@@ -11,11 +11,28 @@ evolution from GEPA, inside the approval rules Orb already has.
 
 ## 1. The loop
 
-```text
-notice ─▶ draft ─▶ check ─▶ evaluate ─▶ propose ─▶ go live ─▶ watch ─▶ keep  (or roll back)
-                     ▲        │
-                     └ repair ┘   (problems and failing cases go back to the author, at most 3 rounds)
+**How can a proposed change be reversed?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    E["User request or evidence"] -->|create draft| D["Draft a generation"]
+    D -->|validate files| C["Check files and permissions"]
+    C -->|Valid| T["Candidate and frozen evaluations"]
+    C -->|Invalid| R["Bounded repair"]
+    T -->|Fail| R
+    R -->|Budget remains| D
+    T -->|Pass| G{"Auto allowed?"}
+    G -->|No| A["Request approval"]
+    A -->|Approved| S["Stage and swap"]
+    G -->|Yes| S
+    S -->|measure signal| W["Watch health and target signal"]
+    W -->|Regression| B["Roll back and record reason"]
+    W -->|Stable| K["Keep generation"]
 ```
+
+Evaluation and permission checks precede activation. Health monitoring can restore the previous generation.
+
+[`Propose`](../../apps/orbd/infrastructure/plugins/improve.go#L204) · [`ArmWatch`](../../apps/orbd/infrastructure/plugins/signals.go#L132) · [`Rollback`](../../apps/orbd/infrastructure/plugins/lifecycle.go#L122)
 
 1. **Notice.** A reason to change, with evidence: the user asked ("make yourself a focus timer", "your answers are
    too long"); the user corrected Orb on the same thing twice; a signal drifted (§4); or a branch kept failing at the

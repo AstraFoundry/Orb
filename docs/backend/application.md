@@ -56,9 +56,28 @@ Infrastructure adapters plug into the application layer through narrow interface
 
 `Phrase` and `UserText` (`i18n.go`) write the sentences the desktop shows verbatim — `Problem` fields and returned errors — in `Settings.Language` (`en` or `zh-Hans`) at the point they are made. `allow-reads` auto-allows the same read-only commands as `task.ReadOnly`, not only the ACP kinds read, search, fetch, and think.
 
-## Concrete use-case implementation (in progress)
+## Live state projection
 
-The concrete `Orb` facade implementation in `packages/core/application` (state hub with coalesced subscriber notifications, voice loop orchestration, brain tool loop, trigger scheduler, and attention policy) is in progress. Until wired in `apps/desktop/bootstrap/core.go`, `main.go` falls back to `ui/shared/runtime/preview`.
+The [daemon engine](../../apps/orbd/internal/runtime/engine.go) embeds the application facade and projects live state for subscribers. The [desktop bootstrap](../../apps/desktop/bootstrap/core.go) chooses the live transport for normal operation. Preview supplies scripted data for UI development.
+
+**How does a state change reach the window?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    A["Application snapshot"] -->|Base state| S["Engine.Snapshot"]
+    L["Scheduler and decisions"] -->|Triggers and notices| S
+    S -->|Enriched state| P["ProjectRuntime"]
+    T["Tasks and session bindings"] -->|Current records| P
+    P -->|Projected state| O["Branch and plugin overlays"]
+    O -->|Snapshot| W["Server publisher"]
+    W -->|State frame| C["orbclient"]
+    C -->|Cached snapshot| U["runtime.Store"]
+    V["Scripted preview"] -.->|Preview snapshot| U
+```
+
+The engine projects tasks and overlays branch and plugin state. The UI can read the snapshot without querying each subsystem.
+
+[`Snapshot`](../../apps/orbd/internal/runtime/engine.go#L526) · [`ProjectRuntime`](../../packages/core/application/projection.go#L16) · [`publish`](../../apps/orbd/internal/server/server.go#L275)
 
 ## Preference context across restarts
 

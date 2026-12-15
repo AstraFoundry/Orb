@@ -34,22 +34,21 @@ Everything else in a plugin is data that Orb checks before it takes effect.
 
 ## 2. Folder layout
 
-```text
-<data>/plugins/
-├── <id>/                      # one installed plugin (a folder, or a link to a dev folder)
-│   ├── orb-plugin.json        # the manifest (§3)
-│   ├── locales/zh-Hans.json   # translated name, description and view text (optional)
-│   ├── skills/<name>/SKILL.md # skills (§4.1)
-│   ├── prompts/*.md           # prompt fragments (§4.3)
-│   ├── ui/*.json              # Orb View files (§4.10, ui-contract.md)
-│   ├── ui/*.html              # web entries for pages and widgets (ui-contract.md)
-│   ├── hooks/…                # hook commands (§4.5)
-│   ├── bin/…                  # tool servers (§4.2)
-│   └── evals/*.jsonl          # eval cases (§4.15)
-├── .drafts/<id>/              # plugins Orb is writing; never loaded
-├── .archive/<id>/<n>/         # a copy of every generation that ran, for rollback
-└── state.json                 # orbd's own record: enabled, granted permissions, live generation, settings
-```
+| Path under `<data>/plugins/` | Contents |
+| --- | --- |
+| `<id>/` | one installed plugin (a folder, or a link to a dev folder) |
+| `<id>/orb-plugin.json` | the manifest (§3) |
+| `<id>/locales/zh-Hans.json` | translated name, description and view text (optional) |
+| `<id>/skills/<name>/SKILL.md` | skills (§4.1) |
+| `<id>/prompts/*.md` | prompt fragments (§4.3) |
+| `<id>/ui/*.json` | Orb View files (§4.10, ui-contract.md) |
+| `<id>/ui/*.html` | web entries for pages and widgets (ui-contract.md) |
+| `<id>/hooks/…` | hook commands (§4.5) |
+| `<id>/bin/…` | tool servers (§4.2) |
+| `<id>/evals/*.jsonl` | eval cases (§4.15) |
+| `.drafts/<id>/` | plugins Orb is writing; never loaded |
+| `.archive/<id>/<n>/` | a copy of every generation that ran, for rollback |
+| `state.json` | orbd's own record: enabled, granted permissions, live generation, settings |
 
 `<data>` is `~/Library/Application Support/Orb` unless `ORB_DATA_DIR` says otherwise. Only orbd writes
 `state.json`, `.archive/` and the live folders of Orb-made plugins. Plugin files never hold secrets: a plugin that
@@ -370,15 +369,27 @@ must never change about itself (see [self-improvement.md](self-improvement.md)).
 
 ## 8. Lifecycle and hot swap
 
-```text
-draft ──check──▶ invalid
-  │                ▲
-  └──check──▶ off ─┴─enable──▶ proposed ──user allows in the Feed──▶ on
-                                   │                                  │
-                                   └──── not now ──▶ off      break ──┤──▶ failed (last good generation restored)
-                                                                      │
-                                                     reload / update ─┘──▶ on (generation n+1)
+**When does a new generation replace the current one?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    F["Install or file change"] -->|read manifest| C{"Checks pass?"}
+    C -->|No| I["Report invalid candidate"]
+    C -->|Yes| A["Archive generation"]
+    A -->|review grants| G{"Activation allowed?"}
+    G -->|Disabled| O["Keep inactive"]
+    G -->|Needs consent| P["Show proposal"]
+    P -->|Not now| O
+    P -->|Approved| S["Stage in separate scope"]
+    G -->|Allowed| S
+    S -->|Failure| K["Keep previous live scope"]
+    S -->|Success| L["Swap at safe turn boundary"]
+    L -->|release resources| D["Dispose previous scope"]
 ```
+
+Approval allows staging. Only successful staging replaces the live scope, so a broken candidate leaves the current generation running.
+
+[`Reload`](../../apps/orbd/infrastructure/plugins/lifecycle.go#L102) · [`plugins/stage.go`](../../apps/orbd/infrastructure/plugins/stage.go)
 
 - **Check** (`orb plugin check`, the `orb_plugin_check` tool) parses the manifest, resolves every file, validates
   views (Orb View v1), settings schemas, eval files, prompt budgets, patch ranges and conflicts, hook and connector

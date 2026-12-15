@@ -26,6 +26,6 @@ Code map:
 | Window: Orb View renderer, plugin tiles, web entries | `apps/desktop/ui/entities/plugin` |
 | Window: slots | `apps/desktop/ui/widgets/board` (`home.board`), `apps/desktop/ui/pages/xpage` (`page`), `apps/desktop/ui/widgets/sidebar` |
 | Window: toasts with Undo, sub-pages | `apps/desktop/ui/shared/kit` (`Toasts`, `SubPage`) |
-| Web: plugin host page and widget frames, both speaking `orb-bridge/1` | `apps/desktop/ui/pages/feed/shell` (`plugin.html`, `plugin.js`, `render.js`) |
-| Bridge services | `apps/desktop/bootstrap/plugins.go` (`PluginBridge`), `apps/desktop/bootstrap/feed.go` (`FeedBridge.Widget`, `WidgetAction`) |
+| Web: plugin host page and widget frames, both speaking `orb-bridge/1` | `apps/desktop/ui/shared/shell` (`plugin.html`, `plugin.js`, `render.js`) |
+| Bridge services | `apps/desktop/bootstrap/plugins.go` (`PluginBridge`), `apps/desktop/bootstrap/feed.go` (`GoalsBridge.Widget`, `WidgetAction`) |
 | Scripted plugins for previews and snapshots | `apps/desktop/ui/shared/runtime/preview/plugins.go` |

@@ -76,6 +76,27 @@ Timing starts at the **first action**, computed as frame 1 elapsed time less its
 
 ## Boundary of the experiment
 
+**What can the first-use operator see?** · [Trial design · `61b87c8`](../../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    B["Case brief only"] -->|assign goal| U["Fresh operator"]
+    U -->|Clicks, keys and speech requests| R["Trial relay"]
+    R -->|input events| M["MyGo tester"]
+    R -->|Speech cases| T["TTS and resampled PCM"]
+    T -->|resampled voice| V["Realtime session"]
+    M -->|Typed input| V
+    M -.->|Screenshots| U
+    V -->|Delivered answer| E["Anonymized evidence"]
+    E -->|blinded records| J["Independent review"]
+    C["Case criteria"] -->|criteria| J
+    J -->|votes| S["Offline scorer"]
+```
+
+The operator sees the goal and rendered UI. Reviewers evaluate recorded outcomes separately, and voice input is synthetic.
+
+[`orbtrial/main.go`](../../../qta/cmd/orbtrial/main.go) · [`orbtrial/cases.json`](cases.json) · [`orbtrial/score.py`](../../../scripts/orbtrial/score.py)
+
 - The host was Linux x86-64, revision `1af2a72258f689f89a9eb9c4a53db6cad6a2b4c6` plus the trial tooling. Go 1.27.3 used a scratch workspace with source checkouts for MyGo v0.8.3, sqlite v1.64.0 and libc v1.80.1 after module downloads were unavailable. Rebuilding the three module archives with Go's module zip package reproduced all three hashes in the checked-in go.sum.
 - MyGo's real onboarding and Home views render at 840×560 and 1240×800 with reduced motion. Operators receive only screenshots and the action vocabulary. Clicks, text input, keys and scrolls enter MyGo's tester. Onboarding, system permissions, saved settings, existing task cards and the desktop environment use preview fixtures. The runner supplies the conversation and keeps DeepSeek fixed across setup choices. It omits the native window loop, desktop daemon connection, hardware and Keychain enrollment.
 - For `speak`, the operator formulates the utterance. DeepSeek TTS generates speech using Stella for Chinese and Tide for English. The runner converts 24 kHz samples to 16 kHz PCM, submits them through `SendAudio`, and uses the production cloud decoder, realtime cascade, Republic model registry, DeepSeek Flash and reply TTS. Each input has known boundaries. First audio starts at PCM submission, includes recognition, and ends at the first response audio event. It excludes input synthesis, speaker playback and the UI render. Typed turns can also generate audio when listening. The operator reads completed replies and cannot judge prosody, partial streaming, interruptions or actual audibility.

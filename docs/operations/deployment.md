@@ -20,6 +20,24 @@ App icon source: `apps/desktop/resources/icon.png` (generated from the Orb shade
 
 ## Building the release bundle
 
+**How does the daemon get into the release?** · [Build · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    V["mygo.json version"] -->|version| O["make orbd"]
+    O -->|build daemon| D["Bundled darwin-arm64 daemon"]
+    H["Desktop sources and assets"] -->|bundle inputs| M["MyGo build"]
+    D -->|embed| M
+    M -->|package| A["Orb.app"]
+    M -->|assemble| I["Distribution DMG"]
+```
+
+The build stamps and embeds the daemon first. MyGo then packages the desktop and its resources.
+
+[`Makefile`](../../Makefile) · [`desktop/mygo.json`](../../apps/desktop/mygo.json)
+
+The [Makefile](../../Makefile) builds the daemon before packaging the desktop. The daemon records its own binary identity when it starts.
+
 ```sh
 make build
 ```
@@ -34,7 +52,50 @@ Clean build artifacts with:
 make clean
 ```
 
+## Daemon adoption and replacement
+
+**When can an installed bundle replace a daemon?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    D["Discover local endpoint"] -->|read endpoint| E{"Running daemon?"}
+    E -->|No| S["Start daemon"]
+    E -->|Yes| P{"Replaceable?"}
+    P -->|No| A["Adopt existing daemon"]
+    P -->|Yes| R["Request shutdown if idle"]
+    R -->|Busy| A
+    R -->|Idle and exited| S
+    A -->|attach| C["Connect and fetch state"]
+    S -->|attach| C
+```
+
+The packaged host checks the running binary. A busy daemon can continue processing work until idle.
+
+[`retireLive`](../../apps/desktop/infrastructure/orbclient/recycle.go#L37) · [`orbclient/recycle_test.go`](../../apps/desktop/infrastructure/orbclient/recycle_test.go)
+
+Only a packaged host with a stale daemon can request replacement. The daemon checks for live tasks and voice sessions before retiring. See [the replacement rules](../decisions/021-replace-stale-daemon-when-idle.md) for legacy and incomplete stamps.
+
 ## Phase 2 remote tunnel security boundary
+
+**Which connections exist today and which are planned?** · [Proposal · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    subgraph Future["Planned · outside the Mac"]
+        C["Remote companion"] -.->|proposed login| T["Authenticated tunnel"]
+    end
+    subgraph Mac["Current · loopback listeners"]
+        H["Desktop host"] -->|Host credential| W["/ws and /surface/"]
+        A["Mounted ACP agent"] -->|Agent credential| M["/mcp/{agentID}"]
+    end
+    T -.->|Proposed host access| W
+```
+
+Host and agent credentials have distinct scopes. Remote termination is a design proposal with no deployed route shown here.
+
+[`ServeHTTP`](../../apps/orbd/internal/server/server.go#L67) · [`runtime/surface.go`](../../apps/orbd/internal/runtime/surface.go)
+
+Solid edges are local connections. Dashed edges show the proposed remote extension. The agent endpoint is local to its assigned agent.
 
 In Phase 1, `orbd` binds `/ws` (`apps/orbd/internal/server/server.go`), `/surface/...` (`apps/orbd/infrastructure/surface/server.go`), and per-agent `/mcp/<agentID>` endpoints (`apps/orbd/internal/runtime/surface.go`) exclusively to loopback `127.0.0.1` with separate random Bearer tokens and strict origin checks:
 

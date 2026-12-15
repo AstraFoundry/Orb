@@ -1,31 +1,47 @@
 # Backend
 
-Orb's backend follows **Domain-Driven Design (DDD)** in Go across three workspace modules: `packages/core` (`orb.local/core`) for pure domain and application logic, `apps/orbd` (`orb.local/orbd`) for the resident daemon and infrastructure adapters, and `apps/desktop` (`orb.local/desktop`) for the desktop host composition root and client bridge.
+Orb's backend follows **Domain-Driven Design (DDD)** in Go across three product modules: `packages/core` (`orb.local/core`) for pure domain and application logic, `apps/orbd` (`orb.local/orbd`) for the resident daemon and infrastructure adapters, and `apps/desktop` (`orb.local/desktop`) for the desktop host composition root and client bridge.
 
 ## Documents
 
 - [`orb-backend-plan.md`](orb-backend-plan.md) — Phase 1 implementation plan, ownership table, and key technical decisions.
 - [`domain.md`](domain.md) — `packages/core/domain` vocabulary and invariants.
 - [`application.md`](application.md) — `packages/core/application` (`State`, `Orb` facade, `ports.go`, and use cases).
-- [`infrastructure.md`](infrastructure.md) — `apps/desktop/infrastructure/*` adapters and `apps/desktop/bootstrap` composition root.
-- [`interfaces.md`](interfaces.md) — how the Go facade replaces HTTP controllers in Phase 1 and defines the Phase 2 remote boundary.
+- [`infrastructure.md`](infrastructure.md) — daemon and desktop adapters and composition roots.
+- [`interfaces.md`](interfaces.md) — how the Go facade crosses the local transport and how reconnects restore state.
 - [`api-conventions.md`](api-conventions.md) — facade/port contracts, error handling, ACP wire rules, and skill JSON envelopes.
 - [`database.md`](database.md) — SQLite (`orb.db`), migrations, and ID conventions.
 - [`logging.md`](logging.md) — `log/slog` structured logging and secret/audio redaction rules.
 
 ## Dependency rule
 
-```text
-apps/desktop/bootstrap       (host composition root: wires orbclient, AudioDuplex, GoalsBridge and FeedBridge)
-        |
-        +---> apps/desktop/ui/*              ---> packages/core/{application,domain,surface}
-        v
-apps/orbd/internal/runtime   (daemon engine: wires store, ACP worktrees, factory, surface, lookout)
-        |
-        +---> apps/orbd/infrastructure/*     ---> packages/core/*
-        v
-packages/core/application    ---> packages/core/domain   (Go standard library only)
+Arrows indicate selected imports. For transport direction and message ordering see [the interface sequence](interfaces.md#desktop-interface-boundary).
+
+**Where do the two composition roots meet?** · [Imports · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart LR
+    subgraph Desktop["apps/desktop"]
+        B["bootstrap"] -->|imports| U["ui"]
+        B -->|imports| C["orbclient"]
+    end
+    subgraph Daemon["apps/orbd"]
+        R["internal/runtime"] -->|imports| I["infrastructure"]
+        R -->|imports| S["internal/server"]
+    end
+    subgraph Core["packages/core"]
+        P["protocol"] -->|imports| A["application"]
+        G["gateway"]
+    end
+    U -->|imports| A
+    C -->|imports| P
+    S -->|imports| P
+    I -->|imports| G
 ```
+
+Both sides import the shared contract. The [module map](../project/architecture.md#module-and-layer-stack) includes the compatibility imports omitted here.
+
+[`bootstrap/app.go`](../../apps/desktop/bootstrap/app.go) · [`runtime/engine.go`](../../apps/orbd/internal/runtime/engine.go) · [`Dispatch`](../../packages/core/protocol/command.go#L44)
 
 - `packages/core` imports only the Go standard library.
 - `apps/orbd/infrastructure/*` implements the daemon ports (`store`, `gateway/acp`, `gateway/worktree`, `realtime/factory`, `surface`, `proactive`, `memory`).
@@ -38,7 +54,7 @@ packages/core/application    ---> packages/core/domain   (Go standard library on
 
 - **SQLite convergence (`apps/orbd/infrastructure/store`):** `orb.db` runs in WAL mode (`modernc.org/sqlite`) with migrations `003_runtime_convergence.sql` (`runtime_tasks`, `gateway_sessions`), `004_context_fts.sql` (`context_records`, `context_fts`), `005_speech_sources.sql` (`asr_source`, `asr_model`, `tts_source`, `tts_model` on `settings`), and `006_branch_journal.sql` (`branch_sessions`, `branch_entries`), importing legacy JSON journals via `ImportLegacyJournals` and supporting `task.Reattach`.
 - **Live branch timelines ([ADR 018](../decisions/018-live-timelines-for-branch-sessions.md)):** `packages/core/session/journal` subscribes to the agent gateway and projects each branch session into timeline entries plus a session row (status, plan, activity, pending permission). `Orb.Timeline` uses that journal when the desktop App has no rows for the id, and the row is merged into `State.Sessions`. Goal details already list those ids (`taskSessionIDs` in `surface/goals.go`), so the workflow canvas fills in. Streaming updates coalesce to about four snapshots a second per session and always flush the end of a turn. The newest 400 entries are kept in `branch_sessions` and `branch_entries`, separate from the Phase 1 session tables. Watching is read-only: the user still never talks to a sub-agent ([ADR 010](../decisions/010-superagent-owned-goals.md)).
-- **Realtime factory and full-duplex arbitration (`apps/orbd/infrastructure/realtime/factory`, `packages/core/realtime/arbitrator.go`):** `factory.Select` prefers native realtime providers (`dashscope`, `openai`, `gemini`) when configured and automatically falls back to local `cascade` on missing credentials or handshake failure. `TurnArbitrator` uses up to 200 ms of reversible playback ducking while local recognition checks overlapping speech. Only an admitted turn can interrupt foreground playback. Native providers run with manual input in microphone sessions. See [ADR 019](../decisions/019-local-voice-turn-admission.md).
+- **Realtime factory and full-duplex arbitration (`apps/orbd/infrastructure/realtime/factory`, `packages/core/realtime/arbitrator.go`):** `factory.Select` prefers native realtime providers (`dashscope`, `openai`, `gemini`) when configured and automatically falls back to local `cascade` on missing credentials or handshake failure. `TurnArbitrator` uses up to 200 ms of reversible playback ducking while local recognition checks overlapping speech. Only an admitted turn can interrupt foreground playback. Native providers run with manual input in microphone sessions. See [the interruption policy](../project/architecture.md#interruption-policy).
 - **Worktree isolation and permission ceilings (`apps/orbd/infrastructure/gateway/worktree`, `apps/orbd/infrastructure/gateway/acp/adapter.go`, `packages/core/task/permission.go`):** New write project sessions run in isolated Git worktrees under `<repo>/.orb/worktrees/<slug>-<shortid>` on `orb/<slug>-<shortid>` and clean up via `ArchiveSession`. `PermissionCeiling` enforces monotonic grant caps and `TaskGrantTTL` scopes temporary approvals to task lifetime.
 - **Surfaces, `orb-check`, and local MCP (`packages/core/surface`, `apps/orbd/infrastructure/surface`):** LiteXML v1 documents (`goal.xml`, `post.xml`), synchronous `orb-check` provenance/sandbox validation, and 3-layer on-demand prompt injection power `/surface/...` HTTP+WS routes, per-agent Bearer-token loopback `orb-surface` MCP endpoints, and the tool-less `PostComposer`. The event that creates a post is its body (the event text verbatim, with the event's evidence) and leaves no comment; its ID is kept in the post's `.state/comments.json` (`composed`) so a redelivered event stays out of the comments, even after a restart. Every later, distinct event on the post's topic or goal appends one comment, even in the same words.
 - **Feed decisions, inheritance, and connectors:** A permission on a goal branch is a comment on that goal (`FeedComment.Ask`), not a Feed post. Before the user sees it, Orb applies `Settings.Approval`. Under `allow-reads`, a read, search, think, side-effect-free HTTP fetch, or a command on the read-only allow-list (`packages/core/task.ReadOnly`) is granted at once and noted in one short comment (the allow-list trusts only commands found on PATH, never a path such as `./x.sh`; version or help means one `--version`/`--help`/`-h` flag, with `-v`/`-V` only for tools where they print the version, never a bare `help` or `version` target; a model listing has only listing words as arguments); under `ask`, nothing is auto-allowed. Anything else is an executor comment attributed to the branch: the body says what and why, `Ask.Detail` is the literal command, path, or URL, and the options are `allow-once`, `allow-always` (this goal's sessions only), and `reject`. A tap on `PostAnswer`, a clear word in that thread, or a spoken `respond_permission` settles the same request; withdrawal or the end of the session marks the ask expired. Home still carries a card that opens the goal. `topic="feed:{id}"` decision posts stay for needs-you and suggestion items that belong to no goal. After onboarding, and on each later start, Orb scans other agents and publishes one quiet idea post (`topic="inherit:all"`) offering to bring the deduped connectors, skills, and instructions over. Long lists show the first few names and `+N`. `~/.agents/skills` is named as a shared skills folder. Older per-origin posts are retired into that one offer. `bring` borrows those ids and clears their origin; `later` records the ids in `<data>/inherit.json` so they are not offered again. `State.Connectors` lists the MCP servers in `<data>/borrowed.json`. When Orb starts, when a connector is added, and when its command or URL changes, orbd reads `serverInfo.icons` from that server's MCP `initialize` (stdio, streamable HTTP, or SSE). A connector already registered on the icon registry is not spawned again. Each icon is kept only for an `https` or `data:` source; a remote server's `https` icons must share its origin. Fetches send no cookies or `Authorization`, time out at 5s, stop at 256 KiB, and do not follow a redirect that changes scheme or origin. The type is sniffed from magic bytes and must be `image/png`, `image/jpeg`, `image/webp`, or `image/svg+xml`, matching the declared `mimeType`. Rasters larger than 1024×1024 are dropped. SVG is dropped when it contains `<script`, an `on*` attribute, `foreignObject`, or an `href` / `xlink:href` that is not a `#fragment`. Accepted icons are base64 `data:` URIs on `State.Connectors`, keeping `sizes` and `theme`, cached under `<data>/connector-icons` by connector id and a hash of the declared icons. A server that cannot start keeps the last cached icons. Rejected icons are dropped without logging the URL. `RemoveConnector` drops one and deletes its keychain secrets. Inherited instruction files are appended to memory inside an HTML comment, so they are not facts the user manages. On that same first start the voice session is told to load the self-evolving skill (`evolve/self-evolving`); its learn-harnesses submodule reads this offer and does not scan other agents again. Later starts pin `skills/autoload.json` when it lists skills, and otherwise pin only that skill, once per session open, without the skill body ([ADR 020](../decisions/020-self-evolving-harness-skill.md)).

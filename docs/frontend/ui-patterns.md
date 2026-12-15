@@ -68,6 +68,27 @@ The detail view includes source, exact supporting quote, interpretation, limits 
 
 ## Embedded documents (`ui/shared/shell`)
 
+**How does each document reach its data?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TB
+    R["MyGo router"] -->|Goals| W["index.html"]
+    R -->|Feed| F["reader.html"]
+    R -->|Headless tests| N["Native fallback pages"]
+    W -->|work calls| G["GoalsBridge"]
+    F -->|reader calls| B["FeedBridge"]
+    G -->|board requests| T["Authenticated transport in Go"]
+    B -->|reader requests| T
+    T -->|HTTP read or command| S["Daemon surface server"]
+    S -.->|Scoped WS event| T
+```
+
+Work and reading have different bridges. Both rely on Go for credentials and refresh through scoped events.
+
+[`bootstrap/feed.go`](../../apps/desktop/bootstrap/feed.go) · [`bootstrap/reader.go`](../../apps/desktop/bootstrap/reader.go) · [`bootstrap/surfaces.go`](../../apps/desktop/bootstrap/surfaces.go)
+
+The [embedded shell](../../apps/desktop/ui/shared/shell/) receives data through the host. A change event signals a refresh. The daemon credential stays in Go.
+
 The host owns two WebViews. Serve index.html for work and reader.html for articles through the existing MyGo frontend. Keep theme and fonts shared. The host binds GoalsBridge and FeedBridge. Authenticated asset access remains in Go. Each WebView keeps its own focus, scroll, updates and loading state. Native MyGo renderers cover fallback and headless verification. See [ADR 033](../decisions/033-goal-boards-and-editorial-reader.md).
 
 ## Sidebar (`ui/widgets/sidebar`)
@@ -90,6 +111,31 @@ The sidebar keeps the global listening action visible with Sunbeam Option and Sp
 
 ## Page tools (ADR 013)
 
+**How can voice use an action on the active page?** · [Sequence · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Active page
+    participant H as Desktop host
+    participant V as Daemon voice tools
+    P->>H: Declare context, tools and risks
+    H->>V: SetPage
+    V->>V: Read current page context
+    opt User requests a page operation
+        V->>H: page.tool
+        H->>P: Dispatch available action
+        P-->>H: Result or error
+        H-->>V: Tool result
+    end
+```
+
+A declaration exposes a bounded tool set. Dispatch resolves the current page before running a control.
+
+[`declarePage`](../../apps/desktop/ui/app/app.go#L313) · [`RunPageTool`](../../apps/desktop/ui/shared/runtime/page.go#L101)
+
+[Page declarations](../decisions/013-open-page-as-orb-tools.md) cover Orb's window. Looking at another application requires a separate screen capability.
+
 Every page of the main window tells Orb what it shows and what Orb may do there (`Tools(...)` in each page package; `app.declarePage` adds `go_to`). A new control on a page either gets a page tool, with its risk (`read`, `write`, `destructive`), or a note on why it is not one. Context is compact JSON in plain ids and words, never secrets. A tool does exactly what the control does: same provider call, same refresh, same toast-free failure (its error is the agent's to say).
 
 ## System Settings guide (`ui/pages/guide`, `bootstrap/guide.go`)
@@ -110,6 +156,31 @@ What Orb can use, under the `Plugins` title with a two-way segmented control for
 - Nothing shows where a skill or connector came from ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)).
 
 ## Onboarding anatomy (`ui/pages/onboarding`)
+
+**Which setup routes require microphone access?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+
+```mermaid
+flowchart TD
+    W["Welcome"] -->|Use keyboard| K["Select model or defer setup"]
+    W -->|Voice| M["Microphone permission"]
+    M -->|Use keyboard| K
+    K -->|continue| H["Home"]
+    M -->|Granted| B["Thinking model"]
+    B -->|check providers| Q{"Quick setup?"}
+    Q -->|Yes| C["Confirm providers and output"]
+    C -->|Start listening and verify| H
+    C -->|Switch failed| V["Voice settings with mic off"]
+    Q -->|No| V
+    V -->|Ready| H
+    V -->|More settings| A["Hands, Speaking and Hello"]
+    A -->|finish| H
+```
+
+Keyboard entry reaches Home without opening the microphone. The quick voice route checks providers before starting capture.
+
+[`onboarding/onboarding.go`](../../apps/desktop/ui/pages/onboarding/onboarding.go) · [`startVoice`](../../apps/desktop/ui/pages/onboarding/quick.go#L67)
+
+These are entry routes. [Voice protection](../project/product.md#voice-protection) applies on the Mac that captures audio.
 
 The 840 × 560 window keeps the language switch on every step. The left pane shows the Orb and the agents discovered during setup.
 

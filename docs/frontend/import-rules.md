@@ -1,17 +1,17 @@
 # Import rules
 
-Imports in `apps/desktop/ui` follow a strict top-down hierarchy.
+This policy defines permitted imports in `apps/desktop/ui`. The [layer diagram](fsd-overview.md#layer-stack) records observed dependencies and exceptions.
 
 ## Allowed layer imports
 
-```text
-app       -> pages, widgets, features, entities, shared
-pages     -> widgets, features, entities, shared
-widgets   -> features, entities, shared
-features  -> entities, shared
-entities  -> shared
-shared    -> shared (acyclic), external UI libraries
-```
+| Importing layer | Permitted dependencies |
+| --- | --- |
+| `app` | `pages`, `widgets`, `features`, `entities`, `shared` |
+| `pages` | `widgets`, `features`, `entities`, `shared` |
+| `widgets` | `features`, `entities`, `shared` |
+| `features` | `entities`, `shared` |
+| `entities` | `shared` |
+| `shared` | Other `shared` packages without cycles and external UI libraries |
 
 ## Rules
 
