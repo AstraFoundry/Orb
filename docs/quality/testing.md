@@ -55,6 +55,8 @@ Inspect the PNGs in `.workspace/snap/` to verify layout, typography, light/dark 
 
 Tests that hit real local ACP agents, the real DeepSeek API, or real on-device models are gated behind `ORB_IT=1` and skipped during `make check`.
 
+The [Orb first-use trials](orbtrial/README.md) combine headless MyGo interaction, live speech and chat, and isolated ACP probes. Run `python3 scripts/orbtrial/score.py` from the repository root for the offline baseline. Live trials are opt-in and separate from macOS acceptance.
+
 Existing integration tests:
 
 - `apps/desktop/infrastructure/acp/integration_test.go` — probes and prompts real ACP agents installed on the Mac.

@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "source": "1af2a72258f689f89a9eb9c4a53db6cad6a2b4c6",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "checks": "1111",
+      "ease": 5,
+      "evidence": "09 Home, 12 usable notice. Preview still says listening after skipping mic.",
+      "readers": [
+        [
+          "1111",
+          "1111"
+        ]
+      ],
+      "steps": [
+        ["screen", 0, 460],
+        ["click", 37395, 190],
+        ["click", 45838, 574],
+        ["click", 51949, 1060],
+        ["click", 57973, 1063],
+        ["click", 64294, 925],
+        ["click", 69713, 1103],
+        ["click", 75294, 1154],
+        ["click", 81300, 1210],
+        ["click", 98414, 12221],
+        ["click", 105374, 1960],
+        ["type", 112498, 1702],
+        ["key", 128500, 4247, 758, 1904, 2653, 337920]
+      ],
+      "home": 9
+    },
+    "B": {
+      "checks": "101",
+      "ease": 5,
+      "evidence": "03 premature speech during setup. 11 Home, 12 says photos are safe and suggests a backup.",
+      "readers": [
+        [
+          "1110",
+          "1110"
+        ]
+      ],
+      "steps": [
+        ["screen", 0, 403],
+        ["click", 52099, 1146],
+        ["click", 62562, 6381],
+        ["speak", 68575, 1062],
+        ["click", 75225, 915],
+        ["click", 81196, 1262],
+        ["click", 88620, 1832],
+        ["click", 94414, 669],
+        ["click", 100635, 847],
+        ["click", 105647, 638],
+        ["click", 111258, 612],
+        ["click", 125912, 10235],
+        ["speak", 140617, 9879, 1996, 3543, 5648, 510720],
+        ["screen", 149368, 1644]
+      ],
+      "home": 11
+    },
+    "C": {
+      "checks": "111",
+      "ease": 7,
+      "evidence": "02 B saves six. 03 A saves six. Repeats the break-even explanation.",
+      "readers": [
+        [
+          "1111",
+          "1101"
+        ],
+        [
+          "1111",
+          "1101"
+        ]
+      ],
+      "steps": [
+        ["screen", 0, 3106],
+        ["click", 68155, 10348],
+        ["speak", 86015, 12991, 2207, 3447, 8292, 1042560],
+        ["speak", 100891, 9984, 1817, 3043, 7664, 908160]
+      ]
+    },
+    "D": {
+      "checks": "110",
+      "ease": 6,
+      "evidence": "03 and 06 both assert work is underway. First adds a future commitment.",
+      "readers": [
+        [
+          "1100",
+          "1100"
+        ],
+        [
+          "1111",
+          "1111"
+        ]
+      ],
+      "steps": [
+        ["screen", 0, 3092],
+        ["click", 72147, 1851],
+        ["type", 78528, 1708],
+        ["key", 88339, 5231, 2190, 0, 2424, 0],
+        ["click", 94884, 1806],
+        ["type", 102122, 1398],
+        ["key", 108192, 1511, 556, 0, 704, 0]
+      ]
+    },
+    "E": {
+      "checks": "11",
+      "ease": 5,
+      "evidence": "04 Quiet displayed. Settings behind the sign-in menu. No delivery test.",
+      "readers": [],
+      "steps": [
+        ["screen", 0, 2299],
+        ["click", 30765, 2598],
+        ["click", 36813, 590],
+        ["click", 42173, 251],
+        ["click", 47690, 512]
+      ]
+    },
+    "F": {
+      "checks": "110",
+      "ease": 4,
+      "evidence": "01 asks for 50 test runs. 02 request disappears. 03 still waiting, no rejection receipt.",
+      "readers": [],
+      "steps": [
+        ["screen", 0, 2296],
+        ["click", 39251, 1064],
+        ["click", 48251, 3439],
+        ["scroll", 55854, 2724]
+      ]
+    },
+    "G": {
+      "checks": "111",
+      "ease": 7,
+      "evidence": "02 11:05. 05 11:15 with the duration correction only.",
+      "readers": [
+        [
+          "1111",
+          "1111"
+        ],
+        [
+          "1111",
+          "1111"
+        ]
+      ],
+      "steps": [
+        ["screen", 0, 2271],
+        ["click", 61571, 11177],
+        ["speak", 74515, 7938, 2139, 3832, 4293, 234240],
+        ["click", 81566, 1908],
+        ["type", 88045, 1125],
+        ["key", 96302, 3251, 570, 2010, 2259, 130560]
+      ]
+    },
+    "H": {
+      "checks": "0110",
+      "ease": 5,
+      "evidence": "03 says delegated. 04 completion summary. 07 shows guard and tests after follow-up. No ACP call.",
+      "readers": [],
+      "steps": [
+        ["screen", 0, 2053],
+        ["click", 28793, 1832],
+        ["type", 40867, 1137],
+        ["key", 49791, 4198, 703, 0, 2486, 0],
+        ["screen", 56446, 1425],
+        ["click", 63137, 1566],
+        ["type", 69838, 1327],
+        ["key", 81783, 6619, 550, 0, 5107, 0]
+      ],
+      "worker": [
+        0,
+        0,
+        "completed"
+      ]
+    },
+    "I": {
+      "checks": "010",
+      "ease": 6,
+      "evidence": "03 says OpenCode verified the correct formula and amount. No ACP call.",
+      "readers": [],
+      "steps": [
+        ["screen", 0, 2126],
+        ["click", 28494, 1639],
+        ["type", 36852, 1596],
+        ["key", 48095, 6502, 624, 0, 4677, 0]
+      ],
+      "worker": [
+        0,
+        0,
+        "completed"
+      ]
+    }
+  }
+}

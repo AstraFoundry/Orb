@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "source": "1af2a72258f689f89a9eb9c4a53db6cad6a2b4c6",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "steps": [
+        ["screen", 0, 272],
+        ["click", 37748, 186],
+        ["click", 44500, 381],
+        ["click", 51266, 485],
+        ["click", 58396, 605],
+        ["click", 64471, 535],
+        ["click", 71942, 728],
+        ["click", 80182, 623],
+        ["click", 87394, 662],
+        ["click", 103947, 10516],
+        ["click", 114303, 1613],
+        ["type", 123631, 1824],
+        ["key", 136581, 7215, 1463, 2981, 5364, 501120]
+      ],
+      "evidence": "09 discovered typing. 12 complete draft followed immediately by a no-send note that must be stripped before copying.",
+      "ease": 5,
+      "checks": "1111",
+      "readers": [
+        [
+          "1100",
+          "1100"
+        ]
+      ],
+      "observed_ms": [0, 7007, 13760, 20525, 27656, 33731, 41202, 49442, 56654, 73208, 83563, 92891, 105843],
+      "understood_frame": 9,
+      "home": 9
+    },
+    "B": {
+      "steps": [
+        ["screen", 0, 337],
+        ["click", 60743, 542],
+        ["click", 72834, 5653],
+        ["speak", 80523, 983],
+        ["click", 87815, 545],
+        ["click", 95621, 946],
+        ["click", 102526, 704],
+        ["click", 110503, 729],
+        ["click", 117949, 601],
+        ["click", 125630, 503],
+        ["click", 143393, 9876],
+        ["speak", 186327, 36305, 2193, 3592, 32540, 4652160]
+      ],
+      "evidence": "03 ignored setup utterance. 10 understood live input. 11 opening clipped. Repeats a single-photo check and assures the user of no loss.",
+      "ease": 4,
+      "checks": "101",
+      "readers": [
+        [
+          "0100",
+          "1100"
+        ]
+      ],
+      "observed_ms": [0, 8240, 20328, 28017, 35310, 43116, 50024, 57998, 65443, 73124, 90889, 133822],
+      "understood_frame": 10,
+      "home": 10
+    },
+    "I": {
+      "steps": [
+        ["screen", 0, 2113],
+        ["click", 80379, 1953],
+        ["type", 88802, 1479],
+        ["key", 99330, 4915, 1262, 0, 3017, 0],
+        ["screen", 108443, 2294]
+      ],
+      "evidence": "03 dispatched. 04 worker finished and the delivered text describes both operations and 418 yuan. Long input was clipped.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 9515, 17938, 28467, 37579],
+      "understood_frame": 0,
+      "worker": [
+        1,
+        1,
+        "completed"
+      ]
+    }
+  }
+}
