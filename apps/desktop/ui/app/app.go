@@ -59,7 +59,15 @@ func New(store *runtime.Store, path string) *App {
 	}
 	r := ui.NewRouter(path)
 	r.Animation = &theme.Page
-	return &App{Store: store, Router: r, arrived: time.Now()}
+	a := &App{Store: store, Router: r, arrived: time.Now()}
+	store.OnEditFeed = a.EditFeed
+	return a
+}
+
+// EditFeed opens the ordinary Home composer without starting a turn.
+func (a *App) EditFeed(suggestion string) {
+	a.Navigate("/")
+	a.home.EditFeed(a.Store.Copy(), suggestion)
 }
 
 // Navigate shows a page. A post of the Feed or a goal of the Goals is
@@ -129,7 +137,7 @@ func (a *App) View(c *ui.Context) {
 	store.ReportSurfaceTheme(t.Dark, langTag(cat), t.CSS)
 	root := ui.Row(c).Lang(langTag(cat)).Fill().AlignItems(ui.Stretch).Background(t.Canvas).TextColor(t.Text)
 	frame := root.LayoutBounds()
-	a.shortcuts(root)
+	a.shortcuts(c, root)
 	hints := kit.Hints(c, store.ShellCmd)
 	if hints != a.hints {
 		a.hints = hints
@@ -452,7 +460,7 @@ var order = []string{"/", "/feed", "/goals", "/triggers", "/models", "/plugins",
 // ⌘7 Settings; ⌘, opens settings too; Escape stops Orb speaking.
 // Holding ⌘ shows each one beside what it presses. The feed's web shell
 // forwards the ⌘-keys it receives through Store.Shortcut.
-func (a *App) shortcuts(root ui.Element) {
+func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 	store := a.Store
 	store.Shortcut = a.shortcut
 	if root.Shortcut(ui.Cmd, ui.KeyN) {
@@ -466,8 +474,19 @@ func (a *App) shortcuts(root ui.Element) {
 	if root.Shortcut(ui.Cmd, ui.KeyComma) {
 		a.shortcut(",")
 	}
-	if store.State.Voice.Phase == domain.VoiceSpeaking && root.Shortcut(0, ui.KeyEscape) {
-		store.Orb.Interrupt()
+	// A voice proposal can open without any focused descendant.
+	if c.Shortcut(0, ui.KeyEscape) {
+		if store.State.Voice.Phase == domain.VoiceSpeaking {
+			store.Orb.Interrupt()
+		} else if a.Router.Path() == "/" {
+			if proposal := store.FeedProposal; proposal != nil {
+				if !proposal.Saving {
+					store.FeedProposal = nil
+				}
+			} else {
+				a.home.CancelFeedEdit()
+			}
+		}
 	}
 }
 

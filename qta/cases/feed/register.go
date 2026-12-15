@@ -8,6 +8,7 @@ func init() {
 	add("feed.board-without-reader", "TestBoardWithoutReader", catalog.High)
 	add("feed.illustrated-discussion", "TestIllustratedDiscussion", catalog.Normal)
 	add("feed.reader-fortnight", "TestReaderFortnight", catalog.Normal)
+	add("feed.edition-preferences", "TestEditionPreferences", catalog.Normal)
 }
 
 func add(id, test string, priority catalog.Priority) {

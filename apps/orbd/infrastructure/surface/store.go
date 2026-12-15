@@ -76,6 +76,7 @@ type Store struct {
 	admission   sync.Mutex
 	cursors     map[string]readingCursor
 	order       []string
+	scan        sync.Mutex
 	research    chan struct{}
 	dataDir     string
 	options     StoreOptions
@@ -454,6 +455,11 @@ func (s *Store) WriteAsset(target Target, name string, data []byte) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.writeAsset(target, name, data)
+}
+
+// writeAsset stores validated bytes with s.mu held.
+func (s *Store) writeAsset(target Target, name string, data []byte) error {
 	root, err := s.openTarget(target, true)
 	if err != nil {
 		return err

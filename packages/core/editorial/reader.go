@@ -22,6 +22,9 @@ var (
 )
 
 type Profile struct {
+	Instructions    string   `json:"instructions"`
+	History         []string `json:"history,omitempty"`
+	Action          string   `json:"action,omitempty"`
 	Revision        int64    `json:"revision"`
 	Interests       []string `json:"interests"`
 	Sources         []string `json:"sources"`
@@ -37,6 +40,9 @@ type Profile struct {
 func Defaults() Profile { return Profile{IntervalMinutes: 60, QuietStart: 22, QuietEnd: 8} }
 
 func (p Profile) Valid() bool {
+	if _, err := Compile(p.Instructions, time.Time{}); err != nil {
+		return false
+	}
 	if len(p.Sources) > 24 || p.IntervalMinutes < 5 || p.IntervalMinutes > 1440 || p.QuietStart < 0 || p.QuietStart > 23 || p.QuietEnd < 0 || p.QuietEnd > 23 {
 		return false
 	}
@@ -45,7 +51,7 @@ func (p Profile) Valid() bool {
 			return false
 		}
 		for _, v := range list {
-			if strings.TrimSpace(v) == "" || len(v) > 1024 || strings.TrimSpace(v) != v {
+			if strings.ContainsRune(v, 0) || strings.TrimSpace(v) == "" || len(v) > 1024 || strings.TrimSpace(v) != v {
 				return false
 			}
 		}
@@ -112,6 +118,7 @@ type Preview struct {
 }
 
 type Feedback struct {
+	VotedAt     time.Time `json:"votedAt,omitzero"`
 	Revision    int64     `json:"revision"`
 	Vote        int       `json:"vote"`
 	Reason      string    `json:"reason,omitempty"`
@@ -146,6 +153,11 @@ func (f Feedback) Apply(v Vote) (Feedback, error) {
 		default:
 			return f, ErrInvalid
 		}
+		if v.Value == 0 {
+			f.VotedAt = time.Time{}
+		} else if f.Vote != v.Value || f.Reason != v.Reason {
+			f.VotedAt = time.Now().UTC()
+		}
 		f.Vote = v.Value
 		f.Reason = v.Reason
 	}
@@ -154,9 +166,12 @@ func (f Feedback) Apply(v Vote) (Feedback, error) {
 }
 
 type Page struct {
-	Stories []Story `json:"stories"`
-	Cursor  string  `json:"cursor,omitempty"`
-	Profile Profile `json:"profile"`
+	ValidUntil time.Time `json:"validUntil,omitzero"`
+	Signals    []Signal  `json:"signals,omitempty"`
+	Edition    Edition   `json:"edition"`
+	Stories    []Story   `json:"stories"`
+	Cursor     string    `json:"cursor,omitempty"`
+	Profile    Profile   `json:"profile"`
 }
 
 func Key(text string) string {
@@ -168,21 +183,13 @@ func Key(text string) string {
 // Rank recalculates from effective votes, so replacing or clearing a vote
 // leaves no accumulated boost. Disagreement in a thread has no vote weight.
 func Rank(p Profile, all []Story, mode string, now time.Time) []Story {
-	topic, source := map[string]int{}, map[string]int{}
-	for _, s := range all {
-		if !p.Visible(s) {
-			continue
-		}
-		switch s.Feedback.Reason {
-		case "source":
-			source[s.Source]--
-		case "duplicate":
-		// Suppress the specific story without penalizing its topic.
-		case "evidence":
-			source[s.Source]--
-		default:
-			topic[strings.ToLower(s.Topic)] += s.Feedback.Vote
-		}
+	plan, err := Compile(p.Instructions, now)
+	if err != nil {
+		return nil
+	}
+	var affinity Affinity
+	if mode == "for-you" {
+		affinity = Learn(p, all, now)
 	}
 	type scored struct {
 		s     Story
@@ -210,18 +217,22 @@ func Rank(p Profile, all []Story, mode string, now time.Time) []Story {
 				score += 0.25
 			}
 			text := strings.ToLower(s.Topic + " " + s.Title + " " + s.Summary)
-			if slices.ContainsFunc(p.Interests, func(i string) bool { return matchesInterest(text, i) }) {
+			allowed, focused, less := plan.Match(s)
+			if !allowed {
+				continue
+			}
+			if less {
+				score -= 4
+			} else if focused || slices.ContainsFunc(p.Interests, func(i string) bool { return matchesInterest(text, i) }) {
 				score += 4
 				s.Signals = append(s.Signals, "interest")
 			}
-			weight := topic[strings.ToLower(s.Topic)]
+			weight := affinity.Topic[strings.ToLower(s.Topic)]
 			if weight > 0 {
 				s.Signals = append(s.Signals, "similar")
 			}
-			score += 2*math.Tanh(float64(weight)) + math.Tanh(float64(source[s.Source]))
-			if utf8.RuneCountInString(s.Quote) >= 60 {
-				score += 0.3
-			}
+			score += clamp(weight + affinity.Source[s.Source])
+
 			if len(s.Signals) == 0 {
 				s.Signals = []string{"discovery"}
 			}
@@ -255,7 +266,7 @@ func Rank(p Profile, all []Story, mode string, now time.Time) []Story {
 					score -= 1
 				}
 				if len(out)%6 == 5 && slices.Contains(c.s.Signals, "discovery") && c.s.Feedback.Vote >= 0 {
-					score += 7
+					score += 0.4
 				}
 				if score > best {
 					best = score

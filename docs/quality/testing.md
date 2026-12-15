@@ -73,6 +73,8 @@ Tests that hit real local ACP agents, the real DeepSeek API, or real on-device m
 
 The [Orb first-use trials](orbtrial/README.md) combine headless MyGo interaction, live speech and chat, and isolated ACP probes. Run `python3 scripts/orbtrial/score.py` from the repository root for the offline baseline. Live trials are opt-in and separate from macOS acceptance. The [iteration log and longitudinal cases](orbtrial/iteration.md) include offline scoring commands, versions, independent worker evidence and the native acceptance boundary. On non-Darwin hosts the build identity test checks the unsupported adapter on both real and symlink paths. The macOS test still requires the full identity round trip.
 
+The [Feed preference protocol](feed-preferences.md) covers the native edit flow, scheduled publication, restart, privacy and paired 30- and 90-day ablations.
+
 The [voice and retention study](orbtrial/continuity.md) includes the two-week Feed and memory fixtures, the seven-visit live panel and its optional calendar mode. Run the hermetic cases with `go test -tags orbqta ./qta/cases/feed ./qta/cases/store -run 'TestReaderFortnight|TestPreferenceHistory' -count=1 -v`.
 
 Existing integration tests:

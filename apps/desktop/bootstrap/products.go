@@ -47,6 +47,11 @@ func (s *liveSurfaces) Vote(id string, v editorial.Vote) (editorial.Feedback, er
 }
 func (s *liveSurfaces) Preferences(p editorial.Profile, reset bool) (editorial.Profile, error) {
 	var out editorial.Profile
+	if p.Instructions != "" || p.Action != "" {
+		if err := s.supports("readerInstructions"); err != nil {
+			return out, err
+		}
+	}
 	path := "/surface/feed/preferences"
 	if reset {
 		path += "?reset=1"

@@ -31,10 +31,14 @@ type Evidence struct {
 type readingCursor struct {
 	mode, query string
 	revision    int64
+	validUntil  time.Time
 	remaining   []editorial.Story
 }
 
 func (s *Store) Publish(e Evidence, d Observation, art Artwork) (editorial.Story, error) {
+	return s.publishEdition(e, d, art, nil)
+}
+func (s *Store) publishEdition(e Evidence, d Observation, art Artwork, snap *editorial.Snapshot) (editorial.Story, error) {
 	var st editorial.Story
 	db := s.options.Journal
 	if db == nil {
@@ -76,11 +80,23 @@ func (s *Store) Publish(e Evidence, d Observation, art Artwork) (editorial.Story
 	if err != nil {
 		return st, err
 	}
-	if err = s.WriteAsset(target, preview.Asset, large); err != nil {
-		return st, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if snap != nil {
+		current, err := db.Profile()
+		if err != nil {
+			return st, err
+		}
+		if !snap.Current(current, time.Now()) {
+			return st, editorial.ErrUnavailable
+		}
+	}
+	if !contract.ValidAssetPath(preview.Asset) || len(large) > maxAssetBytes {
+		return st, editorial.ErrInvalid
+	}
+	if err = s.writeAsset(target, preview.Asset, large); err != nil {
+		return st, err
+	}
 	if _, err = s.createDocument(target, data); errors.Is(err, contract.ErrConflict) {
 		// Resume an interrupted publication only for the same document.
 		prior, readErr := s.detail(target)
@@ -105,7 +121,7 @@ func (s *Store) Publish(e Evidence, d Observation, art Artwork) (editorial.Story
 	} else if err != nil {
 		return st, err
 	}
-	if err = db.PublishStory(st, editorial.Key(e.Text)); err != nil {
+	if err = db.PublishEdition(st, editorial.Key(e.Text), snap); err != nil {
 		return st, err
 	}
 	return st, s.emitStories()
@@ -201,16 +217,37 @@ func (s *Store) searchStories(mode, cursor, query string) (editorial.Page, error
 		if err != nil {
 			return page, err
 		}
-		ranked := editorial.Rank(p, stories, mode, time.Now())
+		now := time.Now()
+		signals := editorial.Learn(p, stories, now).Signals
+		page.Signals = signals[:min(32, len(signals))]
+		if mode == "for-you" {
+			plan, err := editorial.Compile(p.Instructions, now)
+			if err != nil {
+				return page, err
+			}
+			page.ValidUntil = plan.Expires
+			if len(signals) > 0 {
+				expiry := signals[len(signals)-1].Expires
+				if page.ValidUntil.IsZero() || expiry.Before(page.ValidUntil) {
+					page.ValidUntil = expiry
+				}
+			}
+		}
+		page.Edition, err = db.Edition(p)
+		if err != nil {
+			return page, err
+		}
+		ranked := editorial.Rank(p, stories, mode, now)
 		if query != "" {
 			ranked = slices.DeleteFunc(ranked, func(st editorial.Story) bool {
 				return !strings.Contains(strings.ToLower(strings.Join([]string{st.Title, st.Summary, st.Topic, st.Author, st.Source, st.Quote}, " ")), query)
 			})
 		}
-		c = readingCursor{mode, query, p.Revision, ranked}
-	} else if !ok || query != c.query || mode != c.mode || c.revision != p.Revision {
+		c = readingCursor{mode, query, p.Revision, page.ValidUntil, ranked}
+	} else if !ok || query != c.query || mode != c.mode || c.revision != p.Revision || !c.validUntil.IsZero() && !time.Now().Before(c.validUntil) {
 		return page, editorial.ErrConflict
 	}
+	page.ValidUntil = c.validUntil
 	for len(c.remaining) > 0 && len(page.Stories) < 16 {
 		ranked := c.remaining[0]
 		c.remaining = c.remaining[1:]
@@ -332,6 +369,20 @@ func (s *Server) serveReader(w http.ResponseWriter, r *http.Request, route []str
 // Corrections stay with the original source, URL, votes and discussion.
 // Preserve the initial quotation and make later evidence visible in context.
 func (s *Store) correct(e Evidence, d Observation) error {
+	return s.correctEdition(e, d, nil)
+}
+func (s *Store) correctEdition(e Evidence, d Observation, snap *editorial.Snapshot) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if snap != nil {
+		current, err := s.options.Journal.Profile()
+		if err != nil {
+			return err
+		}
+		if !snap.Current(current, time.Now()) {
+			return editorial.ErrUnavailable
+		}
+	}
 	st, err := s.options.Journal.Story(d.CorrectionOf)
 	if err != nil {
 		return err
@@ -343,7 +394,7 @@ func (s *Store) correct(e Evidence, d Observation) error {
 		return nil
 	}
 	id := "correction-" + editorial.Key(d.Quote)
-	_, err = s.AddComment(Target{Kind: contract.Post, ID: st.ID}, domain.FeedComment{Role: domain.CommentExecutor, AgentID: "orb", ID: id, Text: "“" + d.Quote + "”\n\n" + d.Analysis}, contract.AddCommentOptions{})
+	_, err = s.addComment(Target{Kind: contract.Post, ID: st.ID}, domain.FeedComment{Role: domain.CommentExecutor, AgentID: "orb", ID: id, Text: "“" + d.Quote + "”\n\n" + d.Analysis}, contract.AddCommentOptions{}, "")
 	if errors.Is(err, contract.ErrConflict) {
 		return nil
 	}

@@ -38,6 +38,8 @@ type Store struct {
 	Actions        ActionIndex
 	GoalsStatus    LoadStatus
 	ActionsStatus  LoadStatus
+	OnEditFeed     func(string)
+	FeedProposal   *FeedProposal
 	OnReader       func()
 	OnReaderSearch func(string)
 	OnReaderMode   func(string)

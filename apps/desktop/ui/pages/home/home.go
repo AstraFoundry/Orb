@@ -30,8 +30,9 @@ const OrbSize = 176
 
 // State is the page's own state.
 type State struct {
-	Captions captions.State
-	Composer composer.State
+	Captions      captions.State
+	Composer      composer.State
+	savedComposer *composer.State
 	// Slot is where the stage kept room for the Orb in the last frame, in
 	// window coordinates; empty until Home has been laid out.
 	Slot  ui.Rect
@@ -86,7 +87,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			bar := c.TitleBar()
 			ui.Box(c).Height(max(bar.Height, theme.TitleBar)).FillWidth().DragWindow()
 			stage(c, t, store, cat, st, props)
-			if len(s.Conversation) == 0 && s.Voice.Partial == "" {
+			if st.savedComposer == nil && store.FeedProposal == nil && len(s.Conversation) == 0 && s.Voice.Partial == "" {
 				suggestions(c, t, store, cat)
 			}
 			captions.Render(c, t, cat, &st.Captions, captions.Props{
@@ -108,11 +109,12 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			})
 			// First reply removes the suggestions above. Keep the whole composer subtree keyed.
 			ui.Column(c.Key("composer-row")).FillWidth().AlignItems(ui.Center).PaddingX(theme.Gutter).Padding(0, theme.Gutter, 22, theme.Gutter).Children(func() {
-				ui.Column(c).FillWidth().MaxWidth(640).Children(func() {
+				ui.Column(c).FillWidth().MaxWidth(640).Gap(theme.GapRelated).Children(func() {
+					feedReview(c, t, store, st)
 					composer.Render(c, t, cat, &st.Composer, composer.Props{
 						Phase:               s.Voice.Phase,
 						Placeholder:         cat.Text(copy.ComposerHint),
-						OnSend:              store.Orb.Say,
+						OnSend:              func(text string) { st.CancelFeedEdit(); store.Orb.Say(text) },
 						OnListen:            store.ToggleVoice,
 						OnStop:              store.Orb.Interrupt,
 						Hints:               props.Hints,
@@ -158,14 +160,14 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 					return
 				}
 			}
-			statusLine(c, t, cat, s, goals, moons(store), st.hover, props)
+			statusLine(c, t, cat, s, goals, moons(store), st.hover, props, st.savedComposer != nil || store.FeedProposal != nil)
 		})
 	})
 }
 
 var fade = ui.ElementTransition{Duration: 200 * time.Millisecond, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}, ExitDuration: 100 * time.Millisecond}
 
-func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState, goals []runtime.GoalSummary, ms []moon, hover string, props Props) {
+func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState, goals []runtime.GoalSummary, ms []moon, hover string, props Props, editingFeed bool) {
 	if hover != "" {
 		for _, m := range ms {
 			if m.Key != hover {
@@ -198,6 +200,9 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 	}
 	switch s.Voice.Phase {
 	case domain.VoiceOff, "":
+		if editingFeed && s.Voice.Problem == "" {
+			return
+		}
 		text := cat.Text(copy.StageAsleep)
 		if s.Voice.Problem != "" {
 			text = s.Voice.Problem
@@ -212,6 +217,9 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 		return
 	}
 	if s.Voice.Phase == domain.VoiceListening && len(s.Conversation) == 0 {
+		if editingFeed {
+			return
+		}
 		ui.Text(c.Key("listen-hint"), cat.Text(copy.StageListenHint)).FontSize(theme.Body).TextColor(t.Muted)
 		return
 	}

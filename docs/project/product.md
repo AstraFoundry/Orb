@@ -137,11 +137,11 @@ Compare a prior revision or restore its editable fields. Expand results for comp
 
 ## Editorial Feed
 
-**Which source changes can become stories?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)
+**Which source changes can become stories?** · [Runtime · ADR 034](../README.md#reading-and-refreshing-diagrams)
 
 ```mermaid
 flowchart TD
-    S["Opted-in reading source"] -->|fetch and redact| C{"New digest?"}
+    S["Opted-in reading source"] -->|fetch and redact| C{"Eligible change?"}
     C -->|Yes| R["Tool-free research"]
     R -->|candidate| V{"Checks pass?"}
     V -->|Yes| P["Publish or update story"]
@@ -153,15 +153,17 @@ flowchart TD
     L -.->|For You| F
 ```
 
-Research checks a new source digest before evaluating a candidate. Votes affect personalized ranking while Latest stays chronological.
+Research checks both the source digest and active selection rules. A change of focus can bring back previously skipped evidence. Votes affect personalized ranking while Latest stays chronological.
 
-[`check`](../../apps/orbd/infrastructure/surface/research.go#L76) · [`Rank`](../../packages/core/editorial/reader.go#L170)
+[`check`](../../apps/orbd/infrastructure/surface/research.go#L128) · [`Rank`](../../packages/core/editorial/reader.go#L185)
 
 Publication checks cover consent, a verbatim quote, a stable subject and image renditions. A watch used for work does not grant reading access. The [editorial reader](../decisions/033-goal-boards-and-editorial-reader.md) keeps its own feedback and source history.
 
-Choose allowed public HTTPS pages in reading preferences. Orb sends readable source text to the configured model. Interests are optional. Pausing stops new research. Removing a URL revokes its stories. Ordinary tasks, private Goal logs and raw conversations are excluded from discovery.
+Choose allowed public HTTPS pages in reading preferences. Orb sends readable source text, recent story excerpts, active instructions, interests, muted topics and feedback summaries to the configured model. Interests are optional. Pausing stops new research. Removing a URL revokes its stories. Ordinary tasks, private Goal logs and raw conversations are excluded from discovery.
 
 For You ranks by relevance, feedback and freshness. Latest stays chronological. Discussions returns to participating threads. Saved is independent of votes. Every visible item has an image, author, headline and summary before opening. Open the article to inspect evidence, interpretation, uncertainty and the cited source. New arrivals wait above the current reading position.
+
+Choose **Edit** to return to Home with an editable request. Complete it by typing or ask by voice. Review the proposal and choose **Apply to Feed** to save it. The next due run reads the approved instructions. Settings hold sources, delivery, recent feedback, prior versions and Markdown import and export. See [ADR 034](../decisions/034-feed-preferences.md).
 
 Vote up or down, tap again to clear or undo a change. Optional reasons adjust future selection. A comment does not imply approval. Both people and agents can start or reply to threads. Use Delegate to Orb to request work. Urgent reading alerts are opt-in and subject to quiet hours and a frequency budget.
 

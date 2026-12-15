@@ -297,8 +297,33 @@ func TestIndependentLiveProducts(t *testing.T) {
 	if page, err := client.SearchStories("latest", "", "build"); err != nil || len(page.Stories) != 0 {
 		t.Fatal("board leaked into reader", err)
 	}
-	if _, err := client.Preferences(editorial.Defaults(), false); err != nil {
+	p := editorial.Defaults()
+	p.Sources = []string{"https://example.org/feed"}
+	p.Instructions = "- style: concise"
+	before, err := client.Preferences(p, false)
+	if err != nil {
 		t.Fatal(err)
+	}
+	dispatch := make(chan func(), 8)
+	window := &runtime.Store{Surfaces: client, Dispatch: func(f func()) { dispatch <- f }}
+	window.Reader.Page.Profile = before
+	action := window.FeedPreferenceAction()
+	if _, err := action.Run([]byte(`{"request":"Follow astronomy","replace":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if original, err := db.Profile(); err != nil || original.Revision != before.Revision {
+		t.Fatal("preview wrote to journal", err)
+	}
+	window.ApplyFeedProposal()
+	select {
+	case receipt := <-dispatch:
+		receipt()
+	case <-time.After(3 * time.Second):
+		t.Fatal("no desktop receipt")
+	}
+	after, err := db.Profile()
+	if err != nil || window.FeedProposal != nil || after.Revision != before.Revision+1 || after.Instructions != "- focus: astronomy" || !after.Allows(p.Sources[0]) || len(after.History) != len(before.History)+1 || after.History[0] != p.Instructions {
+		t.Fatal("reviewed replacement failed to cross the desktop transport", err)
 	}
 }
 

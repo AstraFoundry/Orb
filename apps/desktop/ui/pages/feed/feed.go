@@ -140,7 +140,10 @@ func Render(c *ui.Context, t theme.Tokens, s *runtime.Store, st *State, navigate
 				action(c, t, label(s, mode), mode == r.Mode, func() { navigate("/feed"); st.settings = false; s.RefreshReader(mode, false) })
 			}
 			ui.Box(c).Grow(1)
-			kit.Ghost(c, t, icons.Pencil, label(s, "controls")).OnClick(func() {
+			if s.OnEditFeed != nil {
+				kit.Ghost(c, t, icons.Pencil, label(s, "edit")).OnClick(func() { s.OnEditFeed("") })
+			}
+			kit.Ghost(c, t, icons.SlidersHorizontal, label(s, "controls")).OnClick(func() {
 				st.settings = !st.settings
 				st.interests = strings.Join(r.Page.Profile.Interests, ", ")
 				st.sources = strings.Join(r.Page.Profile.Sources, ", ")

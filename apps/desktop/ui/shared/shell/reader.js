@@ -22,6 +22,7 @@ let generation = 0,
   incoming = false,
   previousTop = 0,
   toastTimer,
+  expiryTimer,
   target = "",
   awake = false;
 const drafts = new Map(),
@@ -61,7 +62,7 @@ function banner() {
   statusLine.replaceChildren();
   if (incoming)
     statusLine.append(
-      btn("fresh", () => {
+      btn(incoming, () => {
         active = null;
         load(mode);
       }),
@@ -69,7 +70,13 @@ function banner() {
   else if (page.profile.paused) statusLine.append(btn("paused", settings));
 }
 function drawHead() {
-  const tools = h("div", { class: "utility" }, ib("search", "search", toggleSearch), ib("controls", "sliders", settings));
+  const tools = h(
+    "div",
+    { class: "utility" },
+    btn("edit", () => editFeed(), "feed-edit"),
+    ib("search", "search", toggleSearch),
+    ib("controls", "sliders", settings),
+  );
   head.replaceChildren(
     text("strong", T("title")),
     h(
@@ -268,6 +275,10 @@ async function mutate(st, intent, undo = false, requestId = id()) {
     const next = await call("Vote", st.id, { ...intent, base: prior.revision, requestId });
     if (st.feedback.revision > next.revision) return;
     st.feedback = next;
+    if (mode === "for-you" && intent.value !== undefined) {
+      incoming = "adjusted";
+      banner();
+    }
     const el = main.querySelector('[data-reactions="' + CSS.escape(st.id) + '"]');
     const pos = el ? [...el.children].indexOf(document.activeElement) : -1;
     const replacement = reactions(st);
@@ -346,7 +357,20 @@ function drawList() {
   for (const row of main.querySelectorAll("article")) prefetch.observe(row);
   watch();
 }
+// Preserve the current article and scroll position when a temporary rule ends.
+function scheduleExpiry() {
+  clearTimeout(expiryTimer);
+  if (!page.validUntil) return;
+  const delay = Date.parse(page.validUntil) - Date.now();
+  if (delay > 0) {
+    expiryTimer = setTimeout(scheduleExpiry, Math.min(delay, 2147483647));
+    return;
+  }
+  incoming = "adjusted";
+  banner();
+}
 async function load(next, more = false) {
+  if (more && page.validUntil && Date.parse(page.validUntil) <= Date.now()) more = false;
   if (more && pending) return;
   const seq = ++generation;
   pending = true;
@@ -357,12 +381,17 @@ async function load(next, more = false) {
     const valid = await Promise.all((result.stories || []).map(decode));
     if (seq !== generation) return;
     result.stories = (result.stories || []).filter((_, i) => valid[i]);
-    if (more) result.stories = [...page.stories, ...result.stories];
+    if (more) {
+      result.stories = [...page.stories, ...result.stories];
+      result.signals = page.signals;
+      result.edition = page.edition;
+    }
     page = result;
     mode = next;
     active = null;
     article = null;
     incoming = false;
+    scheduleExpiry();
     for (const key of decoded.keys()) if (!page.stories.some((st) => st.id === key)) decoded.delete(key);
     call("Select", "");
     banner();
@@ -512,6 +541,7 @@ function comments() {
       ),
       text("p", c.text),
       btn("reply", () => join(c.id), "text-action"),
+      c.role === "human" && btn("reviewRequest", () => editFeed(c.text), "text-action"),
     );
   const key = JSON.stringify([st.id, replying, quote]);
   const input = h("textarea", {
@@ -607,9 +637,173 @@ async function apply(next, reset = false) {
     else fail(() => apply(next, reset));
   }
 }
+// Only the reader can send the draft after the native composer opens.
+async function editFeed(suggestion = "") {
+  try {
+    await call("EditPreferences", suggestion);
+    prefs.close();
+  } catch {
+    fail(() => editFeed(suggestion));
+  }
+}
+
+function readingControls(form, profile, values) {
+  const status = h("div", { role: "status" });
+  const rules = h("div", { class: "rule-list" });
+  const box = h("section", { class: "reading-controls" }, rules, status);
+  let draft = profile.instructions || "",
+    undo = false,
+    seq = 0;
+  const actions = form.querySelector(".read-actions");
+  const submit = actions.querySelector("[type=submit]");
+  const refresh = btn("checkNow", () => {
+    if (form.reportValidity()) apply({ ...values(), instructions: draft, action: "refresh" });
+  });
+  async function preview(markdown, restore = false) {
+    const current = ++seq;
+    submit.disabled = refresh.disabled = true;
+    try {
+      const result = await call("Preview", markdown);
+      if (current !== seq) return;
+      draft = markdown;
+      undo = restore;
+      submit.disabled = false;
+      refresh.disabled = submit.disabled || undo || form.elements.pause.checked;
+      rules.replaceChildren();
+      for (const r of result.rules || []) {
+        rules.append(
+          h(
+            "div",
+            { class: "preference" },
+            text("span", T("rule_" + r.kind)),
+            text("b", r.value),
+            r.until && text("small", T("until") + " " + new Date(r.until).toLocaleDateString(lang)),
+          ),
+        );
+      }
+      status.textContent = restore || markdown !== (profile.instructions || "") ? T("reviewHint") : "";
+    } catch {
+      if (current === seq) status.textContent = T("ruleInvalid");
+    }
+  }
+  preview(draft);
+  const files = h("details", {}, text("summary", T("manage")));
+  if (profile.history?.length) files.append(btn("restore", () => preview(profile.history[0], true)));
+  const input = h("input", { type: "file", accept: ".md,text/markdown,text/plain", hidden: true });
+  input.onchange = async () => {
+    try {
+      const file = input.files[0];
+      if (!file) return;
+      submit.disabled = refresh.disabled = true;
+      ++seq;
+      if (file.size > 8192) {
+        status.textContent = T("ruleInvalid");
+        return;
+      }
+      await preview(await file.text());
+    } catch {
+      status.textContent = T("failed");
+    }
+  };
+  files.append(
+    input,
+    btn("import", () => input.click()),
+    btn("export", () => {
+      const url = URL.createObjectURL(new Blob([draft], { type: "text/markdown" }));
+      h("a", { href: url, download: "FEED.md" }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }),
+  );
+  if (draft || profile.history?.length)
+    files.append(
+      btn("forget", () => {
+        status.replaceChildren(btn("forgetConfirm", () => apply({ ...profile, action: "forget" })));
+      }),
+    );
+  files.append(
+    btn("reset", () => {
+      status.replaceChildren(btn("resetConfirm", () => apply(profile, true), "text-action"));
+    }),
+  );
+  const signals = h("details", { hidden: true }, text("summary", T("recentSignals")));
+  const schedule = text("small", "");
+  function populate(fresh) {
+    if (fresh.profile.revision !== profile.revision) {
+      ++seq;
+      submit.disabled = refresh.disabled = true;
+      status.textContent = T("conflict");
+      return;
+    }
+    for (const s of fresh.signals || []) {
+      if (new Date(s.expires) < new Date()) continue;
+      const row = h(
+        "div",
+        { class: "signal" },
+        text("b", (s.weight > 0 ? "+ " : "− ") + s.value),
+        text("small", T("until") + " " + new Date(s.expires).toLocaleDateString(lang)),
+        btn("clearVote", async () => {
+          try {
+            const next = await call("Vote", s.id, { requestId: id(), value: 0, base: s.revision });
+            const st = page.stories.find((x) => x.id === s.id);
+            if (st) {
+              st.feedback = next;
+              if (!active) drawList();
+              else if (st === active) showArticle();
+            }
+            row.remove();
+            incoming = "adjusted";
+            banner();
+          } catch {
+            status.textContent = T("conflict");
+          }
+        }),
+      );
+      if (s.kind === "topic")
+        row.append(btn("pin", () => editFeed(T(s.weight > 0 ? "rule_focus" : "rule_less") + " " + s.value)));
+      signals.append(row);
+      signals.hidden = false;
+    }
+    const e = fresh.edition;
+    schedule.textContent = profile.paused
+      ? T("paused")
+      : e?.next
+        ? [
+            T("edition") + " " + (new Date(e.next) <= new Date() ? T("checkDue") : new Date(e.next).toLocaleString(lang)),
+            e.outcome && T(e.outcome === "failed" ? "checkFailed" : e.outcome),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
+  }
+  box.append(signals, files);
+  form.insertBefore(box, form.children[1]);
+  form.querySelector(".delivery").append(h("div", { class: "schedule" }, schedule, refresh));
+  form.elements.pause.onchange = () => {
+    refresh.disabled = submit.disabled || undo || form.elements.pause.checked;
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (!submit.disabled) apply(undo ? { ...profile, action: "undo" } : { ...values(), instructions: draft });
+  };
+  call("Page", mode, "", query)
+    .then(populate)
+    .catch(() => {
+      status.textContent = T("failed");
+    });
+}
+
 function settings() {
   const p = { ...page.profile };
-  const form = h("form", {}, text("h2", T("controls")));
+  const form = h(
+    "form",
+    {},
+    h(
+      "div",
+      { class: "preference-title" },
+      text("h2", T("controls")),
+      btn("edit", () => editFeed(), "feed-edit"),
+    ),
+  );
   function field(key, type = "text", min, max) {
     const el = h(type === "urls" ? "textarea" : "input", { name: key, type: type === "urls" ? null : type, min, max });
     const value = p[key];
@@ -632,14 +826,12 @@ function settings() {
   form.append(
     field("interests"),
     field("sources", "urls"),
-    text("p", T("privacy")),
     field("interval", "number", 5, 1440),
     field("pause", "checkbox"),
     field("alerts", "checkbox"),
     h("div", { class: "hours" }, field("start", "number", 0, 23), field("end", "number", 0, 23)),
     field("mutedTopics"),
     field("mutedSources", "urls"),
-    h("div", { role: "status" }),
   );
   const out = () =>
     Object.fromEntries(
@@ -661,25 +853,21 @@ function settings() {
     h(
       "div",
       { class: "read-actions" },
+      btn("cancel", () => prefs.close()),
       h("button", { type: "submit", class: "primary", text: T("apply") }),
-      btn("close", () => prefs.close()),
     ),
   );
-  form.append(
-    btn("reset", () => {
-      const confirm = btn("resetConfirm", () => apply({ ...out(), revision: p.revision }, true), "text-action");
-      form.querySelector("[role=status]").replaceChildren(confirm);
-    }),
-  );
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    apply({ ...out(), revision: p.revision });
-  };
+  const delivery = h("details", { class: "delivery", open: !p.sources?.length }, text("summary", T("delivery")));
+  delivery.append(...form.querySelectorAll(":scope > label, :scope > .hours"));
+  form.insertBefore(delivery, form.querySelector(".read-actions"));
+  delivery.append(text("p", T("privacy")));
+  readingControls(form, page.profile, () => ({ ...out(), revision: p.revision }));
   prefs.replaceChildren(form);
   stopSeen();
   prefs.showModal();
 }
 function invalidatePermissions() {
+  clearTimeout(expiryTimer);
   ++generation;
   active = article = null;
   pending = false;
@@ -787,7 +975,7 @@ async function boot() {
       return;
     }
     if (!page.stories.some((s) => s.id === key)) {
-      incoming = true;
+      incoming = "fresh";
       banner();
     }
   });

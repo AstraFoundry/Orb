@@ -82,3 +82,7 @@ A head selects one immutable revision. A goal can have multiple receipts, and ea
 [`migrations/009_boards.sql`](../../apps/orbd/infrastructure/store/migrations/009_boards.sql) · [`GoalsForReceipt`](../../apps/orbd/infrastructure/store/boards.go#L210)
 
 The head stores the owner. A command is identified by goal and request ID. The stored fingerprint detects reuse with a different payload. Surface files and SQLite have separate commit points. [ADR 033](../decisions/033-goal-boards-and-editorial-reader.md) describes recovery and the independent [reader schema](../../apps/orbd/infrastructure/store/migrations/010_editorial.sql).
+
+## Reader preferences
+
+[ADR 034](../decisions/034-feed-preferences.md) stores instruction Markdown and up to three earlier versions in the existing reader profile JSON. A profile revision guards writes. Legacy feedback with no vote timestamp cannot bias other stories. [Migration 011](../../apps/orbd/infrastructure/store/migrations/011_reader_runs.sql) keeps one row per source with revision, check time in Unix milliseconds and outcome. The existing successful check clock stays in Unix seconds. A failed attempt cannot advance it. Revocation removes both records. Reset also clears command retries and advances feedback revisions to reject stale votes.

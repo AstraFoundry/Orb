@@ -400,6 +400,9 @@ func (a *App) startSurfaces() {
 			}
 			a.store.Dispatch(func() {
 				if u.ID == "preferences" {
+					if proposal := a.store.FeedProposal; proposal != nil && !proposal.Saving {
+						a.store.FeedProposal = nil
+					}
 					a.store.Reader = runtime.ReaderState{LoadStatus: runtime.LoadStatus{Revision: a.store.Reader.Revision + 1}}
 				}
 				if a.store.ReaderView == nil {

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"orb.local/core/editorial"
@@ -206,4 +207,21 @@ func (b *GoalsBridge) Result(id, receipt string) (string, error) {
 	}
 	text, err := p.ResultBody(id, receipt)
 	return text, bridgeError(err)
+}
+
+// Preview returns effective rules only. The daemon validates again on commit.
+func (b *FeedBridge) Preview(markdown string) (editorial.Plan, error) {
+	plan, err := editorial.Compile(markdown, time.Now())
+	return plan, bridgeError(err)
+}
+
+// EditPreferences is navigation only. The user chooses what to send.
+func (b *FeedBridge) EditPreferences(suggestion string) {
+	if len(suggestion) > 4096 {
+		return
+	}
+	mygo.RunOnMain(func() {
+		b.app.ui.EditFeed(suggestion)
+		b.app.invalidateMain()
+	})
 }

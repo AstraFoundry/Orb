@@ -51,7 +51,7 @@ func (s *Surfaces) Stories(mode, cursor string) (editorial.Page, error) {
 		st.Participated = st.Comments > 0
 		list = append(list, st)
 	}
-	return editorial.Page{Profile: s.profile, Stories: editorial.Rank(s.profile, list, mode, time.Now())}, nil
+	return editorial.Page{Signals: editorial.Learn(s.profile, list, time.Now()).Signals, Profile: s.profile, Stories: editorial.Rank(s.profile, list, mode, time.Now())}, nil
 }
 func (s *Surfaces) Vote(id string, v editorial.Vote) (editorial.Feedback, error) {
 	s.mu.Lock()
@@ -68,15 +68,21 @@ func (s *Surfaces) Vote(id string, v editorial.Vote) (editorial.Feedback, error)
 func (s *Surfaces) Preferences(p editorial.Profile, reset bool) (editorial.Profile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	next, err := s.profile.Edit(p, reset)
+	if err != nil {
+		return s.profile, err
+	}
 	if reset {
-		p = editorial.Defaults()
+		for i := range s.stories {
+			f := &s.stories[i].Feedback
+			f.Vote = 0
+			f.Reason = ""
+			f.VotedAt = time.Time{}
+			f.Revision++
+		}
 	}
-	if !p.Valid() {
-		return s.profile, editorial.ErrInvalid
-	}
-	p.Revision = s.profile.Revision + 1
-	s.profile = p
-	return p, nil
+	s.profile = next
+	return next, nil
 }
 func (s *Surfaces) Receipts(ids []string, through map[string]uint64) error {
 	s.mu.Lock()

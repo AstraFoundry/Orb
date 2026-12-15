@@ -20,13 +20,16 @@ func profile(db boardReader) (editorial.Profile, error) {
 	if err != nil {
 		return p, fmt.Errorf("load reader: %w", err)
 	}
-	return p, json.Unmarshal(blob, &p)
+	if err := json.Unmarshal(blob, &p); err != nil {
+		return p, fmt.Errorf("decode reader: %w", err)
+	}
+	if !p.Valid() {
+		return p, editorial.ErrInvalid
+	}
+	return p, nil
 }
 func (s *Store) Profile() (editorial.Profile, error) { return profile(s.db) }
 func (s *Store) SetProfile(next editorial.Profile, reset bool) (editorial.Profile, error) {
-	if !next.Valid() {
-		return next, editorial.ErrInvalid
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return next, err
@@ -36,19 +39,45 @@ func (s *Store) SetProfile(next editorial.Profile, reset bool) (editorial.Profil
 	if err != nil {
 		return next, err
 	}
-	if current.Revision != next.Revision {
-		return current, editorial.ErrConflict
+	action := next.Action
+	next, err = current.Edit(next, reset)
+	if err != nil {
+		return current, err
+	}
+	if reset || action == "forget" {
+		if _, err = tx.Exec("DELETE FROM reader_runs"); err != nil {
+			return current, err
+		}
+		if _, err = tx.Exec("DELETE FROM research_checks WHERE source!='alert'"); err != nil {
+			return current, err
+		}
 	}
 	if reset {
-		next = editorial.Defaults()
-		if _, err = tx.Exec("UPDATE stories SET feedback=json_set(feedback,'$.vote',0,'$.reason','','$.revision',coalesce(json_extract(feedback,'$.revision'),0)+1)"); err != nil {
+		if _, err = tx.Exec("DELETE FROM reader_commands"); err != nil {
+			return current, err
+		}
+		if _, err = tx.Exec("UPDATE stories SET feedback=json_set(json_remove(feedback,'$.votedAt'),'$.vote',0,'$.reason','','$.revision',coalesce(json_extract(feedback,'$.revision'),0)+1)"); err != nil {
 			return next, err
 		}
 		if _, err = tx.Exec("DELETE FROM research_checks"); err != nil {
 			return next, err
 		}
 	}
-	next.Revision = current.Revision + 1
+	for _, src := range current.Sources {
+		if !next.Allows(src) {
+			if _, err = tx.Exec("DELETE FROM reader_runs WHERE source=?", src); err != nil {
+				return current, err
+			}
+			if _, err = tx.Exec("DELETE FROM research_checks WHERE source=?", src); err != nil {
+				return current, err
+			}
+		}
+	}
+	if action == "refresh" && !reset {
+		if _, err = tx.Exec("UPDATE research_checks SET checked=0 WHERE source!='alert'"); err != nil {
+			return current, err
+		}
+	}
 	blob, err := json.Marshal(next)
 	if err != nil {
 		return next, err
@@ -60,6 +89,9 @@ func (s *Store) SetProfile(next editorial.Profile, reset bool) (editorial.Profil
 }
 
 func (s *Store) PublishStory(story editorial.Story, fingerprint string) error {
+	return s.PublishEdition(story, fingerprint, nil)
+}
+func (s *Store) PublishEdition(story editorial.Story, fingerprint string, snap *editorial.Snapshot) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -68,6 +100,9 @@ func (s *Store) PublishStory(story editorial.Story, fingerprint string) error {
 	p, err := profile(tx)
 	if err != nil {
 		return err
+	}
+	if snap != nil && !snap.Current(p, time.Now()) {
+		return editorial.ErrUnavailable
 	}
 	if p.Paused || !p.Visible(story) {
 		return editorial.ErrUnavailable
@@ -96,7 +131,12 @@ func (s *Store) PublishStory(story editorial.Story, fingerprint string) error {
 	return tx.Commit()
 }
 func (s *Store) Stories() ([]editorial.Story, error) {
-	rows, err := s.db.Query("SELECT story,feedback,comments,participated FROM stories WHERE hidden=0")
+	return stories(s.db)
+}
+func stories(db interface {
+	Query(string, ...any) (*sql.Rows, error)
+}) ([]editorial.Story, error) {
+	rows, err := db.Query("SELECT story,feedback,comments,participated FROM stories WHERE hidden=0")
 	if err != nil {
 		return nil, fmt.Errorf("list stories: %w", err)
 	}
@@ -190,7 +230,16 @@ func (s *Store) Vote(id string, v editorial.Vote) (editorial.Feedback, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return st.Feedback, err
 	}
-	next, err := st.Feedback.Apply(v)
+	// Read again in the transaction so a concurrent receipt cannot be lost.
+	var raw []byte
+	if err := tx.QueryRow("SELECT feedback FROM stories WHERE id=? AND hidden=0", id).Scan(&raw); err != nil {
+		return editorial.Feedback{}, err
+	}
+	var current editorial.Feedback
+	if err := json.Unmarshal(raw, &current); err != nil {
+		return current, err
+	}
+	next, err := current.Apply(v)
 	if err != nil {
 		return st.Feedback, err
 	}
@@ -272,4 +321,83 @@ func (s *Store) UnreadDiscussions() (int, error) {
 		}
 	}
 	return n, rows.Err()
+}
+
+func (s *Store) ReaderSnapshot() (editorial.Snapshot, error) {
+	var snap editorial.Snapshot
+	tx, err := s.db.Begin()
+	if err != nil {
+		return snap, err
+	}
+	defer tx.Rollback()
+	snap.At = time.Now()
+	snap.Profile, err = profile(tx)
+	if err != nil {
+		return snap, err
+	}
+	snap.Plan, err = editorial.Compile(snap.Profile.Instructions, snap.At)
+	if err != nil {
+		return snap, err
+	}
+	snap.Stories, err = stories(tx)
+	return snap, err
+}
+
+func (s *Store) Published(src, key string) (bool, error) {
+	var found bool
+	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM stories WHERE source=? AND fingerprint=?)", src, key).Scan(&found)
+	return found, err
+}
+
+// FinishCheck never lets a stale run overwrite a newer refresh or a reset.
+func (s *Store) FinishCheck(snap editorial.Snapshot, src, key, outcome string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	p, err := profile(tx)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	if !snap.Current(p, now) || !p.Allows(src) {
+		return nil
+	}
+	if outcome != "failed" {
+		if _, err = tx.Exec("INSERT OR REPLACE INTO research_checks VALUES(?,?,?)", src, key, now.Unix()); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec("INSERT OR REPLACE INTO reader_runs VALUES(?,?,?,?)", src, p.Revision, now.UnixMilli(), outcome); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) Edition(p editorial.Profile) (editorial.Edition, error) {
+	var status editorial.Edition
+	if p.Paused {
+		return status, nil
+	}
+	for _, src := range p.Sources {
+		if !p.Allows(src) {
+			continue
+		}
+		var checked, at int64
+		var outcome string
+		err := s.db.QueryRow("SELECT r.checked,r.outcome,coalesce(c.checked,0) FROM reader_runs r LEFT JOIN research_checks c ON c.source=r.source WHERE r.source=?", src).Scan(&checked, &outcome, &at)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return status, err
+		}
+		if checked > 0 && time.UnixMilli(checked).After(status.Checked) {
+			status.Checked = time.UnixMilli(checked).UTC()
+			status.Outcome = outcome
+		}
+		next := time.Unix(at, 0).Add(time.Duration(p.IntervalMinutes) * time.Minute).UTC()
+		if status.Next.IsZero() || next.Before(status.Next) {
+			status.Next = next
+		}
+	}
+	return status, nil
 }

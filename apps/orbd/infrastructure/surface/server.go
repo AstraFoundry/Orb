@@ -123,7 +123,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]int{})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]int{"boards": 1, "reader": 1, "actions": 1})
+		writeJSON(w, http.StatusOK, map[string]int{"boards": 1, "reader": 1, "readerInstructions": 1, "actions": 1})
 	case "ws":
 		if len(route) == 1 && allowMethod(w, req, http.MethodGet) {
 			s.serveWS(w, req)

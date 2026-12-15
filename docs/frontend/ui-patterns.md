@@ -64,6 +64,12 @@ Surface the oldest unresolved decision above the composer. A card can focus its 
 
 For You, Latest, Discussions and Saved share the same image requirement. Lead with one illustrated feature and use a compact image alongside every subsequent headline. Decode the small rendition first. Reserve space during higher-resolution promotion. Keep diagrams intact. Give each linked headline and image a single keyboard stop. Votes, discussion and saving are separate actions. Search covers the ranked collection. A new-arrivals control keeps the reading position stable.
 
+**Edit** opens the focused Home composer with a localized draft. Never send on navigation. Suppress suggestions while editing. Sending restores the prior draft. Escape stops speech first, then dismisses a pending preview or restores the draft if there is no preview. A voice proposal can be dismissed without focusing the composer.
+
+**Review** follows the [pinned Feed decision](https://github.com/AstraFoundry/Orb/commit/74c13e58cffac6f65f5a52ae10d970c6265c3697) above the composer and reuses the [plugin confirmation](../../apps/desktop/ui/entities/plugin/view.go#L444) button order. Center the [Sunbeam](https://github.com/AstraFoundry/design/blob/main/packages/web/skills/sunbeam/SKILL.md) panel at its content width, up to 460 DIP. Keep a short rule and its expiry together. Group Cancel and Apply at the trailing edge with an 8 DIP gap and 40 DIP targets. Wrap the pair together in narrow windows. Long rules and replacements scroll independently above the actions. Only Apply writes the change.
+
+The sliders control opens reading settings. Keep Cancel and Apply in the footer. Put reset with versions and files, and save and check now with sources and delivery. Both sections start collapsed. See [ADR 034](../decisions/034-feed-preferences.md).
+
 The detail view includes source, exact supporting quote, interpretation, limits and discussion. Preserve drafts per article and reply. Sending a comment and delegating work have different controls. Only count a continuous second at 75% visibility, using the smaller of viewport height and story height. Reset on hiding, navigation and interruption.
 
 ## Embedded documents (`ui/shared/shell`)
