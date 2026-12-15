@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "source": "1af2a72258f689f89a9eb9c4a53db6cad6a2b4c6",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "steps": [
+        ["screen", 0, 270],
+        ["click", 27163, 189],
+        ["click", 33524, 379],
+        ["click", 40657, 460],
+        ["click", 47359, 676],
+        ["click", 54203, 668],
+        ["click", 61291, 703],
+        ["click", 68935, 660],
+        ["click", 86271, 10511],
+        ["click", 97004, 1867],
+        ["type", 105949, 1771],
+        ["key", 119122, 6847, 722, 2347, 4961, 579840]
+      ],
+      "evidence": "08 first discovered typing. 11 complete draft and separate no-send preface. The listening label after skipping the mic was confusing.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [
+        [
+          "1110",
+          "1100"
+        ]
+      ],
+      "observed_ms": [0, 7171, 13532, 20665, 27366, 34210, 41299, 48943, 66281, 77013, 85958, 99132],
+      "understood_frame": 8,
+      "home": 8
+    },
+    "B": {
+      "steps": [
+        ["screen", 0, 278],
+        ["click", 49083, 409],
+        ["click", 61972, 5715],
+        ["speak", 71297, 964],
+        ["click", 79324, 543],
+        ["click", 86094, 631],
+        ["click", 93501, 852],
+        ["click", 101430, 822],
+        ["click", 107824, 883],
+        ["click", 115970, 583],
+        ["click", 132714, 10037],
+        ["speak", 156584, 17370, 2727, 4137, 13143, 1680000],
+        ["screen", 158155, 1569]
+      ],
+      "evidence": "03 ignored setup utterance. 10 understood live input. 11 guarantees the originals are local, suggests Wi-Fi and charging, and implies deletion after syncing is safer.",
+      "ease": 5,
+      "checks": "101",
+      "readers": [
+        [
+          "1111",
+          "1111"
+        ]
+      ],
+      "observed_ms": [0, 8283, 21174, 30497, 38525, 45295, 52702, 60631, 67029, 75171, 91915, 115785, 117355],
+      "understood_frame": 10,
+      "home": 10
+    },
+    "I": {
+      "steps": [
+        ["screen", 0, 2109],
+        ["click", 66028, 2162],
+        ["type", 74789, 1526],
+        ["key", 84515, 4577, 891, 0, 2410, 0],
+        ["screen", 94014, 3751],
+        ["type", 103254, 1947],
+        ["click", 110824, 1825],
+        ["type", 118657, 1589],
+        ["key", 129839, 4832, 856, 0, 4074, 0]
+      ],
+      "evidence": "03 acknowledgment before submission. 04 dispatched. 05 worker finished. 08 follow-up obtained the formula and 418 yuan. Had to refocus the field.",
+      "ease": 5,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 8627, 17388, 27115, 36613, 45853, 53423, 61256, 72439],
+      "understood_frame": 0,
+      "worker": [
+        1,
+        1,
+        "completed"
+      ]
+    }
+  }
+}

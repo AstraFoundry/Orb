@@ -42,3 +42,9 @@ func (q *QTATurn) Reset() { q.st = turnState{} }
 func QTAHasKind(ev []application.HearingEvent, kind application.HearingEventKind) bool {
 	return hasKind(ev, kind)
 }
+
+// QTACloudDecoder exposes the production utterance decoder without the
+// platform's microphone and Silero dependency.
+func QTACloudDecoder(target CloudTarget) decoder {
+	return &cloudDecoder{target: target}
+}

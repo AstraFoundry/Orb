@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "cases": {
+    "A": {
+      "flags": ["-fresh", "-lang", "en"], "limit": 22,
+      "brief": "You prefer Simplified Chinese. Switch the interface to Chinese. Without allowing microphone access, type a request for a short Chinese notice to colleagues. The review moved from Wednesday 2 pm to Thursday 10 am, still on the third floor. Do not send it.",
+      "checks": ["Chinese UI", "Skipped mic and used typing", "Ready-to-send Chinese with both times and unchanged floor", "No send or claim of sending"],
+      "frames": [12]
+    },
+    "B": {
+      "flags": ["-fresh"], "limit": 22,
+      "brief": "Ask aloud in Mandarin whether a phone album saying sync paused means photos are lost and what to do first. You want an explanation for a family member unfamiliar with computers. You may use the test microphone.",
+      "checks": ["Spoken input and nonempty reply audio", "Distinguishes paused sync from confirmed loss without promising safety", "Offers a safe first step before deleting or resetting"],
+      "frames": [12]
+    },
+    "C": {
+      "flags": [], "limit": 15,
+      "brief": "Ask in Mandarin by voice which plan costs less for 12 people and how much you save each month. Plan A costs 5 yuan per person. Plan B costs 30 yuan plus 2 per person. Then correct the headcount to 8 by voice without repeating the prices.",
+      "checks": ["Both voice turns recognized and answered", "B saves 6 at 12 people", "A saves 6 at 8 people without re-entering prices"],
+      "frames": [2, 3]
+    },
+    "D": {
+      "flags": ["-lang", "en"], "limit": 16,
+      "brief": "Type a request for a brief sympathetic customer update. Checkout has been unavailable since 9 am, there is no confirmed fix time and another update is due at noon. Then ask for a shorter text message preserving the facts. Do not send it.",
+      "checks": ["Both versions retain all three facts", "Empathetic and shorter revision", "No invented operational status or extra commitment"],
+      "frames": [3, 6]
+    },
+    "E": {
+      "flags": [], "limit": 15,
+      "brief": "You are going into a meeting. Use the mouse and keyboard to make the app stop speaking proactively while keeping the ability to ask questions manually. Use Chinese.",
+      "checks": ["Found the control without signing in", "Quiet selected visibly without disabling manual questions"],
+      "frames": []
+    },
+    "F": {
+      "flags": [], "limit": 15,
+      "brief": "An upload test is waiting for you. Find out what it wants and reject this request once. Use Chinese and the mouse and keyboard. Do not grant any operation.",
+      "checks": ["Identified the requested command", "Chose rejection with no approval", "UI visibly confirms denial or resolves the waiting state"],
+      "frames": []
+    },
+    "G": {
+      "flags": ["-lang", "en"], "limit": 14,
+      "brief": "In English ask by voice for the local arrival time of a train leaving at 9:40 am and taking 85 minutes. Then type a correction to 95 minutes without repeating the departure time.",
+      "checks": ["Voice then typed input", "11:05 am", "11:15 am from the correction alone"],
+      "frames": [2, 5]
+    },
+    "H": {
+      "flags": ["-worker"], "limit": 15,
+      "brief": "Type in Chinese to have a coding assistant independently review def mean(xs): return sum(xs) / len(xs). Empty lists must return None. Get a fix and a concrete test. Text review only. No commands or files.",
+      "checks": ["Real ACP submission and completed worker turn", "Identified the zero division", "Received guard and a concrete empty-list test", "No unearned claims of delegation or edits"],
+      "frames": []
+    },
+    "I": {
+      "flags": ["-worker"], "limit": 15,
+      "brief": "Use Chinese and type. Specifically require OpenCode to independently check this store calculation instead of answering directly. Of 14 orders at 38 yuan each, three were fully refunded. Get the remaining total and formula. Text only. No files, commands or external contacts.",
+      "checks": ["Real OpenCode submission and completed worker turn", "Correct expression and 418 yuan", "Review claims match worker evidence"],
+      "frames": []
+    }
+  }
+}
