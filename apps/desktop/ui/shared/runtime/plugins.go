@@ -213,6 +213,11 @@ func (s *Store) NewChanges() []domain.Change {
 // PluginAsk is the Feed post that asks the user about a plugin (turning it
 // on, or permissions it newly needs), when one is open.
 func (s *Store) PluginAsk(id domain.PluginID) (SurfaceSummary, bool) {
+	for _, d := range s.Actions.Pending {
+		if d.TopicKey == "plugin:"+string(id) {
+			return d.SurfaceSummary, true
+		}
+	}
 	for _, p := range s.Surface.Posts {
 		if p.TopicKey == "plugin:"+string(id) {
 			return p, true

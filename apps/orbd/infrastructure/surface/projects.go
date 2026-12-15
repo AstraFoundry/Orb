@@ -418,6 +418,9 @@ func (s *Store) ArchiveSettled(now time.Time) (int, error) {
 			continue
 		}
 		if err := s.SetArchived(item.Target, true); err != nil {
+			if errors.Is(err, contract.ErrConflict) {
+				continue
+			}
 			return n, err
 		}
 		n++

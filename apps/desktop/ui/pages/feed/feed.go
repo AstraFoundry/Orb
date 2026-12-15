@@ -1,22 +1,18 @@
-// Package feed draws Orb's two streams, each its own page of the window: the
-// Feed, the posts Orb wrote for the user, and the Goals, the outcomes Orb
-// works toward with their branches. Each is a dense list beside the one
-// being read, with its document, its decisions and the comments. In the
-// window the embedded web shell (package shell) draws them; without one, as
-// in tests and snapshots, the page draws itself natively from the same
-// surfaces.
+// Package feed renders illustrated articles and their reader discussions.
 package feed
 
 import (
-	"errors"
+	"crypto/rand"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/domain"
-	"orb.local/desktop/ui/entities/goal"
-	"orb.local/desktop/ui/entities/post"
+	"orb.local/core/editorial"
+	"orb.local/core/surface"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -24,423 +20,406 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
-// Filters of the post list, in strip order.
-const (
-	FilterAll = iota
-	FilterBlocking
-	FilterDeliverables
-	FilterWatch
-	FilterIdeas
-)
-
-// Section is which stream a page shows.
-type Section int
-
-const (
-	// Posts is the Feed: what Orb wrote for the user.
-	Posts Section = iota
-	// Goals are the outcomes Orb works toward.
-	Goals
-)
-
-// State is a page's own state, kept by the app: one for each section.
 type State struct {
-	// Filter narrows the Feed's posts.
-	Filter   int
-	Selected runtime.SurfaceTarget
-	// Draft is what the composer holds for the post or goal shown and the
-	// thread it answers; ReplyTo is that thread, empty for a new one.
-	Draft   string
-	ReplyTo string
-	// drafts keeps unsent drafts by place (draftKey), so each stays where
-	// it was written; draftAt is the place Draft belongs to, and replyBy
-	// the thread each post or goal was answering.
-	drafts  map[string]string
-	replyBy map[string]string
-	draftAt string
-	focus   runtime.SurfaceTarget
-	// failed is the toast a failed change leaves for the next frame.
-	failed copy.Key
-	open   map[string]bool
+	starts             map[string]time.Time
+	epoch              uint64
+	sent               map[string]bool
+	requests           map[string]string
+	focus              string
+	drafts             map[string]string
+	draft, parent      string
+	settings           bool
+	interests, sources string
 }
 
-// Props wire the page to navigation and to the post or goal the route names.
-type Props struct {
-	Section  Section
-	Navigate func(path string)
-	Focus    runtime.SurfaceTarget
+func label(s *runtime.Store, key string) string { return s.Copy().Text(copy.Key("reader." + key)) }
+func action(c *ui.Context, t theme.Tokens, text string, on bool, fn func()) {
+	color := t.Muted
+	if on {
+		color = t.Text
+	}
+	b := ui.ButtonBase(c).Label(text).Height(28).PaddingX(5).Radius(6).Center().Cursor(ui.CursorPointer).OnClick(fn)
+	if b.Hovered() || on {
+		b.Background(t.FlatHover)
+	}
+	b.Children(func() { ui.Text(c, text).FontSize(theme.Body).TextColor(color).SingleLine() })
 }
-
-// Render draws the page.
-func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, props Props) {
-	cat := store.Copy()
-	if props.Focus != st.focus {
-		st.focus = props.Focus
-		if props.Focus.ID != "" {
-			st.Selected = props.Focus
-			st.Filter = FilterAll
-		}
-	}
-	if st.failed != "" {
-		c.AddToast(ui.Toast{ID: "feed-failed", Title: cat.Text(st.failed), Type: "error"})
-		st.failed = ""
-	}
-	bar := c.TitleBar()
-	top := max(bar.Height, theme.TitleBar)
-	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Height(top).FillWidth().PaddingStart(theme.Gutter).PaddingEnd(theme.DockReserve).AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
-			title, n, waiting := copy.FeedTitle, store.FeedBadge(), copy.FeedBlockingN
-			if props.Section == Goals {
-				title, n, waiting = copy.NavGoals, store.GoalsBadge(), copy.GoalsWaitingN
-			}
-			ui.Text(c, cat.Text(title)).FontSize(theme.Heading).FontWeight(600).TextColor(t.Text)
-			if n > 0 {
-				label := cat.Format(waiting, n)
-				ui.Row(c).Gap(5).AlignItems(ui.Center).Label(label).Tooltip(label).Children(func() {
-					kit.Dot(c, t.Warning, 6)
-					ui.Text(c, itoa(n)).FontSize(theme.Caption).FontWeight(600).TextColor(t.Text).FontFeatures("tnum")
-				})
-			}
-			ui.Box(c).Grow(1)
-			kit.Ghost(c, t, icons.RefreshCw, cat.Text(copy.FeedRefresh)).OnClick(store.RefreshSurfaces)
-		})
-		ui.Box(c).Height(1).FillWidth().Background(t.Hairline)
-		if store.SurfaceView != nil {
-			ui.WebView(c, store.SurfaceView).Grow(1).FillWidth()
-			return
-		}
-		ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Children(func() {
-			master(c, t, store, cat, st, props.Section)
-			ui.Box(c).Width(1).FillHeight().Background(t.Border)
-			stage(c, t, store, cat, st, props)
-		})
-	})
-}
-
-func itoa(n int) string {
-	if n < 10 {
-		return string(rune('0' + n))
-	}
-	return itoa(n/10) + string(rune('0'+n%10))
-}
-
-func pick[T any](cond bool, a, b T) T {
-	if cond {
-		return a
-	}
-	return b
-}
-
-// posts are the posts the filter keeps, by priority; muted ones last.
-func posts(store *runtime.Store, filter int) []runtime.SurfaceSummary {
-	var kept, muted []runtime.SurfaceSummary
-	for _, p := range store.PrioritizedPosts() {
-		switch filter {
-		case FilterBlocking:
-			if p.Rank != domain.FeedBlocking {
-				continue
-			}
-		case FilterDeliverables:
-			if p.PostKind != domain.PostDeliverable {
-				continue
-			}
-		case FilterWatch:
-			if p.PostKind != domain.PostWatch && p.PostKind != domain.PostBrief {
-				continue
-			}
-		case FilterIdeas:
-			if p.PostKind != domain.PostIdea {
-				continue
-			}
-		}
-		if d, ok := store.Detail(p.SurfaceTarget); ok && d.Delivery != nil && d.Delivery.Muted {
-			muted = append(muted, p)
-			continue
-		}
-		kept = append(kept, p)
-	}
-	return append(kept, muted...)
-}
-
-// master is the list column: the Feed's filters and posts, or the goals.
-func master(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, st *State, section Section) {
-	ui.Column(c).Width(theme.FeedWidth).FillHeight().Background(t.Sidebar).Children(func() {
-		if section == Posts {
-			ui.Row(c).Padding(12, 14, 8, 14).Gap(2).AlignItems(ui.Center).Children(func() {
-				for i, k := range []copy.Key{copy.FeedAll, copy.FeedBlocking, copy.FeedDelivered, copy.FeedWatching, copy.FeedIdeas} {
-					filterChip(c.Key(k), t, cat.Text(k), st.Filter == i, func() { st.Filter = i })
-				}
-			})
-		}
-		ui.Scroll(c).Grow(1).FillWidth().Dividers(1, t.Hairline).Children(func() {
-			if section == Goals {
-				goals := store.Goals()
-				if len(goals) == 0 {
-					kit.EmptyNote(c, t, cat.Text(copy.GoalNone), "")
-				}
-				groups := goal.ByProject(goals)
-				for _, grp := range groups {
-					if len(groups) > 1 || grp.Project.ID != "" {
-						projectHead(c.Key("project:"+string(grp.Project.ID)), t, cat, grp)
-					}
-					for _, g := range grp.Goals {
-						goalRow(c.Key(g.Key), t, cat, g, st)
-					}
-				}
-				return
-			}
-			list := posts(store, st.Filter)
-			if len(list) == 0 {
-				kit.EmptyNote(c, t, cat.Text(copy.FeedNoneHere), "")
-			}
-			for _, p := range list {
-				postRow(c.Key(p.ID), t, store, cat, p, st)
-			}
-		})
-	})
-}
-
-// projectHead names a project's group of goals: its name and how its goals
-// stand. It is a label: no fold, no face (ADR 023).
-func projectHead(c *ui.Context, t theme.Tokens, cat copy.Catalog, grp goal.ProjectGroup) {
-	name := grp.Project.Name
-	if grp.Project.ID == "" {
-		name = cat.Text(copy.GoalNoProject)
-	}
-	var parts []string
-	if grp.Waiting > 0 {
-		parts = append(parts, cat.Format(copy.GoalNeedYouN, grp.Waiting))
-	}
-	if grp.Running > 0 {
-		parts = append(parts, cat.Format(copy.GoalInProgressN, grp.Running))
-	}
-	ui.Row(c).FillWidth().Padding(14, 14, 6, 14).Gap(7).AlignItems(ui.Center).Children(func() {
-		if glyph, ok := icons.Named(grp.Project.Glyph); ok && grp.Project.Color != "" {
-			// The superagent's own mark for a project no image marks.
-			ui.Box(c).Size(16, 16).Radius(4).Center().Background(ui.Hex(grp.Project.Color)).Children(func() {
-				ui.Icon(c, glyph).Size(11, 11).TextColor(glyphInk(t, grp.Project.Color))
-			})
-		} else {
-			ui.Icon(c, icons.Folder).Size(13, 13).TextColor(t.Faint)
-		}
-		ui.Text(c, name).FontSize(theme.Caption).FontWeight(600).TextColor(t.Text).SingleLine().Ellipsis("…")
-		ui.Box(c).Grow(1)
-		if len(parts) > 0 {
-			ui.Text(c, strings.Join(parts, " · ")).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).SingleLine()
-		}
-	})
-}
-
-// glyphInk is the card face on a dark project color and ink on a light
-// one, so the glyph keeps its contrast whatever color the superagent chose.
-// The project color is data the superagent picked, not a view color.
-func glyphInk(t theme.Tokens, hex string) ui.Color {
-	var r, g, b int
-	if _, err := fmt.Sscanf(strings.TrimPrefix(hex, "#"), "%02x%02x%02x", &r, &g, &b); err == nil &&
-		0.299*float64(r)+0.587*float64(g)+0.114*float64(b) > 165 {
-		return t.AccentText
-	}
-	return theme.For(false).Card
-}
-
-func filterChip(c *ui.Context, t theme.Tokens, label string, on bool, onClick func()) {
-	e := ui.ButtonBase(c).Height(24).PaddingX(8).Radius(12).Center().Cursor(ui.CursorPointer).Label(label).OnClick(onClick)
-	switch {
-	case on:
-		e.Background(t.FlatHover)
-	case e.Hovered():
-		e.Background(t.FlatFace)
-	}
-	e.Children(func() {
-		ui.Text(c, label).FontSize(theme.Caption).FontWeight(pick(on, 600, 400)).TextColor(pick(on, t.Text, t.Muted)).SingleLine()
-	})
-}
-
-// listRow is a row of the master list, which is flat chrome: no row has a
-// face at rest, and a row that waits on the user shows it only by its status
-// dot, so a face never reads as pinned. Hover darkens to the flat face; the
-// selected row and a press sit a step darker, never lighter than the list.
-// No row carries an edge bar or a status wash.
-func listRow(c *ui.Context, t theme.Tokens, selected bool, onClick func(), body func(hovered bool)) {
-	e := ui.ButtonBase(c).FillWidth().Padding(11, 14, 11, 14).AlignItems(ui.Stretch).Cursor(ui.CursorPointer).OnClick(onClick)
-	switch {
-	case selected, e.Pressed():
-		e.Background(t.FlatHover)
-	case e.Hovered():
-		e.Background(t.FlatFace)
-	}
-	hovered := e.Hovered()
-	e.Children(func() {
-		ui.Column(c).Grow(1).Gap(4).Children(func() { body(hovered) })
-	})
-}
-
-func postRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, p runtime.SurfaceSummary, st *State) {
-	d, _ := store.Detail(p.SurfaceTarget)
-	selected := st.Selected == p.SurfaceTarget
-	muted := d.Delivery != nil && d.Delivery.Muted
-	pinned := d.Delivery != nil && d.Delivery.Pinned
-	ink := pick(muted, t.Faint, t.Text)
-	listRow(c, t, selected, func() { st.Selected = p.SurfaceTarget }, func(hovered bool) {
-		kind, icon := post.Kind(p.PostKind)
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
-			ui.Icon(c, icon).Size(12, 12).TextColor(t.Muted)
-			ui.Text(c, cat.Text(kind)).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
-			if pinned {
-				ui.Icon(c, icons.Pin).Size(11, 11).TextColor(t.Faint)
-			}
-			ui.Box(c).Grow(1)
-			ui.Text(c, kit.Since(cat, p.UpdatedAt)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).FontFeatures("tnum").
-				Tooltip(p.UpdatedAt.Local().Format(time.DateTime))
-		})
-		ui.Text(c, p.Headline).FontSize(theme.Body + 0.5).FontWeight(pick(selected, 600, 500)).TextColor(ink).LineHeight(1.35).MaxLines(2).Ellipsis("…")
-		if why := d.Why(); why != "" {
-			ui.Text(c, why).FontSize(theme.Caption + 0.5).TextColor(pick(muted, t.Faint, t.Muted)).SingleLine().Ellipsis("…")
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Height(20).Children(func() {
-			draftMark(c, t, cat, st, p.SurfaceTarget)
-			if g, ok := store.Goal(p.GoalID); ok && p.GoalID != "" {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.Target).Size(11, 11).TextColor(t.Faint)
-					ui.Text(c, g.Title).FontSize(theme.Caption - 0.5).TextColor(t.Faint).SingleLine().Ellipsis("…").MaxWidth(180)
-				})
-			}
-			if n := d.CommentCount(); n > 0 {
-				ui.Row(c).Gap(3).AlignItems(ui.Center).Tooltip(cat.Format(copy.FeedCommentsN, n)).Children(func() {
-					ui.Icon(c, icons.MessageCircle).Size(11, 11).TextColor(t.Faint)
-					ui.Text(c, itoa(n)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint)
-				})
-			}
-			ui.Box(c).Grow(1)
-			if hovered && store.Surfaces != nil {
-				pinLabel := cat.Text(pick(pinned, copy.FeedUnpin, copy.FeedPin))
-				muteLabel := cat.Text(pick(muted, copy.FeedUnmute, copy.FeedMute))
-				kit.Ghost(c, t, pick(pinned, icons.PinOff, icons.Pin), pinLabel).Size(22, 22).
-					OnClick(func() { setDelivery(store, st, p.ID, !pinned, muted) })
-				kit.Ghost(c, t, pick(muted, icons.Bell, icons.BellOff), muteLabel).Size(22, 22).
-					OnClick(func() { setDelivery(store, st, p.ID, pinned, !muted) })
-			}
-		})
-	})
-}
-
-// draftMark says a list row has an unsent draft.
-func draftMark(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, target runtime.SurfaceTarget) {
-	if st.hasDrafts(target) {
-		ui.Text(c, cat.Text(copy.FeedDraft)).FontSize(theme.Caption - 0.5).FontWeight(500).TextColor(t.Muted).SingleLine()
-	}
-}
-
-// goalRow is a goal in the list: its status, title, the branch that matters
-// now, and how far it has come.
-func goalRow(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSummary, st *State) {
-	target := runtime.GoalTarget(g.ID)
-	statusKey, _ := goal.Status(t, g.Status)
-	selected := st.Selected == target
-	listRow(c, t, selected, func() { st.Selected = target }, func(bool) {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(16).Children(func() {
-			goal.Mark(c, t, g)
-			ui.Text(c, cat.Text(statusKey)).FontSize(theme.Caption).TextColor(t.Muted).SingleLine()
-			ui.Box(c).Grow(1)
-			ui.Text(c, kit.Since(cat, g.UpdatedAt)).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).FontFeatures("tnum")
-		})
-		ui.Text(c, g.Title).FontSize(theme.Body + 0.5).FontWeight(pick(selected, 600, 500)).TextColor(t.Text).LineHeight(1.35).MaxLines(2).Ellipsis("…")
-		if p := goal.Now(cat, g); p != "" {
-			ui.Text(c, p).FontSize(theme.Caption + 0.5).TextColor(t.Muted).SingleLine().Ellipsis("…")
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Height(20).Children(func() {
-			draftMark(c, t, cat, st, target)
-			if p := goal.Progress(cat, g); p != "" {
-				ui.Text(c, p).FontSize(theme.Caption - 0.5).TextColor(t.Faint).FontFeatures("tnum").SingleLine()
-			}
-			if g.Branch != "" {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.GitBranch).Size(11, 11).TextColor(t.Faint)
-					ui.Text(c, g.Branch).Font(theme.MonoFont).FontSize(theme.Caption - 1).TextColor(t.Faint).SingleLine().Ellipsis("…").MaxWidth(200)
-				})
-			}
-		})
-	})
-}
-
-func targetKey(t runtime.SurfaceTarget) string { return string(t.Kind) + ":" + t.ID }
-
-func draftKey(t runtime.SurfaceTarget, thread string) string { return targetKey(t) + "|" + thread }
-
-// syncDraft keeps each draft where it was written. When the post or goal
-// shown, or the thread answered, changes, the draft so far is put away
-// under its place and the new place's draft comes back; coming back to a
-// post or goal, the composer answers the thread it answered, if a draft
-// waits there.
-func (st *State) syncDraft(target runtime.SurfaceTarget) {
-	if st.drafts == nil {
-		st.drafts, st.replyBy = map[string]string{}, map[string]string{}
-	}
-	if st.draftAt != "" && !strings.HasPrefix(st.draftAt, targetKey(target)+"|") {
-		st.stash()
-		thread := st.replyBy[targetKey(target)]
-		st.ReplyTo = pick(st.drafts[draftKey(target, thread)] != "", thread, "")
-	}
-	at := draftKey(target, st.ReplyTo)
-	if at == st.draftAt {
-		return
-	}
-	st.stash()
-	st.replyBy[targetKey(target)] = st.ReplyTo
-	st.Draft, st.draftAt = st.drafts[at], at
-}
-
-func (st *State) stash() {
-	if st.draftAt == "" {
-		return
-	}
-	if strings.TrimSpace(st.Draft) != "" {
-		st.drafts[st.draftAt] = st.Draft
-	} else {
-		delete(st.drafts, st.draftAt)
-	}
-}
-
-// drafted reports whether an unsent draft waits for the thread of target
-// ("" for a new comment) other than the one in the composer.
-func (st *State) drafted(target runtime.SurfaceTarget, thread string) bool {
-	k := draftKey(target, thread)
-	return k != st.draftAt && st.drafts[k] != ""
-}
-
-// hasDrafts reports whether anything unsent waits on target.
-func (st *State) hasDrafts(target runtime.SurfaceTarget) bool {
-	if strings.HasPrefix(st.draftAt, targetKey(target)+"|") && strings.TrimSpace(st.Draft) != "" {
-		return true
-	}
-	for k, v := range st.drafts {
-		if v != "" && k != st.draftAt && strings.HasPrefix(k, targetKey(target)+"|") {
-			return true
-		}
-	}
-	return false
-}
-
-// do runs a change against the surfaces off the main thread, then reloads
-// them; a failure shows as a toast on the next frame.
-func do(store *runtime.Store, st *State, fn func(p runtime.SurfaceProvider) error) {
-	p := store.Surfaces
-	if p == nil {
+func failed(s *runtime.Store) { s.Apply(func() { s.Reader.Stale = true }) }
+func open(s *runtime.Store, id string) {
+	s.Reader.Open = id
+	s.Reader.Article = nil
+	if id == "" || s.Surfaces == nil {
 		return
 	}
 	go func() {
-		if err := fn(p); err != nil {
-			key := pick(errors.Is(err, runtime.ErrNotDelivered), copy.FeedNotDelivered, copy.FeedFailed)
-			store.Apply(func() { st.failed = key })
-			if errors.Is(err, runtime.ErrNotDelivered) {
-				store.RefreshSurfaces()
-			}
+		d, err := s.Surfaces.GetDetail(surface.Post, id)
+		if err != nil {
+			failed(s)
 			return
 		}
-		store.RefreshSurfaces()
+		s.Apply(func() {
+			if s.Reader.Open == id {
+				s.Reader.Article = &d
+			}
+		})
+		if p, ok := s.Surfaces.(runtime.ReaderProvider); ok {
+			if err := p.Receipts(nil, map[string]uint64{id: d.Comments.Snapshot}); err != nil {
+				failed(s)
+			}
+		}
 	}()
 }
+func vote(s *runtime.Store, item editorial.Story, value int, save bool) error {
+	p, ok := s.Surfaces.(runtime.ReaderProvider)
+	if !ok {
+		return editorial.ErrUnavailable
+	}
+	if item.Feedback.Vote == value {
+		value = 0
+	}
+	v := editorial.Vote{RequestID: rand.Text(), Value: value, Base: item.Feedback.Revision}
+	if save {
+		next := !item.Feedback.Saved
+		v.Saved = &next
+	}
+	f, err := p.Vote(item.ID, v)
+	if err != nil {
+		return err
+	}
+	s.Apply(func() {
+		for i, st := range s.Reader.Page.Stories {
+			if st.ID == item.ID {
+				s.Reader.Page.Stories[i].Feedback = f
+			}
+		}
+	})
+	return nil
+}
+func controls(c *ui.Context, t theme.Tokens, s *runtime.Store, item editorial.Story, selectStory func()) {
+	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+		for _, opt := range []struct {
+			key   string
+			value int
+			on    bool
+		}{{"like", 1, item.Feedback.Vote == 1}, {"dislike", -1, item.Feedback.Vote == -1}, {"save", 0, item.Feedback.Saved}} {
+			action(c, t, label(s, opt.key), opt.on, func() {
+				go func() {
+					if err := vote(s, item, opt.value, opt.value == 0); err != nil {
+						failed(s)
+					}
+				}()
+			})
+		}
+		action(c, t, fmt.Sprintf("%s %d", label(s, "comments"), item.Comments), false, selectStory)
+	})
+}
 
-func setDelivery(store *runtime.Store, st *State, id string, pinned, muted bool) {
-	do(store, st, func(p runtime.SurfaceProvider) error { return p.SetDelivery(id, pinned, muted) })
+func Render(c *ui.Context, t theme.Tokens, s *runtime.Store, st *State, navigate func(string), focus runtime.SurfaceTarget, width float32) {
+	if s.ReaderView != nil {
+		ui.Column(c).Fill().Children(func() {
+			ui.Row(c).FillWidth().Height(max(theme.TitleBar, c.TitleBar().Height)).DragWindow()
+			ui.WebView(c, s.ReaderView).FillWidth().Grow(1)
+		})
+		return
+	}
+	if st.focus != focus.ID {
+		if st.drafts == nil {
+			st.drafts = map[string]string{}
+		}
+		st.drafts[st.focus+":"+st.parent] = st.draft
+		st.focus = focus.ID
+		st.parent = ""
+		st.draft = st.drafts[st.focus+":"]
+		open(s, focus.ID)
+	}
+	r := &s.Reader
+	ui.Column(c).Fill().Children(func() {
+		ui.Row(c).FillWidth().Height(max(theme.TitleBar+14, c.TitleBar().Height)).DragWindow().AlignItems(ui.Center).PaddingStart(theme.Gutter).PaddingEnd(theme.DockReserve).Gap(13).Children(func() {
+			ui.Text(c, label(s, "title")).Font(theme.DisplayFont).FontSize(theme.Display).TextColor(t.Text)
+			for _, mode := range []string{"for-you", "latest", "discussions", "saved"} {
+				action(c, t, label(s, mode), mode == r.Mode, func() { navigate("/feed"); st.settings = false; s.RefreshReader(mode, false) })
+			}
+			ui.Box(c).Grow(1)
+			kit.Ghost(c, t, icons.Pencil, label(s, "controls")).OnClick(func() {
+				st.settings = !st.settings
+				st.interests = strings.Join(r.Page.Profile.Interests, ", ")
+				st.sources = strings.Join(r.Page.Profile.Sources, ", ")
+			})
+			kit.Ghost(c, t, icons.RefreshCw, s.Copy().Text(copy.FeedRefresh)).OnClick(func() { s.RefreshReader(r.Mode, false) })
+		})
+		ui.Box(c).Height(1).FillWidth().Background(t.Border)
+		if st.epoch != s.ReadEpoch || st.settings || r.Open != "" {
+			st.starts = nil
+			st.epoch = s.ReadEpoch
+		}
+		scroll := ui.Scroll(c.Key("reading" + st.focus + r.Mode)).FillWidth().Grow(1).PaddingX(theme.Gutter)
+		scroll.Children(func() {
+			if r.Incoming {
+				action(c, t, label(s, "fresh"), true, func() { s.RefreshReader(r.Mode, false) })
+			}
+			if r.Stale {
+				action(c, t, label(s, "failed"), false, func() { s.RefreshReader(r.Mode, false) })
+			}
+			if st.settings {
+				preferences(c, t, s, st)
+				return
+			}
+			if r.Open != "" {
+				action(c, t, label(s, "back"), false, func() { navigate("/feed") })
+				if r.Article != nil {
+					article(c, t, s, st, *r.Article)
+				}
+				return
+			}
+			if len(r.Page.Stories) == 0 && !r.Loading {
+				key := "empty"
+				if len(r.Page.Profile.Sources) == 0 {
+					key = "setup"
+				}
+				action(c, t, label(s, key), false, func() { st.settings = true })
+			}
+			visible := map[string]time.Time{}
+			if st.sent == nil {
+				st.sent = map[string]bool{}
+			}
+			var receipts []string
+			for i, item := range r.Page.Stories {
+				img := kit.DataImage(item.Preview.Small, 200000)
+				if img == nil {
+					continue
+				}
+				w, h := float32(172), float32(129)
+				size := float32(20)
+				if width < 790 {
+					w, h = 112, 84
+				}
+				if i == 0 {
+					w = min(460, max(204, (width-2*theme.Gutter)*.46))
+					h = w * 9 / 16
+					size = 26
+				}
+				selectStory := func() { navigate("/feed/" + item.ID) }
+				row := ui.Row(c.Key(item.ID)).FillWidth().PaddingY(21).Gap(24).AlignItems(ui.Center)
+				if s.Reading && !st.sent[item.ID] && item.Feedback.SeenAt.IsZero() {
+					b, v := row.Bounds(), scroll.Bounds()
+					if b.H == 0 || v.H == 0 {
+						c.After(50 * time.Millisecond)
+					} else if min(v.Y+v.H, b.Y+b.H)-max(v.Y, b.Y) >= .75*min(b.H, v.H) {
+						start := st.starts[item.ID]
+						if start.IsZero() {
+							start = c.Now()
+						}
+						if elapsed := c.Now().Sub(start); elapsed >= time.Second {
+							receipts = append(receipts, item.ID)
+							st.sent[item.ID] = true
+						} else {
+							visible[item.ID] = start
+							c.After(time.Second - elapsed)
+						}
+					}
+				}
+				row.Children(func() {
+					ui.Image(c, img).Size(w, h).Fit(ui.Contain).Radius(10).Label(item.Preview.Alt).Cursor(ui.CursorPointer).OnClick(selectStory)
+					ui.Column(c).Grow(1).Gap(6).Children(func() {
+						ui.Text(c, item.Author+"    "+kit.Since(s.Copy(), item.At)).FontSize(theme.Body).TextColor(t.Muted)
+						ui.Text(c, item.Title).FontWeight(600).FontSize(size).TextColor(t.Text).Cursor(ui.CursorPointer).OnClick(selectStory)
+						ui.Text(c, item.Summary).FontSize(theme.Body + 1).TextColor(t.Muted).LineHeight(1.45)
+						controls(c, t, s, item, selectStory)
+					})
+				})
+				ui.Box(c).Height(1).FillWidth().Background(t.Border)
+			}
+			st.starts = visible
+			if p, ok := s.Surfaces.(runtime.ReaderProvider); ok && len(receipts) > 0 {
+				go func() {
+					if p.Receipts(receipts, nil) != nil {
+						s.Apply(func() {
+							for _, key := range receipts {
+								delete(st.sent, key)
+							}
+							s.Reader.Stale = true
+						})
+					}
+				}()
+			}
+			if r.Page.Cursor != "" {
+				action(c, t, label(s, "more"), false, func() { s.RefreshReader(r.Mode, true) })
+			}
+		})
+	})
+}
+
+func preferences(c *ui.Context, t theme.Tokens, s *runtime.Store, st *State) {
+	ui.Column(c).PaddingY(20).Gap(12).FillWidth().Children(func() {
+		ui.Text(c, label(s, "controls")).FontSize(theme.Lead).TextColor(t.Text)
+		for _, field := range []struct {
+			key   string
+			value *string
+		}{{"interests", &st.interests}, {"sources", &st.sources}} {
+			ui.Text(c, label(s, field.key)).TextColor(t.Muted)
+			ui.TextInput(c, field.value).FillWidth().Height(36).TextColor(t.Text)
+		}
+		ui.Text(c, label(s, "privacy")).TextColor(t.Muted)
+		action(c, t, label(s, "apply"), true, func() {
+			p, ok := s.Surfaces.(runtime.ReaderProvider)
+			if !ok {
+				return
+			}
+			profile := s.Reader.Page.Profile
+			split := func(v string) []string {
+				var out []string
+				for _, item := range strings.Split(strings.ReplaceAll(v, "，", ","), ",") {
+					if item = strings.TrimSpace(item); item != "" {
+						out = append(out, item)
+					}
+				}
+				return out
+			}
+			profile.Interests, profile.Sources = split(st.interests), split(st.sources)
+			go func() {
+				if _, err := p.Preferences(profile, false); err != nil {
+					failed(s)
+					return
+				}
+				s.Apply(func() { st.settings = false; s.RefreshReader("for-you", false) })
+			}()
+		})
+	})
+}
+
+func article(c *ui.Context, t theme.Tokens, s *runtime.Store, st *State, d runtime.SurfaceDetail) {
+	ui.Column(c).FillWidth().Gap(12).PaddingY(22).Children(func() {
+		ui.Text(c, d.Headline).FontSize(theme.Display).TextColor(t.Text)
+		for _, story := range s.Reader.Page.Stories {
+			if story.ID == d.ID {
+				if src := kit.DataImage(story.Preview.Small, 200000); src != nil {
+					ui.Image(c, src).Height(224).FillWidth().Fit(ui.Contain).Label(story.Preview.Alt)
+				}
+				controls(c, t, s, story, func() {})
+			}
+		}
+		for _, b := range d.Document.Blocks {
+			if b.Tag != "headline" {
+				ui.Text(c, b.PlainText()).FontSize(theme.Lead).TextColor(t.Text).LineHeight(1.55)
+			}
+		}
+		ui.Text(c, label(s, "comments")).FontWeight(600).TextColor(t.Text)
+		for _, th := range d.Comments.Threads {
+			for _, comment := range th.Comments {
+				ui.Text(c, comment.Text).TextColor(t.Text)
+				action(c, t, label(s, "reply"), st.parent == comment.ID, func() {
+					if st.drafts == nil {
+						st.drafts = map[string]string{}
+					}
+					st.drafts[d.ID+":"+st.parent] = st.draft
+					if st.parent == comment.ID {
+						st.parent = ""
+					} else {
+						st.parent = comment.ID
+					}
+					st.draft = st.drafts[d.ID+":"+st.parent]
+				})
+			}
+		}
+		ui.TextInput(c, &st.draft).Placeholder(label(s, "draft")).FillWidth().Height(38).TextColor(t.Text)
+		ui.Row(c).Gap(10).Children(func() {
+			for _, key := range []string{"send", "delegate"} {
+				action(c, t, label(s, key), false, func() {
+					if strings.TrimSpace(st.draft) == "" {
+						return
+					}
+					if st.requests == nil {
+						st.requests = map[string]string{}
+					}
+					fingerprint := strings.Join([]string{d.ID, key, st.parent, st.draft}, "\x00")
+					if st.requests[fingerprint] == "" {
+						st.requests[fingerprint] = rand.Text()
+					}
+					req := runtime.Discussion{RequestID: st.requests[fingerprint], Text: st.draft, ParentID: st.parent, Delegate: key == "delegate"}
+					go func() {
+						if err := s.Discuss(d.SurfaceTarget, req); err != nil {
+							failed(s)
+							return
+						}
+						s.Apply(func() {
+							if s.Reader.Open == d.ID {
+								delete(st.requests, fingerprint)
+								delete(st.drafts, d.ID+":"+req.ParentID)
+								if st.draft == req.Text && st.parent == req.ParentID {
+									st.draft = ""
+									st.parent = ""
+								}
+								open(s, d.ID)
+							}
+						})
+					}()
+				})
+			}
+		})
+	})
+}
+
+func Tools(s *runtime.Store, navigate func(string)) runtime.PageDecl {
+	list := s.Reader.Page.Stories
+	rows := []map[string]string{}
+	for _, item := range list[:min(16, len(list))] {
+		rows = append(rows, map[string]string{"id": item.ID, "title": item.Title, "author": item.Author})
+	}
+	current := s.Reader.Open
+	d := runtime.PageDecl{Title: label(s, "title"), Context: map[string]any{"section": "feed", "mode": s.Reader.Mode, "stories": rows, "open": current}}
+	d.Actions = []runtime.PageAction{{Tool: domain.PageTool{Name: "open", Risk: domain.PageRead, Description: "Open a listed article.", Parameters: runtime.Schema([]string{"id"}, map[string]any{"id": runtime.Str("Article ID")})}, Run: func(raw json.RawMessage) (string, error) {
+		var a struct{ ID string }
+		if err := runtime.Args(raw, &a); err != nil {
+			return "", err
+		}
+		if !slices.ContainsFunc(list, func(i editorial.Story) bool { return i.ID == a.ID }) {
+			return "", editorial.ErrUnavailable
+		}
+		navigate("/feed/" + a.ID)
+		return "Opened.", nil
+	}}}
+	d.Actions = append(d.Actions, runtime.PageAction{Tool: domain.PageTool{Name: "view", Risk: domain.PageRead, Description: "Choose the reading list.", Parameters: runtime.Schema([]string{"mode"}, map[string]any{"mode": runtime.Str("List", "for-you", "latest", "discussions", "saved")})}, Run: func(raw json.RawMessage) (string, error) {
+		var a struct{ Mode string }
+		if err := runtime.Args(raw, &a); err != nil {
+			return "", err
+		}
+		if !slices.Contains([]string{"for-you", "latest", "discussions", "saved"}, a.Mode) {
+			return "", editorial.ErrInvalid
+		}
+		s.Reader.Query = ""
+		if s.ReaderView != nil && s.OnReaderMode != nil {
+			s.OnReaderMode(a.Mode)
+		} else {
+			navigate("/feed")
+			s.RefreshReader(a.Mode, false)
+		}
+		return "Showing " + a.Mode + ".", nil
+	}}, runtime.PageAction{Tool: domain.PageTool{Name: "search", Risk: domain.PageRead, Description: "Find stories in this reading list. Empty query clears search.", Parameters: runtime.Schema([]string{"query"}, map[string]any{"query": runtime.Str("Topic or text")})}, Run: func(raw json.RawMessage) (string, error) {
+		var a struct{ Query string }
+		if err := runtime.Args(raw, &a); err != nil {
+			return "", err
+		}
+		s.Reader.Query = a.Query
+		if s.ReaderView != nil && s.OnReaderSearch != nil {
+			s.OnReaderSearch(a.Query)
+		} else {
+			navigate("/feed")
+			s.RefreshReader(s.Reader.Mode, false)
+		}
+		return "Searched.", nil
+	}})
+	if current != "" {
+		p := s.Surfaces
+		d.Actions = append(d.Actions, runtime.PageAction{Tool: domain.PageTool{Name: "reply", Risk: domain.PageWrite, Description: "Discuss the article without starting work.", Parameters: runtime.Schema([]string{"text"}, map[string]any{"text": runtime.Str("Comment")})}, Work: func(raw json.RawMessage) (string, error) {
+			var a struct{ Text string }
+			if err := runtime.Args(raw, &a); err != nil {
+				return "", err
+			}
+			if p == nil {
+				return "", editorial.ErrUnavailable
+			}
+			return "Replied.", s.Discuss(runtime.PostTarget(current), runtime.Discussion{Text: a.Text})
+		}})
+	}
+	return d
 }

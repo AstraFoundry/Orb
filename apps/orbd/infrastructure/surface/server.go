@@ -2,6 +2,7 @@ package surface
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"orb.local/core/domain"
+	"orb.local/core/editorial"
 	contract "orb.local/core/surface"
 )
 
@@ -27,8 +29,9 @@ const (
 )
 
 type Server struct {
-	Store *Store
-	Token string
+	Notices func() []domain.FeedItem
+	Store   *Store
+	Token   string
 	// Plugin serves signed plugin web entries and plugin MCP before the
 	// bearer check. The signature or the plugin token is the credential.
 	Plugin  http.Handler
@@ -53,7 +56,9 @@ type ReplyInfo struct {
 	AskID     string
 	// Review is a request for Orb to have the goal's deliverables reviewed.
 	// The mention, if any, is not an address: Orb chooses the reviewer.
-	Review bool
+	Review   bool
+	Delegate bool
+	CardID   string
 }
 
 type replyContextKey struct{}
@@ -91,7 +96,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	route := strings.Split(strings.TrimPrefix(req.URL.Path, "/surface/"), "/")
+	if (route[0] == "feed" && len(route) == 2 && (route[1] == "unread" || route[1] == "stories" || route[1] == "preferences" || route[1] == "receipts")) || (route[0] == "posts" && len(route) == 3 && route[2] == "vote") {
+		s.serveReader(w, req, route)
+		return
+	}
 	switch route[0] {
+	case "results":
+		s.serveResult(w, req)
+	case "actions":
+		if allowMethod(w, req, http.MethodGet) {
+			a, err := s.actions()
+			if req.URL.Query().Get("compact") == "1" {
+				compactResults(a.Results)
+			}
+			writeResult(w, http.StatusOK, a, err)
+		}
+	case "capabilities":
+		if !allowMethod(w, req, http.MethodGet) {
+			return
+		}
+		if s.Store.options.Journal == nil {
+			writeJSON(w, http.StatusOK, map[string]int{})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int{"boards": 1, "reader": 1, "actions": 1})
 	case "ws":
 		if len(route) == 1 && allowMethod(w, req, http.MethodGet) {
 			s.serveWS(w, req)
@@ -168,6 +196,8 @@ func (s *Server) serveCollection(w http.ResponseWriter, req *http.Request, route
 	}
 	target := Target{Kind: kind, ID: route[1]}
 	switch {
+	case kind == contract.Goal && len(route) >= 3 && (route[2] == "board" || route[2] == "commands"):
+		s.serveBoard(w, req, target, route)
 	case len(route) == 2 && req.Method == http.MethodDelete:
 		if !sameOrigin(req) {
 			http.Error(w, "Forbidden", http.StatusForbidden)
@@ -177,6 +207,9 @@ func (s *Server) serveCollection(w http.ResponseWriter, req *http.Request, route
 	case len(route) == 2:
 		if allowMethod(w, req, http.MethodGet) {
 			detail, err := s.Store.Detail(target)
+			if req.URL.Query().Get("compact") == "1" {
+				compactResults(detail.Results)
+			}
 			writeResult(w, http.StatusOK, detail, err)
 		}
 	case len(route) == 3 && route[2] == "restore":
@@ -235,31 +268,84 @@ var mention = regexp.MustCompile("(?:^|[[:space:]])@([a-zA-Z0-9][a-zA-Z0-9_-]{0,
 
 func (s *Server) postComment(w http.ResponseWriter, req *http.Request, target Target) {
 	var input struct {
-		Text     string `json:"text"`
-		ParentID string `json:"parentId"`
-		BlockID  string `json:"blockId"`
-		Quote    string `json:"quote"`
-		Review   bool   `json:"review"`
+		SetNext        bool   `json:"setNext"`
+		CardID         string `json:"cardId"`
+		AnchorRevision int64  `json:"anchorRevision"`
+		RequestID      string `json:"requestId"`
+		Delegate       bool   `json:"delegate"`
+		Text           string `json:"text"`
+		ParentID       string `json:"parentId"`
+		BlockID        string `json:"blockId"`
+		Quote          string `json:"quote"`
+		Review         bool   `json:"review"`
 	}
 	if err := decodeRequest(w, req, &input, true); err != nil {
 		writeResult(w, 0, nil, err)
 		return
 	}
+	if input.SetNext && (target.Kind != contract.Goal || input.Review || input.Delegate || input.RequestID == "" || input.CardID == "" || input.AnchorRevision < 1 || input.ParentID != "") {
+		writeResult(w, 0, nil, contract.ErrInvalid)
+		return
+	}
+	if target.Kind == contract.Post && input.Review {
+		writeResult(w, 0, nil, contract.ErrInvalid)
+		return
+	}
+	var commentID string
+	if input.RequestID != "" {
+		if !targetID.MatchString(input.RequestID) {
+			writeResult(w, 0, nil, contract.ErrInvalid)
+			return
+		}
+		commentID = "human-" + input.RequestID
+	}
+	var fingerprint string
+	if commentID != "" {
+		raw, err := json.Marshal(input)
+		if err != nil {
+			writeResult(w, 0, nil, err)
+			return
+		}
+		fingerprint = fmt.Sprintf("%x", sha256.Sum256(raw))
+	}
 	comment, err := s.Store.AddComment(target, domain.FeedComment{
-		Role: domain.CommentHuman, Text: input.Text, ParentID: input.ParentID,
-	}, contract.AddCommentOptions{BlockID: input.BlockID, Quote: input.Quote})
+		ID: commentID, Role: domain.CommentHuman, Text: input.Text, ParentID: input.ParentID,
+	}, contract.AddCommentOptions{Intent: fingerprint, CardID: input.CardID, AnchorRevision: input.AnchorRevision, BlockID: input.BlockID, Quote: input.Quote})
+	status := http.StatusCreated
+	if commentID != "" && errors.Is(err, contract.ErrConflict) {
+		comment, err = s.Store.retryComment(target, commentID, fingerprint)
+		status = http.StatusOK
+	}
 	if err != nil {
 		writeResult(w, 0, nil, err)
 		return
 	}
+	if input.SetNext {
+		// Both writes have deterministic identities. A lost response or restart
+		// can finish a missing diff without dispatching a branch or a grant.
+		err := s.Store.recordNext(target, comment, input.CardID, input.AnchorRevision)
+		writeResult(w, status, comment, err)
+		return
+	}
+	if commentID != "" {
+		dispatch, e := s.Store.claimComment(target, commentID, fingerprint)
+		if e != nil {
+			writeResult(w, 0, nil, e)
+			return
+		}
+		if !dispatch {
+			writeJSON(w, http.StatusOK, comment)
+			return
+		}
+	}
 	// @mentions are recorded for the caller and are not a routing address.
-	// surfaceReplyHandler sends every human reply to the superagent.
+	// Ordinary discussion has no execution authority.
 	agent := ""
 	if match := mention.FindStringSubmatch(input.Text); len(match) != 0 {
 		agent = match[1]
 	}
 	if input.Review {
-		s.dispatchReview(w, req, http.StatusCreated, target, input.Text, comment)
+		s.dispatchReview(w, req, status, target, input.Text, comment)
 		return
 	}
 	if s.OnCommentWords != nil && input.ParentID != "" {
@@ -269,14 +355,19 @@ func (s *Server) postComment(w http.ResponseWriter, req *http.Request, target Ta
 			return
 		}
 		if handled {
-			writeJSON(w, http.StatusCreated, comment)
+			writeJSON(w, status, comment)
 			return
 		}
 	}
-	s.dispatch(w, req, http.StatusCreated, target, input.Text, agent, comment)
+	req = req.WithContext(WithReply(req.Context(), ReplyInfo{Delegate: input.Delegate, CardID: input.CardID}))
+	s.dispatch(w, req, status, target, input.Text, agent, comment)
 }
 
 func (s *Server) postReview(w http.ResponseWriter, req *http.Request, target Target) {
+	if target.Kind != contract.Goal {
+		writeResult(w, 0, nil, contract.ErrInvalid)
+		return
+	}
 	var input struct {
 		Text     string `json:"text"`
 		ParentID string `json:"parentId"`
@@ -301,6 +392,10 @@ func (s *Server) dispatchReview(w http.ResponseWriter, req *http.Request, status
 		ctx := context.WithValue(req.Context(), replyContextKey{}, info)
 		// Mentions in a review request are ignored. Orb picks the reviewer.
 		if err := s.OnReply(ctx, target, text, ""); err != nil {
+			if e := s.Store.retryDelivery(target, comment.ID); e != nil {
+				writeResult(w, 0, nil, e)
+				return
+			}
 			writeJSON(w, http.StatusBadGateway, map[string]any{"saved": comment, "error": "Saved, but dispatch failed."})
 			return
 		}
@@ -399,12 +494,19 @@ func (s *Server) dispatch(w http.ResponseWriter, req *http.Request, status int, 
 		var info ReplyInfo
 		switch record := result.(type) {
 		case contract.Comment:
-			info = ReplyInfo{CommentID: record.ID, ParentID: record.ParentID, Snapshot: record.Sequence}
+			info, _ = ReplyInfoFromContext(req.Context())
+			info.CommentID, info.ParentID, info.Snapshot = record.ID, record.ParentID, record.Sequence
 		case contract.AskAnswer:
 			info = ReplyInfo{AskID: record.AskID}
 		}
 		ctx := context.WithValue(req.Context(), replyContextKey{}, info)
 		if err := s.OnReply(ctx, target, text, agent); err != nil {
+			if info.CommentID != "" {
+				if e := s.Store.retryDelivery(target, info.CommentID); e != nil {
+					writeResult(w, 0, nil, e)
+					return
+				}
+			}
 			writeJSON(w, http.StatusBadGateway, map[string]any{"saved": result, "error": "Saved, but dispatch failed."})
 			return
 		}
@@ -471,6 +573,10 @@ func (s *Server) serveWS(w http.ResponseWriter, req *http.Request) {
 			if !ok {
 				return
 			}
+			scope := req.URL.Query().Get("scope")
+			if scope == "goals" && update.Kind != contract.Goal || scope == "feed" && (!s.Store.isStory(update.Target) && update.ID != "preferences" || update.Type == "document" || update.Type == "asset") || scope == "actions" && s.Store.isStory(update.Target) || scope == "actions" && update.Type != "action.updated" && update.Type != "comment" && update.Type != "answer" && update.Type != "state" && update.Type != "document" {
+				continue
+			}
 			writeCtx, stop := context.WithTimeout(ctx, 5*time.Second)
 			err := wsjson.Write(writeCtx, conn, update)
 			stop()
@@ -502,11 +608,11 @@ func writeResult(w http.ResponseWriter, status int, data any, err error) {
 		writeJSON(w, status, data)
 	case errors.As(err, &check):
 		writeJSON(w, http.StatusUnprocessableEntity, check)
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, editorial.ErrUnavailable):
 		http.Error(w, "Surface or asset not found", http.StatusNotFound)
-	case errors.Is(err, contract.ErrConflict):
+	case errors.Is(err, contract.ErrConflict), errors.Is(err, editorial.ErrConflict):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, contract.ErrInvalid):
+	case errors.Is(err, contract.ErrInvalid), errors.Is(err, editorial.ErrInvalid):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	default:
 		http.Error(w, "Surface operation failed", http.StatusInternalServerError)

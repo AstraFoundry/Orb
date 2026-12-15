@@ -16,6 +16,9 @@ import (
 // fire commits the trigger transition and any announcement before requesting
 // execution. The task manager owns execution and its result receipt.
 func (s *Scheduler) fire(ctx context.Context, expected Rule, at time.Time, evidence, fingerprint string) error {
+	if s.Allowed != nil && !s.Allowed(expected.Trigger.ID) {
+		return nil
+	}
 	tr, err := s.recordFire(ctx, expected, at, evidence, fingerprint)
 	if err != nil || tr.ID == "" || isNotice(tr.Kind) {
 		return err

@@ -348,7 +348,7 @@ func (w *pluginWorld) focusWeek() *domain.ViewNode {
 func (w *pluginWorld) digest() *domain.ViewNode {
 	p := w.pick
 	return &domain.ViewNode{Type: "list", Children: []domain.ViewNode{
-		{Type: "item", Icon: "git-merge", Title: p("3 pull requests merged", "合并了 3 个 PR"), Detail: "orb #151, #153 · arion #88", Action: &domain.ViewAction{Kind: domain.ActOpen, Path: "/feed"}},
+		{Type: "item", Icon: "git-merge", Title: p("3 pull requests merged", "合并了 3 个 PR"), Detail: "orb #151, #153 · arion #88", Action: &domain.ViewAction{Kind: domain.ActOpen, Path: "/goals"}},
 		{Type: "item", Icon: "circle-check", Tone: "success", Title: p("CI green on main", "main 上 CI 全绿"), Trailing: "06:12"},
 		{Type: "item", Icon: "package", Title: p("MyGo 0.9.2 released", "MyGo 发布 0.9.2"), Detail: p("IME fix you were waiting for", "你在等的输入法修复")},
 	}}

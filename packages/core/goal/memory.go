@@ -20,7 +20,7 @@ type Book interface {
 	// Muted and user-archived goals stay hidden.
 	ListRecent(ctx context.Context, owner string, since time.Time) ([]domain.Goal, error)
 	Get(ctx context.Context, owner string, id domain.GoalID) (domain.Goal, error)
-	Open(ctx context.Context, owner, title, brief, request string) (domain.Goal, error)
+	OpenRequest(ctx context.Context, owner, title, brief string, request domain.GoalRequest) (domain.Goal, error)
 	Attach(ctx context.Context, owner string, id domain.GoalID, request domain.GoalRequest) error
 	Merge(ctx context.Context, owner string, into domain.GoalID, from []domain.GoalID) (domain.Goal, error)
 	UpsertTask(ctx context.Context, owner string, task domain.GoalTask) (domain.GoalTask, error)
@@ -110,8 +110,17 @@ func (m *Memory) Get(_ context.Context, owner string, id domain.GoalID) (domain.
 }
 
 // Open records a new goal whose first request is the current objective.
-func (m *Memory) Open(_ context.Context, owner, title, brief, request string) (domain.Goal, error) {
-	g, err := Open(NewGoalID(), title, brief, request, m.clock())
+func (m *Memory) Open(ctx context.Context, owner, title, brief, request string) (domain.Goal, error) {
+	return m.OpenRequest(ctx, owner, title, brief, domain.GoalRequest{Text: request})
+}
+
+// OpenRequest binds the first receipt in the initial write, just like an attached request.
+func (m *Memory) OpenRequest(ctx context.Context, owner, title, brief string, request domain.GoalRequest) (domain.Goal, error) {
+	g, err := Open(NewGoalID(), title, brief, request.Text, m.clock())
+	if len(g.Requests) > 0 {
+		g.Requests[0].TaskID = request.TaskID
+		g.Requests[0].Conversation = request.Conversation
+	}
 	if err != nil {
 		return domain.Goal{}, err
 	}

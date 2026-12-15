@@ -1,5 +1,7 @@
 # Operations
 
+See [Goal and reader upgrade](goal-reader-upgrade.md) for migration and rollback.
+
 This section covers local development, environment variables, macOS permissions, speech models, and app packaging.
 
 ## Documents

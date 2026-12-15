@@ -9,18 +9,18 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
-	"orb.local/desktop/ui/pages/feed/shell"
 	"orb.local/desktop/ui/shared/runtime"
+	"orb.local/desktop/ui/shared/shell"
 )
 
-// TestFeedBridgeBinds checks every bridge method can cross to JavaScript:
+// TestGoalsBridgeBinds checks every bridge method can cross to JavaScript:
 // Bind panics on a type JSON cannot carry.
-func TestFeedBridgeBinds(t *testing.T) {
-	mygo.Bind(&FeedBridge{})
+func TestGoalsBridgeBinds(t *testing.T) {
+	mygo.Bind(&GoalsBridge{}, &FeedBridge{})
 }
 
 func TestShellErrorsAreCodes(t *testing.T) {
-	b := &FeedBridge{app: &App{opts: Options{Log: slog.New(slog.DiscardHandler)}}}
+	b := &GoalsBridge{app: &App{opts: Options{Log: slog.New(slog.DiscardHandler)}}}
 	if err := b.shellError("comment", runtime.ErrNotDelivered); err.Error() != "not-delivered" {
 		t.Errorf("not delivered: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestShellErrorsAreCodes(t *testing.T) {
 
 func TestShellRootServesWithoutRedirect(t *testing.T) {
 	handler := mygo.FileServer(shell.Frontend())
-	for _, path := range []string{"/", "/style.css", "/app.js", "/render.js", "/i18n.js", "/icons.js", "/fonts/IBMPlexSans-Regular.ttf"} {
+	for _, path := range []string{"/", "/reader.html", "/reader.css", "/reader.js", "/board.css", "/board.js", "/style.css", "/app.js", "/render.js", "/i18n.js", "/icons.js", "/fonts/IBMPlexSans-Regular.ttf"} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "http://localhost"+path, nil)
 		handler.ServeHTTP(rec, req)

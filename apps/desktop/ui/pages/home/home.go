@@ -60,6 +60,9 @@ func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
 			for _, m := range ms {
 				if m.Key == key {
 					props.Navigate(goal.Path(m.goal))
+					if store.OnCardFocus != nil && m.cardID != "" {
+						store.OnCardFocus(m.goal.ID, m.cardID)
+					}
 				}
 			}
 		},
@@ -248,8 +251,6 @@ func summary(goals []runtime.GoalSummary) []summaryPart {
 		}
 		parts[i].n++
 	}
-	// What waits on the user is answered in the Feed's queue (ADR 023).
-	parts[0].path = "/feed"
 	var out []summaryPart
 	for _, p := range parts {
 		if p.n > 0 {
@@ -275,6 +276,7 @@ type moon struct {
 	orb.Moon
 	goal   runtime.GoalSummary
 	branch string
+	cardID domain.GoalTaskID
 }
 
 // moons are the hands at work around the Orb: one moon per agent with a
@@ -294,7 +296,7 @@ func moons(store *runtime.Store) []moon {
 			if i, ok := seen[task.AgentID]; ok {
 				// One moon per agent; a waiting branch wins.
 				if waiting && !out[i].Waiting {
-					out[i].Waiting, out[i].Working, out[i].goal, out[i].branch = true, false, g, task.Title
+					out[i].Waiting, out[i].Working, out[i].goal, out[i].branch, out[i].cardID = true, false, g, task.Title, task.ID
 				}
 				continue
 			}
@@ -302,7 +304,7 @@ func moons(store *runtime.Store) []moon {
 			out = append(out, moon{
 				Moon: orb.Moon{Key: "agent:" + string(task.AgentID), Mark: agent.Mark(task.AgentID),
 					Label: agent.Name(store.State.Agents, task.AgentID), Working: running && !waiting, Waiting: waiting},
-				goal: g, branch: task.Title,
+				goal: g, branch: task.Title, cardID: task.ID,
 			})
 		}
 	}

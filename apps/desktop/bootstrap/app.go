@@ -194,6 +194,7 @@ func (a *App) showMain() {
 	main.OnClosed(func() {
 		a.main = nil
 		a.store.SurfaceView = nil
+		a.store.ReaderView = nil
 		a.dropFrames()
 	})
 	main.OnFocus(a.updatePill)

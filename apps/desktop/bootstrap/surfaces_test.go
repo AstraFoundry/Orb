@@ -16,8 +16,11 @@ import (
 	"time"
 
 	"orb.local/core/domain"
+	"orb.local/core/editorial"
+	"orb.local/core/goal"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/shared/runtime"
+	journal "orb.local/orbd/infrastructure/store"
 	orbd "orb.local/orbd/infrastructure/surface"
 )
 
@@ -88,7 +91,7 @@ func TestLiveSurfacesReadAndWrite(t *testing.T) {
 	if err := client.PostComment(surface.Post, "p-1", "@codex please rerun", "", "headline", "Checks"); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.AskReview(surface.Post, "p-1", "", "review this while Orb is unreachable"); !errors.Is(err, runtime.ErrNotDelivered) {
+	if err := client.AskReview(surface.Goal, "goal-a", "", "review this while Orb is unreachable"); !errors.Is(err, runtime.ErrNotDelivered) {
 		t.Fatalf("undelivered review: %v", err)
 	}
 	if err := client.PostAnswer(surface.Post, "p-1", "next", "review"); err != nil {
@@ -98,8 +101,8 @@ func TestLiveSurfacesReadAndWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := d.CommentCount(); n != 2 {
-		t.Errorf("comments %d, want both saved", n)
+	if n := d.CommentCount(); n != 1 {
+		t.Errorf("comments %d, want one on the post", n)
 	}
 	if th := d.Comments.Threads[0]; th.BlockID != "headline" || th.Quote != "Checks" {
 		t.Errorf("thread anchor %+v", th)
@@ -260,5 +263,49 @@ func TestLiveSurfacesOffline(t *testing.T) {
 	client := newLiveSurfaces(func() (string, string, bool) { return "", "", false }, slog.New(slog.DiscardHandler))
 	if _, err := client.ListPosts(); !errors.Is(err, errOffline) {
 		t.Errorf("offline list: %v", err)
+	}
+}
+
+func TestIndependentLiveProducts(t *testing.T) {
+	dir := t.TempDir()
+	db, err := journal.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store, err := orbd.NewStore(dir, orbd.StoreOptions{Journal: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := orbd.NewGoalBook(store, nil).Open(t.Context(), "local", "Build", "Pass", "Build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(&orbd.Server{Store: store, Token: testToken, Context: t.Context()})
+	defer server.Close()
+	client := newLiveSurfaces(func() (string, string, bool) { return server.URL, testToken, true }, slog.New(slog.DiscardHandler))
+	b, err := client.Board(string(g.ID), 0)
+	if err != nil || b.Revision != 1 {
+		t.Fatal("head", err)
+	}
+	if _, err = client.ChangeBoard(string(g.ID), goal.Change{Op: "next", Base: 1, RequestID: "edit", Value: "Check"}); err != nil {
+		t.Fatal(err)
+	}
+	if prior, err := client.Board(string(g.ID), 1); err != nil || prior.Next != "" {
+		t.Fatal("history changed", err)
+	}
+	if page, err := client.SearchStories("latest", "", "build"); err != nil || len(page.Stories) != 0 {
+		t.Fatal("board leaked into reader", err)
+	}
+	if _, err := client.Preferences(editorial.Defaults(), false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOldDaemonCannotTurnDiscussionIntoWork(t *testing.T) {
+	client, _, replies := liveFixture(t)
+	err := client.Discuss(runtime.GoalTarget("goal-a"), runtime.Discussion{Text: "Read only"})
+	if !errors.Is(err, errOffline) || len(replies()) != 0 {
+		t.Fatal("unsupported intent reached old owner", err, replies())
 	}
 }

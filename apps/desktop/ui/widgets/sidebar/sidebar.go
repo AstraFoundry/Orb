@@ -41,7 +41,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props) ui
 		ui.Box(c).Height(top).FillWidth().DragWindow()
 		ui.Column(c).PaddingX(10).Gap(2).Children(func() {
 			home(c, t, store, cat, props)
-			stream(c, t, icons.Newspaper, cat.Text(copy.NavFeed), "/feed", "2", store.FeedBadge(), cat.Format(copy.FeedBlockingN, store.FeedBadge()), props)
+			stream(c, t, icons.Newspaper, cat.Text(copy.NavFeed), "/feed", "2", store.FeedBadge(), cat.Format(copy.Key("reader.unread"), store.FeedBadge()), props)
 			stream(c, t, icons.Target, cat.Text(copy.NavGoals), "/goals", "3", store.GoalsBadge(), cat.Format(copy.GoalsWaitingN, store.GoalsBadge()), props)
 			nav(c, t, icons.Zap, cat.Text(copy.NavTriggers), "/triggers", "4", props, enabledTriggers(state.Triggers))
 			if pages := store.SidebarPages(); len(pages) > 0 {
@@ -109,6 +109,9 @@ func home(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog,
 		fill := mark.AnimateColor("fill", pick(awake, t.OrbLit, t.OrbPaper), ui.Animation{Duration: 400e6})
 		mark.Radius(8).Background(fill).Border(1, pick(awake, t.OrbDeep.Alpha(0.35), t.Border))
 		ui.Text(c, cat.Text(copy.AppName)).FontSize(theme.Body).FontWeight(600).TextColor(t.Text).Grow(1)
+		if n := store.HomeBadge(); n > 0 {
+			ui.Text(c, itoa(n)).FontSize(theme.Caption).TextColor(t.Text).Tooltip(cat.Text("work.actions"))
+		}
 		if props.Hints {
 			kit.Keys(c, "⌘", "1")
 		} else {

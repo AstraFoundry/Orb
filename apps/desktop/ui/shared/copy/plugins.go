@@ -116,8 +116,8 @@ func init() {
 		PluginVersions: "Versions", PluginGeneration: "Version %d", PluginLive: "Live",
 		PluginByYou: "by you", PluginByOrb: "by Orb", PluginUseVersion: "Use this version",
 		PluginScore: "%d of %d passed", PluginScoreUp: "%d of %d passed, %+d over the version before",
-		PluginProblems: "Problems", PluginWaitingFeed: "Waiting for your answer in the Feed.", PluginOpenFeed: "Answer",
-		PluginDrafting: "Orb is still writing this. It runs only after it passes its checks and you say yes in the Feed.",
+		PluginProblems: "Problems", PluginWaitingFeed: "Waiting for your decision.", PluginOpenFeed: "Answer",
+		PluginDrafting: "Orb is still writing this. It runs only after it passes its checks and you approve it.",
 		PluginNotFound: "This plugin is gone.", PluginRequired: "Orb needs this part to run.",
 		PluginProtected: "Protected: no plugin can change it.", PluginFolder: "Folder",
 
@@ -139,7 +139,7 @@ func init() {
 		"plugin.adds.tool": "Page tool", "plugin.adds.theme": "Theme", "plugin.adds.eval": "Evals",
 
 		"plugin.can.network": "Reach %s", "plugin.can.files.read": "Read %s", "plugin.can.files.write": "Change files in %s",
-		"plugin.can.exec": "Run its own programs", "plugin.can.feed": "Post to your Feed", "plugin.can.speak": "Speak up on its own",
+		"plugin.can.exec": "Run its own programs", "plugin.can.feed": "Send notices", "plugin.can.speak": "Speak up on its own",
 		"plugin.can.settings": "Change your settings", "plugin.can.harness": "Change how Orb thinks and talks",
 		"plugin.can.window": "Add to Orb's window", "plugin.can.secrets": "Use your %s key",
 	} {
@@ -166,8 +166,8 @@ func init() {
 		PluginVersions: "版本", PluginGeneration: "第 %d 版", PluginLive: "当前",
 		PluginByYou: "你", PluginByOrb: "Orb", PluginUseVersion: "用这个版本",
 		PluginScore: "通过 %d/%d", PluginScoreUp: "通过 %d/%d，比上一版 %+d",
-		PluginProblems: "问题", PluginWaitingFeed: "等你在动态里回答。", PluginOpenFeed: "去回答",
-		PluginDrafting: "Orb 还在写它。通过检查、你在动态里同意之后才会运行。",
+		PluginProblems: "问题", PluginWaitingFeed: "等待你的确认。", PluginOpenFeed: "去回答",
+		PluginDrafting: "Orb 还在写它。通过检查且你同意后才会运行。",
 		PluginNotFound: "这个插件已经不在了。", PluginRequired: "Orb 运行离不开这个部分。",
 		PluginProtected: "受保护：任何插件都改不了它。", PluginFolder: "文件夹",
 
@@ -189,7 +189,7 @@ func init() {
 		"plugin.adds.tool": "页面工具", "plugin.adds.theme": "主题", "plugin.adds.eval": "评测",
 
 		"plugin.can.network": "访问 %s", "plugin.can.files.read": "读取 %s", "plugin.can.files.write": "修改 %s 里的文件",
-		"plugin.can.exec": "运行自带的程序", "plugin.can.feed": "向动态发帖", "plugin.can.speak": "主动开口说话",
+		"plugin.can.exec": "运行自带的程序", "plugin.can.feed": "发送通知", "plugin.can.speak": "主动开口说话",
 		"plugin.can.settings": "修改你的设置", "plugin.can.harness": "调整 Orb 的思考和说话方式",
 		"plugin.can.window": "在 Orb 的窗口里添加内容", "plugin.can.secrets": "使用你的 %s 密钥",
 	} {

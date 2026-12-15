@@ -27,7 +27,7 @@ func (o openedGoals) ListActive(context.Context, string) ([]domain.Goal, error) 
 	}, nil
 }
 
-func TestCommentIsAnsweredInItsThreadWithGoalLinks(t *testing.T) {
+func TestDelegationIsAnsweredInItsThreadWithoutImplicitGoalLinks(t *testing.T) {
 	store, err := surface.NewStore(t.TempDir(), surface.StoreOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +52,8 @@ func TestCommentIsAnsweredInItsThreadWithGoalLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(manager.Close)
-	handler := surfaceReplyHandler(manager, store, openedGoals{manager})
-	ctx := surface.WithReply(t.Context(), surface.ReplyInfo{CommentID: human.ID})
+	handler := surfaceReplyHandler(manager, store, openedGoals{manager}, nil)
+	ctx := surface.WithReply(t.Context(), surface.ReplyInfo{CommentID: human.ID, Delegate: true})
 	if err := handler(ctx, target, "Open a goal like this one.", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestCommentIsAnsweredInItsThreadWithGoalLinks(t *testing.T) {
 				if c.ParentID != human.ID || c.Role != domain.CommentExecutor {
 					continue
 				}
-				want := "Created it.\n\n[Home goal](orb://goal/gHOME) [Study (ACP) outage](orb://goal/gNEW)"
+				want := "Created it."
 				if c.Text != want {
 					t.Fatalf("reply = %q, want %q", c.Text, want)
 				}

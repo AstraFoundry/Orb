@@ -16,7 +16,7 @@ Orb's backend follows **Domain-Driven Design (DDD)** in Go across three workspac
 ## Dependency rule
 
 ```text
-apps/desktop/bootstrap       (host composition root: wires orbclient, AudioDuplex, FeedBridge)
+apps/desktop/bootstrap       (host composition root: wires orbclient, AudioDuplex, GoalsBridge and FeedBridge)
         |
         +---> apps/desktop/ui/*              ---> packages/core/{application,domain,surface}
         v
@@ -80,3 +80,6 @@ Orb recognizes speech with **Qwen3-ASR 1.7B Q8_0** (or optional **Qwen3-ASR 0.6B
 
 The daemon thinks with the model in `apps/orbd/infrastructure/brain` through Republic (supporting DeepSeek, DashScope/Qwen, OpenAI API key or ChatGPT OAuth subscription via PKCE loopback `127.0.0.1:1455/auth/callback` and Republic `codex`, Anthropic, Google Gemini, OpenRouter, and compatible endpoints), storing keys and refresh tokens in Keychain (`brain/<provider>`). Speech synthesis is routed by `apps/orbd/infrastructure/speech/router.go` + `apps/orbd/infrastructure/speechregistry`: local **Qwen3-TTS 0.6B** (`speech.cpp 0.8.11`, `apps/orbd/infrastructure/ttsworker`) is the recommended default, with local Qwen3-TTS 1.7B, Kokoro, macOS `say`, and cloud **DeepSeek TTS** (`/v1/tools/tts`), **DashScope Qwen3-TTS** (`qwen3-tts-flash` / `qwen3-tts-flash-realtime`, Beijing/Singapore), and OpenAI-compatible `/audio/speech` selectable in the Models page. Credentials saved in one tab (`brain/*`, `asr/*`, `tts/*`, `realtime/*`) can be reused across tabs with explicit user confirmation. `Health.Brain`, `Health.Hearing`, and `Health.Voice` reflect the active providers. Details are in [infrastructure.md](infrastructure.md).
 
+## Board and editorial ownership
+
+[ADR 033](../decisions/033-goal-boards-and-editorial-reader.md) supersedes the former work-to-post delivery path. GoalBook and the terminal task checkpoint feed the board journal. GET /surface/goals/{id}/board reads a head or revision. POST /surface/goals/{id}/commands checks the base and request identity. GET /surface/actions projects pending owners, earlier deliveries and one-off answers. The desktop requests compact result lists. GET /surface/results resolves a receipt against its Goal and owner, or Home for unbound answers. A large result remains in the task checkpoint and managed SQLite history. GET /surface/feed/stories accepts mode, cursor and q. PUT /surface/feed/preferences and PUT /surface/posts/{id}/vote manage consent and effective feedback. POST /surface/feed/receipts advances seen and read-through independently. A scoped comment routes to read-only discussion by default. The explicit delegate flag enters work attribution. The setNext flag updates an anchored plan with a deterministic diff. Neither route answers a permission.

@@ -17,10 +17,12 @@ type Comment struct {
 }
 
 type CommentThread struct {
-	ID       string    `json:"id"`
-	BlockID  string    `json:"blockId,omitempty"`
-	Quote    string    `json:"quote,omitempty"`
-	Comments []Comment `json:"comments"`
+	CardID         string    `json:"cardId,omitempty"`
+	AnchorRevision int64     `json:"anchorRevision,omitempty"`
+	ID             string    `json:"id"`
+	BlockID        string    `json:"blockId,omitempty"`
+	Quote          string    `json:"quote,omitempty"`
+	Comments       []Comment `json:"comments"`
 }
 
 type CommentState struct {
@@ -29,8 +31,11 @@ type CommentState struct {
 }
 
 type AddCommentOptions struct {
-	BlockID string
-	Quote   string
+	Intent         string // trusted fingerprint of a human request for idempotent delivery
+	CardID         string
+	AnchorRevision int64
+	BlockID        string
+	Quote          string
 	// UserTriggered comes from trusted runtime dispatch, never agent input.
 	UserTriggered bool
 }
@@ -89,7 +94,7 @@ func (state *CommentState) AddComment(comment domain.FeedComment, opts AddCommen
 	}
 	if threadIndex == -1 {
 		threadIndex = len(state.Threads)
-		state.Threads = append(state.Threads, CommentThread{ID: comment.ID, BlockID: opts.BlockID, Quote: opts.Quote})
+		state.Threads = append(state.Threads, CommentThread{ID: comment.ID, CardID: opts.CardID, AnchorRevision: opts.AnchorRevision, BlockID: opts.BlockID, Quote: opts.Quote})
 	}
 	state.Snapshot++
 	added := Comment{FeedComment: comment, Depth: 1, Sequence: state.Snapshot}

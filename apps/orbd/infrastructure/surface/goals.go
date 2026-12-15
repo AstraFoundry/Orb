@@ -132,10 +132,19 @@ func (b *GoalBook) Get(ctx context.Context, owner string, id domain.GoalID) (dom
 }
 
 func (b *GoalBook) Open(ctx context.Context, owner, title, brief, request string) (domain.Goal, error) {
+	return b.OpenRequest(ctx, owner, title, brief, domain.GoalRequest{Text: request})
+}
+
+// OpenRequest binds the first receipt in the initial write, just like an attached request.
+func (b *GoalBook) OpenRequest(ctx context.Context, owner, title, brief string, request domain.GoalRequest) (domain.Goal, error) {
 	if err := ctx.Err(); err != nil {
 		return domain.Goal{}, err
 	}
-	g, err := goal.Open(goal.NewGoalID(), title, brief, request, b.now())
+	g, err := goal.Open(goal.NewGoalID(), title, brief, request.Text, b.now())
+	if len(g.Requests) > 0 {
+		g.Requests[0].TaskID = request.TaskID
+		g.Requests[0].Conversation = request.Conversation
+	}
 	if err != nil {
 		return domain.Goal{}, err
 	}
@@ -159,6 +168,17 @@ func (b *GoalBook) Attach(ctx context.Context, owner string, id domain.GoalID, r
 	g, err := b.Get(ctx, owner, id)
 	if err != nil {
 		return err
+	}
+	b.Store.admission.Lock()
+	defer b.Store.admission.Unlock()
+	if db := b.Store.options.Journal; db != nil {
+		current, err := db.Board(id, 0)
+		if err != nil {
+			return err
+		}
+		if !current.AcceptsWork() {
+			return goal.ErrArchived
+		}
 	}
 	next, err := goal.Attach(g, request, b.now())
 	if err != nil {
@@ -211,12 +231,23 @@ func (b *GoalBook) UpsertTask(ctx context.Context, owner string, task domain.Goa
 func (b *GoalBook) Admit(ctx context.Context, owner string, id domain.GoalID, req goal.BranchRequest, live func(string) bool) (goal.Admission, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.Store.admission.Lock()
+	defer b.Store.admission.Unlock()
 	if err := ctx.Err(); err != nil {
 		return goal.Admission{}, err
 	}
 	g, err := b.Get(ctx, owner, id)
 	if err != nil {
 		return goal.Admission{}, err
+	}
+	if b.Store.options.Journal != nil {
+		board, err := b.Store.options.Journal.Board(id, 0)
+		if err != nil {
+			return goal.Admission{}, err
+		}
+		if !board.AcceptsWork() {
+			return goal.Admission{}, goal.ErrArchived
+		}
 	}
 	next, adm, err := goal.Admit(g, req, live, b.now())
 	if err != nil {
@@ -260,6 +291,11 @@ func (b *GoalBook) ObserveTask(ctx context.Context, owner string, ev task.Event)
 	defer b.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if ev.Task.State.Terminal() {
+		if err := b.Store.ProjectReceipt(owner, string(ev.Task.ID)); err != nil {
+			return err
+		}
 	}
 	for _, id := range ev.Task.Sessions {
 		if strings.TrimSpace(id) == "" {
@@ -485,11 +521,20 @@ func (s *Store) loadGoal(id domain.GoalID) (loadedGoal, error) {
 	if err != nil {
 		return loadedGoal{}, err
 	}
+	if err := s.boardDetail(&detail); err != nil {
+		return loadedGoal{}, err
+	}
 	g := domain.Goal{
 		ID: id, Title: detail.Headline, Brief: blockText(detail.Document, "why"),
 		Status: detail.Status, Muted: detail.goalMuted,
 		CreatedAt: detail.UpdatedAt, UpdatedAt: detail.UpdatedAt,
 		Tasks: []domain.GoalTask{}, Requests: []domain.GoalRequest{},
+	}
+	if detail.Board != nil {
+		g.Brief = detail.Board.Criteria
+		if detail.Board.State == "retired" || detail.Board.State == "paused" {
+			g.Muted = true
+		}
 	}
 	if detail.Tasks != nil {
 		g.Tasks = append([]domain.GoalTask{}, detail.Tasks.Tasks...)
@@ -562,6 +607,11 @@ func (s *Store) writeGoalFile(id domain.GoalID, file goalTasksFile) error {
 	if !file.Archived {
 		file.Archived = previous.Archived
 	}
+	if s.options.Journal != nil {
+		if board, err := s.options.Journal.Board(id, 0); err == nil && (board.State == "paused" || board.State == "retired") {
+			file.Muted = previous.Muted
+		}
+	}
 	if err := s.writeGoalStatus(root, target, file); err != nil {
 		return err
 	}
@@ -570,6 +620,9 @@ func (s *Store) writeGoalFile(id domain.GoalID, file goalTasksFile) error {
 	}
 	sessions := GoalSessions{SessionIDs: taskSessionIDs(file.Tasks), TriggerIDs: file.TriggerIDs}
 	if err := writeState(root, "sessions.json", sessions); err != nil {
+		return err
+	}
+	if err := s.projectGoal(target); err != nil {
 		return err
 	}
 	s.publish(Update{Target: target, Type: "state"})

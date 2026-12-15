@@ -1,4 +1,4 @@
-package feed
+package goals
 
 import (
 	"strconv"
@@ -43,6 +43,9 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 				ui.Column(c).FillWidth().MaxWidth(readWidth).Gap(16).Children(func() {
 					if ok {
 						r.header()
+						if r.d.Board != nil {
+							r.board()
+						}
 						r.body()
 					} else {
 						r.derived(g)

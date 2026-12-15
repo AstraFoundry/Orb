@@ -60,6 +60,7 @@ func TestSectionsAreSeparate(t *testing.T) {
 	}{
 		{"/feed", "/feed", runtime.SurfaceTarget{Kind: surface.Post}},
 		{"/goals", "/goals", runtime.SurfaceTarget{Kind: surface.Goal}},
+		{"/feed/story-cache", "/feed/story-cache", runtime.PostTarget("story-cache")},
 		{"/feed/p-upload-race", "/feed/p-upload-race", runtime.PostTarget("p-upload-race")},
 		{"/goals/g-dark-mode", "/goals/g-dark-mode", runtime.GoalTarget("g-dark-mode")},
 		{"/session/s-codex", "/goals/g-upload-race", runtime.GoalTarget("g-upload-race")},
@@ -67,6 +68,9 @@ func TestSectionsAreSeparate(t *testing.T) {
 		a.Navigate(step.path)
 		tt.Advance(time.Second)
 		tt.Frame()
+		if a.Store.Reading != (step.path == "/feed" || step.path == "/feed/story-cache") {
+			t.Errorf("reader active on %s: %v", step.path, a.Store.Reading)
+		}
 		if got := a.Router.Path(); got != step.shown {
 			t.Errorf("%s shows %s, want %s", step.path, got, step.shown)
 		}
@@ -112,9 +116,9 @@ func TestSnapshots(t *testing.T) {
 		{"home", "/", application.English, false},
 		{"home-dark", "/", application.English, true},
 		{"home-zh", "/", application.SimplifiedChinese, false},
-		{"feed", "/feed/p-upload-race", application.English, false},
-		{"feed-dark", "/feed/p-upload-race", application.English, true},
-		{"feed-zh", "/feed/p-upload-race", application.SimplifiedChinese, false},
+		{"feed", "/feed", application.English, false},
+		{"feed-dark", "/feed", application.English, true},
+		{"feed-zh", "/feed", application.SimplifiedChinese, false},
 		{"goals", "/goals", application.English, false},
 		{"goal", "/goals/g-upload-race", application.English, false},
 		{"goal-zh-dark", "/goals/g-dark-mode", application.SimplifiedChinese, true},

@@ -34,7 +34,7 @@ MyGo's `ui.Tester` renders views headlessly on the CPU with a deterministic virt
   - `TestSnapshots` renders light, dark, and Chinese frames to `ORB_SNAPSHOT` when set (`ORB_SNAPSHOT_ONLY` filters one target), including `feed`, `feed-dark` and `feed-zh` at `/feed/p-upload-race`, and `goals`, `goal` and `goal-zh-dark` among the Goals. Headless there is no web view, so these show the pages' native drawing.
 - `apps/desktop/ui/shared/runtime/preview/surfaces_test.go` checks the bilingual goal and post fixtures, goal grouping (from orbd goals, and derived from sessions without them), feed cards folding items into posts, comments, answers, review requests and the reviewer Orb picks.
 - `apps/desktop/ui/pages/guide/guide_test.go` draws the microphone and drag guides (snapshots `guide-*.png` under `ORB_SNAPSHOT`) and checks that close closes; `apps/desktop/bootstrap/guide_test.go` checks the guide's placement under System Settings.
-- `apps/desktop/ui/pages/feed`: `bridge_test.go` checks what the bridge hands the shell (`FeedOf`, `ContextOf`); `draft_test.go` checks that unsent drafts stay with their post or goal and thread; `shell/shell_test.go` checks every file the shell links and every font it loads is served, and that its `en` and `zh-Hans` dictionaries have the same keys.
+- `apps/desktop/ui/pages/goals`: `bridge_test.go` checks what the bridge hands the shell (`FeedOf`, `ContextOf`); `draft_test.go` checks that unsent drafts stay with their post or goal and thread; `shell/shell_test.go` checks every file the shell links and every font it loads is served, and that its `en` and `zh-Hans` dictionaries have the same keys.
 - `apps/desktop/bootstrap`: `surfaces_test.go` runs the live surface client against orbd's own surface server (`orb.local/orbd/infrastructure/surface`): lists, details, comments with mentions, an undelivered dispatch (`ErrNotDelivered`), answers, local pin/mute, the `/surface/ws` watch, image and sandboxed HTML assets, and that errors never carry the token. `feed_test.go` checks `mygo.Bind` accepts every `FeedBridge` method.
 - `apps/desktop/ui/pages/onboarding/onboarding_test.go`:
   - `TestFlow` steps through all six onboarding steps in both `en` and `zh-Hans`, clicks the finish button, verifies `Onboarded == true`, and writes step PNGs when `ORB_SNAPSHOT` is set.
@@ -82,7 +82,7 @@ Before calling Phase 1 ready on an Apple silicon Mac (using `make app` so TCC at
 2. **Duplex voice and barge-in:** Speak in English and Simplified Chinese; verify live partial captions, streamed reply, and spoken/unspoken caption highlight. Interrupt Orb mid-sentence on speakers (AEC) and confirm playback flushes immediately, `Turn.Interrupted` is set, and the next turn starts cleanly.
 3. **Fast-talker / slow-thinker ACP session:** Ask Orb aloud to start a task on a mounted agent (e.g., Cursor or OpenCode). Confirm Orb acknowledges immediately, a working moon orbits the Orb, the session streams entries/tools/diffs on `/session/{id}`, and barge-in does not cancel the ACP session.
 4. **Permissions:** Trigger a tool call requiring approval under `ask` or `allow-reads`. Confirm the session enters `waiting`, a `needs-you` card appears in the feed, a raised permission panel appears in the timeline, and approving/rejecting resumes the session.
-5. **Feed, triggers, and skills:** Confirm a finished session posts `session-done` and speaks once when idle in `balanced` mode (and stays silent in `quiet` mode). Confirm an Orb-created trigger starts disabled until enabled, unchanged URL/path watches stay silent, and a learned skill executes with a JSON envelope.
+5. **Reading and triggers.** Finish a session and verify its result on the Goal or Home. Enable an authorized source and check the first page without any Goals. Verify that a normal article reply dispatches no task.
 6. **Restart persistence:** Quit and reopen Orb; confirm settings, onboarding state, sessions, timeline entries, facts, triggers, and skills reload from `orb.db`.
 
 ## 5. QTA
@@ -104,3 +104,12 @@ From the repository root, run `ORB_IT=1 ORB_IT_SURFACE_AGENT=cursor go test -cou
 For a manual interaction check, move the seat control to 1, 10 and 50. The monthly prices should be $5/$32, $50/$50 and $250/$130. Check that a plain factual question stays conversational.
 
 Use structured daemon logs to measure visual saves (`surface saved`, group by `visual` and `views`), MCP validation failures (`surface tool`, group by `tool`, `success`, `invalid` and `conflict`), and fallback reasons (`surface draft rejected` and `surface note fallback`). Save counts include revisions. They do not represent unique user requests.
+
+## Independent product gates
+
+Run `make check` and `make snapshots`. For a heavily loaded development Mac, set `GOFLAGS='-timeout=45m -p=2'` and `GOMAXPROCS=4` for these commands. This keeps every package and case enabled.
+
+* TestBoardReceiptRecovery and TestBoardHTTPConflictAndStableDiscussion cover archival, full redacted results, recovery, disjoint edits and thread anchors. TestPlanChangeInDiscussionHasOneDiffAndNoDispatch exercises conflicts and retries.
+* TestReader, TestIndependentResearchAndDiscussion and TestCorrectionKeepsArticle cover publication, paging, media recovery, source withdrawal and model isolation. TestOldActionsBeyondReaderWindow uses 53 earlier offers. TestIndependentLiveProducts crosses the authenticated desktop transport.
+* The hermetic QTA Feed cases exercise both products in isolation. The existing goal-links-post case remains a compatibility fixture.
+* Inspect the native captures and repeat on macOS WebKit. Exercise English and Simplified Chinese, both appearances, keyboard focus, reduced motion, 960×620 and 1240×800. Verify all images decode before opening or requesting detail. Interrupt a visible second, scroll a tall card and confirm receipts only after a continuous second at 75% of the smaller height. Open a card discussion and change the next step. Verify that the original thread still resolves after a move. Live provider and microphone checks remain opt-in.

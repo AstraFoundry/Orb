@@ -12,6 +12,7 @@ import (
 
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/core/editorial"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/shared/runtime"
 )
@@ -19,6 +20,8 @@ import (
 // Surfaces is the preview's goals and feed posts, held in memory: comments,
 // answers and review requests change them as orbd would.
 type Surfaces struct {
+	profile editorial.Profile
+	stories []editorial.Story
 	orb     *Orb
 	mu      sync.Mutex
 	entries map[runtime.SurfaceTarget]*entry
@@ -78,6 +81,7 @@ func (o *Orb) Surfaces() *Surfaces { return o.surfaces }
 
 func newSurfaces(o *Orb, zh bool, now time.Time) *Surfaces {
 	s := &Surfaces{orb: o, entries: map[runtime.SurfaceTarget]*entry{}, subs: map[int]func(runtime.SurfaceTarget){}}
+	s.seedReader(zh, now)
 	pick := func(en, cn string) string {
 		if zh {
 			return cn
@@ -275,7 +279,7 @@ func (s *Surfaces) listWhere(kind surface.Kind, keep func(*entry) bool) []runtim
 	defer s.mu.Unlock()
 	var out []runtime.SurfaceSummary
 	for t, e := range s.entries {
-		if t.Kind == kind && e.deletedAt.IsZero() && keep(e) {
+		if !strings.HasPrefix(t.ID, "story-") && t.Kind == kind && e.deletedAt.IsZero() && keep(e) {
 			out = append(out, e.detail().SurfaceSummary)
 		}
 	}
@@ -296,6 +300,7 @@ func (e *entry) detail() runtime.SurfaceDetail {
 	if e.archived && e.summary.Kind == surface.Goal {
 		d.Status = domain.GoalArchived
 	}
+	d.Board = previewBoard(d)
 	d.Comments = e.comments.ReadComments(0)
 	for _, t := range d.Comments.Threads {
 		for _, c := range t.Comments {

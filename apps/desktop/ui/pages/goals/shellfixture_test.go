@@ -1,4 +1,4 @@
-package feed
+package goals
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/core/surface"
+	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/runtime/preview"
 	"orb.local/desktop/ui/shared/theme"
@@ -43,6 +44,16 @@ func TestDumpShellFixture(t *testing.T) {
 			}
 		}
 		out["details"] = details
+		out["reader"] = store.Reader.Page
+		out["labels"] = copy.ProductLabels(string(lang), "reader")
+		out["boardLabels"] = copy.ProductLabels(string(lang), "work")
+		for _, st := range store.Reader.Page.Stories {
+			d, err := orb.Surfaces().GetDetail(surface.Post, st.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			details["post:"+st.ID] = d
+		}
 		sessions := map[domain.SessionID]ShellSession{}
 		for _, s := range store.State.Sessions {
 			if info, ok := SessionInfo(store, s.ID); ok {

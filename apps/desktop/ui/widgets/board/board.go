@@ -33,7 +33,10 @@ type Props struct {
 
 // Cards is the state of the plugin cards on Home, one per card.
 type Cards struct {
-	views map[string]*plugin.ViewState
+	views            map[string]*plugin.ViewState
+	history, legacy  bool
+	selected, search string
+	markdown         string
 }
 
 func (cs *Cards) state(key string) *plugin.ViewState {
@@ -50,7 +53,7 @@ func (cs *Cards) state(key string) *plugin.ViewState {
 
 // Shown reports whether Home has a rail: a board to show, or plugin cards.
 func Shown(store *runtime.Store, mode Mode) bool {
-	return mode != None || len(store.Views(domain.SlotHomeBoard)) > 0
+	return mode != None || len(store.Views(domain.SlotHomeBoard)) > 0 || store.HomeBadge() > 0 || len(store.Actions.Results) > 0 || len(store.Actions.Legacy) > 0 || store.ActionsStatus.Stale
 }
 
 // Mode is what the board shows.
@@ -143,6 +146,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, mode Mode, item
 			kit.Ghost(c, t, icons.ArrowUpRight, cat.Text(copy.BoardOpenGoals)).OnClick(func() { props.Navigate("/goals") })
 		})
 		ui.Scroll(c).Grow(1).PaddingX(16).PaddingY(14).Gap(10).Children(func() {
+			actions(c, t, store, props)
 			decisions := store.Decisions()
 			now := time.Now()
 			for _, it := range items {
@@ -152,6 +156,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, mode Mode, item
 				}
 				goalCard(c.Key(it.Goal.Key), t, cat, it.Goal, decisions, mode, now, props)
 			}
+			history(c, t, store, props)
 			if len(cards) > 0 && len(items) > 0 {
 				kit.SectionTitle(c, t, cat.Text(copy.ViewAtAGlance)).PaddingX(4).Margin(8, 0, 0, 0)
 			}
@@ -216,7 +221,7 @@ func goalCard(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.GoalSum
 			}
 			ask := ui.ButtonBase(c.Key("ask:" + d.Ask.ID)).PaddingX(10).PaddingY(7).Gap(7).Radius(theme.RadiusControl - 2).
 				AlignItems(ui.Center).Background(t.FlatFace).Cursor(ui.CursorPointer).Label(cat.Text(copy.BoardDecide)).
-				OnClick(func() { props.Navigate("/feed") })
+				OnClick(func() { props.Navigate(goal.Path(g)) })
 			ask.Children(func() {
 				kit.Dot(c, t.Warning, 6)
 				ui.Text(c, firstLine(d.Comment.Text)).FontSize(theme.Body).TextColor(t.Text).SingleLine().Ellipsis("…").Grow(1)
@@ -288,4 +293,87 @@ func firstLine(s string) string {
 		}
 	}
 	return ""
+}
+
+func button(c *ui.Context, t theme.Tokens, title string, fn func()) {
+	ui.ButtonBase(c).FillWidth().Label(title).Radius(8).Padding(9).Background(t.FlatFace).Cursor(ui.CursorPointer).OnClick(fn).Children(func() {
+		ui.Text(c, title).FontSize(theme.Body).TextColor(t.Text).Grow(1).MaxLines(3).Ellipsis("…")
+	})
+}
+func actions(c *ui.Context, t theme.Tokens, s *runtime.Store, props Props) {
+	cat := s.Copy()
+	if s.ActionsStatus.Stale {
+		button(c, t, cat.Text("work.retry"), s.RefreshActions)
+	}
+	if s.HomeBadge() == 0 {
+		return
+	}
+	kit.SectionTitle(c, t, cat.Text("work.actions"))
+	for _, d := range s.Actions.Pending {
+		path := "/goals/" + d.ID
+		if d.Kind == surface.Post {
+			path = "/feed/" + d.ID
+		}
+		button(c.Key(d.ID), t, d.Headline, func() { props.Navigate(path) })
+	}
+	for _, it := range s.ActionItems() {
+		kit.Card(c.Key(string(it.ID)), t).Padding(12).Gap(8).Children(func() {
+			ui.Text(c, it.Title).FontWeight(600).FontSize(theme.Body).TextColor(t.Text)
+			if it.Body != "" {
+				ui.Text(c, it.Body).FontSize(theme.Body).TextColor(t.Muted)
+			}
+			for _, a := range it.Actions {
+				button(c.Key(a.ID), t, a.Label, func() {
+					go func() {
+						if err := s.Orb.Act(it.ID, a.ID); err != nil {
+							s.Notice(runtime.Notice{Text: cat.Text("work.failed"), Type: "error"})
+						}
+						s.Dispatch(s.RefreshActions)
+					}()
+				})
+			}
+		})
+	}
+}
+func history(c *ui.Context, t theme.Tokens, s *runtime.Store, props Props) {
+	state := props.Cards
+	cat := s.Copy()
+	if len(s.Actions.Results) > 0 {
+		button(c, t, cat.Text("work.history"), func() { state.history = !state.history })
+		if state.history {
+			for _, r := range s.Actions.Results {
+				title := r.Title
+				if title == "" {
+					title = firstLine(r.Body)
+				}
+				button(c.Key(r.ID), t, title, func() {
+					if state.selected == r.ID {
+						state.selected = ""
+					} else {
+						state.selected = r.ID
+						state.markdown = r.Body
+						s.ExpandResult("", r, func(text string) {
+							if state.selected == r.ID {
+								state.markdown = text
+							}
+						})
+					}
+				})
+				if state.selected == r.ID {
+					ui.Text(c, state.markdown).FontSize(theme.Body).TextColor(t.Text).LineHeight(1.5)
+				}
+			}
+		}
+	}
+	if len(s.Actions.Legacy) > 0 {
+		button(c, t, cat.Text("work.legacy"), func() { state.legacy = !state.legacy })
+		if state.legacy {
+			ui.TextInput(c, &state.search).FillWidth().Height(32).Placeholder(cat.Text("work.legacy")).TextColor(t.Text)
+			for _, d := range s.Actions.Legacy {
+				if strings.Contains(strings.ToLower(d.Headline), strings.ToLower(state.search)) {
+					button(c.Key(d.ID), t, d.Headline, func() { props.Navigate("/feed/" + d.ID) })
+				}
+			}
+		}
+	}
 }

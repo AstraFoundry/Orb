@@ -161,7 +161,7 @@ func TestFeedCardsFoldItemsIntoPosts(t *testing.T) {
 	}
 	// Two questions wait: the upload tests (whose blocking post is that
 	// same question) and the flight choice.
-	if store.FeedBadge() != 2 || len(store.Decisions()) != 2 {
+	if store.FeedBadge() != 0 || len(store.Decisions()) != 2 {
 		t.Fatalf("badge = %d, decisions = %d", store.FeedBadge(), len(store.Decisions()))
 	}
 }

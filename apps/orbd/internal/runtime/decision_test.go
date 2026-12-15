@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -284,4 +285,16 @@ func commentText(detail surface.Detail, text string) bool {
 		}
 	}
 	return false
+}
+
+func TestFailedAnswerDoesNotGrantFutureCommands(t *testing.T) {
+	store, book, id := decisionFixture(t)
+	perms := &fakePerms{err: errors.New("expired")}
+	d := newDecisions(book, store, perms)
+	ev := permissionEvent("task-1", "sess-1", "perm-x", "execute", "run tests")
+	d.Handle(t.Context(), ev)
+	target := surface.Target{Kind: contract.Goal, ID: string(id)}
+	if _, err := d.Answer(t.Context(), target, "perm-x", "allow-always"); err == nil || d.goalAllowed(id) {
+		t.Fatal("failed answer granted rights", err)
+	}
 }

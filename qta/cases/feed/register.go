@@ -5,6 +5,8 @@ import "orb.local/qta/catalog"
 func init() {
 	add("feed.new-post-body-not-repeated", "TestNewPostBodyNotRepeated", catalog.High)
 	add("feed.goal-links-its-post", "TestGoalLinksItsPost", catalog.Normal)
+	add("feed.board-without-reader", "TestBoardWithoutReader", catalog.High)
+	add("feed.illustrated-discussion", "TestIllustratedDiscussion", catalog.Normal)
 }
 
 func add(id, test string, priority catalog.Priority) {

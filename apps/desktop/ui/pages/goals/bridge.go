@@ -1,4 +1,4 @@
-package feed
+package goals
 
 import (
 	"slices"
@@ -17,6 +17,7 @@ import (
 // ShellFeed is what the web shell's list shows: posts by priority and goals
 // by attention.
 type ShellFeed struct {
+	Stale bool       `json:"stale"`
 	Posts []ShellRow `json:"posts"`
 	Goals []ShellRow `json:"goals"`
 	// Archived are the posts and goals the user archived, most recent
@@ -62,6 +63,12 @@ type ShellDecision struct {
 
 // ShellRow is one row of the shell's list, a post or a goal.
 type ShellRow struct {
+	Source   string `json:"source,omitempty"`
+	Parent   string `json:"parent,omitempty"`
+	Order    int    `json:"order"`
+	State    string `json:"state,omitempty"`
+	Revision int64  `json:"revision,omitempty"`
+
 	Kind      surface.Kind      `json:"kind"`
 	ID        string            `json:"id"`
 	Headline  string            `json:"headline"`
@@ -159,9 +166,17 @@ type ShellRequest struct {
 // for each session carrying a branch the goal and the branch, and the agents
 // a goal's workflow canvas draws. The user watches those agents there and
 // on their session pages; they still talk only to Orb.
+type ShellSchedule struct {
+	Name    string    `json:"name"`
+	Enabled bool      `json:"enabled"`
+	Last    time.Time `json:"last,omitzero"`
+	Next    time.Time `json:"next,omitzero"`
+	Outcome string    `json:"outcome,omitempty"`
+}
 type ShellContext struct {
-	Branches map[domain.SessionID]ShellBranch `json:"branches"`
-	Agents   map[domain.AgentID]ShellAgent    `json:"agents"`
+	Schedules map[domain.TriggerID]ShellSchedule `json:"schedules,omitempty"`
+	Branches  map[domain.SessionID]ShellBranch   `json:"branches"`
+	Agents    map[domain.AgentID]ShellAgent      `json:"agents"`
 }
 
 // ShellAgent is an agent as the canvas draws it: its name and its LobeHub
@@ -184,7 +199,7 @@ func FeedOf(store *runtime.Store) ShellFeed {
 	cat := store.Copy()
 	goals := store.Goals()
 	titles := map[domain.GoalID]runtime.GoalSummary{}
-	out := ShellFeed{Posts: []ShellRow{}, Goals: []ShellRow{}}
+	out := ShellFeed{Stale: store.GoalsStatus.Stale, Posts: []ShellRow{}, Goals: []ShellRow{}}
 	posts := store.PrioritizedPosts()
 	links := map[domain.GoalID][]ShellPostLink{}
 	for _, p := range posts {
@@ -195,7 +210,13 @@ func FeedOf(store *runtime.Store) ShellFeed {
 	now := time.Now()
 	for _, g := range goals {
 		titles[g.ID] = g
-		out.Goals = append(out.Goals, shellGoal(cat, g, links[g.ID], now))
+		row := shellGoal(cat, g, links[g.ID], now)
+		if detail, ok := store.Detail(runtime.GoalTarget(g.ID)); ok && detail.Board != nil {
+			b := detail.Board
+			row.Source, row.Parent, row.Order, row.State, row.Revision = b.Source, string(b.Parent), b.Order, b.State, b.Revision
+			row.Headline = b.Title
+		}
+		out.Goals = append(out.Goals, row)
 	}
 	for _, p := range posts {
 		out.Posts = append(out.Posts, shellPost(store, p, titles))
@@ -330,8 +351,15 @@ func shellDecision(store *runtime.Store, d runtime.Decision, titles map[domain.G
 // ContextOf builds the shell's context from the store. Call it on the main
 // thread.
 func ContextOf(store *runtime.Store) ShellContext {
-	ctx := ShellContext{Branches: map[domain.SessionID]ShellBranch{}, Agents: map[domain.AgentID]ShellAgent{}}
+	ctx := ShellContext{Schedules: map[domain.TriggerID]ShellSchedule{}, Branches: map[domain.SessionID]ShellBranch{}, Agents: map[domain.AgentID]ShellAgent{}}
 	for _, g := range store.Goals() {
+		if d, ok := store.Detail(runtime.GoalTarget(g.ID)); ok && d.Board != nil {
+			for _, tr := range store.State.Triggers {
+				if slices.Contains(d.Board.TriggerIDs, tr.ID) {
+					ctx.Schedules[tr.ID] = ShellSchedule{tr.Name, tr.Enabled, tr.LastFired, tr.NextFire, tr.LastOutcome}
+				}
+			}
+		}
 		for _, ss := range g.Sessions {
 			ctx.Branches[ss.ID] = ShellBranch{GoalID: g.ID, Goal: g.Title}
 		}

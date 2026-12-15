@@ -36,11 +36,16 @@ type decisions struct {
 	mu        sync.Mutex
 	open      map[task.ID]*pendingAsk
 	settling  map[string]bool
-	goalAllow map[domain.GoalID]time.Time
+	goalAllow map[domain.GoalID]scopedGrant
 	notices   []domain.FeedItem
 }
 
+type scopedGrant struct {
+	until time.Time
+	scope int64
+}
 type pendingAsk struct {
+	scope     int64
 	taskID    task.ID
 	permID    string
 	goal      domain.GoalID
@@ -59,7 +64,7 @@ func newDecisions(book *surface.GoalBook, store *surface.Store, tasks permission
 		now:       time.Now,
 		open:      map[task.ID]*pendingAsk{},
 		settling:  map[string]bool{},
-		goalAllow: map[domain.GoalID]time.Time{},
+		goalAllow: map[domain.GoalID]scopedGrant{},
 	}
 }
 
@@ -147,7 +152,7 @@ func (d *decisions) onClear(ctx context.Context, ev task.Event) {
 	value := "allow-once"
 	if grant == task.GrantAlways {
 		value = "allow-always"
-		d.rememberGoal(pending.goal)
+		d.rememberGoal(pending)
 	}
 	if grant == task.GrantReject {
 		value = "reject"
@@ -171,10 +176,14 @@ func (d *decisions) Answer(ctx context.Context, target surface.Target, askID, va
 	if !ok {
 		return true, errors.New("that choice is not one of the options")
 	}
-	if always {
-		d.rememberGoal(pending.goal)
+	if always && (pending.scope < 0 || pending.scope != d.scope(pending.goal)) {
+		return true, contract.ErrConflict
 	}
-	return true, d.settle(ctx, pending, grant, mapped, outcomeText(d.lang(), mapped))
+	err := d.settle(ctx, pending, grant, mapped, outcomeText(d.lang(), mapped))
+	if err == nil && always {
+		d.rememberGoal(pending)
+	}
+	return true, err
 }
 
 // Words settles a reply in the decision's thread when it clearly is the answer.
@@ -195,10 +204,14 @@ func (d *decisions) Words(ctx context.Context, target surface.Target, parentID, 
 	if !ok {
 		return false, nil
 	}
-	if always {
-		d.rememberGoal(pending.goal)
+	if always && (pending.scope < 0 || pending.scope != d.scope(pending.goal)) {
+		return true, contract.ErrConflict
 	}
-	return true, d.settle(ctx, pending, grant, mapped, outcomeText(d.lang(), mapped))
+	err := d.settle(ctx, pending, grant, mapped, outcomeText(d.lang(), mapped))
+	if err == nil && always {
+		d.rememberGoal(pending)
+	}
+	return true, err
 }
 
 // Notices are Home cards for goal decisions. They carry the branch session so
@@ -272,11 +285,11 @@ func (d *decisions) raise(goal domain.Goal, branch domain.GoalTask, session doma
 		Ask: &ask,
 	}
 	target := surface.Target{Kind: contract.Goal, ID: string(goal.ID)}
-	if err := d.addComment(target, comment, contract.AddCommentOptions{}); err != nil {
+	if err := d.addComment(target, comment, contract.AddCommentOptions{CardID: string(branch.ID)}); err != nil {
 		return nil, err
 	}
 	return &pendingAsk{
-		taskID: id, permID: perm.ID, goal: goal.ID, target: target,
+		scope: d.scope(goal.ID), taskID: id, permID: perm.ID, goal: goal.ID, target: target,
 		commentID: commentID, session: session, notice: domain.FeedID("goalperm:" + perm.ID),
 		ask: ask,
 	}, nil
@@ -292,7 +305,7 @@ func (d *decisions) noteAllowed(goal domain.Goal, branch domain.GoalTask, sessio
 		EvidenceRefs: []domain.EvidenceRef{{
 			GoalID: goal.ID, SessionID: session, EntryStart: 0, EntryEnd: 0,
 		}},
-	}, contract.AddCommentOptions{})
+	}, contract.AddCommentOptions{CardID: string(branch.ID)})
 }
 
 func (d *decisions) reply(pending *pendingAsk, text string) {
@@ -343,23 +356,35 @@ func (d *decisions) auto(goal domain.GoalID, perm *task.Permission) bool {
 	return task.ReadOnly(perm.Kind, perm.Title, perm.Detail)
 }
 
+func (d *decisions) scope(id domain.GoalID) int64 {
+	detail, err := d.store.Detail(surface.Target{Kind: contract.Goal, ID: string(id)})
+	if err != nil {
+		return -1
+	}
+	if detail.Board == nil {
+		return 0
+	}
+	return detail.Board.Fields["scope"]
+}
+
 func (d *decisions) goalAllowed(id domain.GoalID) bool {
+	scope := d.scope(id)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	until, ok := d.goalAllow[id]
 	if !ok {
 		return false
 	}
-	if !d.clock().Before(until) {
+	if scope < 0 || scope != until.scope || !d.clock().Before(until.until) {
 		delete(d.goalAllow, id)
 		return false
 	}
 	return true
 }
 
-func (d *decisions) rememberGoal(id domain.GoalID) {
+func (d *decisions) rememberGoal(p *pendingAsk) {
 	d.mu.Lock()
-	d.goalAllow[id] = d.clock().Add(goalAllowFor)
+	d.goalAllow[p.goal] = scopedGrant{d.clock().Add(goalAllowFor), p.scope}
 	d.mu.Unlock()
 }
 

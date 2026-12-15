@@ -1,0 +1,217 @@
+.master-head {
+  grid-template-columns: minmax(0, 1fr);
+}
+.master-head .view-row {
+  flex-wrap: wrap;
+}
+.app {
+  --master: clamp(206px, 23vw, 298px);
+}
+.sheet .doc.board-doc {
+  animation: none;
+  max-width: 1320px;
+  padding: 22px clamp(16px, 3cqw, 34px) 10px;
+}
+.board-doc h1.headline {
+  font-size: clamp(22px, 3.5cqw, 32px);
+  line-height: 1.2;
+  margin: 12px 0;
+}
+.work-board {
+  font: 400 var(--t-body)/1.5 var(--font-ui);
+  margin: 0 0 20px;
+}
+.work-bar,
+.card-tools,
+.lane-title,
+.work-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.work-bar {
+  margin-bottom: 14px;
+}
+.work-line {
+  align-items: baseline;
+  margin-top: 6px;
+}
+.work-line b,
+.work-bar .sync,
+.work-card small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.work-line span {
+  flex: 1;
+  min-width: 12ch;
+  overflow-wrap: anywhere;
+}
+.work-btn,
+.work-primary {
+  border-radius: 7px;
+  padding: 6px 10px;
+  font: 500 12.5px/1.35 var(--font-ui);
+  background: var(--flat);
+  color: var(--text);
+}
+.work-btn:hover,
+.work-card button:hover {
+  background: var(--flat-hover);
+}
+.work-primary {
+  background: var(--text);
+  color: var(--canvas);
+}
+.work-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 22px 0;
+}
+.work-lane {
+  padding: 8px 7px 14px;
+  background: var(--flat);
+  border-radius: 12px;
+}
+.lane-title {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 5px;
+  line-height: 18px;
+}
+.lane-title span {
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+  margin-left: auto;
+}
+.lane-title i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.in-progress .lane-title i {
+  background: var(--info);
+}
+.waiting .lane-title i {
+  background: var(--warning);
+}
+.done .lane-title i {
+  background: var(--success);
+}
+.work-card {
+  margin-top: 7px;
+  border-radius: 9px;
+  background: var(--card);
+  padding: 11px;
+  border: 1px solid var(--hairline);
+  box-shadow: var(--raised-shadow);
+  overflow-wrap: anywhere;
+}
+.work-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.doc .work-card p,
+.work-card small {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 6px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.card-tools {
+  color: var(--muted);
+  gap: 3px;
+  font-size: 11.5px;
+  margin-top: 10px;
+}
+.card-tools button,
+.task-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 5px;
+}
+.task-link {
+  font-size: 11px;
+  max-width: 100%;
+  color: var(--muted);
+  text-align: left;
+}
+.work-board .results,
+.work-extra {
+  margin: 12px 0;
+}
+.work-board summary,
+.work-extra > summary {
+  font: 500 13px/2 var(--font-ui);
+  color: var(--muted);
+  cursor: pointer;
+}
+.work-dialog {
+  width: min(456px, 90vw);
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--panel-shadow);
+  padding: 24px;
+  max-height: 84vh;
+}
+.work-dialog::backdrop {
+  background: color-mix(in srgb, var(--scrim) 28%, transparent);
+}
+.work-dialog h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+.work-dialog .work-bar {
+  margin: 18px 0 0;
+  justify-content: flex-end;
+}
+.work-dialog :is(select, input:not([type="checkbox"]), textarea) {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--canvas);
+  color: var(--text);
+  font: inherit;
+  width: 100%;
+  margin: 8px 0;
+}
+.work-dialog textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+.work-dialog [role="status"] {
+  color: var(--danger);
+}
+@container (max-width:735px) {
+  .work-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:358px) {
+  .work-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .app {
+    --master: 174px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-board * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

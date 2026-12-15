@@ -464,36 +464,32 @@ func itemRank(it domain.FeedItem) domain.FeedRank {
 	return domain.FeedSpeak
 }
 
-// FeedBadge counts what waits on the user in the Feed's "Needs you": the
-// blocking cards and the decisions asked in goals' comments, which the
-// queue lists too (ADR 023). A post's own ask already makes it blocking.
+// FeedBadge counts replies to participated discussions, never work.
 func (s *Store) FeedBadge() int {
-	n := 0
-	asking := map[domain.GoalID]bool{}
-	for _, d := range s.Decisions() {
-		if d.Target.Kind == surface.Goal {
-			asking[d.GoalID] = true
-			n++
-		}
+	if s.ReaderUnread != nil {
+		return *s.ReaderUnread
 	}
-	for _, c := range s.FeedCards() {
-		// A post blocking on its goal's question is that question.
-		if c.Rank == domain.FeedBlocking && !(c.IsPost() && asking[c.Post.GoalID]) {
+	n := 0
+	for _, st := range s.Reader.Page.Stories {
+		if st.Participated && uint64(st.Comments) > st.Feedback.ReadThrough {
 			n++
 		}
 	}
 	return n
 }
-
-// GoalsBadge counts the goals that wait on the user.
 func (s *Store) GoalsBadge() int {
-	n := 0
+	pending := map[domain.GoalID]bool{}
 	for _, g := range s.Goals() {
 		if g.Waiting() {
-			n++
+			pending[g.ID] = true
 		}
 	}
-	return n
+	for _, d := range s.Actions.Pending {
+		if d.Kind == surface.Goal {
+			pending[domain.GoalID(d.ID)] = true
+		}
+	}
+	return len(pending)
 }
 
 // IsPost reports whether the card is a post.

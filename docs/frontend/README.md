@@ -25,3 +25,7 @@ See [docs/plugins/ui-contract.md](../plugins/ui-contract.md).
 1. Read [`layers.md`](layers.md) and [`import-rules.md`](import-rules.md) to see where code belongs and what it may import.
 2. Read [`design-system.md`](design-system.md) before introducing any surface, color, font, or motion.
 3. Read [`ui-patterns.md`](ui-patterns.md) before adding copy or composing a page.
+
+## Reading and work
+
+`pages/feed` and `pages/goals` have separate native state and tools. `shared/shell/reader.html` and `shared/shell/index.html` are the embedded entry points. The separate reader and work bridges call shared/runtime. Small previews arrive with the list. The higher resolution asset replaces only decoded content in a reserved box. The first story leads at 16:9, with smaller 4:3 image slots below it. Reader labels and board actions use shared/copy/products.go. A session belongs to a Goal. A story is addressed by its stable story ID.

@@ -34,7 +34,7 @@ func frontendTools(tasks bool, language string) []Tool {
 		{ToolCurrentTime, "Get the current local time and timezone.", schema(nil, nil)},
 		{ToolRest, "Stop listening and speaking once this exchange is finished. Say at most one short closing sentence first, then call this. Use it only when you have nothing further to hear or say.", schema(nil, nil)},
 		{ToolWake, "Start listening and speaking. Call this when a timer, reminder, or result needs you to talk and you are quiet, then speak.", schema(nil, nil)},
-		{ToolPostNote, "Put a long answer in the Feed. say is the one or two sentences for the home stage and for speech. body is the full note. Do not speak or show body.", schema([]string{"say", "body"}, map[string]any{
+		{ToolPostNote, "Put a long answer in Home history. say is the one or two sentences for the home stage and for speech. body is the full note. Do not speak or show body.", schema([]string{"say", "body"}, map[string]any{
 			"say":  field("One or two short sentences to speak and show on the home stage."),
 			"body": field("The full note, in plain sentences. This is what the Feed shows."),
 		})},

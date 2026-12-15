@@ -28,7 +28,18 @@ type Store struct {
 	// Surfaces reaches goals and posts; nil until the host sets it.
 	Surfaces SurfaceProvider
 	// Surface is the latest snapshot of goals and posts. Main thread.
-	Surface SurfaceSnapshot
+	Surface        SurfaceSnapshot
+	Reader         ReaderState
+	Reading        bool
+	OnReading      func(bool)
+	ReaderView     *mygo.WebView
+	Actions        ActionIndex
+	GoalsStatus    LoadStatus
+	ActionsStatus  LoadStatus
+	OnReader       func()
+	OnReaderSearch func(string)
+	OnReaderMode   func(string)
+	ReadEpoch      uint64
 	// SurfaceView is the feed's embedded web shell in the live window; nil
 	// headless, where the feed page draws itself natively.
 	SurfaceView *mygo.WebView
@@ -42,6 +53,8 @@ type Store struct {
 	// ReportSurfaceTheme and FocusSurface record.
 	OnSurfaceTheme func(SurfaceTheme)
 	OnSurfaceFocus func(SurfaceTarget)
+	ReaderUnread   *int
+	OnCardFocus    func(domain.GoalID, domain.GoalTaskID)
 	// OnSurfaces runs on the main thread after a refresh replaced Surface.
 	OnSurfaces func()
 	// Shell is what the web shell shows; OnSurfaceFilter sets its filter.

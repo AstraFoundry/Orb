@@ -52,6 +52,7 @@ type PostDelivery struct {
 }
 
 type diskComments struct {
+	Deliveries map[string]commentDelivery `json:"deliveries,omitempty"`
 	contract.CommentState
 	Rank domain.FeedRank `json:"rank,omitempty"`
 	// Composed are the composer events written into the post's body rather
@@ -161,6 +162,11 @@ func (s *Store) markState(target Target, post func(*PostDelivery, time.Time), go
 			return err
 		}
 		post(&state, now)
+		if s.isStory(target) {
+			if err := s.options.Journal.StoryState(target.ID, !state.DeletedAt.IsZero() || !state.ArchivedAt.IsZero()); err != nil {
+				return err
+			}
+		}
 		if err := writeState(root, "delivery.json", state); err != nil {
 			return err
 		}
@@ -169,7 +175,13 @@ func (s *Store) markState(target Target, post func(*PostDelivery, time.Time), go
 		if _, err := readStatePresent(root, "tasks.json", &file); err != nil {
 			return err
 		}
+		previous := file
 		goal(&file, now)
+		if s.options.Journal != nil && ((previous.DeletedAt.IsZero() && !file.DeletedAt.IsZero()) || (!previous.Archived && file.Archived)) {
+			if err := s.guardRemoval(target); err != nil {
+				return err
+			}
+		}
 		if err := writeState(root, "tasks.json", file); err != nil {
 			return err
 		}
@@ -180,6 +192,9 @@ func (s *Store) markState(target Target, post func(*PostDelivery, time.Time), go
 		if err := fn(root); err != nil {
 			return err
 		}
+	}
+	if err := s.projectGoal(target); err != nil {
+		return err
 	}
 	s.publish(Update{Target: target, Type: "state"})
 	return nil
@@ -226,6 +241,11 @@ func (s *Store) setRuntimeState(target Target, filename string, value any) error
 	if err := writeState(root, filename, value); err != nil {
 		return err
 	}
+	if filename == "sessions.json" {
+		if err := s.projectGoal(target); err != nil {
+			return err
+		}
+	}
 	s.publish(Update{Target: target, Type: "state"})
 	return nil
 }
@@ -237,6 +257,9 @@ func (s *Store) AddComment(target Target, comment domain.FeedComment, opts contr
 }
 
 func (s *Store) addComment(target Target, comment domain.FeedComment, opts contract.AddCommentOptions, rank domain.FeedRank) (contract.Comment, error) {
+	if err := s.checkStory(target); err != nil {
+		return contract.Comment{}, err
+	}
 	root, err := s.openTarget(target, false)
 	if err != nil {
 		return contract.Comment{}, err
@@ -252,7 +275,33 @@ func (s *Store) addComment(target Target, comment domain.FeedComment, opts contr
 	if len(comment.Text) > 64<<10 || len(opts.Quote) > 8<<10 {
 		return contract.Comment{}, fmt.Errorf("%w: comment is too long", contract.ErrInvalid)
 	}
-	if opts.BlockID != "" || opts.Quote != "" {
+	if opts.CardID != "" {
+		if target.Kind != contract.Goal || comment.ParentID != "" || opts.BlockID != "" || opts.Quote != "" {
+			return contract.Comment{}, contract.ErrInvalid
+		}
+		if s.options.Journal != nil {
+			b, err := s.options.Journal.Board(domain.GoalID(target.ID), opts.AnchorRevision)
+			if err != nil {
+				return contract.Comment{}, boardError(err)
+			}
+			card, ok := b.Card(opts.CardID)
+			if !ok || card.Removed {
+				return contract.Comment{}, contract.ErrInvalid
+			}
+			opts.AnchorRevision = b.Revision
+			opts.Quote = card.Title
+		} else {
+			var file goalTasksFile
+			if err := readState(root, "tasks.json", &file); err != nil {
+				return contract.Comment{}, err
+			}
+			if !slices.ContainsFunc(file.Tasks, func(t domain.GoalTask) bool { return string(t.ID) == opts.CardID }) {
+				return contract.Comment{}, contract.ErrInvalid
+			}
+		}
+	} else if opts.AnchorRevision != 0 {
+		return contract.Comment{}, contract.ErrInvalid
+	} else if opts.BlockID != "" || opts.Quote != "" {
 		block, ok := doc.Block(opts.BlockID)
 		if !ok || !strings.Contains(block.PlainText(), opts.Quote) || comment.ParentID != "" {
 			return contract.Comment{}, fmt.Errorf("%w: use a current block and quote when starting an annotation", contract.ErrInvalid)
@@ -280,11 +329,22 @@ func (s *Store) addComment(target Target, comment domain.FeedComment, opts contr
 	if err != nil {
 		return contract.Comment{}, err
 	}
+	if opts.Intent != "" {
+		if state.Deliveries == nil {
+			state.Deliveries = map[string]commentDelivery{}
+		}
+		state.Deliveries[added.ID] = commentDelivery{Fingerprint: opts.Intent}
+	}
 	if rankPriority(rank) > rankPriority(state.Rank) {
 		state.Rank = rank
 	}
 	if err := writeState(root, "comments.json", state); err != nil {
 		return contract.Comment{}, err
+	}
+	if s.isStory(target) {
+		if err := s.options.Journal.StoryDiscussion(target.ID, state.Snapshot, comment.Role == domain.CommentHuman); err != nil {
+			return added, err
+		}
 	}
 	s.publish(Update{Target: target, Type: "comment"})
 	return added, nil
@@ -357,6 +417,9 @@ func (s *Store) SetCommentAsk(target Target, commentID string, ask *domain.Comme
 		return fmt.Errorf("%w: comment is missing", contract.ErrInvalid)
 	}
 	if err := writeState(root, "comments.json", state); err != nil {
+		return err
+	}
+	if err := s.projectGoal(target); err != nil {
 		return err
 	}
 	s.publish(Update{Target: target, Type: "comment"})

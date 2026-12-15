@@ -11,8 +11,8 @@ Developers on Apple silicon Macs who already use local coding agents (Cursor, Cl
 1. **Talk or type to Orb.** Open the microphone (click the Orb, press `Alt+Space`, or use the menu bar item) or type in the composer. The resident daemon (`apps/orbd`) stays alive even when desktop windows close. A packaged update does not cut that process off while a voice session or a task is still running; the new app keeps using it and switches over once the work is finished. A development build never replaces a running daemon. The home stage shows one or two short sentences. A longer answer is that short reply on the stage, and the full text is a Feed post ([ADR 019](../decisions/019-voice-rest-and-stage-length.md)).
 2. **Orb attributes intent and delegates.** Orb's Main Agent (`packages/core/agent`) chooses an enabled mounted agent over `BackendPort` (`ACP`, `A2A`, or native adapter), opens or resumes a session, and acknowledges once in one sentence. Under the **Goal-first** model, only Orb's superagent opens goals ([ADR 010](../decisions/010-superagent-owned-goals.md)): it attaches each request to an existing active `Goal` that serves the same outcome, opens a new one, or merges duplicates, then splits the work into branch tasks and dispatches each to a mounted agent. Short one-off Q&A turns do not create a Goal. The user never picks, prompts or mentions a sub-agent.
    The user can tell Orb which model to use for a branch. Orb selects it from the mounted agent's available models and keeps that selection on the branch's session. [ADR 030](../decisions/030-worker-model-selection.md)
-3. **Keep talking while Orb works.** Each goal appears as a moon beside the Orb and in the **Goals** section (`/goals`, ⌘3), with its branch tasks on its page (`apps/desktop/ui/pages/home/home.go`, `ui/pages/feed`). The **Feed** (`/feed`, ⌘2), a section of its own, gathers the posts Orb wrote for reading, answering and replying to Orb. You can barge in on Orb at any time: barge-in stops speech, never background tasks or coding sessions.
-4. **Act on what needs you — in the Feed.** Every decision (a permission, a failure to handle, Orb's offers) is a Feed post you answer in one tap; Home only pushes the message. Finished work, external waits, and discoveries land in the Feed too ([ADR 012](../decisions/012-proactive-offers-feed-approvals-plugins.md)).
+3. **Follow current work.** Open Goals with ⌘3. Select a project or outcome to see the latest board. Interrupting speech leaves the work running.
+4. **Answer in context.** Home points to pending decisions and preserves long answers. Open Feed with ⌘2 for independent illustrated reading. See [ADR 033](../decisions/033-goal-boards-and-editorial-reader.md).
 5. **Recall, extend, and automate.** Ask Orb about past Orb-driven work using **orb-only** on-demand evidence recall (planned M2). What Orb remembers has no page: ask Orb what it knows, correct it, or tell it to forget. Extend Orb under **Plugins** (`/plugins`, ⌘4): skills it learned or took over, and connectors (MCP servers). Configure triggers to watch a schedule, session event, URL, or path.
 
 ## Voice protection
@@ -30,17 +30,17 @@ Matching adds a short delay and may miss brief commands or confuse similar voice
 | Concept | Status | Role in Orb |
 | --- | --- | --- |
 | `Session` & `Task` | Shipped | Low-level execution units tracking mounted agent sessions (`packages/core/domain/session.go`) and asynchronous task delivery receipts (`packages/core/task`). |
-| `Goal` | Shipped | **Primary user-facing unit (`goal-first`), opened and dispatched only by Orb's superagent.** Holds the user's requests Orb folded in (`Requests`), the branch tasks it split the work into (`Tasks`, which may branch again), `Trigger`s/watches, an isolated Git worktree branch, corrections, mute preference, and deliverables (`goal.xml` + `post.xml` surfaces). Its status derives from its branches (`domain.GoalStatusOf`). |
-| `GoalTask` (branch) | Shipped | One piece of a goal the superagent assigned to a mounted agent: title, status (`queued`, `running`, `needs-you`, `waiting-external`, `done`, `failed`, `cancelled`), current activity, outcome, dependencies. The executing agent and session are Orb's bookkeeping and never shown to the user. |
+| `Goal` | Shipped | A stable outcome opened by the superagent. Its board combines user-owned plan fields with current execution, evidence, requests, watches and discussions. |
+| `GoalTask` (branch) | Shipped | One piece of a goal the superagent assigned to a mounted agent: title, status (`queued`, `running`, `needs-you`, `waiting-external`, `done`, `failed`, `cancelled`), current activity, outcome, dependencies. Branch details identify the executor and session. |
 | `Worktree` isolation & `waiting-external` | Shipped | Code-editing project sessions in Git repos automatically run in isolated worktrees (`<repo>/.orb/worktrees/<slug>-<shortid>` on `orb/<slug>-<shortid>`), while read-only inspections share the main checkout. `SessionWaitingExternal` separates CI/PR/deployment waits from user-blocking permissions. |
-| `Idea` | Shipped | Controlled proposals surfaced by strictly read-only `Lookout` patrol as `PostIdea` cards with a `why` note and verified `EvidenceRef`. Viewing or dismissing never executes anything. |
+| `Idea` | Shipped | A supported Lookout observation belongs to the owning Goal. Viewing it does not authorize work. |
 
 ## How Orb differs from persona bots
 
 Orb is not a standalone chat persona with its own cloud VM, isolated tool catalog, or team of sub-personas that message each other.
 
 - **Mounted hands, not a replacement coder.** Orb routes and speaks; your installed coding agents read files, edit code, and run tests over ACP (with automatic per-Goal Git worktree isolation planned for M1).
-- **Inherited configuration, not a duplicate setup.** After first run Orb offers, in the Feed, to bring over each agent's skills, MCP servers and rules; on a yes it mounts the skill directories and imports redacted MCP definitions and rules (`borrow`). From then on they are Orb's own: nothing shows where they came from. The first start tells Orb to load the self-evolving skill, whose harness-learning submodule uses that offer. Later starts pin the skill by name and do not repeat its body ([ADR 020](../decisions/020-self-evolving-harness-skill.md)).
+- **Inherited configuration, not a duplicate setup.** After first run Orb offers, on Home, to bring over each agent's skills, MCP servers and rules; on a yes it mounts the skill directories and imports redacted MCP definitions and rules (`borrow`). From then on they are Orb's own: nothing shows where they came from. The first start tells Orb to load the self-evolving skill, whose harness-learning submodule uses that offer. Later starts pin the skill by name and do not repeat its body ([ADR 020](../decisions/020-self-evolving-harness-skill.md)).
 - **Single operational voice.** One voice, one conversation stream, and no multi-bot persona chatter. Even when multiple mounted agents leave distinct visual execution notes or cross-review comments on a Feed post (planned M2), Orb speaks as a single unified voice.
 
 ## Proactivity levels and attention policy
@@ -49,7 +49,7 @@ Configured in onboarding and **Settings › Proactivity** (`application.Proactiv
 
 | Level | Value | Behavior |
 | --- | --- | --- |
-| Quiet | `quiet` | Feed only. Orb never speaks unprompted. |
+| Quiet | `quiet` | Silent updates. Orb never speaks unprompted. |
 | Balanced (default) | `balanced` | Orb speaks urgent items (permissions, failures) and finished deliverables when idle and the user is not talking. |
 | Eager | `eager` | Orb also speaks suggestions aloud and can propose or draft triggers on its own. |
 
@@ -64,33 +64,28 @@ Orb's attention rule: confirm once when work starts, stay quiet while the mounte
 | Needs you | `needs-you` | A mounted agent is blocked on a permission request or question, or a task needs a decision | Yes (`Urgent: true`) in Balanced/Eager |
 | Session done | `session-done` | A mounted agent finished a turn (or failed) | Yes when idle in Balanced/Eager |
 | Watch | `watch` | A watched URL or path changed (unchanged fingerprints are suppressed) | Only if marked urgent or requested |
-| Brief | `brief` | A digest card (morning brief, end-of-day summary) | Feed only by default |
-| Suggestion | `suggestion` | Orb proposes a trigger, follow-up action, or `Idea` | Feed in Balanced; may speak in Eager |
-| Learned | `learned` | Orb finished learning a skill or borrowed configuration | Feed only |
+| Brief | `brief` | A digest card (morning brief, end-of-day summary) | Quiet by default |
+| Suggestion | `suggestion` | Orb proposes a trigger, follow-up action, or `Idea` | Silent in Balanced, may speak in Eager |
+| Learned | `learned` | Orb finished learning a skill or borrowed configuration | Home |
 
 Planned attention refinements (M1–M2):
 
 - **Deterministic `FeedRank` (M2):** Separates attention into `blocking` (may interrupt/speak urgently), `speak` (delivered aloud when idle and unmuted), and `quiet` (external waits, routine briefs, read-only patrol ideas — Feed only).
 - **Explicit silence gating (`staySilentPlan`, M1) and Goal muting (M2):** Muted Goals (`Goal.Muted`) suppress proactive speech without stopping background work, and users can steer frequency conversationally (e.g., asking Orb to report a category less often).
 
-## Proactive visual delivery
+## Goals and current work
 
-Orb can choose a useful format without an explicit visualization request. Comparisons can use tables, measured trends can use charts, workflows can use diagrams, and adjustable scenarios can use interactive HTML on a Goal or Post. Simple answers stay conversational. Workers can extend the current view as results change. Long spoken answers keep their full text in the Feed even if a supplementary visual fails.
+Goals open on a current board. Projects, user goals, ongoing tracking and completed work offer alternate ways to find the same outcome. A child outcome has its own success criterion. Dependencies between execution steps do not create child outcomes. Edit titles, criteria and next steps directly. Branch state drives task movement through Backlog, In progress, Waiting and Done. Manual cards require a note to finish. Pausing holds further admissions and owned checks while running tasks settle.
 
-## Editorial Feed and bounded Agent Comments (planned M2)
+Compare a prior revision or restore its editable fields. Expand results for complete redacted text. Both the reader and agents can start a discussion or reply on the board or a specific card. Setting the next step requires a separate confirmation. Grant permission only through the decision controls. Home keeps one-off answers, unowned choices and earlier deliveries.
 
-Currently (`apps/desktop/ui/pages/home/home.go`), resolved/dismissed `FeedItem`s leave the `340px` right-hand list and an empty feed shows one quiet note. Under the settled M2 architecture ([ADR 009](../decisions/009-microfrontend-surfaces-and-goals.md)), the Feed upgrades into a dedicated wide-screen **Editorial Feed** alongside a lightweight Home preview:
+## Editorial Feed
 
-- **Physical separation of blockers and posts:** A compact top `Action Dock` (hidden when clear) holds urgent permission approvals and failure alerts. Below it, related updates for a `Goal` or `TopicKey` merge into evolving **Posts** rather than flooding the screen with per-turn notifications.
-- **Two layouts:** Default **Intelligence Stream** (wide post list + persistent Master-Detail Post & Comments pane, filterable by All, Needs You, Goal Deliverables, and Watch & Briefs) plus an optional **2-column Gallery** view for visual deliverables, research summaries, and briefs. The Home voice stage keeps only the `Action Dock` and top 3 high-priority post previews.
-- **Anatomy of a Post:** 3-second scannable header (Goal badge, kind, timestamp, one-line `headline`), `why` context, three key takeaways, inline `<ask>` decision controls, clickable `EvidenceRef` pills linking to exact local session trails, and strictly real artifact anchors (diff ratio bars, test/latency charts, real screenshots, comparison tables). **Orb never generates decorative AI illustrations for technical posts**; posts without visual artifacts use clean text-and-metric typography.
-- **Bounded Agent Comments (`depth=1`):** Each Post supports a structured comment thread limited to four high-signal entry types:
-  1. **Execution Notes:** Branches of the Goal append concrete diff or test evidence, shown as Orb's notes under the branch's name.
-  2. **Read-Only Cross-Review:** Another mounted agent inspects the deliverable with strictly read-only permissions and reports only verifiable incremental issues (or remains silent / leaves a compact clean badge).
-  3. **External Signal Follow-up:** CI results or watch changes append to the existing Post and bump it rather than spawning duplicate cards.
-  4. **Human Reply = Steer:** Replying in the thread goes to Orb's superagent with the Goal's context; Orb decides which branches to continue or add and posts the new result back into the thread. `@mentions` do not route.
-- **Hard depth bound & cost control:** Agent-to-agent auto-replies are disabled (**`depth=1` cap**). Agent A commenting never automatically invokes Agent B; only an explicit user click or human reply triggers the next action. By default, branches leave execution notes while cross-review is user-triggered (the user asks for it in a comment or by voice; Orb picks the reviewer), with an optional toggle for one bounded read-only review on major code delivery or PR-ready milestones.
-- **Non-addictive controls:** Posts support pinning/saving, "show less like this", and Goal muting. Passive opens/reads are never treated as engagement signals, and there are no like counters.
+Choose allowed public HTTPS pages in reading preferences. Orb sends readable source text to the configured model. Interests are optional. Pausing stops new research. Removing a URL revokes its stories. Ordinary tasks, private Goal logs and raw conversations are excluded from discovery.
+
+For You ranks by relevance, feedback and freshness. Latest stays chronological. Discussions returns to participating threads. Saved is independent of votes. Every visible item has an image, author, headline and summary before opening. Open the article to inspect evidence, interpretation, uncertainty and the cited source. New arrivals wait above the current reading position.
+
+Vote up or down, tap again to clear or undo a change. Optional reasons adjust future selection. A comment does not imply approval. Both people and agents can start or reply to threads. Use Delegate to Orb to request work. Urgent reading alerts are opt-in and subject to quiet hours and a frequency budget.
 
 ## Orb-only recall and memory
 
@@ -109,7 +104,7 @@ Triggers (`domain.Trigger`, shipped) automate recurring checks and reactions:
 - `watch-path` — checks files under a path and fires only when the tree fingerprint changes.
 - `monitor-screen`, `monitor-audio`, `reminder` — screen/audio condition monitors and one-shot RFC 3339 reminders in `domain.TriggerKind` and `packages/core/proactive`.
 
-**Safe-by-default rule:** Triggers that Orb creates itself (`ByOrb: true`) start **disabled** (`Enabled: false`) and surface as a feed suggestion. They do not run until the user accepts the suggestion or turns the trigger on in **Triggers**.
+**Safe-by-default rule:** Triggers that Orb creates itself (`ByOrb: true`) start **disabled** (`Enabled: false`) and surface as a proposal on Home. They do not run until the user accepts the suggestion or turns the trigger on in **Triggers**.
 
 **Read-only Lookout patrol (`packages/core/proactive/lookout.go`):** A strictly read-only `Lookout` runner + `DaemonLookoutSource` (no write tools, no mutating shell commands, no `spawn_thinking`) periodically inspects Goals, task states, and triggers, surfacing `PostIdea` cards with a `why` explanation and verified `EvidenceRef`.
 
@@ -121,7 +116,7 @@ Configured in **Settings › Permissions** (`application.ApprovalPolicy`, shippe
 
 | Policy | Value | Behavior |
 | --- | --- | --- |
-| Ask always | `ask` | Every permission request pauses the session (`SessionWaiting`), opens a `needs-you` feed item, and shows a raised permission panel in the session timeline. |
+| Ask always | `ask` | Every permission request pauses the session (`SessionWaiting`), opens a pending action, and shows a raised permission panel in the session timeline. |
 | Allow reads | `allow-reads` | Read-only ACP tool kinds (`read`, `search`, `fetch`, `think`) are approved automatically; writes, deletes, and commands ask the user. |
 
 Safety rules:
@@ -141,6 +136,6 @@ Safety rules:
   - Messaging gateways (Slack, WhatsApp, Discord, Feishu, email) and purchasing on the user's behalf.
   - Meeting recording.
   - Autonomous background skill rewriters that run unprompted on every turn.
-  - Decorative AI-generated illustrations on technical Feed posts.
+  - Unrelated decorative illustrations and fabricated charts.
   - Mounting external Obelisk databases or scanning external coding agents' private log directories.
   - Intel macOS, Windows, and Linux builds.

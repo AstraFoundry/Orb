@@ -28,7 +28,7 @@ import (
 	"orb.local/orbd/infrastructure/plugins"
 	"orb.local/orbd/infrastructure/realtime/cascade"
 	"orb.local/orbd/infrastructure/realtime/factory"
-	"orb.local/orbd/infrastructure/surface"
+
 	"orb.local/orbd/internal/server"
 )
 
@@ -883,24 +883,16 @@ func (e *engine) publishNote(ctx context.Context, say, body string) error {
 	if say == "" {
 		say, _ = realtime.StageCaption(body)
 	}
-	composer := e.notes
-	if composer == nil {
-		if e.surfaces == nil {
-			return errors.New("the feed is unavailable")
-		}
-		composer = &surface.PostComposer{Store: e.surfaces}
+	if e.store == nil {
+		return errors.New("conversation history unavailable")
 	}
 	sum := sha256.Sum256([]byte(body))
-	id := "note-" + hex.EncodeToString(sum[:8])
-	_, err := composer.Compose(ctx, surface.ComposeEvent{
-		ID: id, TopicKey: "voice-" + id, Kind: domain.PostBrief, Rank: domain.FeedQuiet,
-		Headline: say, Text: body, Role: domain.CommentExecutor,
-	})
-	if err != nil {
-		return fmt.Errorf("publish voice note: %w", err)
+	id := "note-" + hex.EncodeToString(sum[:16])
+	if err := e.store.SaveNote(ctx, owner, id, say, body); err != nil {
+		return err
 	}
-	if e.plugins != nil {
-		e.plugins.Dispatch(ctx, "feed.posted", map[string]any{"kind": "note"})
+	if e.surfaces != nil {
+		e.surfaces.ActionsChanged()
 	}
 	return nil
 }

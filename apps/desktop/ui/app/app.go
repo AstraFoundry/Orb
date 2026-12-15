@@ -14,6 +14,7 @@ import (
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/pages/feed"
+	"orb.local/desktop/ui/pages/goals"
 	"orb.local/desktop/ui/pages/home"
 	"orb.local/desktop/ui/pages/models"
 	"orb.local/desktop/ui/pages/plugins"
@@ -37,7 +38,8 @@ type App struct {
 	// hints is whether shortcut hints showed last frame.
 	hints    bool
 	feed     feed.State
-	goals    feed.State
+	goals    goals.State
+	legacy   goals.State
 	models   models.State
 	plugins  plugins.State
 	xpage    xpage.State
@@ -63,14 +65,22 @@ func New(store *runtime.Store, path string) *App {
 func (a *App) Navigate(path string) {
 	// Sessions are Orb's bookkeeping, not pages: a link to one shows the
 	// goal its branch serves.
+	var card domain.GoalTaskID
 	if id, ok := strings.CutPrefix(path, "/session/"); ok {
 		path = "/"
-		if g, _, found := a.Store.GoalOfSession(domain.SessionID(id)); found {
+		if g, branch, found := a.Store.GoalOfSession(domain.SessionID(id)); found {
+			card = branch.ID
 			path = goal.Path(g)
 		}
 	}
 	if focus, ok := surfaceFocus(path); ok {
 		a.Store.FocusSurface(focus)
+		if card != "" && a.Store.OnCardFocus != nil {
+			a.Store.OnCardFocus(domain.GoalID(focus.ID), card)
+		}
+		if focus.Kind == surface.Post && focus.ID != "" && !strings.HasPrefix(focus.ID, "story-") {
+			a.Store.RefreshActions()
+		}
 		if focus.Kind == surface.Goal && focus.ID != "" {
 			if g, ok := a.Store.Goal(domain.GoalID(focus.ID)); ok {
 				for _, s := range g.Sessions {
@@ -138,10 +148,24 @@ func (a *App) View(c *ui.Context) {
 					home.Render(c, t, store, &a.home, home.Props{Navigate: a.Navigate, Hints: hints})
 				case r.Match("/feed/{rest...}"):
 					r.Title(cat.Text(copy.FeedTitle))
-					a.stream(c, t, r, feed.Posts, &a.feed)
+					focus, _ := surfaceFocus(r.Path())
+					if focus != store.SurfaceFocus() {
+						store.FocusSurface(focus)
+					}
+					if focus.ID != "" && !strings.HasPrefix(focus.ID, "story-") {
+						goals.Render(c, t, store, &a.legacy, goals.Props{Section: goals.Posts, Navigate: a.Navigate, Focus: focus})
+					} else {
+						feed.Render(c, t, store, &a.feed, a.Navigate, focus, frame.W-theme.SidebarWidth)
+					}
+					r.View(c, func(*ui.Route) {}).Grow(0).Height(0)
 				case r.Match("/goals/{rest...}"):
 					r.Title(cat.Text(copy.NavGoals))
-					a.stream(c, t, r, feed.Goals, &a.goals)
+					focus, _ := surfaceFocus(r.Path())
+					if focus != store.SurfaceFocus() {
+						store.FocusSurface(focus)
+					}
+					goals.Render(c, t, store, &a.goals, goals.Props{Section: goals.Goals, Navigate: a.Navigate, Focus: focus})
+					r.View(c, func(*ui.Route) {}).Grow(0).Height(0)
 				case r.Match("/models"):
 					r.Title(cat.Text(copy.NavModels))
 					models.Render(c, t, store, &a.models)
@@ -165,6 +189,15 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
+	path := a.Router.Path()
+	reading := (path == "/feed" || path == "/feed/" || strings.HasPrefix(path, "/feed/story-")) && (a.Front == nil || a.Front())
+	if store.Reading != reading {
+		store.ReadEpoch++
+		store.Reading = reading
+		if store.OnReading != nil {
+			store.OnReading(reading)
+		}
+	}
 	a.declarePage()
 	a.orb(c, t, frame)
 	// When the host loses the runtime, say so quietly at the top; it reconnects on its own.
@@ -227,21 +260,6 @@ func (a *App) notices(c *ui.Context, cat copy.Catalog) {
 	}
 }
 
-// stream shows the Feed or the Goals. Both draw in the one web view of the
-// shell, which follows the section the focus names; pages across fade, so
-// only one of them holds the view at a time.
-func (a *App) stream(c *ui.Context, t theme.Tokens, r *ui.Route, section feed.Section, st *feed.State) {
-	store := a.Store
-	focus, _ := surfaceFocus(r.Path())
-	if focus != store.SurfaceFocus() {
-		store.FocusSurface(focus)
-	}
-	feed.Render(c, t, store, st, feed.Props{Section: section, Navigate: a.Navigate, Focus: focus})
-	// As a layout the page stays, with its web view, while the path names
-	// another post or goal: it has no pages inside.
-	r.View(c, func(*ui.Route) {}).Grow(0).Height(0)
-}
-
 // sections are where go_to goes, by name.
 var sections = map[string]string{"home": "/", "feed": "/feed", "goals": "/goals", "models": "/models", "plugins": "/plugins", "triggers": "/triggers", "settings": "/settings"}
 
@@ -252,9 +270,13 @@ func (a *App) declarePage() {
 	var d runtime.PageDecl
 	switch focus, ok := surfaceFocus(path); {
 	case ok && focus.Kind == surface.Goal:
-		d = feed.Tools(store, &a.goals, feed.Props{Section: feed.Goals, Navigate: a.Navigate, Focus: focus})
+		d = goals.Tools(store, &a.goals, goals.Props{Section: goals.Goals, Navigate: a.Navigate, Focus: focus})
 	case ok:
-		d = feed.Tools(store, &a.feed, feed.Props{Section: feed.Posts, Navigate: a.Navigate, Focus: focus})
+		if focus.ID != "" && !strings.HasPrefix(focus.ID, "story-") {
+			d = goals.Tools(store, &a.legacy, goals.Props{Section: goals.Posts, Navigate: a.Navigate, Focus: focus})
+		} else {
+			d = feed.Tools(store, a.Navigate)
+		}
 	case path == "/models":
 		d = models.Tools(store, &a.models)
 	case strings.HasPrefix(path, "/plugins"):

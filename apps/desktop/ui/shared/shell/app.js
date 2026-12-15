@@ -2,16 +2,16 @@
 // of posts and the Goals. It shows the list of the section the window
 // focuses beside the post or goal being read, its comments and the
 // composer; the window's sidebar switches sections, never the shell. All
-// data and every change go through the Go bridge (mygo.call("FeedBridge.…"));
+// data and every change go through the Go bridge (mygo.call("GoalsBridge.…"));
 // Go pushes theme:sync, feed:focus, surface:update and context:sync.
 "use strict";
 
-const call = (method, ...args) => window.mygo.call("FeedBridge." + method, ...args);
+const call = (method, ...args) => window.mygo.call("GoalsBridge." + method, ...args);
 
 const S = {
   lang: "en",
   ctx: { branches: {} },
-  mode: "posts",
+  mode: "goals",
   // view is each section's view (ADR 023): the Feed's inbox, activity or
   // archived; the Goals' all or archived. query is each section's search;
   // matches the keys it found, null while no search runs.
@@ -47,7 +47,7 @@ const S = {
 };
 
 // VIEWS are each section's views, in menu order (ADR 023).
-const VIEWS = { posts: ["inbox", "activity", "archived"], goals: ["all", "archived"] };
+const VIEWS = { posts: ["inbox", "activity", "archived"], goals: ["all","user_goal","assistant_tracking","completed","archived"] };
 const VIEW_ICON = { inbox: "inbox", activity: "activity", archived: "archive", all: "target" };
 const $ = (id) => document.getElementById(id);
 
@@ -66,6 +66,7 @@ function store(key, value) {
 }
 
 function T(key, n) {
+  if (key.startsWith("view.") && workLabels[key.slice(5)]) return W(key.slice(5));
   const dict = I18N[S.lang] || I18N.en;
   const s = dict[key] ?? I18N.en[key] ?? key;
   return n === undefined ? s : s.replace("%d", String(n)).replace("%s", String(n));
@@ -188,7 +189,7 @@ function treeSig() {
 
 async function loadFeed() {
   const tree = treeSig();
-  S.feed = await call("Feed");
+  const wasStale=S.feed.stale; S.feed = await call("Directory");if(wasStale!==S.feed.stale)S.detailJSON="";
   renderMaster();
   if (S.agent) renderAgent();
   const list = visible();
@@ -246,7 +247,7 @@ async function loadDetail(treeMoved) {
     S.detailJSON = json;
     renderStage(keep);
   } catch (err) {
-    if (seq === detailSeq) { S.detail = null; renderStage(); }
+    if(seq===detailSeq){if(!same(S.detail,t))S.detail=null;S.feed.stale=true;renderStage(true)}
   }
 }
 
@@ -287,7 +288,7 @@ function groups() {
   }
   if (!posts) {
     if (S.view.goals === "archived") return [{ key: "archived", rows: archived("goal") }];
-    return projectGroups(hideRemoved(S.feed.goals));
+    return boardGroups(hideRemoved(S.feed.goals));
   }
   if (S.view.posts === "archived") return [{ key: "archived", rows: archived("post") }];
   const live = hideRemoved(S.feed.posts);
@@ -368,7 +369,7 @@ function markSeen(r) {
 // ---- Drafts ----
 
 const targetKey = (t) => (t ? t.kind + ":" + t.id : "");
-const draftKey = (t, thread) => targetKey(t) + "|" + (thread || "");
+const draftKey = (t, thread) => targetKey(t) + "|" + (thread || (S.card?.goal===t.id ? "card/"+S.card.id : ""));
 const draftOf = (t, thread) => S.drafts[draftKey(t, thread)] || "";
 
 function setDraft(t, thread, text) {
@@ -391,6 +392,7 @@ function markDraft(t) {
 // answer moves the composer to a thread ("" for a new comment); the draft
 // of the thread left stays with it.
 function answer(thread) {
+  S.card=null;
   S.replyTo = thread || "";
   S.quote = null;
   if (S.sel) S.replyBy[targetKey(S.sel)] = S.replyTo;
@@ -401,7 +403,7 @@ function answer(thread) {
 function select(row, scroll = true) {
   const t = { kind: row.kind, id: row.id };
   if (!same(S.sel, t)) {
-    S.agent = null;
+    S.card=null;S.agent = null;
     S.session = null;
     // Come back to the thread this post or goal was answering, if a draft
     // waits there.
@@ -430,6 +432,7 @@ function focusTarget(t) {
   const switched = mode !== S.mode;
   S.mode = mode;
   if (t.id) {
+    S.card=null;
     if (S.agent && S.agent.goalId !== t.id) { S.agent = null; S.session = null; }
     S.view = { posts: "inbox", goals: "all" };
     S.query = { posts: "", goals: "" };
@@ -567,6 +570,7 @@ function renderHead() {
   if (S.query[mode] && !saved) {
     tools.push(h("button", { class: "ghost", tip: T("saveView"), "aria-label": T("saveView"), onclick: saveView }, icon("bookmark")));
   }
+  if(mode==="goals") tools.push(workButton("new",startGoal));
   head.querySelector(".view-row").replaceChildren(viewBtn, h("span", { class: "spacer" }), ...tools);
 }
 
@@ -892,9 +896,14 @@ function renderStage(keepScroll) {
   const doc = h("article", { class: "doc", "data-key": d.kind + ":" + d.id });
   doc.append(header(d, row));
   doc.append(h("h1", { class: "headline", text: d.headline || row.headline || "" }));
-  doc.append(meta(d, row));
-  if (!d.derived) new Doc(d, env()).blocks(d.document?.blocks, doc);
-  if (d.kind === "goal") doc.append(workflow(row));
+  if(d.board){
+ doc.classList.add("board-doc");
+ doc.append(liveBoard(d,row));
+ }else doc.append(meta(d, row));
+ const original=d.board?h("details",{class:"work-extra"},h("summary",{text:W("details")})):doc;
+  if (!d.derived) new Doc(d, env()).blocks(d.document?.blocks, original);
+  if(d.kind==="goal")original.append(workflow(row));
+  if(d.board)doc.append(original);
   const sheet = h("div", { class: "sheet" }, doc);
   if (!d.derived) sheet.append(comments(d));
   const scroll = h("div", { class: "stage-scroll scroll" }, sheet);
@@ -970,7 +979,7 @@ function comments(d) {
     while (next < followUps.length && before(followUps[next], t)) box.append(followUp(followUps[next++]));
     mark(t.comments[t.comments.length - 1]?.createdAt);
     const [root, ...rest] = t.comments;
-    const el = h("div", { class: "thread" }, comment(root, t, true));
+    const el = h("div", { class: "thread","data-thread":t.id }, comment(root, t, true));
     if (rest.length) el.append(h("div", { class: "replies" }, rest.map((c) => comment(c, t, false))));
     box.append(el);
   }
@@ -1047,7 +1056,7 @@ function comment(c, t, root) {
       c.role !== "human" ? h("span", { class: "role", text: T("role." + c.role) }) : null,
       h("span", { class: "time", tip: stamp(c.createdAt), text: since(c.createdAt) }),
       h("span", { class: "spacer" }), tool),
-    root && t.quote ? h("div", { class: "quote", onclick: () => flash(t.blockId) }, h("span", { text: t.quote })) : null,
+    root && t.quote ? h("div", { class: "quote", onclick: () => t.cardId?flashCard(t.cardId):flash(t.blockId) }, h("span", { text: t.quote })) : null,
     body(c.text),
     c.ask ? askState(c.ask) : null,
     c.evidenceRefs?.length ? h("div", { class: "actions" }, refs(c.evidenceRefs)) : null));
@@ -1079,11 +1088,11 @@ function pendingAsks(d) {
 
 // decisionStrip pins the oldest pending decision above the composer: who
 // asks, what, the literal command, and the answers; Reply answers in words
-// in its thread instead. Answering it settles the comment and the branch.
+// in its thread. Only an option can settle the permission.
 function decisionStrip(d) {
   const pending = pendingAsks(d);
   if (!pending.length) return null;
-  const { c, t } = pending[0];
+  const { c, t } = pending.find(item=>item.t.cardId===focusedDecisionCard)||pending[0];
   const ask = c.ask;
   const row = h("div", { class: "options" });
   for (const o of ask.options || []) {
@@ -1103,7 +1112,7 @@ function decisionStrip(d) {
     row.append(btn);
   }
   row.append(h("span", { class: "spacer" }),
-    h("button", { class: "link", onclick: () => { S.replyTo = t.id; S.quote = null; S.replyBy[targetKey(d)] = t.id; renderStage(true); focusInput(); } }, T("reply")));
+    h("button", { class: "link", onclick: () => { S.card=null; S.replyTo = t.id; S.quote = null; S.replyBy[targetKey(d)] = t.id; renderStage(true); focusInput(); } }, T("reply")));
   return h("div", { class: "decision" },
     h("div", { class: "who" }, h("i", { class: "dot warning" }), h("b", { text: author(c) }),
       pending.length > 1 ? h("span", { class: "n", text: "1 / " + pending.length }) : null),
@@ -1237,7 +1246,8 @@ function renderComposer() {
   const syncSend = () => { send.disabled = !draftOf(d, S.replyTo).trim(); };
   syncSend();
   const context = [];
-  if (S.replyTo) {
+ if(S.card?.goal===d.id)context.push(h("div",{class:"context"},icon("message-circle"),h("span",{text:S.card.title}),workButton("cancel",()=>answer(""))));
+ if (S.replyTo) {
     const t = d.comments?.threads?.find((x) => x.id === S.replyTo);
     context.push(h("div", { class: "context" }, icon("corner-down-right"), h("span", { text: T("reply") + " · " + (t ? author(t.comments[0]) : "") }),
       h("button", { class: "ghost", tip: T("close"), "aria-label": T("close"), onclick: () => answer("") }, icon("x"))));
@@ -1245,7 +1255,12 @@ function renderComposer() {
     context.push(h("div", { class: "context" }, icon("message-circle"), h("span", { class: "q", text: "“" + S.quote.quote + "”" }),
       h("button", { class: "ghost", tip: T("close"), "aria-label": T("close"), onclick: () => { S.quote = null; renderComposer(); } }, icon("x"))));
   }
-  composerEl.replaceChildren(h("div", { class: "inner" }, decisionStrip(d), context, h("div", { class: "compose" }, field)));
+  composerEl.replaceChildren(h("div", { class: "inner" }, decisionStrip(d), context, h("div", { class: "compose" }, field,S.card?.goal===d.id?workButton("setNext",()=>{
+ const value=input.value.trim();if(!value)return;
+ const dialog=popup(W("confirmNext"));
+ dialog.append(h("p",{text:S.card.title}),h("blockquote",{text:value}),h("div",{class:"work-bar"},workButton("cancel",()=>dialog.close()),workButton("save",()=>{dialog.close();if(S.detail?.id===d.id&&input.isConnected)submit(false,true)},"work-primary")));
+ dialog.showModal();
+ }):null,d.board?workButton("delegate",()=>submit(true)):null)));
 }
 
 function focusInput() {
@@ -1272,12 +1287,35 @@ function optimistic(text) {
   else d.comments.threads.push({ id: "pending", blockId: S.quote?.blockId, quote: S.quote?.quote, comments: [c] });
 }
 
-async function submit() {
+async function submit(delegate=false,setNext=false) {
   const d = S.detail;
   if (!d) return;
   const parent = S.replyTo, quote = S.quote, text = draftOf(d, parent).trim();
   if (!text) return;
-  optimistic(text);
+  if(d.board){
+ const card=S.card?.goal===d.id?S.card:null;
+ const key=draftKey(d,parent);
+ const args={text,parentId:parent,delegate,setNext,cardId:card?.id||"",anchorRevision:card?.revision||0,blockId:quote?.blockId||"",quote:quote?.quote||""};
+ const fp=JSON.stringify([key,args]);
+ if(sending.has(fp))return;
+ sending.add(fp);
+ const requestId=requests.get(fp)||workID();requests.set(fp,requestId);
+ try{
+ await call("Discuss",d.id,{...args,requestId});
+ requests.delete(fp);
+ if(S.drafts[key]?.trim()===text)delete S.drafts[key];
+ if(S.detail?.id===d.id&&draftKey(d,S.replyTo)===key&&!S.drafts[key])answer("");
+ }catch(err){
+ if(setNext&&String(err).includes("conflict")){
+ const latest=await call("Board",d.id,0);
+ const note=latest.cards.find(c=>c.id===card.id)?.note;
+ toast(W("conflict")+" · "+(note||latest.title));
+ if(S.card===card)card.revision=latest.revision;
+ }else failed(err)
+ }finally{sending.delete(fp);loadDetail()}
+ return;
+ }
+ optimistic(text);
   setDraft(d, parent, "");
   S.replyTo = ""; S.quote = null; S.replyBy[targetKey(d)] = "";
   renderStage(true);
@@ -1432,7 +1470,7 @@ async function boot() {
     const a = e.target.closest?.("a[href]");
     if (a) { e.preventDefault(); call("OpenURL", a.href).catch(failed); }
   });
-  window.mygo.on("theme:sync", applyTheme);
+  window.mygo.on("theme:sync",async th=>{workLabels=await call("Labels",th.lang);applyTheme(th)});
   window.mygo.on("surface:update", refreshSoon);
   let contextTimer = 0;
   window.mygo.on("context:sync", () => {
@@ -1440,6 +1478,10 @@ async function boot() {
     contextTimer = setTimeout(() => loadContext().then(loadFeed).catch(() => {}), 300);
   });
   window.mygo.on("feed:focus", focusTarget);
+ window.mygo.on("goals:card",({goal,card})=>{
+ if(S.detail?.id===goal && document.querySelector(".work-board"))flashCard(card);
+ else pendingCard={goal,card};
+ });
   // Go words the estimates at each Feed call; while the open goal has a
   // running branch, ask again each minute so they follow the clock.
   setInterval(() => {
@@ -1460,7 +1502,9 @@ async function boot() {
   window.mygo.on("feed:search", (q) => setQuery(String(q || ""), true));
   window.addEventListener("pagehide", flushChoices);
   document.addEventListener("visibilitychange", () => { if (document.hidden) flushChoices(); });
-  applyTheme(await call("GetThemeLang"));
+  const initialTheme=await call("GetThemeLang");
+ workLabels=await call("Labels",initialTheme.lang);
+ applyTheme(initialTheme);
   await loadContext();
   const focus = await call("GetFocus");
   await loadFeed();

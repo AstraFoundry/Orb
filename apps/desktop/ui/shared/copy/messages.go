@@ -357,7 +357,7 @@ var en = map[Key]string{
 	AccountOffline: "Couldn't reach AstraFoundry. Check the connection.", AccountFailed: "Sign-in didn't finish. Try again.",
 	AccountCallbackTitle: "You're signed in to Orb", AccountCallbackBody: "You can close this tab and go back to Orb.",
 	AccountMenu:    "Account and settings",
-	BoardMentioned: "In this reply", BoardRunning: "In progress", BoardOpenGoals: "Open Goals", BoardDecide: "Answer it in the Feed",
+	BoardMentioned: "In this reply", BoardRunning: "In progress", BoardOpenGoals: "Open Goals", BoardDecide: "Answer on this goal",
 	NavFeed: "Feed", NavGoals: "Goals",
 
 	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "Realtime",
@@ -435,7 +435,7 @@ var en = map[Key]string{
 
 	SettingsTitle: "Settings", SettingsLanguage: "Language", SettingsProactivity: "Speaking up",
 	ProactivityQuiet: "Quiet", ProactivityBalanced: "Balanced", ProactivityEager: "Eager",
-	ProactivityQuietD: "Orb only talks when you talk to it. Everything else waits in the feed.",
+	ProactivityQuietD: "Orb only talks when you talk to it. You can review updates on Home and in Goals.",
 	ProactivityBalD:   "Orb tells you when work finishes or a goal needs you.",
 	ProactivityEagerD: "Orb also suggests things it could do and sets up triggers for you to approve.",
 	SettingsApproval:  "Agent permissions", ApprovalAsk: "Always ask", ApprovalReads: "Allow reads",
@@ -506,7 +506,7 @@ var zh = map[Key]string{
 	AccountOffline: "无法连接 AstraFoundry，请检查网络。", AccountFailed: "登录没有完成，请重试。",
 	AccountCallbackTitle: "已登录 Orb", AccountCallbackBody: "可以关闭这个页面，回到 Orb。",
 	AccountMenu:    "账号与设置",
-	BoardMentioned: "刚才提到", BoardRunning: "正在进行", BoardOpenGoals: "打开目标", BoardDecide: "去动态里回答",
+	BoardMentioned: "刚才提到", BoardRunning: "正在进行", BoardOpenGoals: "打开目标", BoardDecide: "在目标中回答",
 	NavFeed: "动态", NavGoals: "目标",
 
 	ModelsTabLLM: "LLM", ModelsTabASR: "ASR", ModelsTabTTS: "TTS", ModelsTabRealtime: "实时语音",
@@ -584,7 +584,7 @@ var zh = map[Key]string{
 
 	SettingsTitle: "设置", SettingsLanguage: "语言", SettingsProactivity: "主动程度",
 	ProactivityQuiet: "安静", ProactivityBalanced: "适中", ProactivityEager: "积极",
-	ProactivityQuietD: "只在你对它说话时开口，其余的都放进动态。",
+	ProactivityQuietD: "只在你对它说话时开口，工作进展可在主页和目标中查看。",
 	ProactivityBalD:   "工作完成或目标需要你时，Orb 会告诉你。",
 	ProactivityEagerD: "Orb 还会提出它能做的事，并设置触发器等你确认。",
 	SettingsApproval:  "助手权限", ApprovalAsk: "每次询问", ApprovalReads: "允许读取",

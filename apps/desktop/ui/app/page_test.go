@@ -38,7 +38,7 @@ func TestPageTools(t *testing.T) {
 	}
 	frame()
 
-	// The Feed tells the open post with its ask, and Orb told the daemon.
+	// An earlier delivery keeps its own ask and original handler.
 	page := a.Store.Page()
 	if page.Path != "/feed/p-upload-race" || !strings.Contains(string(page.Context), `"ask":"run-tests"`) {
 		t.Fatalf("feed page: %s %s", page.Path, page.Context)
@@ -69,6 +69,19 @@ func TestPageTools(t *testing.T) {
 		t.Fatalf("answer not saved: %+v", d.Answers)
 	}
 
+	// A reader action can never settle a work decision.
+	a.Navigate("/feed")
+	frame()
+	for _, name := range []string{"search", "view", "open"} {
+		if _, ok := tool(name); !ok {
+			t.Errorf("missing reader tool %s", name)
+		}
+	}
+	for _, name := range []string{"answer_ask", "pin", "ask_review"} {
+		if _, ok := tool(name); ok {
+			t.Errorf("work tool leaked to reader: %s", name)
+		}
+	}
 	// Moving about: a goal, then Plugins and its tabs.
 	if res := run("go_to", `{"section":"goals"}`); !res.OK || a.Router.Path() != "/goals" {
 		t.Fatalf("go_to goals: %+v %s", res, a.Router.Path())

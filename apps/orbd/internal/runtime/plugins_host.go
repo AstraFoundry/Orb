@@ -219,9 +219,6 @@ func (e *engine) applyPluginSettings(effect map[domain.PluginID]json.RawMessage)
 	if e.lookout != nil {
 		e.lookout.SetInterval(plugins.ParseLookout(effect[plugin.IDLookout]))
 	}
-	if e.notes != nil {
-		e.notes.EnrichTimeout = plugins.ParseEnrichTimeout(effect[plugin.IDSurface])
-	}
 }
 
 func (e *engine) InstallPlugin(source string) error {

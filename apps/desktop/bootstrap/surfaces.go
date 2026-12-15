@@ -109,12 +109,18 @@ func (s *liveSurfaces) do(method, p string, body, out any) error {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := s.http.Do(req)
+	client := s.http
+	if strings.HasSuffix(p, "/comments") {
+		client = &http.Client{Transport: s.http.Transport, Timeout: 90 * time.Second}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("reach orbd surfaces: %w", err)
 	}
 	defer resp.Body.Close()
 	switch {
+	case resp.StatusCode == http.StatusConflict:
+		return surface.ErrConflict
 	case resp.StatusCode == http.StatusBadGateway:
 		return runtime.ErrNotDelivered
 	case resp.StatusCode == http.StatusNotFound:
@@ -165,6 +171,9 @@ func (s *liveSurfaces) GetDetail(kind surface.Kind, id string) (runtime.SurfaceD
 	p, err := surfacePath(kind, id)
 	if err != nil {
 		return d, err
+	}
+	if kind == surface.Goal {
+		p += "?compact=1"
 	}
 	if err := s.do(http.MethodGet, p, nil, &d); err != nil {
 		return d, err
@@ -264,11 +273,22 @@ func (s *liveSurfaces) SetArchived(kind surface.Kind, id string, archived bool) 
 // connection starts with a call for the zero target: what changed while
 // disconnected is unknown, so everything reloads.
 func (s *liveSurfaces) Watch(fn func(runtime.SurfaceTarget)) (stop func()) {
+	return s.watchScope("", func(u surfaceUpdateEvent) { fn(u.SurfaceTarget) })
+}
+
+type surfaceUpdateEvent struct {
+	runtime.SurfaceTarget
+	Type     string `json:"type"`
+	Title    string `json:"title"`
+	Revision int64  `json:"revision"`
+}
+
+func (s *liveSurfaces) watchScope(scope string, fn func(surfaceUpdateEvent)) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		wait := time.Second
 		for ctx.Err() == nil {
-			connected, err := s.follow(ctx, fn)
+			connected, err := s.follow(ctx, scope, fn)
 			if connected {
 				wait = time.Second
 			}
@@ -286,12 +306,16 @@ func (s *liveSurfaces) Watch(fn func(runtime.SurfaceTarget)) (stop func()) {
 	return cancel
 }
 
-func (s *liveSurfaces) follow(ctx context.Context, fn func(runtime.SurfaceTarget)) (connected bool, err error) {
+func (s *liveSurfaces) follow(ctx context.Context, scope string, fn func(surfaceUpdateEvent)) (connected bool, err error) {
 	base, token, ok := s.endpoint()
 	if !ok {
 		return false, errOffline
 	}
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+"/surface/ws", &websocket.DialOptions{
+	path := "/surface/ws"
+	if scope != "" {
+		path += "?scope=" + scope
+	}
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+path, &websocket.DialOptions{
 		HTTPClient: s.ws,
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + token}},
 	})
@@ -299,16 +323,13 @@ func (s *liveSurfaces) follow(ctx context.Context, fn func(runtime.SurfaceTarget
 		return false, fmt.Errorf("subscribe to surface updates: %w", err)
 	}
 	defer conn.CloseNow()
-	fn(runtime.SurfaceTarget{})
+	fn(surfaceUpdateEvent{})
 	for {
-		var update struct {
-			runtime.SurfaceTarget
-			Type string `json:"type"`
-		}
+		var update surfaceUpdateEvent
 		if err := wsjson.Read(ctx, conn, &update); err != nil {
 			return true, err
 		}
-		fn(update.SurfaceTarget)
+		fn(update)
 	}
 }
 
@@ -381,7 +402,11 @@ func (s *liveSurfaces) image(kind surface.Kind, id string, segments []string) ([
 		return nil, "", fmt.Errorf("build asset request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := s.http.Do(req)
+	client := s.http
+	if strings.HasSuffix(p, "/comments") {
+		client = &http.Client{Transport: s.http.Transport, Timeout: 90 * time.Second}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, "", fmt.Errorf("reach orbd assets: %w", err)
 	}

@@ -44,6 +44,7 @@ type mcpArguments struct {
 	Target
 	Topic       string                `json:"topic"`
 	GoalID      domain.GoalID         `json:"goal_id"`
+	CardID      string                `json:"card_id"`
 	BlockID     string                `json:"block_id"`
 	Title       string                `json:"title"`
 	HTML        string                `json:"html"`
@@ -155,6 +156,16 @@ func (s *MCPServer) call(ctx context.Context, name string, raw json.RawMessage) 
 			return nil, fmt.Errorf("%w: invalid tool arguments: %w", contract.ErrInvalid, err)
 		}
 	}
+	if s.Store.options.Journal != nil && args.Kind == contract.Post {
+		switch name {
+		case "orb_surface_patch", "orb_surface_asset", "orb_surface_check":
+			return nil, fmt.Errorf("%w: work belongs on the owning goal", contract.ErrInvalid)
+		case "orb_surface_open":
+			if args.ID == "" {
+				return nil, fmt.Errorf("%w: open a post by id", contract.ErrInvalid)
+			}
+		}
+	}
 	switch name {
 	case "orb_goal_read":
 		args.Kind = contract.Goal
@@ -238,7 +249,9 @@ func (s *MCPServer) open(args mcpArguments) (any, error) {
 }
 
 func (s *MCPServer) comment(ctx context.Context, args mcpArguments) (any, error) {
-	args.Kind = contract.Post
+	if args.Kind == "" {
+		args.Kind = contract.Post
+	}
 	role := args.Role
 	if role == "" {
 		role = domain.CommentExecutor
@@ -252,7 +265,7 @@ func (s *MCPServer) comment(ctx context.Context, args mcpArguments) (any, error)
 	}
 	return s.Store.AddComment(args.Target, domain.FeedComment{
 		AgentID: s.AgentID, Role: role, Text: args.Text, ParentID: args.ParentID, EvidenceRefs: args.Evidence,
-	}, contract.AddCommentOptions{UserTriggered: triggered})
+	}, contract.AddCommentOptions{UserTriggered: triggered, CardID: args.CardID, BlockID: args.BlockID})
 }
 
 func topicTarget(goalID domain.GoalID, topic string) Target {
@@ -374,7 +387,7 @@ func mcpTools() []map[string]any {
 		def("orb_surface_asset", "Supply block_id and title to append interactive HTML directly to an existing document. Omit block_id to stage only and receive src.", object(map[string]any{"kind": kind, "id": stringType, "html": stringType, "block_id": stringType, "title": stringType}, "kind", "id", "html")),
 		def("orb_surface_patch", "Create with xml or update with revision-checked patches and/or append (XML blocks with unique stable ids).", object(map[string]any{
 			"kind": kind, "id": stringType, "xml": stringType, "patches": arrayOf(patch), "append": arrayOf(stringType)}, "kind", "id")),
-		def("orb_post_comment", "Append an agent comment to a Post.", object(map[string]any{
+		def("orb_post_comment", "Discuss a goal, card or article in place. For replies send only parent_id with the target and text.", object(map[string]any{"kind": kind, "card_id": stringType, "block_id": stringType,
 			"id": stringType, "text": stringType, "parent_id": stringType, "role": stringType, "evidence": arrayOf(evidence)}, "id", "text")),
 		def("orb_surface_check", "Run orb-check and return repair feedback before saving.", object(map[string]any{
 			"kind": kind, "id": stringType, "xml": stringType}, "kind", "id", "xml")),

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"orb.local/core/domain"
+	"orb.local/core/surface"
 )
 
 // Decision is one question Orb waits on the user for, wherever it was
@@ -31,11 +32,9 @@ func (d Decision) Key() string {
 // first: the one asked longest ago is the one most in the way.
 func (s *Store) Decisions() []Decision {
 	var out []Decision
-	add := func(t SurfaceTarget, title string, goal domain.GoalID) {
-		d, ok := s.Surface.Details[t]
-		if !ok {
-			return
-		}
+	seen := map[string]bool{}
+	add := func(d SurfaceDetail, title string, goal domain.GoalID) {
+		t := d.SurfaceTarget
 		if title == "" {
 			title = d.Headline
 		}
@@ -44,16 +43,30 @@ func (s *Store) Decisions() []Decision {
 				if c.Ask == nil || c.Ask.Answered != "" || c.Ask.Expired || c.Ask.ID == "" {
 					continue
 				}
+				if seen[c.Ask.ID] {
+					continue
+				}
+				seen[c.Ask.ID] = true
 				out = append(out, Decision{Target: t, Title: title, GoalID: goal, ThreadID: th.ID,
 					Comment: c.FeedComment, Ask: *c.Ask, At: c.CreatedAt})
 			}
 		}
 	}
-	for _, g := range s.Goals() {
-		add(GoalTarget(g.ID), g.Title, g.ID)
-	}
-	for _, p := range s.Surface.Posts {
-		add(p.SurfaceTarget, p.Headline, p.GoalID)
+	if _, ok := s.Surfaces.(ActionProvider); ok {
+		for _, d := range s.Actions.Pending {
+			id := d.GoalID
+			if d.Kind == surface.Goal {
+				id = domain.GoalID(d.ID)
+			}
+			add(d, d.Headline, id)
+		}
+	} else {
+		for _, g := range s.Goals() {
+			add(s.Surface.Details[GoalTarget(g.ID)], g.Title, g.ID)
+		}
+		for _, p := range s.Surface.Posts {
+			add(s.Surface.Details[p.SurfaceTarget], p.Headline, p.GoalID)
+		}
 	}
 	slices.SortStableFunc(out, func(a, b Decision) int { return a.At.Compare(b.At) })
 	return out

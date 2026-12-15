@@ -24,7 +24,7 @@ func (s *Scheduler) pollWatches(ctx context.Context) error {
 	var errs error
 	for id, rule := range s.Snapshot().Rules {
 		tr := rule.Trigger
-		if !tr.Enabled || (tr.Kind != domain.TriggerWatchURL && tr.Kind != domain.TriggerWatchPath) {
+		if !tr.Enabled || s.Allowed != nil && !s.Allowed(tr.ID) || (tr.Kind != domain.TriggerWatchURL && tr.Kind != domain.TriggerWatchPath) {
 			continue
 		}
 		hash, excerpt, err := s.Watcher.Fingerprint(ctx, tr.Kind, tr.Spec)

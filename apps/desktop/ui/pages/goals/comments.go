@@ -1,4 +1,4 @@
-package feed
+package goals
 
 import (
 	"strings"
@@ -217,6 +217,9 @@ func (r *doc) composer() {
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(10, 36, 14, 36).Children(func() {
 			ui.Column(c).FillWidth().MaxWidth(readWidth).Gap(8).Children(func() {
 				r.decision()
+				if st.CardID != "" && st.ReplyTo == "" {
+					filterChip(c, t, st.CardTitle, true, func() { st.CardID = "" })
+				}
 				if st.ReplyTo != "" {
 					r.replyingTo()
 				}
@@ -263,6 +266,22 @@ func (r *doc) send() {
 		return
 	}
 	kind, id, parent := r.target.Kind, r.target.ID, r.st.ReplyTo
+	if r.d.Board != nil && parent == "" && r.st.CardID != "" {
+		d := runtime.Discussion{Text: text, CardID: r.st.CardID, AnchorRevision: r.d.Board.Revision}
+		do(r.store, r.st, func(p runtime.SurfaceProvider) error {
+			if err := r.store.Discuss(r.d.SurfaceTarget, d); err != nil {
+				return err
+			}
+			r.store.Apply(func() {
+				if r.st.Draft == text {
+					r.st.Draft = ""
+					r.st.CardID = ""
+				}
+			})
+			return nil
+		})
+		return
+	}
 	r.st.Draft, r.st.ReplyTo = "", ""
 	do(r.store, r.st, func(p runtime.SurfaceProvider) error { return p.PostComment(kind, id, text, parent, "", "") })
 }

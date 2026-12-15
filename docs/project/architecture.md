@@ -57,7 +57,7 @@ The Go workspace (`go.work`) contains three modules:
      - `infrastructure/audio`: macOS `VoiceProcessingIO` capture/playback with OS-level acoustic echo cancellation.
      - `infrastructure/orbclient`: implements `application.Orb` over `packages/core/protocol`.
      - `ui`: native GPU-drawn Feature-Sliced Design layers (`app` → `pages` → `widgets` → `features` → `entities` → `shared`): Goal moons on Home, a sidebar of sections, a `340px` feed rail, and the `/feed` and `/goals` master-detail pages. There is no session page: the user talks to Orb, never to a sub-agent. Legacy pre-daemon packages also remain under `apps/desktop/infrastructure/*` pending cleanup.
-     - Feed web shell: the `/feed` and `/goals` pages host one `*mygo.WebView` showing the embedded shell (`ui/pages/feed/shell`, served by `mygo.SetFrontend`). The shell reaches Orb only through the bound `FeedBridge` (`bootstrap/feed.go`). That bridge calls orbd's `/surface` routes from Go (`bootstrap/surfaces.go`: loopback `net/http` with the daemon token as a Bearer header, `coder/websocket` on `/surface/ws`) and pushes `theme:sync`, `feed:focus`, `surface:update` and `context:sync` events. Native MyGo keeps audio, the GPU Orb, moons, the sidebar and overlays. Under `ORB_PREVIEW=1` the bridge uses the preview's in-memory goals and posts.
+     - Two embedded documents in `ui/shared/shell` serve independent pages. `/goals` opens the work directory and latest board via GoalsBridge. Earlier delivery links open the compatibility view there. `/feed` opens reader.html via FeedBridge. The host keeps navigation, native fallback, theme, audio, moons and local transport. Scoped WebSocket subscriptions follow goals, actions and reading independently. The host adds the bearer credential in Go. See [ADR 033](../decisions/033-goal-boards-and-editorial-reader.md).
 
 ## Realtime voice policy and turn arbitration
 
@@ -82,7 +82,7 @@ The desktop's `micDuplex` applies [voice protection](../decisions/032-local-voic
 
 ### Turn arbitration, barge-in, and delivery receipts
 
-The desktop opens a conversation with a result cutoff. Ordinary tasks completed before opening stay in Feed unless explicitly attached to this conversation. Scheduled wakeups remain eligible. Only a delivered result summary is offered as follow-up context, consumed on the next cascade user turn. Announcements stay out of dialogue consolidation.
+The desktop opens a conversation with a result cutoff. Ordinary tasks completed before opening stay with their Goal or in Home history unless explicitly attached to this conversation. Scheduled wakeups remain eligible. Only a delivered result summary is offered as follow-up context, consumed on the next cascade user turn. Announcements stay out of dialogue consolidation.
 
 Cascade hearing keeps a short rolling pre-roll and waits for 120 ms of Silero activity above a stream-local adaptive level threshold before scheduling recognition. A gap of 80 ms resets an unconfirmed onset. A clear continuation cue in the hypothesis extends the endpoint to 900 ms. Native realtime providers own their own audio detection. See [voice interference and conversational relevance](../research/voice-interference.md).
 

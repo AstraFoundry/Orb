@@ -26,7 +26,17 @@ func (e *engine) referenceDelivery(call *voiceRun, event realtime.Event) {
 	if d.State != realtime.DeliveryAccepted && d.State != realtime.DeliveryStarted {
 		return
 	}
-	id, ok := goalOfTask(e.ctx, e.goals, task.ID(d.TaskID))
+	var id domain.GoalID
+	var ok bool
+	if e.store != nil {
+		ids, err := e.store.GoalsForReceipt(owner, d.TaskID)
+		if err == nil && len(ids) > 0 {
+			id = ids[0]
+			ok = true
+		}
+	} else {
+		id, ok = goalOfTask(e.ctx, e.goals, task.ID(d.TaskID))
+	}
 	if !ok {
 		return
 	}

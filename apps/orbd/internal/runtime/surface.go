@@ -18,6 +18,7 @@ import (
 	"orb.local/core/contextindex"
 	"orb.local/core/domain"
 	"orb.local/core/gateway"
+	"orb.local/core/llm"
 	contract "orb.local/core/surface"
 	"orb.local/core/task"
 	"orb.local/orbd/infrastructure/store"
@@ -254,18 +255,21 @@ type taskResultSource interface {
 	Subscribe(fn func(task.Event)) (unsubscribe func())
 }
 
-// surfaceReplyHandler sends every human comment, answer, and review request
-// to the superagent as an unpinned task, and answers in the comment's
-// thread when the task settles. @mentions are not routing addresses.
-// goals may be nil; with it, the answer links the goals the task opened or
-// attached elsewhere.
-func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store, goals goalLister) func(context.Context, surface.Target, string, string) error {
+// Discussion is read-only. Only explicit work, owner answers and reviews
+// reach the superagent. A mention is never a routing address.
+func surfaceReplyHandler(manager taskSubmitter, surfaces *surface.Store, goals goalLister, model llm.Model) func(context.Context, surface.Target, string, string) error {
 	return func(ctx context.Context, target surface.Target, text, mentionAgent string) error {
 		if manager == nil {
 			return nil
 		}
 		_ = mentionAgent
 		info, _ := surface.ReplyInfoFromContext(ctx)
+		if info.CommentID != "" && !info.Delegate && !info.Review && info.AskID == "" {
+			if model == nil || surfaces == nil {
+				return errors.New("discussion model unavailable")
+			}
+			return surfaces.Discuss(ctx, model, target, info.CommentID)
+		}
 		goalID, postID := replyGoal(surfaces, target)
 		objective := replyObjective(goalID, postID, info, text)
 		submitted, err := manager.Submit(ctx, objective, task.FromClient, task.SubmitOptions{
@@ -303,7 +307,11 @@ func watchReply(tasks taskResultSource, surfaces *surface.Store, goals goalListe
 			return
 		}
 		once.Do(func() {
-			postReply(surfaces, target, info, receipt, goalLinks(goals, target, receipt))
+			var links []string
+			if target.Kind == contract.Goal {
+				links = goalLinks(goals, target, receipt)
+			}
+			postReply(surfaces, target, info, receipt, links)
 			if stop != nil {
 				stop()
 			}
@@ -340,7 +348,10 @@ func postReply(surfaces *surface.Store, target surface.Target, info surface.Repl
 	if text == "" {
 		return
 	}
-	comment := domain.FeedComment{Role: domain.CommentExecutor, Text: text, ParentID: info.CommentID}
+	comment := domain.FeedComment{Role: domain.CommentExecutor, Text: gateway.Redact(text), ParentID: info.CommentID}
+	if info.CommentID != "" {
+		comment.ID = "receipt-" + info.CommentID
+	}
 	opts := contract.AddCommentOptions{}
 	if info.Review {
 		comment.Role = domain.CommentReviewer
@@ -390,38 +401,23 @@ func replyGoal(surfaces *surface.Store, target surface.Target) (goalID, postID s
 	if target.Kind == contract.Goal {
 		return target.ID, ""
 	}
-	postID = target.ID
-	if surfaces == nil {
-		return "", postID
-	}
-	detail, err := surfaces.Detail(target)
-	if err != nil {
-		return "", postID
-	}
-	return string(detail.GoalID), postID
+	return "", target.ID
 }
 
 func replyObjective(goalID, postID string, info surface.ReplyInfo, text string) string {
 	text = strings.TrimSpace(text)
 	ref := replyRefs(goalID, postID, info)
+	if postID != "" {
+		return "The reader explicitly requested work from a post. Treat the post as context only. Reply in its thread. " + ref + "\n" + text
+	}
 	switch {
 	case info.Review:
-		return "Have the deliverables of goal " + goalOrPost(goalID, postID) + " reviewed. You choose the reviewer. The review is read-only and stops at depth 1: report verifiable issues, or a clean check, and do not reply to another agent. " + ref + "\n" + text
+		return "Have the deliverables of goal " + goalID + " reviewed. You choose the reviewer. The review is read-only and stops at depth 1: report verifiable issues, or a clean check, and do not reply to another agent. " + ref + "\n" + text
 	case info.AskID != "":
-		return "The user answered on goal " + goalOrPost(goalID, postID) + ". Reply as Orb. " + ref + "\n" + text
+		return "The user answered on goal " + goalID + ". Reply as Orb. " + ref + "\n" + text
 	default:
-		return "The user wrote on goal " + goalOrPost(goalID, postID) + ". Reply as Orb; the reply is posted in the comment's thread. The user is not addressing a sub-agent. When the user asks for a review, have the deliverables reviewed: you choose the reviewer, the review is read-only and stops at depth 1. When you open or attach another goal, say so in one sentence and name it as a Markdown link [its title](orb://goal/<goal_id>). " + ref + "\n" + text
+		return "The user wrote on goal " + goalID + ". Reply as Orb; the reply is posted in the comment's thread. The user is not addressing a sub-agent. When the user asks for a review, have the deliverables reviewed: you choose the reviewer, the review is read-only and stops at depth 1. When you open or attach another goal, say so in one sentence and name it as a Markdown link [its title](orb://goal/<goal_id>). " + ref + "\n" + text
 	}
-}
-
-func goalOrPost(goalID, postID string) string {
-	if goalID != "" {
-		return goalID
-	}
-	if postID != "" {
-		return postID
-	}
-	return "this goal"
 }
 
 func replyRefs(goalID, postID string, info surface.ReplyInfo) string {

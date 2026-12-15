@@ -462,7 +462,7 @@ func (r *run) openGoal(ctx context.Context, raw string) (string, error) {
 			"reason":   "A goal for this outcome already exists; its branches and results are in active_goals.",
 		})
 	}
-	opened, err := r.goals.Open(ctx, r.owner, input.Title, input.Brief, r.goalRequest().Text)
+	opened, err := r.goals.OpenRequest(ctx, r.owner, input.Title, input.Brief, r.goalRequest())
 	if err != nil {
 		return goalToolError(err)
 	}

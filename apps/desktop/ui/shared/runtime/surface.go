@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"orb.local/core/domain"
+	"orb.local/core/goal"
 	"orb.local/core/surface"
 )
 
@@ -39,6 +40,8 @@ type SurfaceSummary struct {
 // SurfaceDetail is GET /surface/{posts|goals}/{id}: the LiteXML document
 // with its comments, answers and runtime state.
 type SurfaceDetail struct {
+	Board   *goal.Board   `json:"board,omitempty"`
+	Results []goal.Result `json:"results,omitempty"`
 	SurfaceSummary
 	Document surface.Document     `json:"document"`
 	Comments surface.CommentState `json:"comments"`
@@ -161,11 +164,8 @@ type SurfaceSnapshot struct {
 	Details  map[SurfaceTarget]SurfaceDetail
 }
 
-// maxDetails bounds how many post details a snapshot loads; goals always load.
-const maxDetails = 48
-
-// LoadSurfaces reads lists and details from p. It blocks: call it off the
-// main thread for a live provider. A detail that fails to load is left out.
+// LoadSurfaces supports legacy and fixture providers. Live boards, actions
+// and editorial pages each load through their own provider.
 func LoadSurfaces(p SurfaceProvider) (SurfaceSnapshot, error) {
 	snap := SurfaceSnapshot{Details: map[SurfaceTarget]SurfaceDetail{}}
 	posts, err := p.ListPosts()
@@ -205,10 +205,7 @@ func LoadSurfaces(p SurfaceProvider) (SurfaceSnapshot, error) {
 			snap.Projects = projects
 		}
 	}
-	for i, post := range posts {
-		if i == maxDetails {
-			break
-		}
+	for _, post := range posts {
 		load(post.SurfaceTarget)
 	}
 	return snap, nil
@@ -225,6 +222,14 @@ func (s *Store) SyncSurfaces() error {
 		return err
 	}
 	s.Surface = snap
+	if p, ok := s.Surfaces.(ReaderProvider); ok {
+		page, err := p.Stories("for-you", "")
+		if err != nil {
+			return err
+		}
+		s.Reader.Mode = "for-you"
+		s.Reader.Page = page
+	}
 	return nil
 }
 
@@ -232,6 +237,10 @@ func (s *Store) SyncSurfaces() error {
 // windows on the main thread. Refreshes asked for while one runs coalesce
 // into one more. A failed load keeps what is shown.
 func (s *Store) RefreshSurfaces() {
+	if _, ok := s.Surfaces.(ActionProvider); ok {
+		s.Dispatch(func() { s.RefreshGoals(); s.RefreshActions() })
+		return
+	}
 	p := s.Surfaces
 	if p == nil {
 		return
@@ -270,6 +279,16 @@ func (s *Store) RefreshSurfaces() {
 // Detail returns the loaded detail of a goal or post.
 func (s *Store) Detail(t SurfaceTarget) (SurfaceDetail, bool) {
 	d, ok := s.Surface.Details[t]
+	if !ok && t.Kind == surface.Post {
+		if old := s.Actions.Selected; old != nil && old.SurfaceTarget == t {
+			return *old, true
+		}
+		for _, pending := range s.Actions.Pending {
+			if pending.SurfaceTarget == t {
+				return pending, true
+			}
+		}
+	}
 	return d, ok
 }
 
@@ -396,6 +415,9 @@ func RankOrder(r domain.FeedRank) int {
 // quiet; pinned first within a rank, then most recent.
 func (s *Store) PrioritizedPosts() []SurfaceSummary {
 	posts := slices.Clone(s.Surface.Posts)
+	if _, live := s.Surfaces.(ActionProvider); live {
+		posts = slices.Clone(s.Actions.Legacy)
+	}
 	pinned := func(p SurfaceSummary) bool {
 		d, ok := s.Surface.Details[p.SurfaceTarget]
 		return ok && d.Delivery != nil && d.Delivery.Pinned

@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"orb.local/core/domain"
+	"orb.local/core/goal"
 	contract "orb.local/core/surface"
+	"orb.local/orbd/infrastructure/store"
 )
 
 const maxAssetBytes = 16 << 20
@@ -40,6 +42,8 @@ type Summary struct {
 }
 
 type Detail struct {
+	Board   *goal.Board   `json:"board,omitempty"`
+	Results []goal.Result `json:"results,omitempty"`
 	Summary
 	Document contract.Document     `json:"document"`
 	Comments contract.CommentState `json:"comments"`
@@ -57,15 +61,22 @@ type Detail struct {
 }
 
 type Update struct {
+	Title    string `json:"title,omitempty"`
+	Revision int64  `json:"revision,omitempty"`
 	Target
 	Type string `json:"type"`
 }
 
 type StoreOptions struct {
+	Journal        *store.Store
 	EvidenceExists func(domain.EvidenceRef) bool
 }
 
 type Store struct {
+	admission   sync.Mutex
+	cursors     map[string]readingCursor
+	order       []string
+	research    chan struct{}
 	dataDir     string
 	options     StoreOptions
 	mu          sync.Mutex
@@ -90,7 +101,7 @@ func NewStore(dataDir string, opts StoreOptions) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create surface data directory: %w", err)
 	}
-	return &Store{dataDir: dir, options: opts, subscribers: make(map[chan Update]struct{})}, nil
+	return &Store{research: make(chan struct{}, 1), dataDir: dir, options: opts, subscribers: make(map[chan Update]struct{})}, nil
 }
 
 type CheckError struct {
@@ -246,7 +257,11 @@ func bindDocument(doc *contract.Document, target Target) error {
 func (s *Store) CreateDocument(target Target, source []byte) (contract.Document, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.createDocument(target, source)
+	doc, err := s.createDocument(target, source)
+	if err == nil {
+		err = s.projectGoal(target)
+	}
+	return doc, err
 }
 
 func (s *Store) createDocument(target Target, source []byte) (contract.Document, error) {
@@ -323,7 +338,11 @@ func (s *Store) editDocument(target Target, patches []contract.BlockPatch, addit
 			}
 		}
 	}
-	return s.saveDocument(root, target, doc)
+	saved, err := s.saveDocument(root, target, doc)
+	if err == nil {
+		err = s.projectGoal(target)
+	}
+	return saved, err
 }
 
 func (s *Store) saveDocument(root *os.Root, target Target, doc contract.Document) (contract.Document, error) {
@@ -472,6 +491,20 @@ func (s *Store) ReadAsset(target Target, name string) ([]byte, error) {
 		return nil, err
 	}
 	defer root.Close()
+	if s.isStory(target) {
+		st, err := s.options.Journal.Story(target.ID)
+		if err != nil {
+			return nil, err
+		}
+		if name != st.Preview.Asset {
+			return nil, fs.ErrNotExist
+		}
+		data, err := readAsset(root, name)
+		if err != nil || !decodable(data, st.Preview.Digest) {
+			return nil, fs.ErrNotExist
+		}
+		return data, nil
+	}
 	return readAsset(root, name)
 }
 
@@ -493,7 +526,17 @@ func htmlAsset(name string) bool {
 func (s *Store) Detail(target Target) (Detail, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.detail(target)
+	if err := s.checkStory(target); err != nil {
+		return Detail{}, err
+	}
+	d, err := s.detail(target)
+	if err == nil {
+		err = s.boardDetail(&d)
+	}
+	if err == nil && d.Board != nil {
+		d.Results, err = s.options.Journal.BoardResults(domain.GoalID(target.ID), d.goalOwner)
+	}
+	return d, err
 }
 
 // PostByTopic returns the post stored under a topic key.
@@ -668,6 +711,9 @@ func (s *Store) listWhere(kind contract.Kind, keep func(Detail) bool) ([]Summary
 		if !entry.IsDir() || !targetID.MatchString(entry.Name()) {
 			continue
 		}
+		if s.isStory(Target{Kind: kind, ID: entry.Name()}) {
+			continue
+		}
 		detail, err := s.detail(Target{Kind: kind, ID: entry.Name()})
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // A directory may only contain staged assets.
@@ -677,6 +723,24 @@ func (s *Store) listWhere(kind contract.Kind, keep func(Detail) bool) ([]Summary
 		}
 		if !detail.deletedAt.IsZero() || !keep(detail) {
 			continue
+		}
+		if s.options.Journal != nil && kind == contract.Goal {
+			b, e := s.options.Journal.Board(domain.GoalID(detail.ID), 0)
+			if e == nil {
+				detail.Headline = b.Title
+				if b.UpdatedAt.After(detail.UpdatedAt) {
+					detail.UpdatedAt = b.UpdatedAt
+				}
+				if !detail.goalArchived {
+					if b.State == "completed" {
+						detail.Status = domain.GoalCompleted
+					} else if detail.Status == domain.GoalCompleted {
+						detail.Status = domain.GoalActive
+					}
+				}
+			} else if !errors.Is(e, goal.ErrNotFound) {
+				return nil, e
+			}
 		}
 		items = append(items, detail.Summary)
 	}

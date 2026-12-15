@@ -1,4 +1,4 @@
-package feed
+package goals
 
 import (
 	"encoding/json"
@@ -205,6 +205,16 @@ func describe(store *runtime.Store, t runtime.SurfaceTarget, now time.Time) map[
 	d, ok := store.Detail(t)
 	if ok {
 		out["headline"] = d.Headline
+		if b := d.Board; b != nil {
+			out["revision"], out["criteria"], out["next"], out["lifecycle"] = b.Revision, b.Criteria, b.Next, b.State
+			var cards []map[string]any
+			for _, card := range b.Cards {
+				if !card.Removed {
+					cards = append(cards, map[string]any{"id": card.ID, "lane": card.Lane, "title": card.Title, "next": card.Note})
+				}
+			}
+			out["cards"] = limit(cards, 30)
+		}
 		if why := d.Why(); why != "" {
 			out["why"] = why
 		}
@@ -223,7 +233,7 @@ func describe(store *runtime.Store, t runtime.SurfaceTarget, now time.Time) map[
 				continue
 			}
 			root := th.Comments[0]
-			threads = append(threads, map[string]any{"thread": th.ID, "by": string(root.Role), "text": clip(root.Text, 120), "replies": len(th.Comments) - 1})
+			threads = append(threads, map[string]any{"thread": th.ID, "card": th.CardID, "by": string(root.Role), "text": clip(root.Text, 120), "replies": len(th.Comments) - 1})
 		}
 		if n := len(threads); n > 5 {
 			threads = threads[n-5:]
@@ -376,9 +386,9 @@ func writeActions(store *runtime.Store, t runtime.SurfaceTarget) []runtime.PageA
 			Tool: domain.PageTool{Name: "reply", Risk: domain.PageWrite,
 				Description: "Post the user's reply to Orb on the open item, new or in a thread. Use the user's words.",
 				Parameters: runtime.Schema([]string{"text"}, map[string]any{
-					"text": runtime.Str("What the user wants to say."), "thread": runtime.Str("A thread id to answer, if any.")})},
+					"text": runtime.Str("What the user wants to say."), "thread": runtime.Str("A thread id to answer, if any."), "card": runtime.Str("For a new discussion only, an open board card ID.")})},
 			Work: func(raw json.RawMessage) (string, error) {
-				var a struct{ Text, Thread string }
+				var a struct{ Text, Thread, Card string }
 				if err := runtime.Args(raw, &a); err != nil {
 					return "", err
 				}
@@ -388,6 +398,15 @@ func writeActions(store *runtime.Store, t runtime.SurfaceTarget) []runtime.PageA
 				p, err := provider()
 				if err != nil {
 					return "", err
+				}
+				if a.Card != "" {
+					if t.Kind != surface.Goal || a.Thread != "" {
+						return "", surface.ErrInvalid
+					}
+					if err := refresh(store.Discuss(t, runtime.Discussion{CardID: a.Card, Text: a.Text})); err != nil {
+						return "", err
+					}
+					return "Replied.", nil
 				}
 				if err := refresh(p.PostComment(t.Kind, t.ID, strings.TrimSpace(a.Text), a.Thread, "", "")); err != nil {
 					return "", err

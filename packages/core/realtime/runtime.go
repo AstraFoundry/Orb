@@ -18,7 +18,7 @@ type RuntimeOptions struct {
 	ConversationID string
 	// RecoverOlder allows this connection to present earlier results for its owner.
 	RecoverOlder bool
-	// ResultsSince keeps older completions in the Feed. Scheduled wakeups
+	// ResultsSince keeps older completions in Home history. Scheduled wakeups
 	// and explicit requests in this conversation remain eligible.
 	ResultsSince  time.Time
 	Cwd           string
@@ -35,7 +35,7 @@ type RuntimeOptions struct {
 	// OnPresence reports that the voice model asked to wake (true) or rest
 	// (false). It runs on the tool goroutine and must not call Runtime methods.
 	OnPresence func(awake bool)
-	// OnNote posts a long answer to the Feed. say is the short stage line.
+	// OnNote posts a long answer to Home history. say is the short stage line.
 	// It runs on the tool goroutine and must not call Runtime methods.
 	OnNote func(ctx context.Context, say, body string) error
 	// OnTool observes a finished tool call. The summary is not instructions.

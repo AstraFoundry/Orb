@@ -1,4 +1,4 @@
-package feed
+package goals
 
 import (
 	"strings"

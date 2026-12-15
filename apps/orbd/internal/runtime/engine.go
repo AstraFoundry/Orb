@@ -22,6 +22,7 @@ import (
 	"orb.local/core/proactive"
 	branchjournal "orb.local/core/session/journal"
 	"orb.local/core/skill"
+	contract "orb.local/core/surface"
 	"orb.local/core/task"
 	"orb.local/orbd/infrastructure/asr"
 	"orb.local/orbd/infrastructure/borrow"
@@ -60,27 +61,27 @@ type engine struct {
 	lookout      *proactive.Lookout
 	consolidator *memory.Consolidator
 	surfaces     *surface.Store
-	notes        *surface.PostComposer
-	goals        *surface.GoalBook
-	branches     *branchjournal.Book
-	decisions    *decisions
-	scanner      *borrow.Scanner
-	offers       *borrow.Offer
-	settler      *feedSettler
-	feedWake     chan struct{}
-	inheritMu    sync.Mutex
-	inheriting   bool
-	dataDir      string
-	skillPrompt  string
-	audio        application.AudioDuplex
-	ear          *hearing.Ear
-	speechReg    *speechregistry.Service
-	ttsRouter    *speech.Router
-	pages        *pageTools
-	live         *voiceRun
-	pageShown    string
-	plugins      *plugins.Manager
-	pluginTools  *surface.ToolBridge
+
+	goals       *surface.GoalBook
+	branches    *branchjournal.Book
+	decisions   *decisions
+	scanner     *borrow.Scanner
+	offers      *borrow.Offer
+	settler     *feedSettler
+	feedWake    chan struct{}
+	inheritMu   sync.Mutex
+	inheriting  bool
+	dataDir     string
+	skillPrompt string
+	audio       application.AudioDuplex
+	ear         *hearing.Ear
+	speechReg   *speechregistry.Service
+	ttsRouter   *speech.Router
+	pages       *pageTools
+	live        *voiceRun
+	pageShown   string
+	plugins     *plugins.Manager
+	pluginTools *surface.ToolBridge
 
 	mu        sync.Mutex
 	voice     domain.Voice
@@ -188,6 +189,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	var branches *branchjournal.Book
 	timeline := sessionTimeline{app: st, branches: func(id domain.SessionID) []domain.Entry { return branches.Timeline(id) }}
 	surfaceStore, err = surface.NewStore(filepath.Join(dir, "surfaces"), surface.StoreOptions{
+		Journal: st,
 		EvidenceExists: evidenceChecker(ctx, st, timeline, sessions, func() []gateway.Descriptor {
 			if catalog == nil {
 				return nil
@@ -197,6 +199,9 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := surfaceStore.ReconcileBoards(ctx); err != nil {
+		return nil, fmt.Errorf("recover goal boards: %w", err)
 	}
 	commands := acp.Commands()
 	agentIDs := make([]string, 0, len(commands))
@@ -277,38 +282,21 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			Store:   surfaceStore,
 			Token:   host.Token,
 			Context: ctx,
-			OnReply: surfaceReplyHandler(manager, surfaceStore, goalBook),
+			OnReply: surfaceReplyHandler(manager, surfaceStore, goalBook, slot),
 		}
 		host.Surface = surfaceSrv
 	}
 	settler := &feedSettler{store: surfaceStore}
 	scheduler, err := proactive.New(ctx, proactive.Config{
 		Store: proactiveDisk.StateFile{Dir: dir, Legacy: st}, Tasks: manager, Owner: owner,
-		Watcher: &proactiveDisk.Watcher{DataDir: dir},
+		Watcher: &proactiveDisk.Watcher{DataDir: dir}, Allowed: st.ScheduleAllowed,
 		OnError: func(err error) { log.Warn("proactive runtime", "err", err) },
 	})
 	if err != nil {
 		return nil, err
 	}
 	subscriptions.bind(scheduler)
-	composer := &surface.PostComposer{
-		Store: surfaceStore,
-		Model: slot,
-		// A goal keeps one live card in the Feed: every result of work on the
-		// goal lands on that card instead of a post of its own (ADR 023).
-		RouteTask: func(ev task.Event, event *surface.ComposeEvent) {
-			if id, ok := goalOfTask(ctx, goalBook, ev.Task.ID); ok {
-				event.GoalID, event.TopicKey = id, "goal:"+string(id)
-			}
-		},
-		OnIndexed: func(idxCtx context.Context, detail surface.Detail) error {
-			if err := indexSurfaceDetail(idxCtx, st.ContextIndex(), detail); err != nil {
-				return err
-			}
-			settler.Flush()
-			return nil
-		},
-	}
+	reader := surface.Research{Store: surfaceStore, Model: slot, Fetch: proactiveDisk.ReadSource, Language: func() string { return string(base.Snapshot().Settings.Language) }}
 	lookout, err := proactive.NewLookout(proactive.LookoutConfig{
 		Source: proactiveDisk.DaemonLookoutSource{
 			Tasks:           manager,
@@ -320,18 +308,13 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			return hooks.lookoutOn(base.Snapshot().Settings.Proactivity != application.Quiet)
 		},
 		Emit: func(emitCtx context.Context, idea proactive.LookoutIdea) error {
-			_, err := composer.Compose(emitCtx, surface.ComposeEvent{
-				ID:           idea.ID,
-				TopicKey:     idea.TopicKey,
-				GoalID:       idea.GoalID,
-				Kind:         idea.Kind,
-				Rank:         idea.Rank,
-				Headline:     idea.Title,
-				Text:         idea.Summary,
-				Why:          idea.Why,
-				Role:         domain.CommentWatcher,
-				EvidenceRefs: idea.Evidence,
-			})
+			if idea.GoalID == "" || len(idea.Evidence) == 0 {
+				return nil
+			}
+			_, err := surfaceStore.AddComment(surface.Target{Kind: contract.Goal, ID: string(idea.GoalID)}, domain.FeedComment{ID: "lookout-" + idea.ID, AgentID: "orb", Role: domain.CommentWatcher, Text: idea.Title + "\n" + idea.Summary, EvidenceRefs: idea.Evidence}, contract.AddCommentOptions{})
+			if errors.Is(err, contract.ErrConflict) {
+				return nil
+			}
 			return err
 		},
 		OnError: func(err error) { log.Warn("lookout patrol", "err", err) },
@@ -378,14 +361,10 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
 		pages: newPageTools(), pluginTools: pluginTools,
 	}
-	e.notes = &surface.PostComposer{Store: surfaceStore, OnIndexed: composer.OnIndexed, Model: slot, Visuals: make(chan surface.Target, 8)}
 	if surfaceSrv != nil {
 		surfaceSrv.OnAsk = e.answerAsk
 		surfaceSrv.OnCommentAsk = e.decisions.Answer
-		surfaceSrv.OnCommentWords = e.decisions.Words
-	}
-	composer.Skip = func(item domain.FeedItem) bool {
-		return e.decisions.skipFeedPost(ctx, item)
+		surfaceSrv.Notices = func() []domain.FeedItem { return e.Snapshot().Feed }
 	}
 	if dir != "" {
 		if err := e.openPlugins(dir, gate, hooks, keys, scheduler, surfaceStore, surfaceSrv, mcpBase); err != nil {
@@ -418,18 +397,18 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			if err := scheduler.ObserveTask(ctx, ev); err != nil && ctx.Err() == nil {
 				log.Warn("observe proactive task", "err", err)
 			}
+			if ev.Task.State.Terminal() {
+				surfaceStore.ActionsChanged()
+			}
 			e.observePluginTask(ev)
 			e.changed()
 		}),
 	)
 	var workers sync.WaitGroup
 	workers.Go(func() { scheduler.Run(ctx) })
-	workers.Go(func() { e.notes.RunVisuals(ctx) })
-	workers.Go(func() {
-		if err := composer.Run(ctx, manager, e.feedEvents(ctx)); err != nil && ctx.Err() == nil {
-			log.Warn("surface composer stopped", "err", err)
-		}
-	})
+	workers.Go(func() { reader.Run(ctx) })
+	// Keep settling pre-upgrade asks without enqueuing work as articles.
+	*release = append(*release, e.feedEvents(ctx)(func(domain.FeedItem) { surfaceStore.ActionsChanged() }))
 	workers.Go(func() { lookout.Run(ctx) })
 	workers.Go(func() { archiveSettled(ctx, surfaceStore, log) })
 	workers.Go(func() { consolidator.Run(ctx) })

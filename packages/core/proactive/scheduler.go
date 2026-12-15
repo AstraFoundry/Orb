@@ -53,6 +53,8 @@ type Submitter interface {
 }
 
 type Config struct {
+	// Allowed gates goal-owned work without changing the user’s enablement.
+	Allowed    func(domain.TriggerID) bool
 	Store      Store
 	Tasks      Submitter
 	Watcher    Watcher
@@ -299,6 +301,13 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) (time.Time, error) 
 	for id, rule := range s.state.Rules {
 		tr := rule.Trigger
 		if !tr.Enabled || !isTimed(tr.Kind) || tr.NextFire.IsZero() {
+			continue
+		}
+		if s.Allowed != nil && !s.Allowed(id) {
+			retry := now.Add(time.Minute)
+			if next.IsZero() || next.After(retry) {
+				next = retry
+			}
 			continue
 		}
 		at := tr.NextFire

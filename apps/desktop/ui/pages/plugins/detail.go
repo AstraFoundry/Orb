@@ -83,7 +83,7 @@ func about(c *ui.Context, t theme.Tokens, cat copy.Catalog, p domain.Plugin) {
 }
 
 // notices are what the user should know before anything else: it waits
-// for them in the Feed, it does not load, it broke, or it is a part Orb
+// for them on Home, it does not load, it broke, or it is a part Orb
 // cannot do without.
 func notices(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props, p domain.Plugin) {
 	cat := store.Copy()
@@ -105,7 +105,7 @@ func notices(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props, p
 					props.Navigate("/feed/" + url.PathEscape(post.ID))
 					return
 				}
-				props.Navigate("/feed")
+				props.Navigate("/")
 			})
 		})
 	case p.Status == domain.PluginDraft:

@@ -59,7 +59,24 @@ type runtimeWriter interface {
 }
 
 func (s *Store) SaveTask(ctx context.Context, receipt task.Task) error {
-	return saveTask(ctx, s.db, receipt)
+	if !receipt.State.Terminal() {
+		return saveTask(ctx, s.db, receipt)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin receipt: %w", err)
+	}
+	defer tx.Rollback()
+	if err := saveTask(ctx, tx, receipt); err != nil {
+		return err
+	}
+	if err := recordResult(ctx, tx, receipt); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit receipt: %w", err)
+	}
+	return nil
 }
 
 func saveTask(ctx context.Context, db runtimeWriter, receipt task.Task) error {

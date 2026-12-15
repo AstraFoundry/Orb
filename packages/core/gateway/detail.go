@@ -7,9 +7,12 @@ import (
 
 var secretDetail = regexp.MustCompile(`(?i)(?:\b(?:authorization|api[_-]?key|access[_-]?token|token|password|secret)\s*[:=]\s*(?:bearer\s+)?)(?:"[^"]*"|'[^']*'|[^\s,;]+)|\bbearer\s+[A-Z0-9_.~+/-]+=*|\b(?:sk-|ghp_|github_pat_)[A-Z0-9_-]+`)
 
+// Redact keeps Markdown and line breaks in a durable result.
+func Redact(text string) string { return secretDetail.ReplaceAllString(text, "[redacted]") }
+
 // SafeDetail limits public activity and redacts common credential forms.
 func SafeDetail(text string, limit int) string {
-	text = secretDetail.ReplaceAllString(text, "[redacted]")
+	text = Redact(text)
 	text = strings.Join(strings.Fields(text), " ")
 	runes := []rune(text)
 	if len(runes) > limit {
