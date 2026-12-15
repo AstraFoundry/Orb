@@ -3,6 +3,7 @@ package protocol
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -101,6 +102,16 @@ func TestReadBuildRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := ReadBuild(link, "0.1.0")
+	// The non-Darwin adapter deliberately cannot attest a Mac binary.
+	// Verify that both paths fail closed when running the headless suite.
+	if runtime.GOOS != "darwin" {
+		plain, plainErr := ReadBuild(path, "0.1.0")
+		const unavailable = "daemon build identity is unavailable on this platform"
+		if err == nil || err.Error() != unavailable || plainErr == nil || plainErr.Error() != unavailable || got != (Build{}) || plain != (Build{}) {
+			t.Fatalf("expected unsupported build identity, got %v %v and %v %v", got, err, plain, plainErr)
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

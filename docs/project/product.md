@@ -73,6 +73,17 @@ Planned attention refinements (M1–M2):
 - **Deterministic `FeedRank` (M2):** Separates attention into `blocking` (may interrupt/speak urgently), `speak` (delivered aloud when idle and unmuted), and `quiet` (external waits, routine briefs, read-only patrol ideas — Feed only).
 - **Explicit silence gating (`staySilentPlan`, M1) and Goal muting (M2):** Muted Goals (`Goal.Muted`) suppress proactive speech without stopping background work, and users can steer frequency conversationally (e.g., asking Orb to report a category less often).
 
+### Returning to a goal
+
+When work finishes while listening is off, Orb can prepare a short update in the background. It uses the latest explicit voice, typed or desktop task linked to a single goal. It compares the two most recent receipts and skips matching lines and common no-change messages. A new conversation turn clears the previous focus. Orb does not inspect the foreground app for this feature.
+
+- **Balanced** takes one short line from the result locally. **Eager** can send the goal title and up to six candidate lines to the configured model for one tool-free selection. The model can decline or suggest comparing, verifying or explaining. Orb posts a proposed next step to the goal discussion, where it remains available even without voice. A suggestion does not authorize a new job.
+- An explicit listening gesture after at least five minutes can offer one update from the last 24 hours. The gap starts from the latest turn, request, listening stop or explicit activation. This opening cannot wake the microphone by itself. Onboarding, startup, reconnects and scheduled wakes do not request one.
+- Quiet mode, quiet hours, muted or archived goals, a changed working context, shared work, a higher-priority notice or an already delivered result suppress the opening. Fetching the full receipt also dismisses it. Orb leaves at least 650 ms after capture starts for the user to speak. Speaking, typing or interrupting takes priority and cancels this opportunity.
+- The opening is held in daemon memory and expires on restart. It uses the original task's notification lease and playback receipts. The goal's result and any posted suggestion remain available. Existing reminder and trigger behavior is unchanged.
+
+These timings are provisional Orb defaults. See the [design evidence](../research/muse-return-briefing.md) and [regression checks](../quality/testing.md#returning-to-a-goal).
+
 ## Goals and current work
 
 Goals open on a current board. Projects, user goals, ongoing tracking and completed work offer alternate ways to find the same outcome. A child outcome has its own success criterion. Dependencies between execution steps do not create child outcomes. Edit titles, criteria and next steps directly. Branch state drives task movement through Backlog, In progress, Waiting and Done. Manual cards require a note to finish. Pausing holds further admissions and owned checks while running tasks settle.

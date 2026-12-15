@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"fmt"
 
@@ -49,8 +50,16 @@ const (
 // provider does not load on-device speech models.
 var openVoiceRuntime = realtime.OpenRuntime
 
-func (e *engine) Listen(on bool) {
+func (e *engine) Listen(on bool) { e.listen(on, false) }
+
+func (e *engine) ListenWithBriefing() { e.listen(true, true) }
+
+func (e *engine) listen(on, explicit bool) {
 	e.mu.Lock()
+	if !on && e.desired {
+		e.returns.last = time.Now()
+	}
+	e.returns.requested = on && explicit && !e.desired
 	e.desired = on
 	e.mu.Unlock()
 	select {
@@ -207,8 +216,20 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 		case <-e.ctx.Done():
 			return
 		case <-e.control:
-			if e.wantMic() {
-				open(true)
+			e.mu.Lock()
+			on, explicit := e.desired, e.returns.requested
+			e.returns.requested = false
+			e.mu.Unlock()
+			if on {
+				var brief *realtime.ReturnBrief
+				if explicit {
+					brief = e.takeReturn(time.Now())
+				}
+				if open(true) && brief != nil {
+					if err := call.OfferReturn(*brief); err != nil && e.ctx.Err() == nil {
+						e.log.Warn("offer return briefing", "err", err)
+					}
+				}
 			} else {
 				stop()
 				e.setVoice(domain.VoiceOff, "", "")
@@ -308,6 +329,16 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 	}
 	// The skill pin is applied once, when the session opens (ADR 020).
 	cfg := realtime.Config{Language: string(settings.Language), Voice: settings.Voice, TextOnly: !audio, Instructions: e.skillSessionPrompt()}
+	if e.memory != nil {
+		prefs, err := (memory.Service{Store: e.memory}).Preferences(ctx, settings.MemoryLibrary)
+		if err != nil {
+			if e.log != nil {
+				e.log.Warn("voice preferences unavailable")
+			}
+		} else if prefs != "" {
+			cfg.Instructions = strings.TrimSpace(cfg.Instructions + "\n\n" + prefs)
+		}
+	}
 	var endpointFn func(string) string
 	if e.speechReg != nil {
 		endpointFn = e.speechReg.RealtimeEndpoint
@@ -391,6 +422,17 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 	}
 	if tools == nil {
 		tools = map[string]realtime.ToolHandler{}
+	}
+	if e.scheduler != nil {
+		reminder := e.scheduler.ReminderTool()
+		schedule := reminder.Run
+		reminder.Run = func(ctx context.Context, raw json.RawMessage) (any, error) {
+			if turn, ok := realtime.ToolTurnFrom(ctx); !ok || !turn.User {
+				return nil, errors.New("a reminder requires a current user request")
+			}
+			return schedule(ctx, raw)
+		}
+		tools[reminder.Tool.Name] = reminder
 	}
 	for name, handler := range e.appearanceTools() {
 		if name == toolSetAppearance && e.plugins != nil && (!e.plugins.Enabled(plugin.IDAppearance) || !plugins.ParseSelfLook(e.plugins.Effective(plugin.IDAppearance))) {
@@ -597,6 +639,11 @@ func (e *engine) userTurn(call *voiceRun, text string, typed bool) {
 	turn := domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerUser,
 		Text: text, At: time.Now(), Typed: typed, Done: true,
 	}
+	e.mu.Lock()
+	e.returns.last = turn.At
+	e.returns.ready = nil
+	e.returns.focus = ""
+	e.mu.Unlock()
 	e.addTurn(turn)
 	e.saveTurn(turn)
 	call.addDialogue(llm.Message{Role: "user", Content: text})
@@ -631,7 +678,7 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		if call.response == event.ResponseID && event.Text != "" {
 			call.reply.Text += event.Text
 			shown := call.reply
-			if caption, note := realtime.StageCaption(call.reply.Text); note != "" {
+			if caption, note := call.caption(call.reply.Text); note != "" {
 				shown.Text = caption
 			}
 			e.addTurn(shown)
@@ -687,7 +734,7 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	call.started = time.Now()
 	call.audioNoted = false
 	call.firstAudio = 0
-	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerOrb, At: time.Now()}
+	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), ResultTaskID: event.ResultTaskID(), Speaker: domain.SpeakerOrb, At: time.Now()}
 	if refs := call.refs[event.ResponseID]; len(refs) > 0 {
 		call.reply.Actions = append(call.reply.Actions, refs...)
 		delete(call.refs, event.ResponseID)
@@ -776,12 +823,20 @@ func (e *engine) waitPlayback(call *voiceRun) {
 	}()
 }
 
+// Preserve the complete text of short reports when there is no audio.
+func (call *voiceRun) caption(text string) (string, string) {
+	if !call.audio && call.announcement && utf8.RuneCountInString(text) <= realtime.MaxReportRunes {
+		return text, ""
+	}
+	return realtime.StageCaption(text)
+}
+
 func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 	turn := call.reply
 	if turn.Text != "" && !turn.Done {
 		turn.Actions = withRefs(turn.Actions, e.linkedRefs(turn.Text))
 		full := turn.Text
-		caption, note := realtime.StageCaption(full)
+		caption, note := call.caption(full)
 		if note != "" {
 			turn.Text = caption
 			if !interrupted {

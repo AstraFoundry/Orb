@@ -295,7 +295,7 @@ func TestCascadeTurnContextContainsPageTitle(t *testing.T) {
 }
 
 func TestInjectedContextIsDataOnTheNextTurn(t *testing.T) {
-	model := &scriptModel{script: [][]llm.Delta{{{Text: "Okay.", Done: true}}}}
+	model := &scriptModel{script: [][]llm.Delta{{{Text: "Okay.", Done: true}}, {{Text: "New topic.", Done: true}}}}
 	session := openCascade(t, model, &fakeEar{}, fakeSpeech{})
 	if err := session.InjectContext("secret fact"); err != nil {
 		t.Fatal(err)
@@ -511,5 +511,196 @@ func TestTextOnlySkipsHearingAndSpeech(t *testing.T) {
 	done := waitEvent(t, session, realtime.ResponseDone)
 	if done.Interrupted {
 		t.Fatal("text-only reply was interrupted")
+	}
+}
+
+func TestAcceptedTaskWaitsForWorkerEvidence(t *testing.T) {
+	for _, preamble := range []string{"", "I'll check."} {
+		model := &scriptModel{script: [][]llm.Delta{
+			{{Text: preamble, ToolCalls: []llm.ToolCall{{ID: "start", Name: realtime.ToolSpawnThinking, Arguments: "{}"}}}},
+			{{Text: "The worker has finished.", Done: true}},
+		}}
+		session := openCascade(t, model, &fakeEar{}, fakeSpeech{})
+		if err := session.SendText("Ask for an independent review."); err != nil {
+			t.Fatal(err)
+		}
+		waitEvent(t, session, realtime.ToolCall)
+		if err := session.RespondTool("start", `{"accepted":true,"task_id":"t1","state":"queued"}`); err != nil {
+			t.Fatal(err)
+		}
+		if preamble == "" {
+			waitEvent(t, session, realtime.ResponseText)
+		}
+		done := waitEvent(t, session, realtime.ResponseDone)
+		if done.Interrupted || len(model.requests()) != 1 {
+			t.Fatal("acceptance triggered premature synthesis")
+		}
+	}
+}
+
+func TestStageSpeechKeepsFullTranscript(t *testing.T) {
+	const full = "One. Two. Three."
+	model := &scriptModel{script: [][]llm.Delta{{{Text: full, Done: true}}}}
+	s := openCascade(t, model, &fakeEar{}, fakeSpeech{})
+	if err := s.SendText("Summarize"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(3 * time.Second)
+	var audio int
+	var text string
+	for {
+		select {
+		case <-deadline:
+			t.Fatal("response stalled")
+		case ev, ok := <-s.Events():
+			if !ok {
+				t.Fatal("session closed")
+			}
+			switch ev.Kind {
+			case realtime.ResponseAudio:
+				audio++
+			case realtime.ResponseText:
+				text += ev.Text
+			case realtime.ResponseDone:
+				if text != full || audio != 2 || ev.Interrupted {
+					t.Fatalf("text %q, audio %d, interrupted %v", text, audio, ev.Interrupted)
+				}
+				return
+			}
+		}
+	}
+}
+
+func TestPostedNoteDoesNotRepeat(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{{{ToolCalls: []llm.ToolCall{{ID: "post", Name: realtime.ToolPostNote, Arguments: "{}"}}}}}}
+	s := openCascade(t, model, &fakeEar{}, fakeSpeech{})
+	if err := s.SendText("Explain"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, s, realtime.ToolCall)
+	if err := s.RespondTool("post", `{"posted":true,"say":"Short summary."}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitEvent(t, s, realtime.ResponseText); got.Text != "Short summary." {
+		t.Fatal("wrong summary")
+	}
+	if done := waitEvent(t, s, realtime.ResponseDone); done.Interrupted || len(model.requests()) != 1 {
+		t.Fatal("posted note was regenerated")
+	}
+}
+
+func TestShortTypedWorkerReportPreserved(t *testing.T) {
+	const report = "Reviewed. Return None for empty input. Test: assert mean([]) is None."
+	model := &scriptModel{script: [][]llm.Delta{{{Text: "Acknowledged.", Done: true}}}}
+	provider := &Provider{model: model, ear: &fakeEar{}, voice: fakeSpeech{}, close: func() {}}
+	mgr := &oneResult{task: task.Task{ID: "r", Owner: "owner", ConversationID: "c", Origin: task.FromTyped, State: task.Completed, Agents: []string{"worker"}, Result: report}}
+	rt, err := realtime.OpenRuntime(t.Context(), provider, realtime.Config{TextOnly: true}, mgr, realtime.RuntimeOptions{Owner: "owner", ConversationID: "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	if err := rt.SendText("Review"); err != nil {
+		t.Fatal(err)
+	}
+	timeout := time.After(4 * time.Second)
+	var answer, update string
+	for {
+		select {
+		case <-timeout:
+			t.Fatal("report not acknowledged")
+		case ev, ok := <-rt.Events():
+			if !ok {
+				t.Fatal("session closed")
+			}
+			if ev.Kind == realtime.ResponseText {
+				if ev.DeliveryID == "" {
+					answer += ev.Text
+				} else {
+					update += ev.Text
+				}
+			}
+			if ev.Kind == realtime.DeliveryChanged && ev.Delivery.State == realtime.DeliveryHeard {
+				if answer != "Acknowledged." || update != report || len(model.requests()) != 1 {
+					t.Fatalf("answer %q, report %q", answer, update)
+				}
+				return
+			}
+		}
+	}
+}
+
+func TestUncertainSpokenAssigneeNeedsConfirmation(t *testing.T) {
+	cfg := realtime.Config{Hands: []string{"OpenCode", "Claude Code"}}
+	for _, text := range []string{"请OpenClaw独立检查", "帮我让 Open Claw 复核", "Ask OpenClaw to check"} {
+		if got := clarifyHand(text, cfg); !strings.Contains(got, "OpenCode?") {
+			t.Errorf("no clarification for %q", text)
+		}
+	}
+	for _, text := range []string{"请 Open Code 独立检查", "Ask OpenCode to review OpenClaw", "What is OpenClaw?", "让 Claude Code 复核"} {
+		if got := clarifyHand(text, cfg); got != "" {
+			t.Errorf("unnecessary clarification for %q", text)
+		}
+	}
+	cfg.Hands = append(cfg.Hands, "OpenClaw")
+	if clarifyHand("请 OpenClaw 复核", cfg) != "" {
+		t.Error("ignored available worker")
+	}
+}
+
+func TestEmptyInitialCompletionRetriesOnce(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{{{Done: true}}, {{Text: "Ready.", Done: true}}}}
+	session := openCascade(t, model, &fakeEar{}, fakeSpeech{})
+	if err := session.SendText("Hello"); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitEvent(t, session, realtime.ResponseText); got.Text != "Ready." {
+		t.Fatal("missing reply")
+	}
+	if done := waitEvent(t, session, realtime.ResponseDone); done.Interrupted || len(model.requests()) != 2 {
+		t.Fatal("expected one empty completion and one answer")
+	}
+}
+
+func TestTypedMemoryWaitsForReceipt(t *testing.T) {
+	for _, result := range []string{"updated", "rejected"} {
+		model := &scriptModel{script: [][]llm.Delta{
+			{{Text: "Saved."}, {ToolCalls: []llm.ToolCall{{ID: "save", Name: "memory", Arguments: "{}"}}}},
+			{{Text: result, Done: true}},
+		}}
+		p := &Provider{model: model, ear: failingEar{}, voice: failingSpeech{}, close: func() {}}
+		session, err := p.Open(t.Context(), realtime.Config{TextOnly: true, Tools: []realtime.Tool{{Name: "memory"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		if err := session.SendText("Remember my preference"); err != nil {
+			t.Fatal(err)
+		}
+		var got strings.Builder
+		timeout := time.After(3 * time.Second)
+	loop:
+		for {
+			select {
+			case <-timeout:
+				t.Fatal("no memory reply")
+			case e := <-session.Events():
+				switch e.Kind {
+				case realtime.ResponseText:
+					got.WriteString(e.Text)
+				case realtime.ToolCall:
+					if got.Len() != 0 {
+						t.Fatal("premature confirmation")
+					}
+					if err := session.RespondTool(e.CallID, `{"status":"`+result+`"}`); err != nil {
+						t.Fatal(err)
+					}
+				case realtime.ResponseDone:
+					break loop
+				}
+			}
+		}
+		if got.String() != result {
+			t.Fatalf("wrong receipt: %q", got.String())
+		}
 	}
 }

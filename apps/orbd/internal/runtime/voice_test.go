@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"orb.local/core/proactive"
+	proactiveDisk "orb.local/orbd/infrastructure/proactive"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"orb.local/core/application"
 	"orb.local/core/contextindex"
@@ -32,6 +35,9 @@ func TestOpenVoiceNativeOpenFallsBackToCascade(t *testing.T) {
 	var logs bytes.Buffer
 	libraries, err := memoryDisk.Open(t.TempDir())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (memory.Service{Store: libraries}).Apply(t.Context(), memory.DefaultLibrary, memory.Change{Scope: memory.User, Append: "Use metric units"}, memory.Change{Scope: memory.Facts, Append: "Private anecdote"}); err != nil {
 		t.Fatal(err)
 	}
 	e := &engine{
@@ -88,6 +94,9 @@ func TestOpenVoiceNativeOpenFallsBackToCascade(t *testing.T) {
 	}
 	if strings.Contains(instructions, memory.ToolName) || strings.Contains(instructions, "look_at_screen") {
 		t.Fatalf("optional tools were copied into instructions %q", instructions)
+	}
+	if !strings.Contains(instructions, "Use metric units") || strings.Contains(instructions, "Private anecdote") {
+		t.Fatal("unexpected session preferences")
 	}
 	assertMemoryTool(t, tools)
 	screen, ok := tools["look_at_screen"]
@@ -320,5 +329,31 @@ func TestAnnouncementIsNotConsolidatedAsAnAnswer(t *testing.T) {
 	e.finishReply(call, true, false)
 	if len(e.turns) != 2 || len(call.dialogue) != 1 || call.dialogue[0].Content != "Here is your answer." {
 		t.Fatal("announcements should remain visible without becoming conversation memory")
+	}
+}
+
+func TestVoiceReminderRequiresUserTurn(t *testing.T) {
+	ctx := t.Context()
+	s, err := proactive.New(ctx, proactive.Config{Store: proactiveDisk.StateFile{Dir: t.TempDir()}, Owner: "local", Now: func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &engine{scheduler: s, Orb: settingsOrb{}, ctx: ctx}
+	h := e.optionalVoiceTools(nil, idleModel{}, application.Settings{})[proactive.ReminderToolName]
+	if h.Run == nil {
+		t.Fatal("missing reminder tool")
+	}
+	args := json.RawMessage(`{"at":"2026-01-01T00:05:00Z","message":"Tea"}`)
+	if _, err := h.Run(ctx, args); err == nil {
+		t.Fatal("unattributed request accepted")
+	}
+	if _, err := h.Run(realtime.WithToolTurn(ctx, realtime.ToolTurn{ID: 1}), args); err == nil {
+		t.Fatal("automation armed reminder")
+	}
+	if _, err := h.Run(realtime.WithToolTurn(ctx, realtime.ToolTurn{ID: 2, User: true}), args); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Snapshot().Rules) != 1 {
+		t.Fatal("wrong reminder count")
 	}
 }

@@ -169,3 +169,46 @@ func pointer(t *testing.T, path string) string {
 	}
 	return strings.TrimSpace(string(data))
 }
+
+func TestSessionPreferencesAcrossReopens(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	open := func() memory.Service {
+		disk, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return memory.Service{Store: disk}
+	}
+	svc := open()
+	if err := svc.Store.(*Markdown).Create(ctx, memory.Library{ID: "work", Name: "Work"}); err != nil {
+		t.Fatal(err)
+	}
+	change := func(c memory.Change) {
+		if err := open().Apply(ctx, memory.DefaultLibrary, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want, avoid string) {
+		t.Helper()
+		pref, err := open().Preferences(ctx, memory.DefaultLibrary)
+		if err != nil || !strings.Contains(pref, want) || strings.Contains(pref, avoid) || strings.Contains(pref, "hidden") || want == "" && pref != "" {
+			t.Fatalf("unexpected preferences %q (%v)", pref, err)
+		}
+		other, err := open().Preferences(ctx, "work")
+		if err != nil || other != "" {
+			t.Fatal("wrong library")
+		}
+	}
+	change(memory.Change{Scope: memory.Facts, Append: "hidden"})
+	change(memory.Change{Scope: memory.User, Append: "Use Celsius"})
+	check("Celsius", "Fahrenheit")
+	change(memory.Change{Scope: memory.User, Edits: []memory.Edit{{Old: "Celsius", New: "Fahrenheit"}}})
+	check("Fahrenheit", "Celsius")
+	if err := open().Undo(ctx, memory.DefaultLibrary); err != nil {
+		t.Fatal(err)
+	}
+	check("Celsius", "Fahrenheit")
+	change(memory.Change{Scope: memory.User, Edits: []memory.Edit{{Old: "Use Celsius", New: ""}}})
+	check("", "Celsius")
+}

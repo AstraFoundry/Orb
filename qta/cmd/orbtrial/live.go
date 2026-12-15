@@ -7,18 +7,21 @@ import (
 	"encoding/binary"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/core/llm"
+	"orb.local/core/memory"
 	"orb.local/core/realtime"
 	"orb.local/core/task"
 	"orb.local/desktop/ui/shared/runtime/preview"
 	"orb.local/orbd/infrastructure/hearing"
 	"orb.local/orbd/infrastructure/keychain"
 	models "orb.local/orbd/infrastructure/llm"
+	memoryDisk "orb.local/orbd/infrastructure/memory"
 	"orb.local/orbd/infrastructure/realtime/cascade"
 	"orb.local/orbd/infrastructure/speech"
 )
@@ -54,16 +57,18 @@ func (e *ear) Feed(pcm []float32) {
 }
 
 type trial struct {
+	library string
 	*preview.Orb
-	work     *worker
-	delivery string
-	model    llm.Model
-	ear      ear
-	voice    speech.DeepSeekTTS
-	rt       *realtime.Runtime
-	turns    []domain.Turn
-	stats    measures
-	err      error
+	work          *worker
+	delivery      string
+	deliveryAudio bool
+	model         llm.Model
+	ear           ear
+	voice         speech.DeepSeekTTS
+	rt            *realtime.Runtime
+	turns         []domain.Turn
+	stats         measures
+	err           error
 }
 type measures struct {
 	Submitted                                      bool
@@ -111,9 +116,14 @@ func newTrial(lang application.Language, fresh bool) (*trial, error) {
 func (t *trial) Snapshot() application.State {
 	s := t.Orb.Snapshot()
 	s.Conversation = t.turns
+	if t.work != nil && t.work.manager != nil {
+		s.Tasks = t.work.manager.List()
+		slices.Reverse(s.Tasks)
+	}
 	return s
 }
 func (t *trial) close() {
+	t.delivery, t.deliveryAudio = "", false
 	if t.rt != nil {
 		t.rt.Close()
 		t.rt = nil
@@ -139,9 +149,28 @@ func (t *trial) submit(text string, spoken bool) error {
 		var mgr task.Manager
 		opts := realtime.RuntimeOptions{Owner: "trial", Profile: realtime.Profile{Language: string(lang), Model: "deepseek-flash", Screen: "off"}}
 		if t.work != nil {
+			p.SetPageLine(func() string {
+				page := t.Orb.Snapshot().Page
+				if page.Path == "" || page.Path == "/" {
+					return ""
+				}
+				return "Open page: " + page.Title + " (" + page.Path + ")."
+			})
 			mgr = t.work.manager
 			opts.Cwd = t.work.dir
 			opts.Profile.Hands = []string{"OpenCode"}
+		}
+		if t.library != "" {
+			disk, err := memoryDisk.Open(t.library)
+			if err != nil {
+				return errors.New("trial library unavailable")
+			}
+			svc := memory.Service{Store: disk}
+			cfg.Instructions, err = svc.Preferences(context.Background(), memory.DefaultLibrary)
+			if err != nil {
+				return errors.New("could not load preferences")
+			}
+			opts.OptionalTools = map[string]realtime.ToolHandler{memory.ToolName: svc.Tool(memory.DefaultLibrary)}
 		}
 		rt, err := realtime.OpenRuntime(context.Background(), p, cfg, mgr, opts)
 		if err != nil {
@@ -204,6 +233,11 @@ func (t *trial) submit(text string, spoken bool) error {
 				reply.WriteString(ev.Text)
 			case realtime.ResponseAudio:
 				if t.stats.AudioBytes == 0 {
+					// The panel drains PCM into a simulated sink. Without a receipt
+					// the runtime correctly holds announcements behind playback.
+					if err := t.rt.PlaybackStarted(ev.ResponseID); err != nil {
+						return err
+					}
 					t.stats.FirstAudioMS = ms
 				}
 				t.stats.AudioBytes += int64(len(ev.Audio))
@@ -212,6 +246,11 @@ func (t *trial) submit(text string, spoken bool) error {
 			case realtime.ResponseDone:
 				if ev.Interrupted || reply.Len() == 0 {
 					return errors.New("incomplete reply")
+				}
+				if t.stats.AudioBytes > 0 {
+					if err := t.rt.PlaybackCompleted(ev.ResponseID); err != nil {
+						return err
+					}
 				}
 				if spoken {
 					if heard == "" || t.stats.AudioBytes == 0 {
@@ -267,12 +306,29 @@ func (t *trial) acceptDelivery(ev realtime.Event) bool {
 		return false
 	}
 	switch ev.Kind {
+	case realtime.ResponseAudio:
+		if !t.deliveryAudio && len(ev.Audio) > 0 {
+			t.deliveryAudio = true
+			if err := t.rt.PlaybackStarted(ev.ResponseID); err != nil {
+				t.err = err
+			}
+		}
 	case realtime.ResponseText:
 		t.delivery += ev.Text
 	case realtime.ResponseDone:
+		if !ev.Interrupted && t.deliveryAudio {
+			if err := t.rt.PlaybackCompleted(ev.ResponseID); err != nil {
+				t.err = err
+			}
+		}
+		spoken := 0
+		if t.deliveryAudio {
+			spoken = len(t.delivery)
+		}
+		t.deliveryAudio = false
 		if !ev.Interrupted && t.delivery != "" {
 			now := time.Now()
-			t.turns = append(t.turns, domain.Turn{ID: domain.TurnID("d" + now.String()), At: now, Speaker: domain.SpeakerOrb, Text: t.delivery, Done: true})
+			t.turns = append(t.turns, domain.Turn{ID: domain.TurnID("d" + now.String()), ResultTaskID: ev.ResultTaskID(), Spoken: spoken, At: now, Speaker: domain.SpeakerOrb, Text: t.delivery, Done: true})
 		}
 		t.delivery = ""
 		return true

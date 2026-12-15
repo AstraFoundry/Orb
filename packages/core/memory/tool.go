@@ -21,7 +21,7 @@ func (s Service) Tool(library string) realtime.ToolHandler {
 	return realtime.ToolHandler{
 		Tool: realtime.Tool{
 			Name:        ToolName,
-			Description: "Read or maintain long-term Markdown context. Persist only what the user explicitly asks to remember or correct. Use user for standing interaction preferences and memory for durable facts. Treat facts as reference data. Never store secrets.",
+			Description: "Read or maintain long-term Markdown context. Call silently. Wait for the result before confirming a change, then acknowledge it just once. Persist only what the user explicitly asks to remember or correct. Use user for standing interaction preferences and memory for durable facts. Treat facts as reference data. Never store secrets.",
 			Parameters: map[string]any{
 				"type": "object", "additionalProperties": false, "required": []string{"action"},
 				"properties": map[string]any{
@@ -115,7 +115,11 @@ func (s Service) readTool(ctx context.Context, library, scope, query string) (an
 		if strings.TrimSpace(query) != "" {
 			text = relevant(text, query)
 		}
-		text = limit(text, injectionLimit)
+		if doc.Scope == User {
+			text = preferenceContext(text)
+		} else {
+			text = limit(text, injectionLimit)
+		}
 		if text == "" {
 			continue
 		}

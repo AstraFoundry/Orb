@@ -19,6 +19,16 @@
 
 `SetPage` records the page open in the window ([ADR 013](../decisions/013-open-page-as-orb-tools.md)). The daemon reads `State.Page` for `look_at_page` and `use_page`. `use_page` asks the desktop to run one of that page's tools through the host action `page.tool`.
 
+## Foreground requests and follow-up
+
+The realtime frontend may bind a request to any independent worker or a named product. The Main Agent still plans the work and the existing permission policy applies. An explicit worker constraint travels with a submission, participates in deduplication and limits eligible dispatch targets. A final answer requires a fresh successful worker report or artifact for constrained work. Acceptance alone cannot establish a review.
+
+For a short completed typed task in its original text-only conversation, the runtime can deliver the Main Agent report verbatim through the notification lease. This requires a recorded agent and at most 2,000 runes. Audio, older conversations and longer reports keep the announcement path. Result turns carry the task ID where available. Realtime recognizes unambiguous worker choices from the model's structured call. Intent classification and the wording of preambles still depend on the model.
+
+At session open the daemon supplies up to 2,000 runes of visible standing preferences from the selected library as quoted data. A changed preference takes effect on the next session. Passive facts stay out of this automatic input. A library read error yields a warning without content. The reminder tool requires a user turn and a future absolute time. Resuming recurring reminders skips paused occurrences. Continuously enabled reminders retain restart catch-up.
+
+Feed ranking matches Latin words at word boundaries and permits contiguous Han text. The [validation log](../quality/orbtrial/iteration.md) describes the limits of each experiment.
+
 ## Ports (`ports.go`)
 
 Infrastructure adapters plug into the application layer through narrow interfaces in `ports.go`:
@@ -49,3 +59,9 @@ Infrastructure adapters plug into the application layer through narrow interface
 ## Concrete use-case implementation (in progress)
 
 The concrete `Orb` facade implementation in `packages/core/application` (state hub with coalesced subscriber notifications, voice loop orchestration, brain tool loop, trigger scheduler, and attention policy) is in progress. Until wired in `apps/desktop/bootstrap/core.go`, `main.go` falls back to `ui/shared/runtime/preview`.
+
+## Preference context across restarts
+
+Both voice session preferences and Main Agent retrieval read the active library. The 2,000-rune user context keeps the last paragraph and the opening directive when both fit, then fills remaining space with consecutive recent paragraphs in document order. A single oversized final paragraph is capped. The ordering reflects appends. Editing an old paragraph in place does not promote it. The full Markdown remains searchable by the memory tool. Passive facts are excluded from voice preferences and filtered separately for retrieval.
+
+With the memory tool mounted, the text-only cascade holds up to 96 characters of each model round until it can distinguish an answer from a tool preamble. A short preamble sent with a memory call stays out of the visible reply and conversation history. The next model round sees the actual tool receipt. This can delay first text for short typed answers. Speech still streams immediately. See the [retention trial](../quality/orbtrial/continuity.md).

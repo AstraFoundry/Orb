@@ -30,6 +30,8 @@ type Turn struct {
 	Interrupted bool
 	// Typed is set when the user typed the turn instead of saying it.
 	Typed bool
+	// ResultTaskID links a delivered report to its task receipt, never to a name inferred from text.
+	ResultTaskID string `json:",omitempty"`
 	// Actions are what Orb did during this turn, shown as chips under it.
 	Actions []TurnAction
 	At      time.Time

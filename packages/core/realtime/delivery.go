@@ -2,9 +2,11 @@ package realtime
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"orb.local/core/task"
 )
@@ -20,11 +22,16 @@ type utterance struct {
 	audio, started, done, played bool
 }
 
+// MaxReportRunes keeps a complete typed report within the follow-up context budget.
+const MaxReportRunes = 2000
+
 type announcement struct {
 	Delivery
 	ready      time.Time
 	attempts   int
+	opening    bool
 	taskNotice bool
+	directText bool
 	result     bool
 	token      string
 	contextSet bool
@@ -64,6 +71,10 @@ func (c *conversation) onResponse(ev Event) {
 	if u == nil || u.id != ev.ResponseID || u.done {
 		return
 	}
+	if u.openingExpired(time.Now()) {
+		c.interrupt(true)
+		return
+	}
 	if u.delivery != nil {
 		ev.DeliveryID = u.delivery.ID
 	}
@@ -73,7 +84,7 @@ func (c *conversation) onResponse(ev Event) {
 		if u.delivery == nil || u.delivery.result {
 			// Preserve spaces between streamed English tokens.
 			text := []rune(u.text + ev.Text)
-			u.text = string(text[:min(len(text), 2000)])
+			u.text = string(text[:min(len(text), MaxReportRunes)])
 		}
 	case ResponseAudio:
 		if len(ev.Audio) == 0 || len(ev.Audio)%2 != 0 {
@@ -206,9 +217,13 @@ func (c *conversation) abandon(u *utterance, started bool) {
 	}
 }
 
+func (u *utterance) openingExpired(now time.Time) bool {
+	return u.delivery != nil && u.delivery.opening && !u.audio && now.Sub(u.delivery.ready) > 4*time.Second
+}
+
 func (c *conversation) expire(now time.Time) {
 	c.expireBarge(now)
-	if u := c.current; u != nil && !now.Before(u.deadline) {
+	if u := c.current; u != nil && (!now.Before(u.deadline) || u.openingExpired(now)) {
 		c.interrupt(true)
 	} else if c.current == nil && !c.pendingUntil.IsZero() && !now.Before(c.pendingUntil) {
 		c.interrupt(true)
@@ -240,7 +255,7 @@ func (c *conversation) transition(d *announcement, state DeliveryState, response
 
 func (c *conversation) retry(d *announcement, responseID string, started bool) {
 	c.release(d)
-	if started || d.attempts >= 8 {
+	if d.opening || started || d.attempts >= 8 {
 		c.transition(d, DeliveryDropped, responseID)
 		return
 	}
@@ -250,6 +265,7 @@ func (c *conversation) retry(d *announcement, responseID string, started bool) {
 }
 
 func (c *conversation) deliver() {
+	c.tryOpening(time.Now())
 	if c.speaking || c.current != nil || !c.pendingUntil.IsZero() || c.inputSuspended(time.Now()) || len(c.queue) == 0 {
 		return
 	}
@@ -282,22 +298,41 @@ func (c *conversation) deliver() {
 		return
 	}
 	if !c.claim(d) {
+		if d.opening {
+			c.transition(d, DeliveryDropped, "")
+			return
+		}
 		d.ready = now.Add(time.Second)
 		c.queue = append(c.queue, d)
 		return
 	}
 	if StaySilentPlan(c.signalsFor(d, time.Now())).Action == StaySilent {
 		c.release(d)
+		if d.opening {
+			c.transition(d, DeliveryDropped, "")
+			return
+		}
 		c.queue = append(c.queue, d)
 		return
 	}
 	d.attempts++
+	if d.directText {
+		// Preserve the same lease, ordering, and delivery lifecycle as speech.
+		// Only a completed foreground report may take this path.
+		id := rand.Text()
+		c.current = &utterance{id: id, deadline: time.Now().Add(turnTimeout), delivery: d}
+		c.transition(d, DeliveryAccepted, id)
+		c.onResponse(Event{Kind: ResponseStarted, ResponseID: id})
+		c.onResponse(Event{Kind: ResponseText, ResponseID: id, Text: d.Text})
+		c.onResponse(Event{Kind: ResponseDone, ResponseID: id})
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.ctx, turnTimeout)
 	defer cancel()
 	if d.taskNotice && !d.result && c.caps.ContextOnlyItems && !d.contextSet {
 		d.contextSet = c.session.InjectContext(d.Text) == nil
 	}
-	id, err := c.session.Speak(ctx, announcementInstructions(c.options.Profile.Language, d))
+	id, err := c.speakDelivery(ctx, d)
 	if err != nil || id == "" {
 		c.retry(d, "", false)
 		return
@@ -383,8 +418,8 @@ func announcementInstructions(language string, d *announcement) string {
 			return "这是进行中的权限请求，不是新的用户请求。只用简体中文简短说明要做什么，并问这次以及之后是否允许。只说一遍，不要再说英语，不要规定用户怎么回答，不要调用工具，不要念内部字段名。等用户决定。请求：" + quoted
 		case strings.HasPrefix(d.ID, "input:"):
 			return "这是进行中的工作要问的问题，不是最终结果，也不是新任务。只用简体中文简短提问，只说一遍，不要再说英语。不要调用工具，不要替用户回答，不要把这句话当成同意。问题：" + quoted
-		case d.result:
-			return "这是已经完成的任务结果，不是新的用户请求。先点明是哪项后台任务，再用一句简体中文说出结果、发现或阻碍。不要翻译成英语，不要用两种语言各说一遍。不要空泛应答，不要调用工具，不要编造，不要把没做完的说成完成。如果结果是在请用户选择，只转达这个需要。结果：" + quoted
+		case d.result && !d.opening:
+			return "这是已经完成的任务结果，不是新的用户请求。先点明是哪项后台任务，再用简体中文简洁说出结果、发现或阻碍。用户要求的具体算式、修复和测试要保留。不要翻译成英语，不要用两种语言各说一遍。不要空泛应答，不要调用工具，不要编造，不要把没做完的说成完成。如果结果是在请用户选择，只转达这个需要。结果：" + quoted
 		default:
 			return "用简体中文自然地说一遍下面的内容，只说一遍，不要翻译成英语，不要调用工具，事实保持不变。内容：" + quoted
 		}
@@ -395,11 +430,20 @@ func announcementInstructions(language string, d *announcement) string {
 		return "This is a pending permission request, not a new user request. Briefly explain the operation and ask whether to allow this task and its later operations. Do not prescribe how the user must answer, call tools, or read internal field names. Wait for the user." + once + " Request: " + quoted
 	case strings.HasPrefix(d.ID, "input:"):
 		return "This is a follow-up question from work already in progress, not a final result and not a new task. Briefly ask the user and wait. Do not call tools, answer for the user, or treat this request as consent." + once + " Question: " + quoted
-	case d.result:
-		return "This is a finished task result, not a new user request. Name the background task and give its result, finding, or blocker in one sentence. Do not open with an empty acknowledgement, call tools, invent facts, or describe unfinished work as complete. If the result asks for a choice, relay that need only." + once + " Result: " + quoted
+	case d.result && !d.opening:
+		return "This is a finished task result, not a new user request. Name the background task and give its result, finding, or blocker briefly. Keep requested calculations, fixes and tests. Do not open with an empty acknowledgement, call tools, invent facts, or describe unfinished work as complete. If the result asks for a choice, relay that need only." + once + " Result: " + quoted
 	default:
 		return "Say this in natural speech. Keep the facts unchanged and do not call tools." + once + " Message: " + quoted
 	}
+}
+
+// ResultTaskID identifies a task result, excluding requests and general announcements.
+func (ev Event) ResultTaskID() string {
+	id, ok := strings.CutPrefix(ev.DeliveryID, "result:")
+	if !ok {
+		return ""
+	}
+	return id
 }
 
 func notice(t task.Task, language string) (Delivery, bool) {
@@ -463,6 +507,10 @@ func (c *conversation) syncTasks() {
 		item := c.deliveries[d.ID]
 		item.taskNotice = true
 		item.result = t.State.Terminal()
+		// The Main Agent already synthesized the answer in the user's language.
+		// Rewriting a short typed report as speech can lose code and test values.
+		item.directText = c.textOnly && t.Origin == task.FromTyped && t.State == task.Completed &&
+			t.ConversationID == c.options.ConversationID && len(t.Agents) > 0 && utf8.RuneCountInString(d.Text) <= MaxReportRunes
 	}
 	for _, d := range c.queue {
 		if d.State == DeliveryQueued && d.taskNotice && !c.taskNoticePending(d) {

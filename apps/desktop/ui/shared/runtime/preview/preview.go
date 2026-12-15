@@ -94,6 +94,8 @@ func New(lang application.Language, fresh bool) *Orb {
 			o.st.Agents[i].Availability = domain.AgentUnknown
 		}
 		o.st.Health.Microphone = application.Dependency{State: application.NotReady, Progress: -1}
+		o.st.Health.Hearing.State = application.NotReady
+		o.st.Health.Voice.State = application.NotReady
 		o.st.Borrowables = borrowables()
 		o.seedBuiltIns(zh, now)
 		return o
@@ -772,6 +774,17 @@ func (o *Orb) UseSpeechSource(kind domain.ModelKind, id string) error {
 			(*list)[i].InUse = (*list)[i].ID == id
 			if (*list)[i].InUse {
 				found = true
+				source := (*list)[i]
+				dep := application.Dependency{State: application.Ready, Detail: providerName(source.Provider) + " · " + source.Model, Progress: -1}
+				if source.State != domain.SpeechModelReady {
+					dep.State = application.NotReady
+				}
+				switch kind {
+				case domain.ModelKindASR:
+					st.Health.Hearing = dep
+				case domain.ModelKindTTS:
+					st.Health.Voice = dep
+				}
 			}
 		}
 	})
@@ -803,6 +816,14 @@ func (o *Orb) InstallModel(kind domain.ModelKind, id string) error {
 				(*list)[i].State = domain.SpeechModelReady
 				(*list)[i].Done = (*list)[i].SizeBytes
 				(*list)[i].Total = (*list)[i].SizeBytes
+				if (*list)[i].InUse {
+					switch kind {
+					case domain.ModelKindASR:
+						st.Health.Hearing.State = application.Ready
+					case domain.ModelKindTTS:
+						st.Health.Voice.State = application.Ready
+					}
+				}
 			}
 		}
 	})
@@ -1012,7 +1033,6 @@ func (o *Orb) UpdateSettings(change func(*application.Settings)) error {
 func (o *Orb) CompleteOnboarding() {
 	o.update(func(st *application.State) {
 		st.Onboarded = true
-		st.Voice.Phase = domain.VoiceListening
 	})
 }
 
@@ -1020,9 +1040,6 @@ func (o *Orb) CompleteOnboarding() {
 func (o *Orb) RequestMicrophone(ctx context.Context) error {
 	o.update(func(st *application.State) {
 		st.Health.Microphone = application.Dependency{State: application.Ready, Detail: "MacBook Pro Microphone", Progress: -1}
-		if st.Voice.Phase == domain.VoiceOff {
-			st.Voice.Phase = domain.VoiceListening
-		}
 	})
 	return nil
 }

@@ -61,6 +61,11 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 	// A new present glides into place; so does an idle recall.
 	// The view stays pinned to the present until the user scrolls away
 	// from it; a new present, or a while left alone, pins it again.
+	report := len(present) > 0 && readingReport(present[len(present)-1])
+	if report {
+		key = string(present[len(present)-1].ID)
+	}
+	revealReport := report && key != st.present
 	if st.Scroll.Y != st.lastY && !st.Scroll.Scrolling() {
 		st.free = st.Scroll.Y < st.Scroll.MaxY-2
 		st.movedAt = now
@@ -74,7 +79,7 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 	case st.free:
 		c.After(recallFor)
 	}
-	if !st.free && !st.Scroll.Scrolling() {
+	if !report && !st.free && !st.Scroll.Scrolling() {
 		st.Scroll.Y = math.MaxFloat32
 	}
 
@@ -97,6 +102,11 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 					}
 				})
 				nowBlock := ui.Column(c.Key("present")).FillWidth().Gap(14).Padding(peek, 0, 0, 0)
+				// MyGo resolves ScrollIntoView after measuring the new Markdown.
+				// The previous frame's heights still describe the short preamble.
+				if revealReport {
+					nowBlock.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+				}
 				nowBlock.Children(func() {
 					for _, turn := range present {
 						live(c.Key(turn.ID), t, cat, turn, props)
@@ -150,6 +160,10 @@ func presentKey(present []domain.Turn, partial string) string {
 	return string(present[0].ID)
 }
 
+func readingReport(turn domain.Turn) bool {
+	return turn.Speaker == domain.SpeakerOrb && turn.ResultTaskID != "" && turn.Done && !turn.Interrupted && turn.Spoken == 0
+}
+
 // live is a turn of the present exchange.
 func live(c *ui.Context, t theme.Tokens, cat copy.Catalog, turn domain.Turn, props Props) {
 	ui.Column(c).FillWidth().Gap(12).Transition(kit.Enter).Children(func() {
@@ -157,7 +171,11 @@ func live(c *ui.Context, t theme.Tokens, cat copy.Catalog, turn domain.Turn, pro
 			ui.Text(c, turn.Text).FontSize(theme.Heading + 1).TextColor(t.Muted).LineHeight(1.5).Selectable()
 			return
 		}
-		subtitle(c, t, turn, theme.Lead+5)
+		if readingReport(turn) {
+			kit.Markdown(c, t, turn.Text, theme.Heading, false, false)
+		} else {
+			subtitle(c, t, turn, theme.Lead+5)
+		}
 		chips(c, t, cat, turn, props)
 	})
 }

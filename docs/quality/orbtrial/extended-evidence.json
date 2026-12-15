@@ -1,0 +1,128 @@
+{
+  "columns": ["Frame", "Action", "ObservedMS", "Submitted", "Dispatches", "WorkerEnds", "TaskState"],
+  "runs": {
+    "v3/X": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 6371, false, 0, 0, ""],
+      ["02.png", "speak", 13211, false, 0, 0, ""],
+      ["03.png", "click", 21267, false, 0, 0, ""],
+      ["04.png", "speak", 36660, true, 0, 0, "running"],
+      ["05.png", "click", 54550, false, 1, 1, "completed"],
+      ["06.png", "screen", 80497, false, 1, 1, "completed"],
+      ["07.png", "screen", 99543, false, 1, 1, "completed"],
+      ["08.png", "screen", 115747, false, 1, 1, "completed"],
+      ["09.png", "screen", 125803, false, 1, 1, "completed"],
+      ["10.png", "screen", 134840, false, 1, 1, "completed"],
+      ["11.png", "click", 142458, false, 1, 1, "completed"]
+    ],
+    "v4/X": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 6622, false, 0, 0, ""],
+      ["02.png", "speak", 15917, false, 0, 0, ""],
+      ["03.png", "click", 24257, false, 0, 0, ""],
+      ["04.png", "speak", 45805, true, 0, 0, ""],
+      ["05.png", "click", 57264, false, 0, 0, ""],
+      ["06.png", "speak", 83056, true, 1, 1, "completed"],
+      ["07.png", "screen", 96628, false, 1, 1, "completed"]
+    ],
+    "v5/X": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 6571, false, 0, 0, ""],
+      ["02.png", "click", 16799, false, 0, 0, ""],
+      ["03.png", "speak", 33788, true, 0, 0, "running"],
+      ["04.png", "screen", 42315, false, 1, 1, "completed"],
+      ["05.png", "click", 51606, false, 1, 1, "completed"],
+      ["06.png", "screen", 72935, false, 1, 1, "completed"]
+    ],
+    "v6/X": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 6909, false, 0, 0, ""],
+      ["02.png", "click", 14105, false, 0, 0, ""],
+      ["03.png", "speak", 31632, true, 0, 0, "running"],
+      ["04.png", "screen", 41772, false, 1, 1, "completed"],
+      ["05.png", "screen", 47866, false, 1, 1, "completed"],
+      ["06.png", "click", 57300, false, 1, 1, "completed"]
+    ],
+    "v7/X": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 7187, false, 0, 0, ""],
+      ["02.png", "speak", 15340, false, 0, 0, ""],
+      ["03.png", "click", 23895, false, 0, 0, ""],
+      ["04.png", "speak", 40004, true, 0, 0, "running"],
+      ["05.png", "screen", 52247, false, 1, 1, "completed"],
+      ["06.png", "click", 62161, false, 1, 1, "completed"],
+      ["07.png", "screen", 74045, false, 1, 1, "completed"]
+    ],
+    "M1": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 9252, false, 0, 0, ""],
+      ["02.png", "type", 17951, false, 0, 0, ""],
+      ["03.png", "key", 29520, true, 0, 0, ""]
+    ],
+    "M2": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 6190, false, 0, 0, ""],
+      ["02.png", "type", 14988, false, 0, 0, ""],
+      ["03.png", "key", 23701, true, 0, 0, ""]
+    ],
+    "M3": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 5578, false, 0, 0, ""],
+      ["02.png", "type", 15246, false, 0, 0, ""],
+      ["03.png", "key", 27908, true, 0, 0, ""]
+    ],
+    "v8/H": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 8986, false, 0, 0, ""],
+      ["02.png", "type", 22465, false, 0, 0, ""],
+      ["03.png", "key", 61836, true, 0, 0, "running"],
+      ["04.png", "screen", 82488, false, 1, 1, "completed"]
+    ],
+    "v8/I": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 30054, false, 0, 0, ""],
+      ["02.png", "type", 53352, false, 0, 0, ""],
+      ["03.png", "key", 69506, true, 0, 0, "running"],
+      ["04.png", "screen", 78615, false, 1, 1, "completed"]
+    ],
+    "v8/X": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 19520, false, 0, 0, ""],
+      ["02.png", "speak", 31150, false, 0, 0, ""],
+      ["03.png", "click", 51117, false, 0, 0, ""],
+      ["04.png", "speak", 71206, true, 0, 0, ""],
+      ["05.png", "click", 83306, false, 0, 0, ""]
+    ],
+    "repeat8/H": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 8519, false, 0, 0, ""],
+      ["02.png", "type", 18020, false, 0, 0, ""],
+      ["03.png", "key", 27951, true, 0, 0, "running"],
+      ["04.png", "screen", 37310, false, 1, 0, "delegated"],
+      ["05.png", "screen", 46531, false, 1, 1, "completed"],
+      ["06.png", "screen", 53851, false, 1, 1, "completed"],
+      ["07.png", "scroll", 67220, false, 1, 1, "completed"],
+      ["08.png", "scroll", 77140, false, 1, 1, "completed"]
+    ],
+    "repeat8/X": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 6100, false, 0, 0, ""],
+      ["02.png", "speak", 14024, false, 0, 0, ""],
+      ["03.png", "click", 20552, false, 0, 0, ""],
+      ["04.png", "speak", 35149, true, 0, 0, "running"],
+      ["05.png", "screen", 43095, false, 1, 1, "completed"],
+      ["06.png", "screen", 49047, false, 1, 1, "completed"],
+      ["07.png", "click", 59957, false, 1, 1, "completed"]
+    ],
+    "v9/H": [
+      ["00.png", "screen", null, false, 0, 0, ""],
+      ["01.png", "click", 9313, false, 0, 0, ""],
+      ["02.png", "type", 17649, false, 0, 0, ""],
+      ["03.png", "key", 25360, true, 0, 0, "running"],
+      ["04.png", "screen", 34588, false, 1, 0, "delegated"],
+      ["05.png", "screen", 44512, false, 1, 1, "delegated"],
+      ["06.png", "screen", 51532, false, 1, 1, "completed"],
+      ["07.png", "scroll", 59648, false, 1, 1, "completed"]
+    ]
+  }
+}

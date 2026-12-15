@@ -52,6 +52,26 @@ func TestHostReconnectsAndRestoresListening(t *testing.T) {
 	}
 }
 
+func TestReturnGestureIsNotReplayedOnReconnect(t *testing.T) {
+	dir := t.TempDir()
+	first, closeFirst := start(t, dir, "first")
+	client := orbclient.New(orbclient.Options{Dir: dir, NewAudio: func() application.AudioDuplex { return &device{} }})
+	t.Cleanup(client.Disconnect)
+	wait(t, func() bool { return client.Snapshot().Settings.Voice == "first" })
+	client.ListenWithBriefing()
+	wait(t, func() bool { return first.Orb.Levels().Mic.Level > 0 })
+	if first.Orb.(*engine).invitations.Load() != 1 {
+		t.Fatal("explicit gesture missing")
+	}
+	closeFirst()
+	wait(t, func() bool { return client.Snapshot().Daemon.State == application.NotReady })
+	second, _ := start(t, dir, "second")
+	wait(t, func() bool { return second.Orb.Levels().Mic.Level > 0 })
+	if second.Orb.(*engine).invitations.Load() != 0 {
+		t.Fatal("replayed a voice opening")
+	}
+}
+
 func TestAudioRequiresDrainAndDisconnectCancels(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := start(t, dir, "voice")
@@ -219,8 +239,9 @@ func wait(t *testing.T, condition func() bool) {
 
 type engine struct {
 	application.Orb
-	audio *server.Audio
-	voice string
+	audio       *server.Audio
+	voice       string
+	invitations atomic.Int32
 }
 
 func (e *engine) Snapshot() application.State {
@@ -228,6 +249,11 @@ func (e *engine) Snapshot() application.State {
 }
 func (e *engine) Subscribe(func()) func()    { return func() {} }
 func (e *engine) Levels() application.Levels { return e.audio.Levels() }
+
+func (e *engine) ListenWithBriefing() {
+	e.invitations.Add(1)
+	e.Listen(true)
+}
 
 func (e *engine) Listen(on bool) {
 	if on {

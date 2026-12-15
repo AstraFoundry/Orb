@@ -134,3 +134,28 @@ func TestJoinIdenticalInFlightRequests(t *testing.T) {
 		t.Fatalf("terminal task was joined: %+v %v", fresh, err)
 	}
 }
+
+func TestJoinRespectsRequiredWorker(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	manager := testManager(t, Config{Worker: func(ctx context.Context, _ *Execution) (Result, error) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return Result{Text: "Done"}, nil
+	}})
+	var named ID
+	for _, worker := range []string{"", "any", "one", "two", "ONE"} {
+		got, err := manager.Submit(t.Context(), "Review this", FromTyped, SubmitOptions{Owner: "local", RequiredWorker: worker})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if worker == "one" {
+			named = got.ID
+		}
+		if got.Joined != (worker == "ONE") || got.Joined && got.ID != named {
+			t.Fatalf("worker %q joined wrong task", worker)
+		}
+	}
+}

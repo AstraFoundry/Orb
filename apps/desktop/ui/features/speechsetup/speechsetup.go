@@ -100,10 +100,8 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, kind domain.Mod
 }
 
 func sourceRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, kind domain.ModelKind, st *State, s domain.SpeechSource) {
-	showVoice := s.InUse && kind == domain.ModelKindTTS && len(s.Voices) > 0
-	showModel := s.InUse && len(s.Models) > 1
-	downloadable := s.Provider == "local" && (strings.HasPrefix(s.Model, "qwen3-asr") || strings.HasPrefix(s.Model, "qwen3-tts"))
-	missingInUse := s.InUse && downloadable && (s.State == domain.SpeechModelMissing || s.State == domain.SpeechModelFailed)
+	showVoice := s.InUse && s.State == domain.SpeechModelReady && kind == domain.ModelKindTTS && len(s.Voices) > 0
+	showModel := s.InUse && s.State == domain.SpeechModelReady && len(s.Models) > 1
 
 	if st.Compact {
 		ui.Column(c).FillWidth().MinHeight(56).Padding(10, 14).Gap(8).Justify(ui.Center).Children(func() {
@@ -114,17 +112,13 @@ func sourceRow(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Cat
 					actionControl(c, t, store, cat, kind, st, s, true)
 				})
 			})
-			if showVoice || showModel || missingInUse {
+			if showVoice || showModel {
 				ui.Row(c).FillWidth().PaddingStart(32).Gap(8).AlignItems(ui.Center).Children(func() {
 					if showVoice {
 						voiceControls(c, t, store, cat, st, s)
 					}
 					if showModel {
 						modelSelect(c, t, store, cat, kind, st, s)
-					}
-					if missingInUse {
-						ui.Spacer(c)
-						inUseBadge(c, t, cat)
 					}
 				})
 			}
@@ -154,7 +148,7 @@ func sourceMeta(c *ui.Context, t theme.Tokens, cat copy.Catalog, s domain.Speech
 	pillOnSub := compact && s.Recommended && s.ID != "local:cascade"
 	ui.Column(c).Grow(1).Gap(2).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, sourceTitle(cat, s)).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine().Ellipsis("…")
+			ui.Text(c, SourceTitle(cat, s)).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine().Ellipsis("…")
 			if s.Recommended && !pillOnSub {
 				recommendedPill(c, t, cat)
 			}
@@ -271,9 +265,6 @@ func actionControl(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy
 					})
 				}()
 			})
-			if s.InUse && !compact {
-				inUseBadge(c, t, cat)
-			}
 			return
 		}
 	}
@@ -383,7 +374,8 @@ func sourcesOf(s application.State, kind domain.ModelKind) []domain.SpeechSource
 	}
 }
 
-func sourceTitle(cat copy.Catalog, s domain.SpeechSource) string {
+// SourceTitle names a source consistently in the picker and consent summary.
+func SourceTitle(cat copy.Catalog, s domain.SpeechSource) string {
 	if s.Provider == "local" {
 		switch s.ID {
 		case "local:qwen3-asr-1.7b":

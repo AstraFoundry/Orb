@@ -201,3 +201,26 @@ func TestCommentsAnswersAndReviews(t *testing.T) {
 		t.Fatalf("answers = %v, comments = %d", d.Answers, d.CommentCount())
 	}
 }
+
+func TestDecisionSettlesPreviewBranch(t *testing.T) {
+	store, orb := newStore(t, application.English)
+	old := store.Goals()[0]
+	if err := orb.Surfaces().PostAnswer(surface.Goal, string(old.ID), "perm-upload-tests", "reject"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SyncSurfaces(); err != nil {
+		t.Fatal(err)
+	}
+	if !old.Waiting() {
+		t.Fatal("earlier snapshot changed")
+	}
+	for _, g := range store.Goals() {
+		if g.ID == old.ID {
+			if g.Waiting() || g.Status == domain.GoalNeedsYou {
+				t.Fatal("answered question still waiting")
+			}
+			return
+		}
+	}
+	t.Fatal("goal missing")
+}

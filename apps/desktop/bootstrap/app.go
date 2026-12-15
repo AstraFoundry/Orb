@@ -104,6 +104,10 @@ func (a *App) Run() error {
 	mygo.App.WhenReady(func() {
 		a.startSurfaces()
 		a.startAccounts()
+		if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleListening); err != nil {
+			a.store.ShortcutUnavailable = true
+			a.opts.Log.Warn("global shortcut unavailable", "err", err)
+		}
 		a.openWhenReady()
 		a.closeWindowDuringTest()
 		a.menuBar()
@@ -116,9 +120,6 @@ func (a *App) Run() error {
 				}
 			}
 			time.AfterFunc(delay, func() { a.orb.Say(say) })
-		}
-		if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleListening); err != nil {
-			a.opts.Log.Warn("global shortcut unavailable", "err", err)
 		}
 	})
 	mygo.App.OnActivate(func(bool) {
@@ -323,7 +324,7 @@ func (a *App) updatePill() {
 
 func (a *App) toggleListening() {
 	phase := a.store.State.Voice.Phase
-	a.orb.Listen(phase == domain.VoiceOff || phase == "")
+	a.store.ToggleVoice(phase == domain.VoiceOff || phase == "")
 }
 
 // menuBar adds Orb's item to the menu bar: a ring that fills while Orb
@@ -334,6 +335,10 @@ func (a *App) menuBar() {
 		p := a.store.State.Voice.Phase
 		return p != domain.VoiceOff && p != ""
 	}
+	accelerator := "Alt+Space"
+	if a.store.ShortcutUnavailable {
+		accelerator = ""
+	}
 	menu := func() *mygo.Menu {
 		label := cat.Text(copy.MenuListen)
 		if listening() {
@@ -343,7 +348,7 @@ func (a *App) menuBar() {
 			{Label: cat.Text(copy.MenuOpen), Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.openCurrentWindow()
 			}},
-			{Label: label, Accelerator: "Alt+Space", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleListening() }},
+			{Label: label, Accelerator: accelerator, Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleListening() }},
 			{Type: mygo.MenuItemSeparator},
 			{Label: cat.Text(copy.MenuQuit), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 		})

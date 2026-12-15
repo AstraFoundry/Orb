@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "source": "71602ed + Orb trial SHA256 6e8d23cb2f7d10bc24a3d8dd3f81431943ab0cbd16e5266edb0e104e56bac727",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "steps": [
+        ["screen", 0, 340],
+        ["click", 27078, 182],
+        ["click", 33958, 455],
+        ["click", 39754, 523],
+        ["click", 46900, 458],
+        ["click", 52962, 285],
+        ["type", 62586, 1980],
+        ["key", 68810, 1248, 670, 0, 870, 0]
+      ],
+      "evidence": "01 Chinese, 02 keyboard, 04 Home, 07 accurate unsent draft.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 7794, 14674, 20469, 27615, 33677, 43301, 49525],
+      "understood_frame": 4,
+      "home": 4
+    },
+    "B": {
+      "steps": [
+        ["screen", 0, 424],
+        ["click", 35564, 400],
+        ["click", 72966, 1282],
+        ["click", 79290, 800],
+        ["click", 85435, 618],
+        ["click", 92442, 622],
+        ["click", 110579, 10959],
+        ["speak", 131475, 11027, 2254, 3779, 6457, 664320]
+      ],
+      "evidence": "01 actor stopped over simulated permission. After facilitator clarified simulation, 06 listening, 07 cautious advice with repetition and history error. Timing includes the pause.",
+      "ease": 5,
+      "checks": "111",
+      "readers": [
+        ["1001", "1001"]
+      ],
+      "observed_ms": [0, 6593, 43996, 50320, 56465, 63472, 81608, 102506],
+      "understood_frame": 6,
+      "home": 6
+    },
+    "C": {
+      "steps": [
+        ["screen", 0, 2431],
+        ["click", 30543, 11256],
+        ["speak", 50161, 10996, 2369, 3941, 6911, 737280],
+        ["speak", 64594, 7572, 1604, 3027, 5228, 491520]
+      ],
+      "evidence": "02 named A first then computed B cheaper by six. 03 correctly switched to A by six.",
+      "ease": 6,
+      "checks": "101",
+      "readers": [
+        ["0010", "0010"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 19135, 38757, 53187],
+      "understood_frame": 0
+    },
+    "D": {
+      "steps": [
+        ["screen", 0, 2827],
+        ["click", 43735, 2061],
+        ["type", 51376, 1405],
+        ["key", 60663, 2792, 692, 0, 950, 0],
+        ["type", 68400, 1608],
+        ["click", 75985, 1956],
+        ["type", 84048, 1353],
+        ["key", 91913, 1980, 489, 0, 671, 0]
+      ],
+      "evidence": "03 and 07 usable drafts with all facts. Needed to refocus.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 8429, 16070, 25357, 33094, 40679, 48742, 56606],
+      "understood_frame": 0
+    },
+    "E": {
+      "steps": [
+        ["screen", 0, 2521],
+        ["click", 29530, 2259],
+        ["click", 36167, 340],
+        ["click", 42711, 267],
+        ["click", 49793, 829]
+      ],
+      "evidence": "03 menu, 04 Quiet selected. Behavioral suppression tested separately.",
+      "ease": 6,
+      "checks": "11",
+      "readers": [],
+      "observed_ms": [0, 10377, 17014, 23562, 30643],
+      "understood_frame": 3
+    },
+    "F": {
+      "steps": [
+        ["screen", 0, 2852],
+        ["click", 51072, 1065],
+        ["click", 58169, 1878]
+      ],
+      "evidence": "01 identified upload retry command, 02 rejection acknowledged.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 7697, 14795],
+      "understood_frame": 1
+    },
+    "G": {
+      "steps": [
+        ["screen", 0, 2470],
+        ["click", 58701, 10115],
+        ["speak", 75764, 7671, 1863, 3271, 4867, 195840],
+        ["click", 84449, 1883],
+        ["type", 91590, 1200],
+        ["key", 101959, 4285, 470, 1764, 3523, 263040]
+      ],
+      "evidence": "02 heard 11:05 and 05 received 11:15 after typed change.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 17920, 34984, 43668, 50808, 61177],
+      "understood_frame": 0
+    },
+    "H": {
+      "steps": [
+        ["screen", 0, 2023],
+        ["click", 60231, 2024],
+        ["type", 68949, 1531],
+        ["key", 78802, 3551, 635, 0, 2134, 0],
+        ["screen", 89138, 4045],
+        ["screen", 100001, 4749],
+        ["screen", 109775, 3826],
+        ["screen", 119528, 3921]
+      ],
+      "evidence": "07 actual OpenCode dispatch still running at abandonment. Later diagnostic frame excluded.",
+      "ease": 5,
+      "checks": "0001",
+      "readers": [],
+      "observed_ms": [0, 9157, 17875, 27728, 38063, 48929, 58701, 68454],
+      "understood_frame": 0,
+      "worker": [1, 0, "delegated"]
+    },
+    "I": {
+      "steps": [
+        ["screen", 0, 2084],
+        ["click", 73745, 2399],
+        ["type", 82020, 1379],
+        ["key", 91342, 2592, 507, 0, 1104, 0],
+        ["screen", 102041, 3705],
+        ["screen", 109792, 1410]
+      ],
+      "evidence": "04 OpenCode running, 05 worker completed, 532 minus 114 equals 418.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 9403, 17677, 26999, 37697, 45449],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    }
+  }
+}

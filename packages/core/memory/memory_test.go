@@ -241,3 +241,22 @@ func TestExtractionFiltersSensitiveAndCrossScopePatches(t *testing.T) {
 		t.Fatalf("accepted unsupported user directive: %#v, %v", changes, err)
 	}
 }
+
+func TestPreferenceContextPreservesCompleteParagraphs(t *testing.T) {
+	header := "Keep replies short."
+	old := strings.Repeat("a", 1980)
+	tail := "Use kilometers."
+	doc := header + "\n\n" + old + "\n\n" + tail
+	if got := preferenceContext(doc); got != header+"\n\n"+tail {
+		t.Fatal("expected complete opening and newest preferences")
+	}
+	if got := preferenceContext(strings.Repeat("a", 2001) + "\n\n" + tail); got != tail {
+		t.Fatal("oversized header displaced latest preference")
+	}
+	if got := preferenceContext(header + "\n\n" + strings.Repeat("界", 2001)); got != strings.Repeat("界", 2000) {
+		t.Fatal("single oversized block exceeded character limit")
+	}
+	if got := preferenceContext(doc[:2000]); got != doc[:2000] {
+		t.Fatal("changed content within budget")
+	}
+}

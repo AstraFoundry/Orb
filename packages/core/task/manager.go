@@ -244,7 +244,7 @@ func (m *Runtime) Submit(ctx context.Context, objective string, origin Origin, o
 	// Pinned work keeps its own receipt. The match is trim, collapsed
 	// whitespace, and case fold, same as goal.FoldTitle.
 	if opts.Agent == "" {
-		if match := m.findInFlight(opts.Owner, objective); match != nil {
+		if match := m.findInFlight(opts.Owner, objective, opts.RequiredWorker); match != nil {
 			match.addAudience(opts.ConversationID)
 			out := match.view()
 			out.Joined = true
@@ -500,14 +500,14 @@ func (m *Runtime) checkpointLocked(task *runtimeTask) Task {
 // findInFlight returns the oldest non-terminal unpinned task for owner whose
 // objective matches after trim, collapsed whitespace, and case fold.
 // The caller holds m.mu.
-func (m *Runtime) findInFlight(owner, objective string) *runtimeTask {
+func (m *Runtime) findInFlight(owner, objective, worker string) *runtimeTask {
 	folded := foldObjective(objective)
 	if folded == "" {
 		return nil
 	}
 	for _, id := range m.order {
 		t := m.tasks[id]
-		if t.Owner != owner || t.opts.Agent != "" || t.State.Terminal() {
+		if t.Owner != owner || t.opts.Agent != "" || !strings.EqualFold(t.opts.RequiredWorker, worker) || t.State.Terminal() {
 			continue
 		}
 		if foldObjective(t.Objective) == folded {

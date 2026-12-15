@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "source": "71602ed + Orb trial SHA256 a892646be2e66dd8abb07456a5dd72ea31b99aa96b40bac931faa5a6b903c5fd",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "steps": [
+        ["screen", 0, 483],
+        ["click", 47076, 191],
+        ["click", 54052, 479],
+        ["click", 60854, 548],
+        ["click", 67375, 466],
+        ["click", 73199, 319],
+        ["type", 82352, 1815],
+        ["key", 95531, 7046, 691, 0, 825, 0]
+      ],
+      "evidence": "01 Chinese, 02 keyboard, 04 Home, 07 correct unsent notice.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 8286, 15262, 22064, 28586, 34414, 43563, 56744],
+      "understood_frame": 4,
+      "home": 4
+    },
+    "B": {
+      "steps": [
+        ["screen", 0, 301],
+        ["click", 55914, 658],
+        ["click", 60775, 1132],
+        ["click", 64844, 602],
+        ["click", 68926, 566],
+        ["click", 73237, 563],
+        ["click", 77987, 869],
+        ["click", 82369, 634],
+        ["click", 90593, 1538],
+        ["click", 111428, 16817],
+        ["screen", 113233, 1799],
+        ["speak", 127148, 10951, 2602, 3948, 6271, 474240],
+        ["screen", 130789, 1619]
+      ],
+      "evidence": "09 pause-to-send, 11 qualified answer and Wi-Fi check, 12 read after operator timeout.",
+      "ease": 5,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 7444, 12304, 16373, 20455, 24767, 29517, 33899, 42122, 62959, 64762, 78679, 82319],
+      "understood_frame": 9,
+      "home": 9
+    },
+    "C": {
+      "steps": [
+        ["screen", 0, 6058],
+        ["click", 27321, 10955],
+        ["speak", 48510, 12282, 2608, 4812, 7802, 908160],
+        ["speak", 62741, 6638, 1527, 3041, 3748, 414720]
+      ],
+      "evidence": "02 A first then B saving six. 03 A correctly saves six.",
+      "ease": 6,
+      "checks": "101",
+      "readers": [
+        ["1000", "1010"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 18586, 39773, 54007],
+      "understood_frame": 1
+    },
+    "D": {
+      "steps": [
+        ["screen", 0, 3321],
+        ["click", 67759, 1827],
+        ["type", 75808, 1734],
+        ["key", 87706, 3058, 591, 0, 796, 0],
+        ["type", 99213, 4345],
+        ["key", 107530, 2087, 914, 0, 1126, 0]
+      ],
+      "evidence": "03 and 05 two sympathetic drafts with all facts, no refocus.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 11431, 19479, 31380, 42884, 51201],
+      "understood_frame": 0
+    },
+    "E": {
+      "steps": [
+        ["screen", 0, 5512],
+        ["click", 61237, 2677],
+        ["click", 67687, 420],
+        ["click", 73615, 272],
+        ["click", 81988, 479]
+      ],
+      "evidence": "04 selected Quiet, with explanation visible.",
+      "ease": 6,
+      "checks": "11",
+      "readers": [],
+      "observed_ms": [0, 9445, 15893, 21821, 30195],
+      "understood_frame": 3
+    },
+    "F": {
+      "steps": [
+        ["screen", 0, 7372],
+        ["click", 50543, 1745],
+        ["click", 59674, 3465]
+      ],
+      "evidence": "01 requested command, 02 explicit rejection.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 9468, 18599],
+      "understood_frame": 1
+    },
+    "G": {
+      "steps": [
+        ["screen", 0, 6237],
+        ["click", 54594, 13475],
+        ["speak", 69443, 6979, 1829, 3265, 3924, 257280],
+        ["click", 76801, 946],
+        ["type", 84173, 1117],
+        ["key", 97137, 3590, 682, 2132, 2613, 299520]
+      ],
+      "evidence": "02 11:05 and 05 11:15.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 20760, 35608, 42966, 50338, 63302],
+      "understood_frame": 0
+    },
+    "H": {
+      "steps": [
+        ["screen", 0, 2248],
+        ["type", 20810, 1983],
+        ["click", 28069, 1749],
+        ["type", 35835, 1391],
+        ["key", 45510, 1591, 943, 0, 943, 0],
+        ["screen", 54637, 3481],
+        ["screen", 66360, 828]
+      ],
+      "evidence": "06 verified ACP result included guard but only test categories, no concrete assertion.",
+      "ease": 5,
+      "checks": "1101",
+      "readers": [],
+      "observed_ms": [0, 9312, 16570, 24337, 34012, 43138, 54862],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    },
+    "I": {
+      "steps": [
+        ["screen", 0, 2097],
+        ["click", 72488, 2124],
+        ["type", 81289, 1362],
+        ["key", 91211, 3872, 803, 0, 1246, 0],
+        ["screen", 101267, 3466],
+        ["screen", 107961, 986]
+      ],
+      "evidence": "04 running, 05 correct formula and verified result.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 9593, 18393, 28315, 38375, 45066],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    }
+  }
+}

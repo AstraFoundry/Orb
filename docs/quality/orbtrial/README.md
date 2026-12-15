@@ -1,5 +1,7 @@
 # Orb first-use trials · v1
 
+[Post-baseline results and extended cases](iteration.md) · [First voice use, global access and retention](continuity.md)
+
 **Pilot, 15 December 2026.** Nine independent GPT-6.1 Terra operators completed nine scenarios. Four met every check. The strongest signal was a trust failure. Twice, Orb reported a coding assistant's involvement without a single observed ACP submission. In one of those cases it gave the correct answer and credited OpenCode for checking it.
 
 [Case briefs and checks](cases.json) · [Anonymized evidence and votes](baseline.json) · [Scorer](../../../scripts/orbtrial/score.py) · [Runner](../../../qta/cmd/orbtrial/)

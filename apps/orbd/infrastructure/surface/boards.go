@@ -333,6 +333,13 @@ func (s *Server) serveResult(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.URL.Query().Get("goal")
 	owner := "local"
+	receipt := r.URL.Query().Get("receipt")
+	opened := false
+	defer func() {
+		if opened && s.OnResultOpened != nil {
+			s.OnResultOpened(receipt)
+		}
+	}()
 	s.Store.mu.Lock()
 	defer s.Store.mu.Unlock()
 	if id != "" {
@@ -343,6 +350,7 @@ func (s *Server) serveResult(w http.ResponseWriter, r *http.Request) {
 		}
 		owner = d.goalOwner
 	}
-	body, err := db.ResultBody(owner, id, r.URL.Query().Get("receipt"))
+	body, err := db.ResultBody(owner, id, receipt)
+	opened = err == nil
 	writeResult(w, http.StatusOK, body, boardError(err))
 }

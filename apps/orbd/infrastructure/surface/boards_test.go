@@ -318,7 +318,8 @@ func TestManagedResultScope(t *testing.T) {
 	if err := db.SaveTask(t.Context(), result); err != nil {
 		t.Fatal(err)
 	}
-	srv := &Server{Store: s, Token: "secret"}
+	var opened []string
+	srv := &Server{Store: s, Token: "secret", OnResultOpened: func(id string) { opened = append(opened, id) }}
 	out := serve(srv, "GET", "/surface/goals/"+target.ID+"?compact=1", "", "secret")
 	var d Detail
 	if err := json.Unmarshal(out.Body.Bytes(), &d); err != nil || len(d.Results) != 1 || !d.Results[0].Managed || len(d.Results[0].Body) > 500 {
@@ -339,5 +340,8 @@ func TestManagedResultScope(t *testing.T) {
 				t.Fatal("result truncated", err)
 			}
 		}
+	}
+	if len(opened) != 1 || opened[0] != "r1" {
+		t.Fatalf("only an authorized full read counts: %v", opened)
 	}
 }

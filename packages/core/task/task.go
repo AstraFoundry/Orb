@@ -142,7 +142,11 @@ type SubmitOptions struct {
 	ConversationID string // trusted runtime conversation scope
 	// Agent pins the work to one agent ("" lets the Main Agent decide).
 	Agent string
-	Cwd   string
+	// RequiredWorker constrains a planned assignment to a ready product
+	// name or ID. "any" requires an independent worker without pinning
+	// its identity. Unlike Agent this never bypasses Main Agent planning.
+	RequiredWorker string
+	Cwd            string
 	// Conversation is a bounded user/assistant text snapshot at admission.
 	Conversation string
 	// Request is the user's own words when the objective wraps them.

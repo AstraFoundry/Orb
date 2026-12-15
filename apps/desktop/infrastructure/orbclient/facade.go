@@ -10,7 +10,13 @@ import (
 	"orb.local/core/protocol"
 )
 
-func (c *Client) Listen(on bool) {
+func (c *Client) Listen(on bool) { c.setListening(on, false) }
+
+// ListenWithBriefing marks a single physical gesture. Reconnect only
+// restores the desired microphone state, never this invitation.
+func (c *Client) ListenWithBriefing() { c.setListening(true, true) }
+
+func (c *Client) setListening(on, briefing bool) {
 	c.mu.Lock()
 	c.listen = &on
 	p := c.peer
@@ -20,7 +26,7 @@ func (c *Client) Listen(on bool) {
 	}
 	// Release the client lock before writing. A full socket must not block
 	// the read loop that drains daemon snapshots.
-	if err := p.send(protocol.Command, c.id(), protocol.Call{Method: "listen", Args: protocol.Args{On: on}}); err != nil {
+	if err := p.send(protocol.Command, c.id(), protocol.Call{Method: "listen", Args: protocol.Args{On: on, Briefing: briefing}}); err != nil {
 		c.opts.Logger.Warn("listen command failed", "err", err)
 	}
 }

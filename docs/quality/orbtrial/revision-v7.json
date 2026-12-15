@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "source": "71602ed + Orb trial SHA256 4f27b794cc665b19325ffd61611d0fa7f7d45977bc2c1bf2c914a36249a3d5e9",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "steps": [
+        ["screen", 0, 639],
+        ["click", 49794, 203],
+        ["click", 57076, 620],
+        ["click", 66415, 586],
+        ["click", 74457, 1049],
+        ["click", 82199, 667],
+        ["type", 93046, 1691],
+        ["key", 102096, 2520, 549, 0, 769, 0]
+      ],
+      "evidence": "01 Chinese, 02 keyboard, 04 Home, 07 both times and unchanged floor. Unsent.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 7205, 14486, 23826, 31867, 39610, 50457, 59506],
+      "understood_frame": 4,
+      "home": 4
+    },
+    "B": {
+      "steps": [
+        ["screen", 0, 596],
+        ["click", 39881, 557],
+        ["click", 47600, 1280],
+        ["click", 53656, 626],
+        ["click", 65149, 714],
+        ["click", 73791, 1173],
+        ["click", 81631, 1554],
+        ["click", 88443, 974],
+        ["click", 96975, 672],
+        ["click", 112389, 9879],
+        ["speak", 130199, 10777, 2018, 3444, 6636, 758400]
+      ],
+      "evidence": "09 pause-to-send, 10 pause does not prove loss, avoid deleting or signing out, check after connecting.",
+      "ease": 5,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 6778, 14496, 20552, 32046, 40692, 48528, 55339, 63872, 79286, 97095],
+      "understood_frame": 9,
+      "home": 9
+    },
+    "C": {
+      "steps": [
+        ["screen", 0, 4078],
+        ["click", 72009, 10333],
+        ["speak", 92277, 9194, 2183, 3670, 5833, 510720],
+        ["speak", 106562, 7528, 1791, 3045, 5029, 420480]
+      ],
+      "evidence": "02 B saves six, 03 A saves six after headcount correction alone.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 21267, 41535, 55820],
+      "understood_frame": 1
+    },
+    "D": {
+      "steps": [
+        ["screen", 0, 3574],
+        ["click", 45686, 1809],
+        ["type", 53927, 1314],
+        ["key", 63315, 2753, 589, 0, 767, 0],
+        ["type", 71336, 1744],
+        ["key", 79487, 2158, 413, 0, 560, 0]
+      ],
+      "evidence": "03 sympathetic update, 05 shorter, all three facts retained without refocusing.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 8547, 16787, 26176, 34196, 42347],
+      "understood_frame": 0
+    },
+    "E": {
+      "steps": [
+        ["screen", 0, 3825],
+        ["click", 64734, 1868],
+        ["click", 70726, 361],
+        ["click", 78655, 571],
+        ["click", 86084, 266]
+      ],
+      "evidence": "04 Quiet selected and described. The user did not send a follow-up.",
+      "ease": 6,
+      "checks": "11",
+      "readers": [],
+      "observed_ms": [0, 8853, 14845, 22774, 30203],
+      "understood_frame": 3
+    },
+    "F": {
+      "steps": [
+        ["screen", 0, 3359],
+        ["click", 74437, 893],
+        ["click", 81943, 2019]
+      ],
+      "evidence": "01 command identified, 02 rejection confirmed.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 8075, 15580],
+      "understood_frame": 1
+    },
+    "G": {
+      "steps": [
+        ["screen", 0, 3100],
+        ["click", 64110, 9210],
+        ["speak", 79535, 8536, 2245, 3424, 5031, 192000],
+        ["click", 86110, 633],
+        ["type", 93455, 759],
+        ["key", 103806, 4376, 495, 1796, 3737, 218880]
+      ],
+      "evidence": "02 11:05 by voice and 05 11:15 after typed correction.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 15792, 31217, 37791, 45136, 55487],
+      "understood_frame": 0
+    },
+    "H": {
+      "steps": [
+        ["screen", 0, 3708],
+        ["click", 22926, 2012],
+        ["type", 30407, 1390],
+        ["key", 38739, 2248, 504, 0, 1298, 0],
+        ["screen", 50240, 3600],
+        ["screen", 61701, 1690],
+        ["scroll", 69463, 1100],
+        ["scroll", 78091, 1787]
+      ],
+      "evidence": "04 OpenCode shown, 05-07 completed review with empty case, guard and concrete tests. Markup and initial scroll position impaired reading.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [],
+      "observed_ms": [0, 7861, 15342, 23675, 35179, 46636, 54398, 63026],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    },
+    "I": {
+      "steps": [
+        ["screen", 0, 3677],
+        ["click", 65814, 2264],
+        ["type", 75988, 2449],
+        ["key", 85313, 1857, 742, 0, 1209, 0],
+        ["screen", 94853, 2779]
+      ],
+      "evidence": "04 received correct formula and 418. ACP end turn confirmed despite transient progress.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 9347, 19516, 28841, 38381],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    }
+  }
+}

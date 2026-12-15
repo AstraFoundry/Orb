@@ -74,7 +74,7 @@ The host owns two WebViews. Serve index.html for work and reader.html for articl
 
 The sidebar is navigation only.
 - **Rows.** One row per section: Orb (with its voice phase), **Feed**, **Goals** and **Triggers**.
-- **The foot is the account** ([ADR 025](../decisions/025-astrafoundry-account-and-avatar-menu.md)): the avatar and name, or "Sign in" under a person glyph. The avatar is the profile picture, else the name's initials, else the glyph. It opens one menu (`ui.MenuBase`, Sunbeam panel) that holds:
+- **The foot is the account** ([ADR 025](../decisions/025-astrafoundry-account-and-avatar-menu.md)): the avatar and name, or "Account and settings" under a person glyph. The avatar is the profile picture, else the name's initials, else the glyph. It opens one menu (`ui.MenuBase`, Sunbeam panel) that holds:
   - the account: name and email; or, signed out, "AstraFoundry account" with "Everything works without an account." and Sign in as its one primary action; or Cancel while the browser round trip runs;
   - the rarely visited pages: Models, Plugins (with its count) and Settings;
   - Sign out, when signed in.
@@ -82,7 +82,7 @@ The sidebar is navigation only.
 
 ## Keyboard
 
-Every shortcut shows itself while ⌘ is held (after 300 ms, so a quick ⌘C never flashes them), as Sunbeam's `Kbd` keycaps beside what it presses (`kit.Hints`, `kit.Keys` over `sunbeam.Keys`), and nowhere else; letting go hides them.
+The sidebar keeps the global listening action visible with Sunbeam Option and Space keycaps. The tooltip describes how the same chord starts and stops listening in another app. If MyGo cannot register it, the sidebar offers a local click target and the tray and composer omit the unavailable chord. Other keycaps appear after holding ⌘ for 300 ms via `kit.Hints` and `kit.Keys`.
 
 - Window: ⌘1–⌘7 in order: Orb, Feed, Goals, Triggers, then the avatar menu's Models, Plugins and Settings (each row shows its keys in place of its count; the avatar shows ⌘ 5 6 7), ⌘N to type to Orb on Home, ⌘, Settings, ⌥Space to talk from any app (under the microphone), Esc to stop Orb speaking (on the stop button).
 - Work shell: ⌘↵ answers the pending decision with Orb's recommendation (keys on that choice), ⌘[ or Esc leaves an agent's session (keys by Back), `j`/`k` or ↑/↓ move through the list, `r` replies. The web view swallows key events, so the shell forwards the window's ⌘-keys (`FeedBridge.Shortcut`) and reports ⌘ held (`FeedBridge.HoldCmd`) so the sidebar shows its keys too; the window tells the shell when it shows hints (`keys:hints`).
@@ -111,10 +111,11 @@ What Orb can use, under the `Plugins` title with a two-way segmented control for
 
 ## Onboarding anatomy (`ui/pages/onboarding`)
 
-Standalone non-resizable 840 × 560 window with `TitleBarHidden`:
+The 840 × 560 window keeps the language switch on every step. The left pane shows the Orb and the agents discovered during setup.
 
-- **Left art pane (320 DIP):** Motion-blurred night-sky photograph (`ui/shared/assets/night.jpg`), bottom ink scrim gradient, and the Orb (132 DIP) rendered in dark scheme (`sunbeam.Scheme(c, true, ...)`) as the single solid focal surface. The Orb responds live: it wakes when microphone permission is granted and grows a moon for each ready, enabled agent found on the Hands step.
-- **Right content pane (grow, 44 DIP inset, 420 DIP content width):**
-  - Top bar (draggable): animated progress stepper pills on the left, `EN` / `中文` segmented language switch on the right.
-  - Step body (6 steps): `Welcome` → `Microphone` (requests OS permission; if denied, **Open System Settings** opens the Microphone list with the settings guide under it, see below) → `Hearing` (the speech model, Qwen3-ASR 1.7B run by speech.cpp as Arion runs it: a card with the model and, by `State.SpeechModel`, a **Download · 2.0 GB** button, a progress bar with "Go on; it keeps downloading", a checking bar, ready, or the problem with **Try again**. When Arion is on this Mac its verified model is reused in place and the card says so; nothing downloads) → `Hands` (probes local agents, rows fading in as they are found, with enable switches) → `Speaking` (proactivity radio cards) → `Hello` (dependency health summary). Taking over other agents' setup is not a step: Orb offers it on Home afterwards.
-  - Footer: `Back` ghost button on the left (after Welcome), `Continue` / `Skip` / `Start talking` primary button on the right.
+- Keyboard users choose **Use keyboard** on Welcome or the microphone page. They can choose a model and enter Home without microphone access. Going back from model selection returns to Welcome. Skipping model setup leaves configuration for later.
+- Once the microphone request succeeds, advance to Thinking. When a ready model, recognition source and local output are available, show the speech providers and audio destination before **Start listening**. Use installed local sources where possible. A cloud recognition offer requires the selected model provider and an eligible speech registry entry. Keep other configurations in the manual picker. Confirm the active sources and health before opening Home on this path. A failed switch returns to the picker with the mic off. A successful first selection can persist if the second fails.
+- **More settings** keeps the full voice route available through Voice, Hands, Speaking and Hello. Granting permission alone never starts capture. Once the microphone, language model, recognition and output are ready, the voice page offers **Open Orb** and **More settings**. A missing local model has a download action. Selecting it alone cannot establish readiness.
+- Home indicates when a pause submits speech. Enter submits text, Shift+Enter inserts a newline and the editor keeps focus across the first answer. The signed-out account menu exposes Settings. The active proactivity description stays visible.
+- Home and other pages show foreground task progress. A labeled microphone next to the docked Orb toggles listening. A short, completed, single-line answer to a spoken question begun on the current page appears there for up to 30 seconds. The button opens Home. Earlier conversations and task reports retain a neutral link. The live voice capsule retains priority during speech. A completed written report uses the shared Markdown renderer and opens at the beginning. A result links to the matching task by ID. The agent label comes from task events.
+- A decision toast follows a successful answer receipt. Declining one request leaves the parent goal available for another approach.

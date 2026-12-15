@@ -18,6 +18,7 @@ type Args struct {
 	ID        string                     `json:"id,omitempty"`
 	Text      string                     `json:"text,omitempty"`
 	On        bool                       `json:"on,omitempty"`
+	Briefing  bool                       `json:"briefing,omitempty"`
 	RequestID string                     `json:"request_id,omitempty"`
 	OptionID  string                     `json:"option_id,omitempty"`
 	IDs       []string                   `json:"ids,omitempty"`
@@ -44,7 +45,12 @@ func Dispatch(ctx context.Context, orb application.Orb, call Call) (any, error) 
 	a := call.Args
 	switch call.Method {
 	case "listen":
-		orb.Listen(a.On)
+		// A connection replay carries microphone state only.
+		if host, ok := orb.(interface{ ListenWithBriefing() }); ok && a.On && a.Briefing {
+			host.ListenWithBriefing()
+		} else {
+			orb.Listen(a.On)
+		}
 	case "interrupt":
 		orb.Interrupt()
 	case "say":

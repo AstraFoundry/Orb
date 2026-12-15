@@ -4,6 +4,7 @@ import "orb.local/qta/catalog"
 
 func init() {
 	add("store.uses-data-dir", "TestUsesDataDir")
+	add("store.preference-history", "TestPreferenceHistory")
 }
 
 func add(id, test string) {
