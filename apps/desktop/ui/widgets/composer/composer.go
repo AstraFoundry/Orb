@@ -35,19 +35,20 @@ type Props struct {
 	NoMic bool
 	// Hints shows, while ⌘ is held, the shortcuts that reach the composer:
 	// ⌘N to type to Orb, ⌥Space to talk, Esc to stop it speaking.
-	Hints bool
+	Hints               bool
+	ShortcutUnavailable bool
 }
 
 // Render draws the composer as one flat pill.
 func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Props) ui.Element {
 	listening := props.Phase != domain.VoiceOff && props.Phase != ""
-	pill := ui.Row(c).Height(48).FillWidth().Radius(24).PaddingX(6).Gap(4).AlignItems(ui.Center).Background(t.FlatFace)
+	pill := ui.Row(c).MinHeight(48).PaddingY(6).FillWidth().Radius(24).PaddingX(6).Gap(4).AlignItems(ui.Center).Background(t.FlatFace)
 	return pill.Children(func() {
 		if !props.NoMic {
 			ui.Box(c).Children(func() {
 				mic := round(c, t, pick(listening, icons.Mic, icons.MicOff), cat.Text(pick(listening, copy.OrbMicOn, copy.OrbMicOff)), listening)
 				mic.OnClick(func() { props.OnListen(!listening) })
-				if props.Hints {
+				if props.Hints && !props.ShortcutUnavailable {
 					// ⌥Space is global: it switches listening from any app.
 					kit.Keys(c, "⌥", "Space").Absolute().Top(41).Left(0).Width(80)
 				}
@@ -61,12 +62,26 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 				return
 			}
 			st.Draft = ""
+			st.Focus()
 			props.OnSend(text)
 		}
-		in := ui.TextInput(c, &st.Draft).Placeholder(props.Placeholder).Grow(1).Height(36).
+		in := ui.TextArea(c, &st.Draft).Lines(1, 4).Placeholder(props.Placeholder).Grow(1).MinHeight(36).
 			Background(ui.Transparent).Border(0, ui.Transparent).FontSize(theme.Heading).PlaceholderColor(t.Faint).TextColor(t.Text).
 			FocusRing(false).FocusBind(&st.focused, true)
-		in.OnSubmit(send)
+		// MyGo TextArea.OnTextKey preserves the editor and IME state.
+		// Enter submits, while Shift+Enter inserts a newline.
+		in.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key != ui.KeyEnter || k.Mods != 0 {
+				return false
+			}
+			text := strings.TrimSpace(k.Text())
+			if text != "" {
+				k.SetText("")
+				st.Focus()
+				props.OnSend(text)
+			}
+			return true
+		})
 		if props.Hints {
 			switch {
 			case props.Phase == domain.VoiceSpeaking && props.OnStop != nil:

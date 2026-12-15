@@ -62,7 +62,7 @@ const (
 	// DockOrb is the Orb's size resting at the top right, away from Home;
 	// DockReserve is the room a title bar leaves for it at its end.
 	DockOrb     = 26
-	DockReserve = 14 + DockOrb + 14
+	DockReserve = 14 + DockOrb + 120 + 14
 )
 
 var (

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
 	"orb.local/core/domain"
+	"orb.local/core/task"
 	"orb.local/desktop/ui/entities/agent"
 	"orb.local/desktop/ui/entities/goal"
 	"orb.local/desktop/ui/shared/copy"
@@ -54,7 +55,7 @@ func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
 		Hover:    &st.hover,
 		Label:    store.Copy().Text(copy.OrbToggleListen),
 		OnToggle: func() {
-			store.Orb.Listen(s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "")
+			store.ToggleVoice(s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "")
 		},
 		OnMoon: func(key string) {
 			for _, m := range ms {
@@ -105,15 +106,17 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 					}
 				},
 			})
-			ui.Column(c).FillWidth().AlignItems(ui.Center).PaddingX(theme.Gutter).Padding(0, theme.Gutter, 22, theme.Gutter).Children(func() {
+			// First reply removes the suggestions above. Keep the whole composer subtree keyed.
+			ui.Column(c.Key("composer-row")).FillWidth().AlignItems(ui.Center).PaddingX(theme.Gutter).Padding(0, theme.Gutter, 22, theme.Gutter).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(640).Children(func() {
 					composer.Render(c, t, cat, &st.Composer, composer.Props{
-						Phase:       s.Voice.Phase,
-						Placeholder: cat.Text(copy.ComposerHint),
-						OnSend:      store.Orb.Say,
-						OnListen:    store.Orb.Listen,
-						OnStop:      store.Orb.Interrupt,
-						Hints:       props.Hints,
+						Phase:               s.Voice.Phase,
+						Placeholder:         cat.Text(copy.ComposerHint),
+						OnSend:              store.Orb.Say,
+						OnListen:            store.ToggleVoice,
+						OnStop:              store.Orb.Interrupt,
+						Hints:               props.Hints,
+						ShortcutUnavailable: store.ShortcutUnavailable,
 					})
 				})
 			})
@@ -187,6 +190,12 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 			return
 		}
 	}
+	if s.Voice.Problem == "" && (s.Voice.Phase == domain.VoiceListening || s.Voice.Phase == domain.VoiceOff || s.Voice.Phase == "") {
+		if line := ReceiptLine(cat, s, true); line != "" {
+			ui.Text(c.Key("receipt"), line).FontSize(theme.Body).TextColor(t.Muted).SingleLine().Ellipsis("…")
+			return
+		}
+	}
 	switch s.Voice.Phase {
 	case domain.VoiceOff, "":
 		text := cat.Text(copy.StageAsleep)
@@ -200,6 +209,10 @@ func statusLine(c *ui.Context, t theme.Tokens, cat copy.Catalog, s runtimeState,
 		return
 	case domain.VoiceThinking:
 		ui.Text(c.Key("thinking"), cat.Text(copy.PhaseThinking)).FontSize(theme.Body).TextColor(t.Muted).Transition(fade)
+		return
+	}
+	if s.Voice.Phase == domain.VoiceListening && len(s.Conversation) == 0 {
+		ui.Text(c.Key("listen-hint"), cat.Text(copy.StageListenHint)).FontSize(theme.Body).TextColor(t.Muted)
 		return
 	}
 	parts := summary(goals)
@@ -359,4 +372,52 @@ func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.C
 			e.Children(func() { ui.Text(c, "“"+text+"”").FontSize(theme.Body + 1) })
 		}
 	})
+}
+
+// Use the task receipt projected by orbd. A planning state alone does
+// not prove a worker started. Agents come from gateway session events.
+// ReceiptLine reports progress for a foreground task across routes.
+func ReceiptLine(cat copy.Catalog, s application.State, onHome bool) string {
+	for _, t := range s.Tasks {
+		if t.Origin != task.FromVoice && t.Origin != task.FromTyped {
+			continue
+		}
+		delivered := len(s.Conversation) > 0 && t.ID != "" && s.Conversation[len(s.Conversation)-1].ResultTaskID == string(t.ID)
+		if delivered && !onHome {
+			continue
+		}
+		if t.State.Terminal() && !delivered && (t.Notified || t.Heard || time.Since(t.UpdatedAt) > time.Minute) {
+			continue
+		}
+		key := copy.TaskAwaitReply
+		switch t.State {
+		case task.Queued:
+			key = copy.TaskQueued
+		case task.Completed:
+			key = copy.TaskPreparingReply
+			if delivered {
+				key = copy.TaskDone
+			}
+		case task.Cancelled:
+			key = copy.TaskCancelled
+		case task.Failed:
+			key = copy.TaskFailed
+		}
+		if t.Permission != nil || t.Input != nil {
+			key = copy.TaskNeedsYou
+		}
+		if len(t.Agents) > 0 {
+			name := t.Agents[0]
+			if a, ok := agent.Find(s.Agents, domain.AgentID(name)); ok && a.Name != "" {
+				name = a.Name
+			}
+			line := name + " · " + cat.Text(key)
+			if key == copy.TaskAwaitReply && !t.CreatedAt.IsZero() {
+				line += " · " + cat.Format(copy.TaskElapsed, max(0, int(time.Since(t.CreatedAt).Seconds())))
+			}
+			return line
+		}
+		return cat.Text(key)
+	}
+	return ""
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"orb.local/core/domain"
+	"slices"
 	"strings"
 
 	"orb.local/core/contextindex"
@@ -92,6 +93,11 @@ var _ task.Worker = (*Agent)(nil).Run
 func (a *Agent) Run(ctx context.Context, execution *task.Execution) (task.Result, error) {
 	run := a.prepare(ctx, execution)
 	defer run.releaseLeases()
+	required := execution.Options.RequiredWorker != ""
+	if required && len(run.agents) == 0 {
+		return task.Result{}, errors.New("the requested coding agent is unavailable")
+	}
+	reminded := false
 	request := llm.Request{Messages: run.messages, Tools: agentTools(run.agents, run.index, run.goals != nil, run.filing(), run.folders != nil, run.subs != nil), MaxTokens: 4096}
 	for round := range maxRounds + 1 {
 		if round == maxRounds {
@@ -105,6 +111,17 @@ func (a *Agent) Run(ctx context.Context, execution *task.Execution) (task.Result
 		if len(message.ToolCalls) == 0 {
 			if strings.TrimSpace(message.Content) == "" {
 				return task.Result{}, errors.New("the Main Agent returned an empty result")
+			}
+			// The voice receipt only admits the task. A model's own answer,
+			// an attached branch or a historical replay cannot attest a new review.
+			if required && !run.attempted && !reminded && round < maxRounds {
+				reminded = true
+				request.Messages = slices.Clone(request.Messages)
+				request.Messages[0].Content += "\nAn independent report is still missing. Call dispatch_agent for the requested assignment now. Do not answer it yourself."
+				continue
+			}
+			if required && !run.verified {
+				return task.Result{}, errors.New("the requested worker did not return an independent report")
 			}
 			if run.attempted && !run.succeeded {
 				return task.Result{}, errors.New("no dispatched agent produced a final result")

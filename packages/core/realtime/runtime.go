@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -96,11 +97,18 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 	personalization := strings.TrimSpace(cfg.Instructions)
 	profile := options.Profile
 	profile.Tasks = tasks != nil
+	if profile.Tasks {
+		cfg.Hands = slices.Clone(profile.Hands)
+	}
+	profile.NoNotes = options.OnNote == nil
 	cfg.Instructions = BuildInstructions(profile)
 	if personalization != "" {
 		cfg.Instructions += "\n\nUser personalization:\n" + personalization
 	}
 	cfg.Tools = frontendTools(tasks != nil, profile.Language)
+	if profile.NoNotes {
+		cfg.Tools = slices.DeleteFunc(cfg.Tools, func(t Tool) bool { return t.Name == ToolPostNote })
+	}
 	handlers := make(map[string]ToolHandler, len(options.OptionalTools))
 	names := make([]string, 0, len(options.OptionalTools))
 	for name := range options.OptionalTools {
@@ -313,6 +321,8 @@ type conversation struct {
 	deferAnnouncements bool
 	resampler          pcmResampler
 	pending            []Event
+	opening            *opening
+	offered            bool
 	queue              []*announcement
 	deliveries         map[string]*announcement
 	arbitrator         TurnArbitrator
@@ -489,6 +499,7 @@ func (c *conversation) onEvent(ev Event) {
 			c.pendingUntil = time.Now().Add(turnTimeout)
 		}
 	case TranscriptPartial, TranscriptFinal:
+		c.opening = nil
 		if c.inputSuspended(time.Now()) {
 			return
 		}
@@ -518,6 +529,7 @@ func (c *conversation) onEvent(ev Event) {
 }
 
 func (c *conversation) interrupt(notifyProvider bool) error {
+	c.opening = nil
 	c.arbitrator.disarm()
 	c.stopBargeTimer()
 	c.turn++
@@ -552,7 +564,7 @@ func (c *conversation) quietFor() time.Duration {
 
 func (c *conversation) guardedPlayback() bool {
 	u := c.current
-	return c.arbitrator.Policy.Enabled() && u != nil && u.audio && u.started
+	return c.arbitrator.Policy.Enabled() && u != nil && u.audio && u.started && (u.delivery == nil || !u.delivery.opening)
 }
 
 func (c *conversation) armBargeHold() {

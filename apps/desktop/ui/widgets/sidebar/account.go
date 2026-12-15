@@ -159,7 +159,7 @@ func accountTitle(cat copy.Catalog, a runtime.Account) string {
 	case a.Stage == runtime.AccountSignedIn:
 		return cat.Text(copy.AccountTitle)
 	}
-	return cat.Text(copy.AccountSignIn)
+	return cat.Text(copy.AccountMenu)
 }
 
 // Avatar is the profile picture, or the name's initial on a color of its

@@ -13,6 +13,19 @@ class ReviewTest(unittest.TestCase):
         self.data = json.loads((score.ROOT / "baseline.json").read_text())
         self.runs = self.data["runs"]
 
+    def test_iteration_log(self):
+        for version, failures, language in [
+            (2, "CH", 84.4), (3, "BH", 100), (4, "AH", 100),
+            (5, "CH", 92.2), (6, "B", 98.2), (7, "", 100),
+        ]:
+            with self.subTest(version=version):
+                path = score.ROOT / f"revision-v{version}.json"
+                result = score.score(json.loads(path.read_text()))
+                self.assertEqual(result["coverage"], "9/9")
+                self.assertEqual(result["failed"], list(failures))
+                self.assertEqual(result["reader_items"], 7 if version == 6 else 8)
+                self.assertEqual(result["language_percent"], language)
+
     def test_baseline(self):
         result = score.score(self.data)
         self.assertEqual(result["passed"], ["A", "C", "E", "G"])

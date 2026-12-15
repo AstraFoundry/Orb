@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -209,7 +210,7 @@ func Rank(p Profile, all []Story, mode string, now time.Time) []Story {
 				score += 0.25
 			}
 			text := strings.ToLower(s.Topic + " " + s.Title + " " + s.Summary)
-			if slices.ContainsFunc(p.Interests, func(i string) bool { return strings.Contains(text, strings.ToLower(i)) }) {
+			if slices.ContainsFunc(p.Interests, func(i string) bool { return matchesInterest(text, i) }) {
 				score += 4
 				s.Signals = append(s.Signals, "interest")
 			}
@@ -266,4 +267,33 @@ func Rank(p Profile, all []Story, mode string, now time.Time) []Story {
 		candidates = append(candidates[:i], candidates[i+1:]...)
 	}
 	return out
+}
+
+// Keep short Latin interests such as Go from matching inside unrelated
+// words. Han text can adjoin either side without a separating space.
+func matchesInterest(text, interest string) bool {
+	term := strings.TrimSpace(strings.ToLower(interest))
+	if term == "" {
+		return false
+	}
+	word := func(r rune) bool { return unicode.Is(unicode.Latin, r) || unicode.IsDigit(r) }
+	first, _ := utf8.DecodeRuneInString(term)
+	last, _ := utf8.DecodeLastRuneInString(term)
+	offset := 0
+	for {
+		before, after, ok := strings.Cut(text[offset:], term)
+		if !ok {
+			return false
+		}
+		left, _ := utf8.DecodeLastRuneInString(text[:offset+len(before)])
+		right, _ := utf8.DecodeRuneInString(after)
+		if !(word(first) && word(left)) && !(word(last) && word(right)) {
+			return true
+		}
+		if after == "" {
+			return false
+		}
+		// Keep the preceding rune so the next match still has a left boundary.
+		offset += len(before) + len(term)
+	}
 }

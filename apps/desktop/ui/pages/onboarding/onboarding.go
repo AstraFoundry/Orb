@@ -1,7 +1,6 @@
 // Package onboarding is Orb's first run, in a window of its own: the Orb on
-// a night-sky photograph beside the steps. The figure answers each step with
-// real data — it wakes when the microphone is allowed and moves with the
-// user's voice, and a moon rises for each agent found on the Mac.
+// a night-sky photograph beside the steps. Granting microphone access alone
+// never starts a live conversation.
 package onboarding
 
 import (
@@ -54,16 +53,19 @@ type Page struct {
 	// Done runs once the user finishes: the main window takes over.
 	Done func()
 
-	step      Step
-	direction int
-	probed    bool
-	asking    bool
-	micErr    error
-	brain     brain.State
-	voiceTab  int // 0 = ASR, 1 = TTS, 2 = Live (Realtime)
-	asr       speechsetup.State
-	tts       speechsetup.State
-	realtime  speechsetup.State
+	step        Step
+	direction   int
+	probed      bool
+	typing      bool
+	asking      bool
+	starting    bool
+	setupFailed bool
+	micErr      error
+	brain       brain.State
+	voiceTab    int // 0 = ASR, 1 = TTS, 2 = Live (Realtime)
+	asr         speechsetup.State
+	tts         speechsetup.State
+	realtime    speechsetup.State
 }
 
 // New makes the flow.
@@ -104,12 +106,17 @@ func (p *Page) View(c *ui.Context) {
 			})
 			ui.Row(c).Padding(16, Inset, 24, Inset).Gap(8).AlignItems(ui.Center).Children(func() {
 				if p.step > Welcome {
-					sunbeam.GhostButton(c, cat.Text(copy.OnbBack)).OnClick(func() {
+					sunbeam.GhostButton(c, cat.Text(copy.OnbBack)).Disabled(p.starting).OnClick(func() {
 						// A provider's page goes back to the list first.
 						if p.step == Thinking && p.brain.Back() {
 							return
 						}
 						if p.step == Voice && p.voiceState().Back() {
+							return
+						}
+						if p.step == Thinking && p.typing {
+							p.typing = false
+							p.move(int(Welcome - Thinking))
 							return
 						}
 						p.move(-1)
@@ -142,29 +149,69 @@ func (p *Page) move(delta int) {
 	p.step = next
 }
 
+func (p *Page) finish(store *runtime.Store) {
+	store.Orb.CompleteOnboarding()
+	if !p.typing && micReady(store) {
+		store.Orb.Listen(true)
+	}
+	if p.Done != nil {
+		p.Done()
+	}
+}
+
 func (p *Page) next(c *ui.Context, store *runtime.Store, cat copy.Catalog) {
 	switch p.step {
+	case Welcome:
+		sunbeam.GhostButton(c, cat.Text(copy.OnbTyping)).OnClick(func() {
+			p.typing = true
+			p.move(int(Thinking - Welcome))
+		})
+		sunbeam.PrimaryButton(c, cat.Text(copy.TalkHere)).OnClick(func() { p.move(1) })
+		return
 	case Microphone:
 		if !micReady(store) {
-			sunbeam.GhostButton(c, cat.Text(copy.OnbSkip)).OnClick(func() { p.move(1) })
+			sunbeam.GhostButton(c, cat.Text(copy.OnbTyping)).Disabled(p.asking).OnClick(func() { p.typing = true; p.move(1) })
 			return
 		}
 	case Thinking:
+		if p.starting {
+			sunbeam.PrimaryButton(c, cat.Text(copy.BrainChecking)).Disabled(true)
+			return
+		}
+		if plan, ok := p.quickVoice(store); ok {
+			sunbeam.GhostButton(c, cat.Text(copy.OnbOptions)).OnClick(func() { p.move(1) })
+			sunbeam.PrimaryButton(c, cat.Text(copy.OnbStartVoice)).OnClick(func() { p.startVoice(store, plan) })
+			return
+		}
 		// Orb cannot think without a model, but the user may set it up later.
 		if !thinking(store) {
+			sunbeam.GhostButton(c, cat.Text(copy.OnbSkip)).OnClick(func() {
+				if p.typing {
+					p.finish(store)
+					return
+				}
+				p.move(1)
+			})
+			return
+		}
+		if p.typing {
+			sunbeam.PrimaryButton(c, cat.Text(copy.OnbFinish)).OnClick(func() { p.finish(store) })
+			return
+		}
+	case Voice:
+		h := store.State.Health
+		if p.voiceTab == 0 && h.Hearing.State == application.Ready && h.Voice.State != application.Ready {
 			sunbeam.GhostButton(c, cat.Text(copy.OnbSkip)).OnClick(func() { p.move(1) })
+			sunbeam.PrimaryButton(c, cat.Text(copy.OnbChooseOutput)).OnClick(func() { p.voiceTab = 1 })
+			return
+		}
+		if thinking(store) && micReady(store) && h.Hearing.State == application.Ready && h.Voice.State == application.Ready {
+			sunbeam.GhostButton(c, cat.Text(copy.OnbOptions)).OnClick(func() { p.move(1) })
+			sunbeam.PrimaryButton(c, cat.Text(copy.OnbFinish)).OnClick(func() { p.finish(store) })
 			return
 		}
 	case Hello:
-		sunbeam.PrimaryButton(c, cat.Text(copy.OnbFinish)).OnClick(func() {
-			store.Orb.CompleteOnboarding()
-			if !micOff(store) {
-				store.Orb.Listen(true)
-			}
-			if p.Done != nil {
-				p.Done()
-			}
-		})
+		sunbeam.PrimaryButton(c, cat.Text(copy.OnbFinish)).OnClick(func() { p.finish(store) })
 		return
 	}
 	sunbeam.PrimaryButton(c, cat.Text(copy.OnbContinue)).OnClick(func() { p.move(1) })
@@ -202,8 +249,8 @@ func (p *Page) voice(c *ui.Context, t theme.Tokens, store *runtime.Store, cat co
 	kind, st := p.voiceKindState()
 	ui.Column(c).Width(Content + 12).Gap(12).AlignItems(ui.Start).Children(func() {
 		kit.Segmented(c, &p.voiceTab,
-			cat.Text(copy.ModelsTabASR),
-			cat.Text(copy.ModelsTabTTS),
+			cat.Text(copy.OnbHear),
+			cat.Text(copy.OnbSpeak),
 			cat.Text(copy.OnbVoiceTabLive),
 		).Label(cat.Text(copy.SettingsVoice))
 		ui.Scroll(c.Key(p.voiceTab)).Width(Content + 12).MaxHeight(252).Children(func() {
@@ -218,17 +265,12 @@ func micReady(store *runtime.Store) bool {
 	return store.State.Health.Microphone.State == application.Ready
 }
 
-func micOff(store *runtime.Store) bool { return !micReady(store) }
-
 // art is the left pane: the photograph, and the Orb as its one solid surface.
 func (p *Page) art(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
 	s := store.State
 	phase := domain.VoiceOff
 	if p.step >= Microphone && micReady(store) {
 		phase = s.Voice.Phase
-		if phase == domain.VoiceOff || phase == "" {
-			phase = domain.VoiceListening
-		}
 	}
 	var moons []orb.Moon
 	if p.step >= Hands {
@@ -302,11 +344,30 @@ func (p *Page) content(c *ui.Context, t theme.Tokens, store *runtime.Store, cat 
 		p.microphone(c, t, store, cat)
 	case Thinking:
 		title(c, t, cat.Text(copy.OnbBrainTitle), cat.Text(copy.OnbBrainLead))
-		ui.Scroll(c).Width(Content + 12).MaxHeight(300).Children(func() {
+		plan, quick := p.quickVoice(store)
+		height := float32(300)
+		if quick {
+			height = 198
+		}
+		if p.starting {
+			return
+		}
+		ui.Scroll(c).Width(Content + 12).MaxHeight(height).Children(func() {
 			ui.Column(c).Width(Content).Children(func() { brain.Render(c, t, store, &p.brain) })
 		})
+		if quick {
+			key := copy.OnbLocalSpeech
+			if plan.hear.Provider != "local" {
+				key = copy.OnbCloudSpeech
+			}
+			ui.Text(c, cat.Format(key, speechsetup.SourceTitle(cat, plan.hear), speechsetup.SourceTitle(cat, plan.read))).Width(Content).FontSize(theme.Body + 1).TextColor(t.Text).LineHeight(1.45)
+		}
 	case Voice:
-		title(c, t, cat.Text(copy.OnbVoiceTitle), cat.Text(copy.OnbVoiceLead))
+		lead := copy.OnbVoiceLead
+		if p.setupFailed {
+			lead = copy.OnbSpeechFailed
+		}
+		title(c, t, cat.Text(copy.OnbVoiceTitle), cat.Text(lead))
 		p.voice(c, t, store, cat)
 	case Hands:
 		title(c, t, cat.Text(copy.OnbHandsTitle), cat.Text(copy.OnbHandsLead))
@@ -351,11 +412,13 @@ func (p *Page) microphone(c *ui.Context, t theme.Tokens, store *runtime.Store, c
 				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 				defer cancel()
 				err := store.Orb.RequestMicrophone(ctx)
-				p.asking = false
-				p.micErr = err
-				if err == nil {
-					store.Orb.Listen(true)
-				}
+				store.Apply(func() {
+					p.asking = false
+					p.micErr = err
+					if err == nil && p.step == Microphone && store.Orb.Snapshot().Health.Microphone.State == application.Ready {
+						p.move(1)
+					}
+				})
 			}()
 		})
 	}
@@ -464,6 +527,8 @@ func readiness(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Cat
 				kit.Dot(c, color, 7)
 				if detail == "" {
 					detail = cat.Text(healthKey(r.dep.State))
+				} else if r.dep.State != application.Ready && detail != cat.Text(healthKey(r.dep.State)) {
+					detail = cat.Text(healthKey(r.dep.State)) + " · " + detail
 				}
 				ui.Text(c, detail).FontSize(theme.Body).TextColor(t.Muted).SingleLine().Ellipsis("…").Grow(1)
 			})

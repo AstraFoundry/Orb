@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "build_sha256": {
+    "C1": "9cabe1c8450a5cd1cd646f1ebaef19adb3abf59c90a4f0e85ddf30ec6176c329",
+    "C2": "22a3a6c1c4e31c5060630d30c3404774f6b75ce89dd6d11051ceeaf3698254fb",
+    "C3": "912777d739379d51e4ad5e1b16d8911b8585d13af2b22758e95109e17627f8f4",
+    "C4": "98feac5cd126b66504c697c219271f5631155d68b5a8991fb68670c14a452d04"
+  },
+  "columns": ["Action", "ElapsedMS", "StepMS", "ObservedMS", "Onboarded", "Submitted", "FirstAudioMS", "ReplyMS", "AudioBytes"],
+  "operators": {
+    "B": {
+      "build": "C1",
+      "ease": 6,
+      "discovery_frame": 4,
+      "checks": "111",
+      "frames": [
+        ["screen", 0, 260, null, false, false, 0, 0, 0],
+        ["click", 43991, 406, 5565, false, false, 0, 0, 0],
+        ["click", 54313, 535, 15887, false, false, 0, 0, 0],
+        ["click", 60072, 539, 21646, false, false, 0, 0, 0],
+        ["click", 83459, 10641, 45033, true, false, 0, 0, 0],
+        ["speak", 102295, 9546, 63870, true, true, 3453, 5568, 337920]
+      ],
+      "to_home_ms": 39874,
+      "to_reply_ms": 58710
+    },
+    "B2": {
+      "build": "C1",
+      "ease": 6,
+      "discovery_frame": 4,
+      "checks": "101",
+      "frames": [
+        ["screen", 0, 299, null, false, false, 0, 0, 0],
+        ["click", 34225, 473, 5890, false, false, 0, 0, 0],
+        ["click", 40538, 559, 12202, false, false, 0, 0, 0],
+        ["click", 46590, 505, 18253, false, false, 0, 0, 0],
+        ["click", 61859, 9647, 33523, true, false, 0, 0, 0],
+        ["speak", 79381, 11342, 51045, true, true, 3479, 6502, 664320]
+      ],
+      "to_home_ms": 28107,
+      "to_reply_ms": 45629
+    },
+    "B3": {
+      "build": "C2",
+      "ease": 6,
+      "discovery_frame": 4,
+      "checks": "111",
+      "frames": [
+        ["screen", 0, 236, null, false, false, 0, 0, 0],
+        ["click", 37797, 452, 7078, false, false, 0, 0, 0],
+        ["click", 43962, 620, 13242, false, false, 0, 0, 0],
+        ["click", 79782, 982, 49062, false, false, 0, 0, 0],
+        ["click", 96447, 11268, 65731, true, false, 0, 0, 0],
+        ["speak", 113699, 11099, 82979, true, true, 3743, 7159, 758400]
+      ],
+      "to_home_ms": 59102,
+      "to_reply_ms": 76354
+    },
+    "B4": {
+      "build": "C3",
+      "ease": 6,
+      "discovery_frame": 4,
+      "checks": "111",
+      "frames": [
+        ["screen", 0, 170, null, false, false, 0, 0, 0],
+        ["click", 67640, 425, 33433, false, false, 0, 0, 0],
+        ["click", 73929, 553, 39720, false, false, 0, 0, 0],
+        ["click", 83417, 495, 49206, false, false, 0, 0, 0],
+        ["click", 108666, 9640, 74456, true, false, 0, 0, 0],
+        ["speak", 144383, 12352, 110175, true, true, 4363, 7778, 910080]
+      ],
+      "to_home_ms": 41451,
+      "to_reply_ms": 77168
+    },
+    "X": {
+      "build": "C1",
+      "ease": 5,
+      "discovery_frame": 0,
+      "checks": "11001",
+      "frames": [
+        ["screen", 0, 2298, null, true, false, 0, 0, 0],
+        ["click", 70391, 359, 23581, true, false, 0, 0, 0],
+        ["click", 80468, 373, 33657, true, false, 0, 0, 0],
+        ["speak", 92902, 7053, 46092, true, true, 3922, 4863, 470400],
+        ["click", 100940, 2964, 54130, true, false, 0, 0, 0],
+        ["click", 131977, 7726, 85167, true, false, 0, 0, 0]
+      ]
+    },
+    "X2": {
+      "build": "C2",
+      "ease": 6,
+      "discovery_frame": 0,
+      "checks": "11111",
+      "frames": [
+        ["screen", 0, 2195, null, true, false, 0, 0, 0],
+        ["click", 41623, 351, 30990, true, false, 0, 0, 0],
+        ["click", 52005, 376, 41370, true, false, 0, 0, 0],
+        ["speak", 68312, 6431, 57678, true, true, 3741, 4252, 341760],
+        ["click", 79514, 3362, 68879, true, false, 0, 0, 0],
+        ["click", 108619, 8418, 97984, true, false, 0, 0, 0]
+      ]
+    },
+    "X3": {
+      "build": "C2",
+      "ease": 6,
+      "discovery_frame": 0,
+      "checks": "11111",
+      "frames": [
+        ["screen", 0, 2213, null, true, false, 0, 0, 0],
+        ["click", 28289, 357, 5661, true, false, 0, 0, 0],
+        ["click", 35676, 408, 13049, true, false, 0, 0, 0],
+        ["speak", 50927, 6448, 28299, true, true, 3411, 4189, 393600],
+        ["click", 60943, 3126, 38315, true, false, 0, 0, 0],
+        ["click", 97684, 10567, 75057, true, false, 0, 0, 0]
+      ]
+    },
+    "X4": {
+      "build": "C3",
+      "ease": 6,
+      "discovery_frame": 0,
+      "checks": "11011",
+      "frames": [
+        ["screen", 0, 2176, null, true, false, 0, 0, 0],
+        ["click", 38465, 354, 23234, true, false, 0, 0, 0],
+        ["click", 55985, 388, 40754, true, false, 0, 0, 0],
+        ["speak", 76193, 9381, 60962, true, true, 3772, 6943, 668160],
+        ["speak", 100166, 6652, 84935, true, true, 3499, 4163, 337920],
+        ["click", 114366, 458, 99135, true, false, 0, 0, 0]
+      ]
+    }
+  },
+  "retention": {
+    "C2": {
+      "first_text_ms": [1427, 716, 554, 2545, 605, 2042, 1926],
+      "reply_ms": [2230, 788, 634, 3272, 719, 2264, 2130],
+      "semantic_checks": "1111111",
+      "duplicate_or_preamble": [1, 4]
+    },
+    "C3": {
+      "first_text_ms": [1148, 796, 729, 660, 698, 1936, 1113],
+      "reply_ms": [1829, 893, 883, 2244, 781, 2042, 1891],
+      "semantic_checks": "1111111",
+      "duplicate_or_preamble": [1, 4, 7]
+    },
+    "C4": {
+      "first_text_ms": [1660, 598, 853, 2146, 859, 2241, 1714],
+      "reply_ms": [1660, 598, 853, 2146, 859, 2241, 1714],
+      "semantic_checks": "1111111",
+      "duplicate_or_preamble": []
+    }
+  }
+}

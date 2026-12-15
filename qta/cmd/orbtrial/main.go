@@ -29,7 +29,8 @@ func main() {
 	fresh := flag.Bool("fresh", false, "begin at first launch")
 	dir := flag.String("out", "", "new private output directory")
 	client := flag.String("probe", "", "test one isolated ACP client")
-	mount := flag.Bool("worker", false, "mount isolated OpenCode for typed tasks")
+	mount := flag.Bool("worker", false, "mount isolated OpenCode for delegated tasks")
+	library := flag.String("library", "", "disposable trial library directory")
 	flag.Parse()
 	if *client != "" {
 		if err := probe(*client); err != nil {
@@ -38,13 +39,13 @@ func main() {
 		}
 		return
 	}
-	if err := run(*dir, application.Language(*lang), *fresh, *mount); err != nil {
+	if err := run(*dir, application.Language(*lang), *fresh, *mount, *library); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(dir string, lang application.Language, fresh, mount bool) error {
+func run(dir string, lang application.Language, fresh, mount bool, library string) error {
 	if lang != application.English && lang != application.SimplifiedChinese {
 		return errors.New("unsupported language")
 	}
@@ -52,6 +53,7 @@ func run(dir string, lang application.Language, fresh, mount bool) error {
 	if err != nil {
 		return err
 	}
+	o.library = library
 	if mount {
 		if fresh {
 			return errors.New("worker trials require a configured profile")
@@ -89,6 +91,9 @@ func run(dir string, lang application.Language, fresh, mount bool) error {
 		o.stats = measures{}
 		if action == "screen" {
 			o.poll()
+			if o.err != nil {
+				return o.err
+			}
 		} else {
 			if err := input(tt, o, action); err != nil {
 				return err

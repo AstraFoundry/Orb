@@ -52,7 +52,10 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				if desc == "" {
 					desc = copy.ProactivityBalD
 				}
-				kit.Label(c, t, cat.Text(copy.SettingsProactivity), cat.Text(desc))
+				ui.Column(c).Grow(1).Gap(3).Children(func() {
+					ui.Text(c, cat.Text(copy.SettingsProactivity)).FontSize(theme.Body + 1).TextColor(t.Text)
+					ui.Text(c, cat.Text(desc)).FontSize(theme.Caption).TextColor(t.Muted)
+				})
 				v := string(s.Proactivity)
 				opts := []kit.Option{
 					{Value: string(application.Quiet), Label: cat.Text(copy.ProactivityQuiet)},

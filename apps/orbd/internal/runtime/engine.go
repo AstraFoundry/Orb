@@ -91,6 +91,7 @@ type engine struct {
 	listeners map[uint64]func()
 	next      uint64
 	desired   bool
+	returns   returnState
 	pending   int
 	// held refuses a new voice session while a packaged host checks for idle.
 	// shutting stays set once that check found the daemon idle.
@@ -354,7 +355,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	e := &engine{
 		Orb: base, ctx: ctx, log: log, store: st, tasks: manager, catalog: catalog, sessions: sessions, keys: keys, models: slot, slot: slot,
 		memory: libraries, observe: observations, scheduler: scheduler, lookout: lookout, surfaces: surfaceStore, goals: goalBook, branches: branches,
-		decisions: dec, scanner: scanner,
+		decisions: dec, scanner: scanner, returns: returnState{wake: make(chan struct{}, 1)},
 		offers: offers, settler: settler, feedWake: make(chan struct{}, 1), dataDir: dir, audio: audio, ear: ear,
 		speechReg: speechReg, ttsRouter: ttsRouter,
 		voice: domain.Voice{Phase: domain.VoiceOff}, listeners: make(map[uint64]func()),
@@ -362,6 +363,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		pages: newPageTools(), pluginTools: pluginTools,
 	}
 	if surfaceSrv != nil {
+		surfaceSrv.OnResultOpened = e.resultOpened
 		surfaceSrv.OnAsk = e.answerAsk
 		surfaceSrv.OnCommentAsk = e.decisions.Answer
 		surfaceSrv.Notices = func() []domain.FeedItem { return e.Snapshot().Feed }
@@ -400,6 +402,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 			if ev.Task.State.Terminal() {
 				surfaceStore.ActionsChanged()
 			}
+			e.trackWork(ev)
 			e.observePluginTask(ev)
 			e.changed()
 		}),
@@ -410,6 +413,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	// Keep settling pre-upgrade asks without enqueuing work as articles.
 	*release = append(*release, e.feedEvents(ctx)(func(domain.FeedItem) { surfaceStore.ActionsChanged() }))
 	workers.Go(func() { lookout.Run(ctx) })
+	workers.Go(func() { e.prepareReturns(slot) })
 	workers.Go(func() { archiveSettled(ctx, surfaceStore, log) })
 	workers.Go(func() { consolidator.Run(ctx) })
 	workers.Go(func() { e.probe(ctx) })

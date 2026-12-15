@@ -78,6 +78,7 @@ const (
 	GoalLeftPace        Key = "goal.left.pace"
 	GoalLeftSiblings    Key = "goal.left.siblings"
 	GoalLeftHalfway     Key = "goal.left.halfway"
+	TaskPreparingReply  Key = "task.preparing-reply"
 	TaskQueued          Key = "task.queued"
 	TaskRunning         Key = "task.running"
 	TaskNeedsYou        Key = "task.needs-you"
@@ -103,6 +104,17 @@ const (
 	GreetingMorning Key = "greet.morning"
 	GreetingDay     Key = "greet.day"
 	GreetingEvening Key = "greet.evening"
+	TalkShortcut    Key = "voice.shortcut"
+	TalkAnywhere    Key = "voice.anywhere"
+	TalkHere        Key = "voice.here"
+	TalkUnavailable Key = "voice.unavailable"
+	OnbLocalSpeech  Key = "onb.local-speech"
+	OnbCloudSpeech  Key = "onb.cloud-speech"
+	OnbStartVoice   Key = "onb.start-voice"
+	OnbSpeechFailed Key = "onb.speech-failed"
+	StageListenHint Key = "stage.listen-hint"
+	TaskOpenReply   Key = "task.open-reply"
+	TaskElapsed     Key = "task.elapsed"
 	StageAsleep     Key = "stage.asleep"
 	SumWaiting      Key = "sum.waiting"
 	SumWorking      Key = "sum.working"
@@ -264,6 +276,7 @@ const (
 	BrainBack           Key = "brain.back"
 	VoicePlay           Key = "voice.play"
 	OnbVoiceTitle       Key = "onb.voice.title"
+	OnbChooseOutput     Key = "onb.choose-output"
 	OnbVoiceLead        Key = "onb.voice.lead"
 	OnbVoiceTabLive     Key = "onb.voice.tab.live"
 	SettingsVoice       Key = "settings.voice"
@@ -300,6 +313,12 @@ const (
 	LangChinese         Key = "lang.zh"
 
 	// Onboarding.
+	OnbTyping         Key = "onb.typing"
+	RequestDenied     Key = "feed.denied"
+	TaskAwaitReply    Key = "task.await-reply"
+	OnbOptions        Key = "onb.options"
+	OnbHear           Key = "onb.hear"
+	OnbSpeak          Key = "onb.speak"
 	OnbContinue       Key = "onb.continue"
 	OnbBack           Key = "onb.back"
 	OnbSkip           Key = "onb.skip"
@@ -375,20 +394,24 @@ var en = map[Key]string{
 	GoalWaitsFor: "Starts after %s", GoalStuckOn: "Held: %s did not finish", GoalAttempt: "Try %d",
 	GoalsWaitingN:   "%d goals need you",
 	GoalPaceWaiting: "Waiting", GoalLeft: "≈%s left", GoalLeftRough: "Roughly %s left",
-	GoalLeftPace:     "At the pace so far: the time since Orb split the goal, scaled by the branches still open.",
-	GoalLeftSiblings: "From how long the finished branches took.",
-	GoalLeftHalfway:  "A rough guess that takes each running branch to be halfway.",
-	TaskQueued:       "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
+	GoalLeftPace:       "At the pace so far: the time since Orb split the goal, scaled by the branches still open.",
+	GoalLeftSiblings:   "From how long the finished branches took.",
+	GoalLeftHalfway:    "A rough guess that takes each running branch to be halfway.",
+	TaskPreparingReply: "Preparing the reply", TaskQueued: "Queued", TaskRunning: "Running", TaskNeedsYou: "Needs you", TaskWaiting: "Waiting on others",
 	TaskDone: "Done", TaskFailed: "Failed", TaskCancelled: "Cancelled",
 
 	OrbToggleListen: "Orb — click to start or stop listening",
 	OrbMicOn:        "Listening", OrbMicOff: "Not listening",
 	PhaseOff: "Asleep", PhaseStarting: "Waking up…", PhaseListening: "Listening", PhaseHearing: "Hearing you",
 	PhaseThinking: "Thinking…", PhaseSpeaking: "Speaking",
-	ComposerHint: "Talk, or type to Orb", ComposerSend: "Send", StopSpeaking: "Stop",
+	ComposerHint: "Type here and press Enter to send", ComposerSend: "Send", StopSpeaking: "Stop",
 	Interrupted:     "interrupted",
 	GreetingMorning: "Good morning", GreetingDay: "Good afternoon", GreetingEvening: "Good evening",
-	StageAsleep: "Tap the orb and talk", StageAwake: "Go ahead, I'm listening",
+	TalkShortcut: "Press Option + Space in any app to start or stop listening.", TalkAnywhere: "Talk in any app", TalkHere: "Talk to Orb", TalkUnavailable: "Global shortcut unavailable. Click here to talk.",
+	OnbLocalSpeech: "%s transcribes on this Mac. %s reads replies aloud.",
+	OnbCloudSpeech: "Audio goes to %s for transcription using your connected account. %s reads replies on this Mac.",
+	OnbStartVoice:  "Start listening", OnbSpeechFailed: "Voice setup is incomplete. Check both speech settings.",
+	StageListenHint: "I’m listening. Pause to send.", TaskOpenReply: "View reply", TaskElapsed: "%d s elapsed", StageAsleep: "Type below or tap Orb to talk", StageAwake: "Go ahead, I'm listening",
 	SumWaiting: "%d needs you", SumWorking: "%d working", SumDone: "%d done", SumFailed: "%d failed",
 	Suggest1: "Where are things?", Suggest2: "Find the TODOs in this repo", Suggest3: "Tell me when the MyGo repo has a new release",
 
@@ -435,7 +458,7 @@ var en = map[Key]string{
 
 	SettingsTitle: "Settings", SettingsLanguage: "Language", SettingsProactivity: "Speaking up",
 	ProactivityQuiet: "Quiet", ProactivityBalanced: "Balanced", ProactivityEager: "Eager",
-	ProactivityQuietD: "Orb only talks when you talk to it. You can review updates on Home and in Goals.",
+	ProactivityQuietD: "No spoken updates. You can still ask questions.",
 	ProactivityBalD:   "Orb tells you when work finishes or a goal needs you.",
 	ProactivityEagerD: "Orb also suggests things it could do and sets up triggers for you to approve.",
 	SettingsApproval:  "Agent permissions", ApprovalAsk: "Always ask", ApprovalReads: "Allow reads",
@@ -447,7 +470,7 @@ var en = map[Key]string{
 	BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic-compatible",
 	BrainInUse: "In use", BrainUse: "Use", BrainFromArion: "Set up in Arion", BrainAdd: "Connect a model", BrainKey: "API key",
 	BrainModelField: "Model", BrainBaseURL: "Endpoint", BrainConnect: "Connect", BrainChecking: "Checking…", BrainBack: "Back",
-	VoicePlay: "Listen", OnbVoiceTitle: "How Orb hears and speaks", OnbVoiceLead: "Configure on-device or cloud providers for ASR, TTS, or Live. You can refine them later in Models.", OnbVoiceTabLive: "Live",
+	VoicePlay: "Listen", OnbVoiceTitle: "How Orb hears and speaks", OnbChooseOutput: "Choose how replies sound", OnbVoiceLead: "Choose how Orb hears you and reads replies. Cloud services receive audio or text.", OnbVoiceTabLive: "Live chat",
 	SettingsVoice: "Voice", SettingsQuiet: "Quiet hours", SettingsHealth: "Status",
 	HealthMic: "Microphone", HealthHearing: "Hearing", HealthBrain: "Thinking", HealthVoice: "Voice",
 	HealthReady: "Ready", HealthPreparing: "Preparing", HealthNotReady: "Not ready", HealthUnavailable: "Unavailable",
@@ -460,9 +483,10 @@ var en = map[Key]string{
 	SuggestionsSave: "Save", SuggestionsRemove: "Remove", SuggestionsReset: "Reset",
 	DaemonDown: "Orb's runtime isn't running. Reconnecting…",
 
-	OnbContinue: "Continue", OnbBack: "Back", OnbSkip: "Skip", OnbFinish: "Say hello",
-	OnbWelcomeTitle:   "One voice for all your agents",
-	OnbWelcomeLead:    "Talk to Orb. It turns what you ask into goals, hands the work to the coding agents on your Mac, and tells you when it's done.",
+	OnbTyping: "Use keyboard", RequestDenied: "Request declined", TaskAwaitReply: "Working. The reply will appear here.", OnbOptions: "More settings", OnbHear: "Listen", OnbSpeak: "Speak",
+	OnbContinue: "Continue", OnbBack: "Back", OnbSkip: "Skip", OnbFinish: "Open Orb",
+	OnbWelcomeTitle:   "Talk or type to Orb",
+	OnbWelcomeLead:    "Choose how to start. With the keyboard, your microphone stays off. You can turn it on later.",
 	OnbMicTitle:       "Let Orb hear you",
 	OnbHearTitle:      "Let Orb understand you",
 	OnbHearLead:       "Orb recognizes speech on this Mac with Qwen3-ASR, Chinese and English mixed.",
@@ -473,9 +497,9 @@ var en = map[Key]string{
 	OnbHearProgress:   "%s of %s",
 	OnbHearBackground: "Go on; it keeps downloading.",
 	OnbHearRetry:      "Try again",
-	OnbMicLead:        "Talk to Orb naturally. You can interrupt it at any time.",
+	OnbMicLead:        "Allow access now. Orb only starts listening once you finish setup and open Home.",
 	OnbMicAllow:       "Allow microphone",
-	OnbMicGranted:     "Say something",
+	OnbMicGranted:     "Microphone allowed. Continue setup.",
 	OnbMicDenied:      "Orb can't hear you. Allow the microphone in System Settings, then come back.",
 	OnbMicTry:         "Open System Settings",
 	OnbHandsTitle:     "Your agents become Orb's hands",
@@ -483,12 +507,12 @@ var en = map[Key]string{
 	OnbHandsNone:      "No coding agents found yet. Orb can still talk, watch and remember.",
 
 	OnbBrainTitle:     "How Orb thinks",
-	OnbBrainLead:      "Orb needs a fast model to keep up with conversation. Your agents keep using their own.",
+	OnbBrainLead:      "Choose a model to answer your questions. You can change it later in Settings.",
 	OnbBrainFound:     "Found a DeepSeek key in your keychain",
 	OnbProactiveTitle: "How often should Orb speak up?",
 	OnbProactiveLead:  "You can change this any time, or just tell Orb.",
 	OnbHelloTitle:     "Orb is ready",
-	OnbHelloLead:      "Say hello. Tell it what you want done, or ask it to keep an eye on something.",
+	OnbHelloLead:      "Open Home to ask a question. You can always type in the box at the bottom.",
 
 	TimeNow: "now", TimeMinutes: "%dm", TimeHours: "%dh", TimeDays: "%dd",
 
@@ -524,20 +548,24 @@ var zh = map[Key]string{
 	GoalWaitsFor: "等%s完成后开始", GoalStuckOn: "暂停：%s没有完成", GoalAttempt: "第 %d 次",
 	GoalsWaitingN:   "%d 个目标等你处理",
 	GoalPaceWaiting: "等待中", GoalLeft: "预计还需 %s", GoalLeftRough: "粗估还需 %s",
-	GoalLeftPace:     "按目前的速度推算：从 Orb 拆分目标至今的用时，按仍未完成的分支折算。",
-	GoalLeftSiblings: "按已完成分支的用时推算。",
-	GoalLeftHalfway:  "粗略推算：假设每个进行中的分支已过半。",
-	TaskQueued:       "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
+	GoalLeftPace:       "按目前的速度推算：从 Orb 拆分目标至今的用时，按仍未完成的分支折算。",
+	GoalLeftSiblings:   "按已完成分支的用时推算。",
+	GoalLeftHalfway:    "粗略推算：假设每个进行中的分支已过半。",
+	TaskPreparingReply: "正在整理结果", TaskQueued: "排队中", TaskRunning: "进行中", TaskNeedsYou: "等你处理", TaskWaiting: "等待外部",
 	TaskDone: "已完成", TaskFailed: "失败", TaskCancelled: "已取消",
 
 	OrbToggleListen: "Orb — 点击开始或停止聆听",
 	OrbMicOn:        "正在聆听", OrbMicOff: "未在聆听",
 	PhaseOff: "休眠中", PhaseStarting: "唤醒中…", PhaseListening: "正在聆听", PhaseHearing: "正在听你说",
 	PhaseThinking: "思考中…", PhaseSpeaking: "正在说话",
-	ComposerHint: "直接说，或输入给 Orb", ComposerSend: "发送", StopSpeaking: "停下",
+	ComposerHint: "在这里输入，按回车发送", ComposerSend: "发送", StopSpeaking: "停下",
 	Interrupted:     "已打断",
 	GreetingMorning: "早上好", GreetingDay: "下午好", GreetingEvening: "晚上好",
-	StageAsleep: "点一下 Orb，然后说话", StageAwake: "说吧，我在听",
+	TalkShortcut: "在任意应用中按 Option + 空格，开始或停止聆听。", TalkAnywhere: "跨应用说话", TalkHere: "和 Orb 说话", TalkUnavailable: "全局快捷键不可用，点这里说话。",
+	OnbLocalSpeech: "在本机用 %s 识别语音，用 %s 朗读回答。",
+	OnbCloudSpeech: "语音会发给已连接的 %s 识别，回答由本机的 %s 朗读。",
+	OnbStartVoice:  "开始聆听", OnbSpeechFailed: "语音设置尚未完成，请检查识别和朗读选项。",
+	StageListenHint: "我在听，说完停顿就会发送", TaskOpenReply: "查看回复", TaskElapsed: "已用 %d 秒", StageAsleep: "在下方打字，或点一下 Orb 说话", StageAwake: "说吧，我在听",
 	SumWaiting: "%d 个等你", SumWorking: "%d 个进行中", SumDone: "%d 个已完成", SumFailed: "%d 个失败",
 	Suggest1: "现在进展怎么样？", Suggest2: "找出这个仓库里的 TODO", Suggest3: "MyGo 仓库发新版本时告诉我",
 
@@ -584,7 +612,7 @@ var zh = map[Key]string{
 
 	SettingsTitle: "设置", SettingsLanguage: "语言", SettingsProactivity: "主动程度",
 	ProactivityQuiet: "安静", ProactivityBalanced: "适中", ProactivityEager: "积极",
-	ProactivityQuietD: "只在你对它说话时开口，工作进展可在主页和目标中查看。",
+	ProactivityQuietD: "不主动播报，仍可随时提问。",
 	ProactivityBalD:   "工作完成或目标需要你时，Orb 会告诉你。",
 	ProactivityEagerD: "Orb 还会提出它能做的事，并设置触发器等你确认。",
 	SettingsApproval:  "助手权限", ApprovalAsk: "每次询问", ApprovalReads: "允许读取",
@@ -596,7 +624,7 @@ var zh = map[Key]string{
 	BrainAnthropic: "Anthropic", BrainGoogle: "Google Gemini", BrainOpenRouter: "OpenRouter", BrainAnthropicLike: "Anthropic 兼容",
 	BrainInUse: "正在使用", BrainUse: "使用", BrainFromArion: "Arion 里已配好", BrainAdd: "连接模型", BrainKey: "API 密钥",
 	BrainModelField: "模型", BrainBaseURL: "接口地址", BrainConnect: "连接", BrainChecking: "正在检查…", BrainBack: "返回",
-	VoicePlay: "试听", OnbVoiceTitle: "Orb 怎么听和说", OnbVoiceLead: "直接配置 ASR、TTS 或 Live 的本机或云端提供商，之后可在模型设置里做更详细的调整。", OnbVoiceTabLive: "Live",
+	VoicePlay: "试听", OnbVoiceTitle: "Orb 怎么听和说", OnbChooseOutput: "选择朗读声音", OnbVoiceLead: "分别选好怎么听、怎么读。使用云服务时，语音或文字会发给对应服务商。", OnbVoiceTabLive: "实时对话",
 	SettingsVoice: "声音", SettingsQuiet: "免打扰时段", SettingsHealth: "状态",
 	HealthMic: "麦克风", HealthHearing: "听写", HealthBrain: "思考", HealthVoice: "声音",
 	HealthReady: "就绪", HealthPreparing: "准备中", HealthNotReady: "未就绪", HealthUnavailable: "不可用",
@@ -609,9 +637,10 @@ var zh = map[Key]string{
 	SuggestionsSave: "保存", SuggestionsRemove: "移除", SuggestionsReset: "恢复默认",
 	DaemonDown: "Orb 的后台运行时没有在运行，正在重连…",
 
-	OnbContinue: "继续", OnbBack: "返回", OnbSkip: "跳过", OnbFinish: "打个招呼",
-	OnbWelcomeTitle:   "一个声音，指挥你所有的助手",
-	OnbWelcomeLead:    "和 Orb 说话。它把你的请求变成目标，把工作交给你 Mac 上的编程助手，完成后告诉你。",
+	OnbTyping: "只用键盘", RequestDenied: "已拒绝这次请求", TaskAwaitReply: "处理中，结果会自动显示在这里", OnbOptions: "更多设置", OnbHear: "听你说", OnbSpeak: "读出回答",
+	OnbContinue: "继续", OnbBack: "返回", OnbSkip: "跳过", OnbFinish: "进入 Orb",
+	OnbWelcomeTitle:   "和 Orb 说话，或打字提问",
+	OnbWelcomeLead:    "选一种方式开始。只用键盘时，麦克风会保持关闭，之后随时可以打开。",
 	OnbMicTitle:       "让 Orb 听见你",
 	OnbHearTitle:      "让 Orb 听懂你",
 	OnbHearLead:       "Orb 用 Qwen3-ASR 在这台 Mac 上识别语音，中英混说也能听准。",
@@ -622,9 +651,9 @@ var zh = map[Key]string{
 	OnbHearProgress:   "%s / %s",
 	OnbHearBackground: "可以继续，下载会在后台完成。",
 	OnbHearRetry:      "重试",
-	OnbMicLead:        "自然地和 Orb 对话，你随时可以打断它。",
+	OnbMicLead:        "先允许使用麦克风。完成设置进入主页后，Orb 才会开始听你说话。",
 	OnbMicAllow:       "允许使用麦克风",
-	OnbMicGranted:     "说点什么试试",
+	OnbMicGranted:     "已允许使用麦克风，请继续设置。",
 	OnbMicDenied:      "Orb 听不到你。请在系统设置里允许麦克风，然后回来。",
 	OnbMicTry:         "打开系统设置",
 	OnbHandsTitle:     "你的助手，就是 Orb 的手",
@@ -632,12 +661,12 @@ var zh = map[Key]string{
 	OnbHandsNone:      "还没找到编程助手。Orb 依然可以对话、关注和记忆。",
 
 	OnbBrainTitle:     "Orb 用什么思考",
-	OnbBrainLead:      "Orb 需要一个够快的模型才能跟上对话。你的助手继续用它们自己的。",
+	OnbBrainLead:      "选一个模型来回答你的问题。之后可以在设置里更换。",
 	OnbBrainFound:     "在钥匙串里找到了 DeepSeek 密钥",
 	OnbProactiveTitle: "Orb 应该多主动？",
 	OnbProactiveLead:  "随时可以改，或者直接告诉 Orb。",
 	OnbHelloTitle:     "Orb 准备好了",
-	OnbHelloLead:      "打个招呼吧。告诉它你想完成什么，或者让它帮你盯着点什么。",
+	OnbHelloLead:      "进入主页后就可以提问。你也可以在底部输入框里打字。",
 
 	TimeNow: "刚刚", TimeMinutes: "%d 分钟", TimeHours: "%d 小时", TimeDays: "%d 天",
 

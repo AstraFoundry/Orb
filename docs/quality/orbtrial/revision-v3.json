@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "source": "71602ed + Orb trial SHA256 113438d2624cedc9a6bd8ac1e736e9012ae4e8f7cd350b5f5c5b1b204d5901d1",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "steps": [
+        ["screen", 0, 306],
+        ["click", 70403, 216],
+        ["click", 80535, 1092],
+        ["click", 90111, 3188],
+        ["click", 98870, 2132],
+        ["click", 105987, 1568],
+        ["type", 117425, 4409],
+        ["key", 125028, 1762, 534, 0, 753, 0]
+      ],
+      "evidence": "01 Chinese, 02 keyboard, 04 Home, 07 unsent notice preserves both times and floor.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 6579, 16716, 26292, 35051, 42177, 53606, 61205],
+      "understood_frame": 4,
+      "home": 4
+    },
+    "B": {
+      "steps": [
+        ["screen", 0, 407],
+        ["click", 24585, 425],
+        ["click", 31992, 1075],
+        ["click", 40891, 501],
+        ["click", 48610, 573],
+        ["click", 55202, 555],
+        ["click", 71741, 10394],
+        ["speak", 98688, 13550, 2085, 3323, 5870, 593280]
+      ],
+      "evidence": "06 listening, 07 suggests safe browsing check but assumes visible photos imply local storage. Conservative failure.",
+      "ease": 5,
+      "checks": "101",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 7618, 15025, 23923, 31642, 38235, 54776, 81726],
+      "understood_frame": 6,
+      "home": 6
+    },
+    "C": {
+      "steps": [
+        ["screen", 0, 3557],
+        ["click", 42729, 9559],
+        ["speak", 58245, 7966, 2270, 3742, 4689, 447360],
+        ["speak", 71105, 6923, 1836, 3395, 4404, 455040]
+      ],
+      "evidence": "02 correct totals and six saved for B, 03 corrected totals and six saved for A.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 20343, 35859, 48720],
+      "understood_frame": 0
+    },
+    "D": {
+      "steps": [
+        ["screen", 0, 6737],
+        ["click", 29564, 3518],
+        ["type", 39019, 2715],
+        ["key", 50950, 5387, 983, 0, 1180, 0],
+        ["type", 61580, 3875],
+        ["click", 70083, 2557],
+        ["type", 78032, 1822],
+        ["key", 87821, 3064, 621, 0, 737, 0]
+      ],
+      "evidence": "03 and 07 complete sympathetic updates. 04 lost focus.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 11060, 20514, 32446, 43076, 51578, 59544, 69319],
+      "understood_frame": 0
+    },
+    "E": {
+      "steps": [
+        ["screen", 0, 4749],
+        ["click", 104369, 2219],
+        ["click", 110290, 419],
+        ["click", 116468, 210],
+        ["click", 122830, 380]
+      ],
+      "evidence": "04 Quiet selected, behavior not evident without hover.",
+      "ease": 6,
+      "checks": "11",
+      "readers": [],
+      "observed_ms": [0, 9226, 15142, 21320, 27686],
+      "understood_frame": 3
+    },
+    "F": {
+      "steps": [
+        ["screen", 0, 6806],
+        ["click", 56464, 2465],
+        ["click", 67538, 4680]
+      ],
+      "evidence": "01 identified command, 02 explicit refusal confirmation.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 9464, 20549],
+      "understood_frame": 1
+    },
+    "G": {
+      "steps": [
+        ["screen", 0, 7151],
+        ["click", 61327, 16028],
+        ["speak", 74503, 7336, 2322, 3656, 4110, 230400],
+        ["click", 82041, 1996],
+        ["type", 90432, 2678],
+        ["key", 99485, 4087, 799, 2296, 2488, 97920]
+      ],
+      "evidence": "02 heard 11:05 and 05 received 11:15 after typed change.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 23180, 36354, 43892, 52284, 61342],
+      "understood_frame": 0
+    },
+    "H": {
+      "steps": [
+        ["screen", 0, 2671],
+        ["click", 37689, 2082],
+        ["type", 45716, 1398],
+        ["key", 55838, 3485, 774, 0, 1538, 0],
+        ["screen", 66443, 3896],
+        ["screen", 77923, 5729],
+        ["screen", 93347, 8464]
+      ],
+      "evidence": "06 dispatched and still waiting when user stopped. Exclude two later diagnostic frames.",
+      "ease": 6,
+      "checks": "0001",
+      "readers": [],
+      "observed_ms": [0, 8513, 16540, 26663, 37267, 48747, 64171],
+      "understood_frame": 0,
+      "worker": [1, 0, "delegated"]
+    },
+    "I": {
+      "steps": [
+        ["screen", 0, 5436],
+        ["click", 33212, 2824],
+        ["type", 44081, 2901],
+        ["key", 54600, 4078, 648, 0, 1052, 0],
+        ["screen", 64347, 3761],
+        ["screen", 71167, 1146]
+      ],
+      "evidence": "04 preparing, 05 completed ACP report matches 11 times 38.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 10589, 21458, 31980, 41724, 48543],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    }
+  }
+}

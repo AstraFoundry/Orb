@@ -336,7 +336,18 @@ func (r *doc) decision() {
 							b.Background(t.FlatHover)
 						}
 						b.OnClick(func() {
-							do(r.store, r.st, func(p runtime.SurfaceProvider) error { return p.PostAnswer(kind, target, id, value) })
+							store, st := r.store, r.st
+							label := cat.Text(copy.FeedAnswered) + " · " + o.Label
+							if o.Kind == "reject" {
+								label = cat.Text(copy.RequestDenied)
+							}
+							do(store, st, func(p runtime.SurfaceProvider) error {
+								if err := p.PostAnswer(kind, target, id, value); err != nil {
+									return err
+								}
+								store.Apply(func() { st.answered = label })
+								return nil
+							})
 						})
 						b.Children(func() { ui.Text(c, o.Label).FontSize(theme.Body).FontWeight(500).TextColor(t.Text) })
 					}

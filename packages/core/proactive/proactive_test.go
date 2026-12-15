@@ -423,3 +423,57 @@ func TestNeedsSpeechForNoticesAndUnheardRuns(t *testing.T) {
 		t.Fatal("a heard timer still needs speech")
 	}
 }
+
+func TestReminderPauseResumeAndTermination(t *testing.T) {
+	ctx := t.Context()
+	for _, repeat := range []Recurrence{Once, Daily, Weekly, Weekdays} {
+		t.Run(string(repeat), func(t *testing.T) {
+			s, store, now := setup(t)
+			due := now.Add(24 * time.Hour)
+			r, err := s.scheduleReminder(ctx, due.Format(time.RFC3339), "Tea", "Asia/Shanghai", repeat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stale := store.state.Rules[r.ID]
+			tick := func(at time.Time, want int) {
+				t.Helper()
+				*now = at
+				if _, err := s.tick(ctx, *now); err != nil || len(store.state.Feed) != want {
+					t.Fatalf("at %s got %d notices, want %d, err=%v", at, len(store.state.Feed), want, err)
+				}
+			}
+			tick(due.Add(-time.Second), 0)
+			if repeat != Once {
+				if err := s.Enable(ctx, r.ID, false); err != nil {
+					t.Fatal(err)
+				}
+				tick(due.Add(time.Hour), 0)
+				if err := s.Enable(ctx, r.ID, true); err != nil {
+					t.Fatal(err)
+				}
+				tick(*now, 0)
+				due = store.state.Rules[r.ID].Trigger.NextFire
+				if !due.After(*now) {
+					t.Fatal("resume replayed paused occurrence")
+				}
+			}
+			tick(due, 1)
+			tick(due, 1)
+			tr := store.state.Rules[r.ID].Trigger
+			if repeat == Once {
+				if tr.Enabled || !tr.NextFire.IsZero() || s.Enable(ctx, r.ID, true) == nil {
+					t.Fatal("one-shot rearmed")
+				}
+			} else if !tr.Enabled || !tr.NextFire.After(due) {
+				t.Fatal("recurrence stopped")
+			}
+			if err := s.Delete(ctx, r.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.fire(ctx, stale, due, "", ""); err != nil {
+				t.Fatal(err)
+			}
+			tick(due.Add(10*24*time.Hour), 1)
+		})
+	}
+}

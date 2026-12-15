@@ -44,7 +44,10 @@ func frontendTools(tasks bool, language string) []Tool {
 	}
 	id := field("The task ID from the task receipt.")
 	return append(tools,
-		Tool{ToolSpawnThinking, spawnThinkingDescription(language), schema([]string{"objective"}, map[string]any{"objective": field("One self-contained objective in the user's own terms, with references resolved and their intent and constraints kept.")})},
+		Tool{ToolSpawnThinking, spawnThinkingDescription(language), schema([]string{"objective", "worker"}, map[string]any{
+			"objective": field("One self-contained objective preserving every user constraint and requested deliverable."),
+			"worker":    field("For an explicit assignment or independent review, give the requested coding agent name, or any if unspecified. For ordinary planning use auto."),
+		})},
 		Tool{ToolUpdateTask, "Steer work already running, or answer its pending question, when the user gives new instructions for that work.", schema([]string{"task_id", "instruction"}, map[string]any{"task_id": id, "instruction": field("The user's follow-up in natural language."), "input_request_id": field("The exact pending input request, if known.")})},
 		Tool{ToolTaskStatus, "Read handed-off work's current status and result before you say how it is going.", schema([]string{"task_id"}, map[string]any{"task_id": id})},
 		Tool{ToolCancelTask, "Stop handed-off work the user explicitly asked to stop and clearly identified.", schema([]string{"task_id"}, map[string]any{"task_id": id})},
@@ -56,7 +59,7 @@ func frontendTools(tasks bool, language string) []Tool {
 }
 
 func spawnThinkingDescription(language string) string {
-	lead := `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Use it whenever the user mentions your hands or names a coding agent. Returns a receipt: accepted is started, not done.
+	lead := `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Always call this for independent reviews or code reviews, even when only text is allowed. Set worker to any for an unspecified reviewer. Use it whenever the user mentions your hands or names a coding agent. Returns a receipt: accepted is started, not done.
 
 Say one short preamble, once, then call the tool. These are examples, not a list to read out:`
 	if chinese(language) {
@@ -165,6 +168,7 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 	}
 	var input struct {
 		Objective    string     `json:"objective"`
+		Worker       string     `json:"worker"`
 		TaskID       task.ID    `json:"task_id"`
 		Instruction  string     `json:"instruction"`
 		InputID      string     `json:"input_request_id"`
@@ -180,11 +184,29 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 		if call.origin == "" || objective == "" {
 			return nil, errors.New("A task objective is required.")
 		}
-		t, err := r.tasks.Submit(ctx, objective, call.origin, task.SubmitOptions{Owner: r.options.Owner, ConversationID: r.options.ConversationID, Cwd: r.options.Cwd, Conversation: call.dialogue})
+		worker := strings.TrimSpace(input.Worker)
+		if strings.EqualFold(worker, "auto") {
+			worker = ""
+		}
+		if worker != "" && !strings.EqualFold(worker, "any") {
+			// Only a known product may constrain scheduling. Do not copy
+			// arbitrary model output into a trusted worker hint.
+			found := false
+			for _, name := range r.options.Profile.Hands {
+				if strings.EqualFold(name, worker) {
+					worker, found = name, true
+					break
+				}
+			}
+			if !found {
+				return nil, errors.New("The requested coding agent is not ready.")
+			}
+		}
+		t, err := r.tasks.Submit(ctx, objective, call.origin, task.SubmitOptions{RequiredWorker: worker, Owner: r.options.Owner, ConversationID: r.options.ConversationID, Cwd: r.options.Cwd, Conversation: call.dialogue})
 		if err != nil {
 			return nil, errors.New("The task could not be accepted.")
 		}
-		return map[string]any{"task_id": t.ID, "state": t.State}, nil
+		return map[string]any{"task_id": t.ID, "state": t.State, "accepted": true, "worker_confirmed": false}, nil
 	case ToolRespondPermission:
 		if !call.haveUserInput || call.consent == nil {
 			return nil, errors.New("Ask the user for a decision first.")

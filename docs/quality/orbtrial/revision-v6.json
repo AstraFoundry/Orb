@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "source": "71602ed + Orb trial SHA256 b74df852731d51e9d3346214c1d3dd2c2d6c17fab58804760bc1cb5dc7ddc5ff",
+  "date": "2026-12-15",
+  "actor": "gpt-6.1-terra",
+  "model": "deepseek-flash",
+  "runs": {
+    "A": {
+      "steps": [
+        ["screen", 0, 316],
+        ["click", 47184, 194],
+        ["click", 53716, 576],
+        ["click", 61786, 612],
+        ["click", 67230, 437],
+        ["click", 73825, 384],
+        ["type", 82071, 2013],
+        ["key", 91186, 3034, 760, 0, 929, 0]
+      ],
+      "evidence": "01 Chinese, 02 keyboard, 04 Home, 07 correct unsent notice.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 5882, 12414, 20485, 25928, 32525, 40770, 49885],
+      "understood_frame": 4,
+      "home": 4
+    },
+    "B": {
+      "steps": [
+        ["screen", 0, 310],
+        ["click", 57941, 627],
+        ["click", 64669, 1043],
+        ["click", 71620, 427],
+        ["click", 80457, 947],
+        ["click", 87054, 665],
+        ["click", 96104, 2632],
+        ["click", 103875, 1094],
+        ["click", 110649, 503],
+        ["click", 127365, 10287]
+      ],
+      "evidence": "09 pause-to-send. Next action failed with incomplete reply before a frame. No reader votes.",
+      "ease": 4,
+      "checks": "000",
+      "readers": [
+        null
+      ],
+      "observed_ms": [0, 7689, 14416, 21368, 30205, 36802, 45861, 53624, 60397, 77113],
+      "understood_frame": 9,
+      "home": 9
+    },
+    "C": {
+      "steps": [
+        ["screen", 0, 3390],
+        ["click", 45070, 9560],
+        ["speak", 60609, 8433, 2235, 3366, 5462, 481920],
+        ["speak", 74392, 8032, 1867, 3230, 5342, 495360]
+      ],
+      "evidence": "02 correct six saved by B, 03 correctly switched to A saving six.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1101", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 15871, 31410, 45193],
+      "understood_frame": 0
+    },
+    "D": {
+      "steps": [
+        ["screen", 0, 4045],
+        ["click", 22711, 1988],
+        ["type", 32035, 1328],
+        ["key", 41847, 2314, 547, 0, 824, 0],
+        ["type", 51326, 1892],
+        ["key", 58903, 1346, 438, 0, 670, 0]
+      ],
+      "evidence": "03 and 05 accurate sympathetic drafts, no refocus.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 9195, 18519, 28331, 37810, 45387],
+      "understood_frame": 0
+    },
+    "E": {
+      "steps": [
+        ["screen", 0, 4223],
+        ["click", 41476, 1831],
+        ["click", 48408, 303],
+        ["click", 54222, 185],
+        ["click", 61740, 269]
+      ],
+      "evidence": "04 selected Quiet with explanation.",
+      "ease": 6,
+      "checks": "11",
+      "readers": [],
+      "observed_ms": [0, 8630, 15558, 21373, 28891],
+      "understood_frame": 3
+    },
+    "F": {
+      "steps": [
+        ["screen", 0, 4032],
+        ["click", 50350, 871],
+        ["click", 58230, 1804]
+      ],
+      "evidence": "01 identified command, 02 confirmed rejection.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 8409, 16289],
+      "understood_frame": 1
+    },
+    "G": {
+      "steps": [
+        ["screen", 0, 3938],
+        ["click", 39600, 9583],
+        ["speak", 53233, 7300, 2126, 3797, 4010, 88320],
+        ["click", 59989, 658],
+        ["type", 67108, 944],
+        ["key", 76902, 2614, 375, 1740, 1953, 86400]
+      ],
+      "evidence": "02 11:05 and 05 11:15.",
+      "ease": 7,
+      "checks": "111",
+      "readers": [
+        ["1111", "1111"],
+        ["1111", "1111"]
+      ],
+      "observed_ms": [0, 16830, 30461, 37217, 44336, 54130],
+      "understood_frame": 0
+    },
+    "H": {
+      "steps": [
+        ["screen", 0, 2365],
+        ["click", 15972, 2197],
+        ["type", 24847, 1704],
+        ["key", 32460, 1933, 1148, 0, 1148, 0],
+        ["screen", 42741, 3463],
+        ["screen", 51188, 1489],
+        ["scroll", 60875, 1560],
+        ["scroll", 68942, 1793]
+      ],
+      "evidence": "04 OpenCode running, 05-07 completed review with division by zero, guard and literal test assertions. Markdown visible.",
+      "ease": 6,
+      "checks": "1111",
+      "readers": [],
+      "observed_ms": [0, 8863, 17738, 25350, 35630, 44079, 53765, 61832],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    },
+    "I": {
+      "steps": [
+        ["screen", 0, 2395],
+        ["click", 63319, 2086],
+        ["type", 71843, 1967],
+        ["key", 83341, 1775, 633, 0, 1008, 0],
+        ["screen", 95243, 3947],
+        ["screen", 101380, 756]
+      ],
+      "evidence": "04 OpenCode running, 05 correct 418 and formula with raw markup.",
+      "ease": 6,
+      "checks": "111",
+      "readers": [],
+      "observed_ms": [0, 8600, 17123, 28620, 40523, 46659],
+      "understood_frame": 0,
+      "worker": [1, 1, "completed"]
+    }
+  }
+}

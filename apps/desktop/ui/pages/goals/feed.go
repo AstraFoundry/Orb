@@ -57,8 +57,9 @@ type State struct {
 	draftAt string
 	focus   runtime.SurfaceTarget
 	// failed is the toast a failed change leaves for the next frame.
-	failed copy.Key
-	open   map[string]bool
+	failed   copy.Key
+	answered string
+	open     map[string]bool
 }
 
 // Props wire the page to navigation and to the post or goal the route names.
@@ -77,6 +78,10 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 			st.Selected = props.Focus
 			st.Filter = FilterAll
 		}
+	}
+	if st.answered != "" {
+		c.AddToast(ui.Toast{ID: "answer-receipt", Title: st.answered, Type: "success"})
+		st.answered = ""
 	}
 	if st.failed != "" {
 		c.AddToast(ui.Toast{ID: "feed-failed", Title: cat.Text(st.failed), Type: "error"})

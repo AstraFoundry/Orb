@@ -386,6 +386,23 @@ func (s *Surfaces) PostAnswer(kind surface.Kind, id, askID, value string) error 
 			for j := range e.comments.Threads[i].Comments {
 				if ask := e.comments.Threads[i].Comments[j].Ask; ask != nil && ask.ID == askID {
 					ask.Answered = value
+					// Mirror the daemon's permission settlement in the seeded
+					// session. Keep previously returned snapshots immutable.
+					cm := e.comments.Threads[i].Comments[j]
+					if e.tasks != nil && len(cm.EvidenceRefs) > 0 && cm.EvidenceRefs[0].SessionID != "" {
+						state := *e.tasks
+						state.Tasks = slices.Clone(state.Tasks)
+						for k := range state.Tasks {
+							task := &state.Tasks[k]
+							if task.Status == domain.GoalTaskNeedsYou && task.SessionID == cm.EvidenceRefs[0].SessionID {
+								task.Status = domain.GoalTaskRunning
+								task.Activity = ""
+								task.UpdatedAt = time.Now()
+							}
+						}
+						e.tasks = &state
+						e.summary.Status = domain.GoalStatusOf(state.Tasks)
+					}
 					return nil
 				}
 			}

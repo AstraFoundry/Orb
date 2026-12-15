@@ -8,8 +8,8 @@
 //
 // Orb differs from that project where the Main Agent sits between voice and
 // the agent gateway. spawn_thinking submits one self-contained objective to
-// task.Manager; the voice model does not choose an agent, a session, or an
-// execution mode. Activity is observability and is not spoken (deep-dive §6).
+// task.Manager. An explicit worker requirement constrains Main Agent planning
+// without granting access to a session or changing the execution policy. Activity is observability and is not spoken (deep-dive §6).
 // Permission questions, input requests, and final results wait for a safe
 // window (voice/announcement/announcement-window.mjs). A voice session marks a
 // result heard only on a host playback receipt. A text-only session has no
@@ -54,6 +54,8 @@ type Config struct {
 	Voice        string
 	Instructions string // the fixed voice prompt plus user personalization
 	Tools        []Tool
+	// Hands are available product names for disambiguating speech.
+	Hands []string
 	// TextOnly opens a session for typed turns without microphone capture,
 	// speech recognition, or speech synthesis.
 	TextOnly bool

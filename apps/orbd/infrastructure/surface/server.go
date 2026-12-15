@@ -29,6 +29,10 @@ const (
 )
 
 type Server struct {
+	// OnResultOpened suppresses a pending voice update after the desktop
+	// requests a full receipt. Reading the board list does not count.
+	OnResultOpened func(receipt string)
+
 	Notices func() []domain.FeedItem
 	Store   *Store
 	Token   string

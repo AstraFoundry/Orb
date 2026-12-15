@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
+	"orb.local/core/domain"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/pages/home"
 	"orb.local/desktop/ui/pages/models"
@@ -331,3 +332,98 @@ func (previewGuard) Status() application.VoiceGuardStatus {
 }
 
 func (previewGuard) Record() {}
+
+type firstReply struct{ application.Orb }
+
+func (o firstReply) Say(string) {}
+
+func TestFirstReplyKeepsComposerFocus(t *testing.T) {
+	a, _ := newApp(application.English, "/")
+	a.Store.Orb = firstReply{a.Store.Orb}
+	a.Store.State.Conversation = nil
+	a.Store.State.Voice.Phase = domain.VoiceOff
+	tt := ui.NewTesterWith(a.View, 1240, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	frame := func() { tt.Frame(); tt.Advance(100 * time.Millisecond); tt.Frame() }
+	frame()
+	tt.ClickAt(515, 751)
+	frame()
+	tt.Type("first")
+	frame()
+	if a.home.Composer.Draft != "first" {
+		t.Fatal("initial input was not focused")
+	}
+	tt.Key(0, ui.KeyEnter)
+	a.Store.State.Conversation = []domain.Turn{{Speaker: domain.SpeakerOrb, Text: "Reply", Done: true}}
+	frame()
+	tt.Type("follow up")
+	frame()
+	if a.home.Composer.Draft != "follow up" {
+		t.Fatalf("follow-up draft %q", a.home.Composer.Draft)
+	}
+}
+
+func TestListeningControlsAndUnavailableShortcut(t *testing.T) {
+	a, o := newApp(application.English, "/feed")
+	o.Listen(false)
+	tt := ui.NewTesterWith(a.View, 960, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	frame := func() { a.Store.Refresh(); tt.Frame(); tt.Advance(time.Second); tt.Frame() }
+	frame()
+	cat := a.Store.Copy()
+	if _, ok := tt.Find(cat.Text(copy.TalkAnywhere)); !ok {
+		t.Fatal("missing global control")
+	}
+	r, ok := tt.Find(cat.Text(copy.MenuListen))
+	if !ok || r.X < 960-theme.DockReserve || r.Y > theme.TitleBar {
+		t.Fatalf("dock control unavailable at minimum width: %+v", r)
+	}
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	frame()
+	if o.Snapshot().Voice.Phase != domain.VoiceListening {
+		t.Fatal("dock did not start listening")
+	}
+	if err := tt.Click(cat.Text(copy.MenuMute)); err != nil {
+		t.Fatal(err)
+	}
+	frame()
+	if o.Snapshot().Voice.Phase != domain.VoiceOff {
+		t.Fatal("stop control did not close the mic")
+	}
+	a.Store.ShortcutUnavailable = true
+	frame()
+	if _, ok := tt.Find(cat.Text(copy.TalkAnywhere)); ok {
+		t.Fatal("unavailable global shortcut still advertised")
+	}
+	if err := tt.Click(cat.Text(copy.TalkHere)); err != nil {
+		t.Fatal(err)
+	}
+	if o.Snapshot().Voice.Phase != domain.VoiceListening {
+		t.Fatal("local fallback did not start listening")
+	}
+}
+
+func TestInlineAnswerScope(t *testing.T) {
+	now := time.Now()
+	q := domain.Turn{Speaker: domain.SpeakerUser, At: now}
+	answer := domain.Turn{Speaker: domain.SpeakerOrb, Done: true, Text: "350 dollars"}
+	check := func(want string) {
+		t.Helper()
+		if got := inlineAnswer([]domain.Turn{q, answer}, now); got != want {
+			t.Fatalf("unexpected inline answer %q", got)
+		}
+	}
+	check(answer.Text)
+	q.Typed = true
+	check("")
+	q.Typed = false
+	q.At = now.Add(-time.Minute)
+	check("")
+	q.At = now
+	answer.ResultTaskID = "other"
+	check("")
+	answer.ResultTaskID = ""
+	answer.Interrupted = true
+	check("")
+	answer.Interrupted = false
+	answer.Text = strings.Repeat("a", 101)
+	check("")
+}

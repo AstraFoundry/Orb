@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
@@ -22,6 +23,7 @@ import (
 	"orb.local/desktop/ui/pages/triggers"
 	"orb.local/desktop/ui/pages/xpage"
 	"orb.local/desktop/ui/shared/copy"
+	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
@@ -36,6 +38,7 @@ type App struct {
 	Router *ui.Router
 	home   home.State
 	// hints is whether shortcut hints showed last frame.
+	arrived  time.Time
 	hints    bool
 	feed     feed.State
 	goals    goals.State
@@ -56,7 +59,7 @@ func New(store *runtime.Store, path string) *App {
 	}
 	r := ui.NewRouter(path)
 	r.Animation = &theme.Page
-	return &App{Store: store, Router: r}
+	return &App{Store: store, Router: r, arrived: time.Now()}
 }
 
 // Navigate shows a page. A post of the Feed or a goal of the Goals is
@@ -94,6 +97,7 @@ func (a *App) Navigate(path string) {
 	if a.Router.Path() == path {
 		return
 	}
+	a.arrived = time.Now()
 	a.Router.Push(path)
 }
 
@@ -222,8 +226,49 @@ func (a *App) View(c *ui.Context) {
 			voicepill.Render(c, store, 560, false, func() { a.Navigate("/") })
 		})
 	}
+	if inFront && a.Router.Path() != "/" && a.Router.Path() != "" && !voicepill.Active(store.State.Voice.Phase) {
+		line := home.ReceiptLine(cat, store.State, false)
+		var preview string
+		if turns := store.State.Conversation; line == "" && len(turns) > 0 {
+			last := turns[len(turns)-1]
+			if last.Speaker == domain.SpeakerOrb && last.Done && !last.Interrupted && time.Since(last.At) < 30*time.Second {
+				line = cat.Text(copy.TaskOpenReply)
+				preview = inlineAnswer(turns, a.arrived)
+				c.After(30*time.Second - time.Since(last.At))
+			}
+		}
+		if line != "" {
+			ui.Column(c.Key("task-link")).Absolute().Left(theme.SidebarWidth).Right(0).Bottom(84).AlignItems(ui.Center).Children(func() {
+				ui.ButtonBase(c).MinHeight(36).MaxWidth(560).Radius(18).Padding(9, 16).Gap(8).AlignItems(ui.Center).Background(t.Text).Label(line).Cursor(ui.CursorPointer).OnClick(func() { a.Navigate("/") }).Children(func() {
+					if preview != "" {
+						ui.Text(c, preview).MaxWidth(490).FontSize(theme.Heading).TextColor(t.Canvas).LineHeight(1.4)
+						ui.Icon(c, icons.ArrowUpRight).Size(16, 16).TextColor(t.Canvas)
+					} else {
+						ui.Text(c, line).FontSize(theme.Body).TextColor(t.Canvas).SingleLine()
+					}
+				})
+			})
+		}
+	}
 	a.notices(c, cat)
 	kit.Toasts(c, cat.Text(copy.Close))
+}
+
+// Only repeat a short spoken answer to a question begun on this page.
+// Earlier conversations and background task reports keep a neutral link.
+func inlineAnswer(turns []domain.Turn, arrived time.Time) string {
+	if len(turns) < 2 {
+		return ""
+	}
+	q, a := turns[len(turns)-2], turns[len(turns)-1]
+	if q.Speaker != domain.SpeakerUser || q.Typed || q.At.Before(arrived) || a.Speaker != domain.SpeakerOrb || a.ResultTaskID != "" || a.Interrupted || !a.Done {
+		return ""
+	}
+	text := strings.TrimSpace(a.Text)
+	if strings.ContainsAny(text, "\r\n") || utf8.RuneCountInString(text) > 100 {
+		return ""
+	}
+	return text
 }
 
 // pluginPage is the plugin page a path shows, while its plugin runs.
@@ -378,6 +423,12 @@ func (a *App) orb(c *ui.Context, t theme.Tokens, frame ui.Rect) {
 		props.Hover = nil
 		if p > 0.99 {
 			props.Moons = nil
+			active := props.Phase != domain.VoiceOff && props.Phase != ""
+			label := store.Copy().Text(pick(active, copy.MenuMute, copy.MenuListen))
+			ui.ButtonBase(c.Key("dock-mic")).Absolute().ZIndex(11).Right(14 + theme.DockOrb + 2).Top((top - 28) / 2).Height(28).PaddingX(6).Gap(4).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(label).Tooltip(label).OnClick(props.OnToggle).Children(func() {
+				ui.Icon(c, pick(active, icons.MicOff, icons.Mic)).Size(16, 16).TextColor(t.Text)
+				ui.Text(c, label).FontSize(theme.Body).TextColor(t.Text).SingleLine()
+			})
 		}
 	}
 	box.Children(func() { orb.Figure(c, t, props) })

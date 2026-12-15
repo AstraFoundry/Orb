@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
+	"orb.local/core/domain"
+	"orb.local/core/task"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/runtime/preview"
@@ -61,5 +63,20 @@ func TestHomeSuggestionsRenderAndClick(t *testing.T) {
 	turns := orb.Snapshot().Conversation
 	if len(turns) == 0 || turns[len(turns)-1].Text != "List open goals" {
 		t.Fatalf("turns after click = %+v", turns)
+	}
+}
+
+func TestReceiptLineRequiresMatchingDelivery(t *testing.T) {
+	cat := copy.For("en")
+	s := application.State{Tasks: []task.Task{{ID: "review", Origin: task.FromTyped, Agents: []string{"worker"}, State: task.Completed, Heard: true}}, Conversation: []domain.Turn{{Speaker: domain.SpeakerOrb, ResultTaskID: "other"}}}
+	if line := ReceiptLine(cat, s, true); line != "" {
+		t.Fatalf("wrong result credited %q", line)
+	}
+	s.Conversation[0].ResultTaskID = "review"
+	if line := ReceiptLine(cat, s, true); line != "worker · "+cat.Text(copy.TaskDone) {
+		t.Fatalf("missing credit %q", line)
+	}
+	if line := ReceiptLine(cat, s, false); line != "" {
+		t.Fatalf("stale status away from home %q", line)
 	}
 }

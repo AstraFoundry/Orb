@@ -187,7 +187,10 @@ func (s *Scheduler) Enable(ctx context.Context, id domain.TriggerID, enabled boo
 		return nil
 	}
 	if enabled {
-		next, err := nextFire(rule, s.Now(), true)
+		// Resuming a recurring reminder skips occurrences while paused.
+		// Restart catch-up for continuously enabled rules is handled by tick.
+		first := rule.Repeat == "" || rule.Repeat == Once
+		next, err := nextFire(rule, s.Now(), first)
 		if err != nil {
 			return err
 		}

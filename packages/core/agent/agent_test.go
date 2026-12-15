@@ -652,3 +652,49 @@ func (voiceProvider) Capabilities() realtime.Capabilities {
 func (p voiceProvider) Open(context.Context, realtime.Config) (realtime.Session, error) {
 	return p.session, nil
 }
+
+func TestRequiredWorkerRequiresIndependentReport(t *testing.T) {
+	for _, tc := range []struct {
+		name, worker, choice, report string
+		want                         task.State
+	}{
+		{"self answer", "any", "", "", task.Failed},
+		{"wrong worker", "left", "right", "wrong", task.Failed},
+		{"unavailable", "absent", "right", "wrong", task.Failed},
+		{"empty end turn", "left", "left", " ", task.Failed},
+		{"named worker", "Left", "left", "verified", task.Completed},
+		{"independent review", "any", "right", "verified", task.Completed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			defer cancel()
+			calls := make(chan string, 4)
+			mount := func(id string) *mounted {
+				return &mounted{id: id, work: func(context.Context, gateway.Work) (gateway.Outcome, error) {
+					calls <- id
+					return gateway.Outcome{StopReason: "end_turn", Text: tc.report}, nil
+				}}
+			}
+			model := modelFunc(func(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+				if tc.choice != "" && len(req.Messages) == 2 {
+					return completion(llm.Delta{ToolCalls: []llm.ToolCall{call("1", `{"agent":"`+tc.choice+`","instruction":"Review"}`)}, Done: true}), nil
+				}
+				return completion(llm.Delta{Text: "Review complete", Done: true}), nil
+			})
+			m := startMain(t, ctx, model, 1, mount("left"), mount("right"))
+			defer m.Close()
+			item, err := m.Submit(ctx, "Review", task.FromTyped, task.SubmitOptions{Owner: "owner", RequiredWorker: tc.worker})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitState(t, ctx, m, item.ID, tc.want)
+			if tc.want == task.Completed || tc.name == "empty end turn" {
+				if len(calls) != 1 || <-calls != tc.choice {
+					t.Fatal("missing required work")
+				}
+			} else if len(calls) != 0 {
+				t.Fatal("wrong worker contacted")
+			}
+		})
+	}
+}

@@ -86,6 +86,7 @@ type run struct {
 	objective  string
 	attempted  bool
 	succeeded  bool
+	verified   bool
 }
 
 type assignment struct {
@@ -473,6 +474,9 @@ func (r *run) record(job assignment, result dispatchResult) {
 	}
 	r.succeeded = true
 	outcome := result.outcome
+	if outcome.StopReason == "end_turn" && (strings.TrimSpace(outcome.Text) != "" || len(outcome.Artifacts) > 0) {
+		r.verified = true
+	}
 	if outcome.SessionID != "" {
 		key := sessionKey{job.Agent, outcome.SessionID}
 		if job.NewSessionID != "" {

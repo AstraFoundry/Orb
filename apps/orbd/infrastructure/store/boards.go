@@ -84,7 +84,13 @@ func (s *Store) Board(id domain.GoalID, rev int64) (goal.Board, error) {
 }
 
 func (s *Store) BoardResults(id domain.GoalID, owner string) ([]goal.Result, error) {
-	rows, err := s.db.Query(`SELECT r.result FROM work_results r JOIN goal_receipts g ON g.receipt=r.receipt WHERE g.goal_id=? AND r.owner=? ORDER BY r.at DESC,r.receipt`, id, owner)
+	return s.LatestBoardResults(id, owner, -1)
+}
+
+// LatestBoardResults bounds the receipt history used for background comparisons.
+// A negative limit reads the full board.
+func (s *Store) LatestBoardResults(id domain.GoalID, owner string, limit int) ([]goal.Result, error) {
+	rows, err := s.db.Query(`SELECT r.result FROM work_results r JOIN goal_receipts g ON g.receipt=r.receipt WHERE g.goal_id=? AND r.owner=? ORDER BY r.at DESC,r.receipt LIMIT ?`, id, owner, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read board results: %w", err)
 	}

@@ -3,12 +3,15 @@ package cascade
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"orb.local/core/application"
 	"orb.local/core/llm"
+	"orb.local/core/memory"
 	"orb.local/core/realtime"
 )
 
@@ -27,7 +30,19 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 		clauses = make(chan string, 4)
 		spoken = make(chan error, 1)
 		go func() { spoken <- s.synthesize(ctx, r.id, clauses) }()
+		// Apply the same stage limits as the daemon. Keep streaming the
+		// full text to history even when the spoken summary is complete.
+		var spokenText string
+		var full bool
 		writeClause = func(text string) error {
+			if full {
+				return nil
+			}
+			if _, note := realtime.StageCaption(spokenText + text); note != "" && spokenText != "" {
+				full = true
+				return nil
+			}
+			spokenText += text
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -71,6 +86,13 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 }
 
 func (s *session) complete(ctx context.Context, r *response, messages []llm.Message, announcement bool, event func(realtime.EventKind, string), speak func(string) error) ([]llm.Message, error) {
+	if r.clarification != "" {
+		event(realtime.ResponseText, r.clarification)
+		if err := speak(r.clarification); err != nil {
+			return nil, err
+		}
+		return []llm.Message{messages[len(messages)-1], {Role: "assistant", Content: r.clarification}}, nil
+	}
 	var tools []llm.Tool
 	if !announcement {
 		for _, tool := range s.cfg.Tools {
@@ -82,6 +104,17 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		reply, err := s.stream(ctx, llm.Request{Messages: messages, Tools: tools, MaxTokens: 512}, event, speak)
 		if err != nil {
 			return nil, err
+		}
+		// Some completions end with no content or tool call. Retry only
+		// before any output or side effect. Interruption and errors propagate.
+		if round == 0 && !announcement && reply.Content == "" && len(reply.ToolCalls) == 0 && ctx.Err() == nil {
+			reply, err = s.stream(ctx, llm.Request{Messages: messages, Tools: tools, MaxTokens: 1024}, event, speak)
+			if err != nil {
+				return nil, err
+			}
+			if reply.Content == "" && len(reply.ToolCalls) == 0 {
+				return nil, errors.New("empty initial voice completion")
+			}
 		}
 		messages = append(messages, reply)
 		if len(reply.ToolCalls) == 0 {
@@ -109,6 +142,42 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				return nil, ctx.Err()
 			case output := <-outputs[call.ID]:
 				messages = append(messages, llm.Message{Role: "tool", ToolCallID: call.ID, Content: output})
+				// Qwen Live separates foreground acknowledgment from the
+				// asynchronous result. Once Orb accepted a single task, a
+				// second completion has no worker evidence to summarize.
+				if len(reply.ToolCalls) == 1 && call.Name == realtime.ToolPostNote {
+					var receipt struct {
+						Posted bool
+						Say    string
+					}
+					if json.Unmarshal([]byte(output), &receipt) == nil && receipt.Posted && receipt.Say != "" {
+						if strings.TrimSpace(reply.Content) == "" {
+							event(realtime.ResponseText, receipt.Say)
+							if err := speak(receipt.Say); err != nil {
+								return nil, err
+							}
+							messages = append(messages, llm.Message{Role: "assistant", Content: receipt.Say})
+						}
+						return messages[first:], nil
+					}
+				}
+				if len(reply.ToolCalls) == 1 && call.Name == realtime.ToolSpawnThinking {
+					var receipt struct {
+						Accepted bool   `json:"accepted"`
+						ID       string `json:"task_id"`
+					}
+					if json.Unmarshal([]byte(output), &receipt) == nil && receipt.Accepted && receipt.ID != "" {
+						if strings.TrimSpace(reply.Content) == "" {
+							ack := application.Phrase(application.Language(s.cfg.Language), "I'll let you know when I have a result.", "有结果我会告诉你。")
+							event(realtime.ResponseText, ack)
+							if err := speak(ack); err != nil {
+								return nil, err
+							}
+							messages = append(messages, llm.Message{Role: "assistant", Content: ack})
+						}
+						return messages[first:], nil
+					}
+				}
 			}
 		}
 	}
@@ -131,6 +200,10 @@ func (s *session) stream(ctx context.Context, req llm.Request, event func(realti
 	}
 	var line string
 	var text strings.Builder
+	// A typed memory turn can claim success before its tool even runs.
+	// Hold short preambles until the call is known. Keep speech streaming
+	// immediately and release longer answers as soon as they exceed the cap.
+	hold := s.cfg.TextOnly && slices.ContainsFunc(req.Tools, func(t llm.Tool) bool { return t.Name == memory.ToolName })
 	for {
 		select {
 		case <-ctx.Done():
@@ -140,8 +213,13 @@ func (s *session) stream(ctx context.Context, req llm.Request, event func(realti
 				return reply, delta.Err
 			}
 			if delta.Text != "" {
-				event(realtime.ResponseText, delta.Text)
 				text.WriteString(delta.Text)
+				if !hold {
+					event(realtime.ResponseText, delta.Text)
+				} else if utf8.RuneCountInString(text.String()) > 96 {
+					event(realtime.ResponseText, text.String())
+					hold = false
+				}
 				line += delta.Text
 				for end := clauseEnd(line); end > 0; end = clauseEnd(line) {
 					if err := speak(line[:end]); err != nil {
@@ -153,6 +231,13 @@ func (s *session) stream(ctx context.Context, req llm.Request, event func(realti
 			reply.ToolCalls = append(reply.ToolCalls, delta.ToolCalls...)
 			if !ok || delta.Done {
 				reply.Content = text.String()
+				if hold && reply.Content != "" {
+					if slices.ContainsFunc(reply.ToolCalls, func(call llm.ToolCall) bool { return call.Name == memory.ToolName }) {
+						reply.Content = ""
+					} else {
+						event(realtime.ResponseText, reply.Content)
+					}
+				}
 				if strings.TrimSpace(line) != "" {
 					err = speak(line)
 				}

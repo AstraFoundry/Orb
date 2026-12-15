@@ -20,6 +20,8 @@ type Store struct {
 	State application.State
 	// Guard controls this Mac’s microphone only. Nil in previews.
 	Guard application.VoiceGuard
+	// ShortcutUnavailable means MyGo failed to register the global listening key.
+	ShortcutUnavailable bool
 
 	// Dispatch runs a function on the main thread without waiting for it;
 	// tests replace it to run without an app loop.
@@ -163,3 +165,16 @@ func (s *Store) Refresh() { s.State = s.Orb.Snapshot() }
 
 // Copy returns the catalog of the user's language.
 func (s *Store) Copy() copy.Catalog { return copy.For(string(s.State.Settings.Language)) }
+
+// ToggleVoice is for explicit gestures only. Guard decisions are local
+// to the microphone host, before the daemon receives the gesture.
+func (s *Store) ToggleVoice(on bool) {
+	if on && s.State.Onboarded && s.Guard != nil {
+		status := s.Guard.Status()
+		if host, ok := s.Orb.(interface{ ListenWithBriefing() }); ok && !status.Restricted && !status.Wake && !status.Recording && status.Problem == "" {
+			host.ListenWithBriefing()
+			return
+		}
+	}
+	s.Orb.Listen(on)
+}

@@ -23,6 +23,22 @@ Run all unit tests and `go vet` with `make check`. That covers `packages/core`, 
 make check
 ```
 
+### Returning to a goal
+
+Run the offline regression from the repository root with the Go workspace enabled.
+
+```sh
+go test -race -count=2 -run 'Test(ManagedResultScope|BackgroundBrief|Return|ExplicitVoice|GlobalListening)' \
+  ./apps/orbd/internal/runtime ./apps/orbd/internal/server \
+  ./apps/orbd/infrastructure/surface ./packages/core/realtime ./apps/desktop/bootstrap
+```
+
+[The background scenario](../../apps/orbd/internal/runtime/briefing_test.go) uses the task manager, SQLite, a goal discussion, the background worker, command dispatch, voice loop, cascade and playback receipts. The task clock simulates a five-minute gap. Worker output, model, ASR, TTS and audio hardware are fixtures. Assert one goal proposal **before** activation, no wake, one spoken update tied to the receipt, matching Home text, completed playback and no repeat. The ferry time must come from the second result line. An invented index must yield silence.
+
+[Realtime cases](../../packages/core/realtime/return_test.go) check early speech, typing, interruption before and after playback starts, late first audio, higher priority notices, changed receipts and cancellation. [Transport coverage](../../apps/orbd/internal/server/server_test.go) reconnects the desktop client to a second daemon and checks that only listening resumes. [Receipt reads](../../apps/orbd/infrastructure/surface/boards_test.go) distinguish an authorized full read from preview and failed requests.
+
+For a macOS listening trial, start a consented delayed task, close voice before completion, check the goal discussion without opening the full result, and return with the listening shortcut after five minutes. Repeat with immediate speech, an opened receipt, quiet hours and a library switch. Record audible onset from the gesture, interruptions, repeats, correct facts and whether the offer was useful. Keep simulated timings separate from device results.
+
 ## 2. Headless UI tests and snapshots (`ui.Tester`)
 
 MyGo's `ui.Tester` renders views headlessly on the CPU with a deterministic virtual clock (`tt.Advance`, `tt.Frame`, `tt.Click`, `tt.Image`). No desktop display or running app loop is required.
@@ -37,7 +53,7 @@ MyGo's `ui.Tester` renders views headlessly on the CPU with a deterministic virt
 - `apps/desktop/ui/pages/goals`: `bridge_test.go` checks what the bridge hands the shell (`FeedOf`, `ContextOf`); `draft_test.go` checks that unsent drafts stay with their post or goal and thread; `shell/shell_test.go` checks every file the shell links and every font it loads is served, and that its `en` and `zh-Hans` dictionaries have the same keys.
 - `apps/desktop/bootstrap`: `surfaces_test.go` runs the live surface client against orbd's own surface server (`orb.local/orbd/infrastructure/surface`): lists, details, comments with mentions, an undelivered dispatch (`ErrNotDelivered`), answers, local pin/mute, the `/surface/ws` watch, image and sandboxed HTML assets, and that errors never carry the token. `feed_test.go` checks `mygo.Bind` accepts every `FeedBridge` method.
 - `apps/desktop/ui/pages/onboarding/onboarding_test.go`:
-  - `TestFlow` steps through all six onboarding steps in both `en` and `zh-Hans`, clicks the finish button, verifies `Onboarded == true`, and writes step PNGs when `ORB_SNAPSHOT` is set.
+  - `TestFlow` steps through all seven onboarding steps in both `en` and `zh-Hans`, clicks the finish button, verifies `Onboarded == true`, and writes step PNGs when `ORB_SNAPSHOT` is set.
 - `apps/desktop/ui/widgets/orb/orb_test.go`:
   - `TestFigureSnapshots` renders the Orb in `off`, `listening`, `speaking`, and `speaking-dark` phases with moons at 2× scale.
 - `apps/desktop/ui/widgets/orb/icon_test.go`:
@@ -55,7 +71,9 @@ Inspect the PNGs in `.workspace/snap/` to verify layout, typography, light/dark 
 
 Tests that hit real local ACP agents, the real DeepSeek API, or real on-device models are gated behind `ORB_IT=1` and skipped during `make check`.
 
-The [Orb first-use trials](orbtrial/README.md) combine headless MyGo interaction, live speech and chat, and isolated ACP probes. Run `python3 scripts/orbtrial/score.py` from the repository root for the offline baseline. Live trials are opt-in and separate from macOS acceptance.
+The [Orb first-use trials](orbtrial/README.md) combine headless MyGo interaction, live speech and chat, and isolated ACP probes. Run `python3 scripts/orbtrial/score.py` from the repository root for the offline baseline. Live trials are opt-in and separate from macOS acceptance. The [iteration log and longitudinal cases](orbtrial/iteration.md) include offline scoring commands, versions, independent worker evidence and the native acceptance boundary. On non-Darwin hosts the build identity test checks the unsupported adapter on both real and symlink paths. The macOS test still requires the full identity round trip.
+
+The [voice and retention study](orbtrial/continuity.md) includes the two-week Feed and memory fixtures, the seven-visit live panel and its optional calendar mode. Run the hermetic cases with `go test -tags orbqta ./qta/cases/feed ./qta/cases/store -run 'TestReaderFortnight|TestPreferenceHistory' -count=1 -v`.
 
 Existing integration tests:
 
