@@ -108,6 +108,12 @@ Triggers (`domain.Trigger`, shipped) automate recurring checks and reactions:
 
 **Read-only Lookout patrol (`packages/core/proactive/lookout.go`):** A strictly read-only `Lookout` runner + `DaemonLookoutSource` (no write tools, no mutating shell commands, no `spawn_thinking`) periodically inspects Goals, task states, and triggers, surfacing `PostIdea` cards with a `why` explanation and verified `EvidenceRef`.
 
+## Computer permissions on macOS
+
+Open **Settings › Computer use** in Orb.app to check Screen Recording and Accessibility. Use **Open System Settings** to walk through the missing permissions. Drag Orb from the guide into the list, or turn on its existing switch. Orb advances when macOS confirms access. Follow any macOS request to reopen Orb.
+
+For screen viewing alone, use the arrow beside **Screen Recording** when both permissions are missing. Accessibility allows control of other apps and is optional for viewing. Granting either permission leaves the screen viewing preference and agent approval policy unchanged. The guide does not add an automation tool.
+
 ## Permissions policy
 
 Mounted agents ask before sensitive actions over ACP `session/request_permission`.

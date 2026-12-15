@@ -158,6 +158,9 @@ func TestSnapshots(t *testing.T) {
 			continue
 		}
 		a, _ := newApp(p.lang, p.path)
+		if p.path == "/settings" {
+			a.Store.ReadAccess = func() runtime.ComputerAccess { return runtime.ComputerAccess{ScreenRecording: p.dark} }
+		}
 		if p.name == "settings-zh-dark" {
 			a.Store.Guard = previewGuard{}
 		}

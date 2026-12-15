@@ -182,11 +182,11 @@ const (
 	AgentUnknown   Key = "agent.unknown"
 	AgentRescan    Key = "agent.rescan"
 
+	// Microphone guide.
+	GuideMicrophone     Key = "guide.microphone"
+	GuideMicrophoneHost Key = "guide.microphone-host"
+
 	// Skills.
-	GuideMicrophone       Key = "guide.microphone"
-	GuideScreenRecording  Key = "guide.screen-recording"
-	GuideDrag             Key = "guide.drag"
-	GuideMicrophoneHost   Key = "guide.microphone-host"
 	PluginsSkills         Key = "plugins.skills"
 	PluginsConnectors     Key = "plugins.connectors"
 	ConnectorsEmpty       Key = "connectors.empty"
@@ -417,8 +417,8 @@ var en = map[Key]string{
 	AgentBroken: "Not working", AgentUnknown: "Not checked", AgentRescan: "Check again",
 
 	GuideMicrophone:     "Find it in the list above and switch it on. Scroll down if the list is long.",
-	GuideMicrophoneHost: "Orb runs from this app, so macOS lists it instead: switch it on above.", GuideScreenRecording: "Switch Orb on in the list above, then reopen Orb.",
-	GuideDrag:     "Drag Orb into the list above, or switch it on if it's already there.",
+	GuideMicrophoneHost: "Orb runs from this app, so macOS lists it instead: switch it on above.",
+
 	PluginsSkills: "Skills", PluginsConnectors: "Connectors",
 	ConnectorsEmpty: "No connectors yet", ConnectorsEmptyDetail: "Ask Orb to connect an app or a service, like Linear or GitHub.",
 	ConnectorLocal: "Local", ConnectorRemote: "Remote", ConnectorRemove: "Remove",
@@ -566,8 +566,8 @@ var zh = map[Key]string{
 	AgentBroken: "无法使用", AgentUnknown: "未检查", AgentRescan: "重新检查",
 
 	GuideMicrophone:     "在上方列表里找到它并打开开关，列表较长时向下滚动。",
-	GuideMicrophoneHost: "Orb 从这个应用启动，macOS 把权限记在它名下：在上方列表里打开它。", GuideScreenRecording: "在上方列表里打开 Orb 的开关，然后重新打开 Orb。",
-	GuideDrag:     "把 Orb 拖到上方列表里；如果已经在列表中，打开它的开关。",
+	GuideMicrophoneHost: "Orb 从这个应用启动，macOS 把权限记在它名下：在上方列表里打开它。",
+
 	PluginsSkills: "技能", PluginsConnectors: "连接器",
 	ConnectorsEmpty: "还没有连接器", ConnectorsEmptyDetail: "让 Orb 连接一个应用或服务，比如 Linear 或 GitHub。",
 	ConnectorLocal: "本地", ConnectorRemote: "远程", ConnectorRemove: "移除",
