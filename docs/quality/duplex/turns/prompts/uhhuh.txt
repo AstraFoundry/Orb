@@ -1,0 +1,3 @@
+prepare Uh-huh.
+Describe the current window and its controls in two sentences.
+on-overlap voice Uh-huh.

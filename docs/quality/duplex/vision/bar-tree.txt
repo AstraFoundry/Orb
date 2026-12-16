@@ -1,0 +1,21 @@
+199 === RUN   TestNativeDesktop
+201 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+371 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+2251 CLIP_MS 5488
+2605 ONSET
+4234 PARTIAL What kind of chart is?
+5541 PARTIAL What kind of chart is on this slide?
+8198 PARTIAL What kind of chart is on this slide? Which color has the largest value?
+10017 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+11053 STEP prime 0 soffice observed reset false target
+13321 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+14800 STEP observe 0 soffice observed reset false target
+16816 I can’t verify that from this view.AUDIO
+16818 SIGNAL_MS 132
+16821 OVERLAP_READY
+17043 GENERATED
+18856 PLAYOUT samples=48960 stalls=0 dry_ms=0 span_ms=2039
+18856  DONE false
+19944 --- PASS: TestNativeDesktop (20.12s)
+19945 PASS

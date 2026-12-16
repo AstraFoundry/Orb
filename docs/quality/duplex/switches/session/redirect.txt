@@ -1,0 +1,62 @@
+27 === RUN   TestNativeDesktop
+5009 PROMPT voice Turn on Display Overview Map.
+5021 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5188 READY
+6804 CLIP READY
+8168 CLIP READY
+9509 CLIP_MS 1534
+9958 ONSET
+11557 PARTIAL Turn on display.
+12831 HEARD Turn on Display Overview Map.
+13307 STEP prime 0 gnome-text-editor observed reset false target
+14253 WINDOW_JPEG 82717 944
+18031 REVIEW click Display Overview Map
+22255 PROMPT voice Actually, turn off Highlight Current Line.
+22259 CLIP_MS 2417
+22645 FLUSH
+22645 ONSET
+22645 STEP click 16  interrupted reset false target
+24201 PARTIAL Actually.
+26669 HEARD Actually, turn off highlight current line.
+26669 STEP prime 0 gnome-text-editor observed reset false target
+27620 WINDOW_JPEG 82717 950
+29688 REVIEW click Highlight Current Line
+36267 STEP click 14 gnome-text-editor input_delivered: switch changed from on to off reset false target Highlight Current Line
+37438 已关闭。AUDIO
+37438 SIGNAL_MS 167
+37438 OVERLAP_READY
+37537 GENERATED
+38318 PLAYOUT samples=21120 stalls=0 dry_ms=0 span_ms=879
+38321  DONE false
+45350 PROMPT voice 请关闭行号。
+45350 CLIP_MS 1003
+45735 ONSET
+48046 HEARD 请关闭网咖。
+48047 STEP prime 0 gnome-text-editor observed reset false target
+49026 WINDOW_JPEG 81759 978
+51161 REVIEW scroll_down scroll pane
+55827 STEP scroll_down 32  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+57169 这一步没有获批，我已停下。AUDIO
+57251 SIGNAL_MS 278
+57251 OVERLAP_READY
+57447 GENERATED
+59809 PLAYOUT samples=63360 stalls=0 dry_ms=0 span_ms=2639
+59809  DONE false
+61608 PROMPT voice 把编辑器左边显示的行号关掉。
+63188 CLIP_MS 2060
+63576 ONSET
+65201 PARTIAL 把编辑器左。
+67022 HEARD 把编辑器左边显示的行号关掉。
+67022 STEP prime 0 gnome-text-editor observed reset false target
+68065 WINDOW_JPEG 81759 1042
+69717 REVIEW click Display Line Numbers
+75129 STEP click 12 gnome-text-editor input_delivered: switch changed from on to off reset false target Display Line Numbers
+76240 WINDOW_JPEG 80306 1110
+79134 已关闭行号显示，开关现在是关的状态。AUDIO
+79228 SIGNAL_MS 275
+79228 OVERLAP_READY
+79557 GENERATED
+82896 PLAYOUT samples=90240 stalls=0 dry_ms=0 span_ms=3759
+82896  DONE false
+87318 --- PASS: TestNativeDesktop (87.29s)
+87319 PASS

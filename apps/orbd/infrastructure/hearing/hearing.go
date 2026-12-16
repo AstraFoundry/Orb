@@ -18,10 +18,11 @@ import (
 const (
 	sampleRate     = 16000
 	segmentSeconds = 20
+	preRoll        = sampleRate * 320 / 1000
 )
 
-// Ear is on-device hearing. Silero decides the turn. The speech.cpp worker
-// transcribes it.
+// Ear detects speech locally with Silero and routes transcription to the
+// selected cloud or on-device recognizer.
 type Ear struct {
 	// Models is the installer state. Nil detects from Orb's data directory.
 	Models *speechmodel.Store
@@ -76,12 +77,17 @@ func (e *Ear) Check(ctx context.Context) application.Dependency {
 		ctx = context.Background()
 	}
 	if e.ResolveCloud != nil {
-		if target, ok := e.ResolveCloud(ctx); ok && target.APIKey != "" {
+		if target, ok := e.ResolveCloud(ctx); ok {
+			if target.APIKey == "" {
+				return application.Dependency{State: application.NotReady, Progress: -1}
+			}
 			if err := e.vadReady(); err != nil {
 				return application.Dependency{State: application.NotReady, Detail: "Silero VAD missing", Progress: -1}
 			}
 			label := target.Provider
-			if label == "dashscope" {
+			if label == "deepseek" {
+				label = "DeepSeek"
+			} else if label == "dashscope" {
 				label = "DashScope"
 			} else if label == "openai" {
 				label = "OpenAI"
@@ -121,41 +127,54 @@ func (e *Ear) Check(ctx context.Context) application.Dependency {
 	}
 }
 
-// Warm loads Silero and the speech worker so the first Open does not.
-func (e *Ear) Warm(ctx context.Context) error {
-	if e.decoder != nil {
-		return nil
-	}
+// Resolve the active source before considering a resident local worker.
+// Reopening the mic after changing source must not reuse the old decoder.
+func (e *Ear) resolve(ctx context.Context) (decoder, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
-	return e.ensure(ctx)
+	e.mu.Lock()
+	cached, closed := e.decoder, e.closed
+	e.mu.Unlock()
+	if closed {
+		return nil, errors.New("The speech recognizer is not available.")
+	}
+	if e.ResolveCloud != nil {
+		if target, selected := e.ResolveCloud(ctx); selected {
+			if target.APIKey == "" {
+				return nil, errors.New("The speech recognition key is not configured.")
+			}
+			if e.newActivity == nil {
+				if err := e.ensureVADOnly(); err != nil {
+					return nil, err
+				}
+			}
+			return &cloudDecoder{target: target}, nil
+		}
+	}
+	if cached != nil {
+		return cached, nil
+	}
+	if err := e.ensure(ctx); err != nil {
+		return nil, err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.decoder, nil
+}
+
+// Warm prepares only the selected route. Cloud ASR needs local VAD only.
+func (e *Ear) Warm(ctx context.Context) error {
+	_, err := e.resolve(ctx)
+	return err
 }
 
 // Open starts one recognition stream.
 func (e *Ear) Open(ctx context.Context, lang application.Language) (application.HearingStream, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	_ = lang
-	var dec decoder
-	if e.decoder != nil {
-		dec = e.decoder
-	} else if e.ResolveCloud != nil {
-		if target, ok := e.ResolveCloud(ctx); ok && target.APIKey != "" {
-			if err := e.ensureVADOnly(); err != nil {
-				return nil, err
-			}
-			dec = &cloudDecoder{target: target}
-		}
-	}
-	if dec == nil {
-		if err := e.ensure(ctx); err != nil {
-			return nil, err
-		}
-		e.mu.Lock()
-		dec = e.decoder
-		e.mu.Unlock()
+	dec, err := e.resolve(ctx)
+	if err != nil {
+		return nil, err
 	}
 	var vad activity
 	if e.newActivity != nil {
@@ -283,6 +302,9 @@ type stream struct {
 	draft      string
 	previewing bool
 	gen        int
+	local      bool
+	deepseek   bool
+	endpoint   *endpointDecode
 
 	streamCtx     context.Context
 	streamCancel  context.CancelFunc
@@ -298,8 +320,10 @@ type stream struct {
 
 func newStream(ear *Ear, dec decoder, vad activity, hotwords []string) *stream {
 	ctx, cancel := context.WithCancel(context.Background())
+	_, local := dec.(*asr.Engine)
+	cloud, _ := dec.(*cloudDecoder)
 	s := &stream{
-		ear: ear, dec: dec, vad: vad, hotwords: hotwords,
+		local: local, deepseek: cloud != nil && cloud.target.Provider == "deepseek", ear: ear, dec: dec, vad: vad, hotwords: hotwords,
 		streamCtx: ctx, streamCancel: cancel,
 		in: make(chan []float32, 512), events: make(chan application.HearingEvent, 32),
 		results: make(chan previewResult, 1), done: make(chan struct{}),
@@ -346,15 +370,12 @@ func (s *stream) run() {
 		case <-s.done:
 			return
 		case pcm := <-s.in:
-			ev, job, finished := s.consume(pcm)
-			if finished {
-				ev = s.finish(ev)
-			}
-			if !s.emit(ev) {
+			if !s.processPCM(pcm) {
 				return
 			}
-			if job != nil {
-				s.launch(job)
+		case result := <-s.endpointResult():
+			if !s.submitEndpoint(result) {
+				return
 			}
 		case res := <-s.results:
 			ev := s.onPreview(res)
@@ -366,6 +387,20 @@ func (s *stream) run() {
 			}
 		}
 	}
+}
+
+func (s *stream) processPCM(pcm []float32) bool {
+	ev, job, finished := s.consume(pcm)
+	if finished {
+		ev = s.finish(ev)
+	}
+	if !s.emit(ev) {
+		return false
+	}
+	if job != nil {
+		s.launch(job)
+	}
+	return true
 }
 
 func (s *stream) emit(ev []application.HearingEvent) bool {
@@ -381,17 +416,31 @@ func (s *stream) emit(ev []application.HearingEvent) bool {
 
 func (s *stream) consume(pcm []float32) ([]application.HearingEvent, *previewJob, bool) {
 	s.vad.Accept(pcm)
-	s.tail = append(s.tail, pcm...)
 	speech := s.levels.accept(pcm, s.vad.Speech(), s.turn.started)
+	if s.continueEndpoint(pcm, speech) {
+		return nil, nil, false
+	}
+	s.tail = append(s.tail, pcm...)
 	if !s.turn.started {
 		// Keep consonants preceding Silero onset without decoding idle
 		// audio or carrying an entire earlier conversation into ASR.
-		const preRoll = sampleRate * 320 / 1000
 		if len(s.tail) > preRoll+len(pcm) {
 			s.tail = s.tail[len(s.tail)-preRoll-len(pcm):]
 		}
 	}
-	ev, finished := s.turn.advance(speech, len(pcm), s.turn.hypothesis, time.Now())
+	sustained := s.turn.sustained()
+	now := time.Now()
+	ev, finished := s.turn.advance(speech, len(pcm), s.turn.hypothesis, now)
+	if s.deepseek && s.turn.started {
+		for i := range ev {
+			if ev[i].Kind == application.SpeechStarted {
+				ev[i].TracksSustain = true
+			}
+		}
+		if !sustained && s.turn.sustained() {
+			ev = append(ev, application.HearingEvent{Kind: application.SpeechSustained, At: now})
+		}
+	}
 	if finished {
 		return ev, nil, true
 	}
@@ -399,7 +448,17 @@ func (s *stream) consume(pcm []float32) ([]application.HearingEvent, *previewJob
 }
 
 func (s *stream) maybePreview() *previewJob {
-	if !s.turn.started || s.previewing || len(s.tail)-s.scheduled < sampleRate {
+	if !s.turn.started || s.turn.ended || s.previewing {
+		return nil
+	}
+	// Avoid refreshing a draft using silence alone.
+	if s.turn.silenceRun > 0 && (s.local || s.draft != "") {
+		if s.local && s.endpoint == nil && s.turn.silenceRun >= sampleRate*128/1000 {
+			s.beginEndpoint()
+		}
+		return nil
+	}
+	if len(s.tail)-s.scheduled < sampleRate {
 		return nil
 	}
 	n := len(s.tail)
@@ -439,10 +498,10 @@ func (s *stream) launch(job *previewJob) {
 }
 
 func (s *stream) onPreview(res previewResult) []application.HearingEvent {
-	s.previewing = false
 	if res.job.gen != s.gen {
 		return nil
 	}
+	s.previewing = false
 	if res.err != nil {
 		if s.ear != nil && s.ear.Log != nil && !errors.Is(res.err, context.Canceled) {
 			s.ear.Log.Warn("hearing decode failed", "err", res.err)
@@ -477,35 +536,47 @@ func (s *stream) onPreview(res previewResult) []application.HearingEvent {
 }
 
 func (s *stream) finish(ev []application.HearingEvent) []application.HearingEvent {
-	s.drainPreview()
-	final := hasKind(ev, application.SpeechFinal)
-	abandoned := hasKind(ev, application.SpeechAbandoned)
-	if !final && !abandoned {
+	if !hasKind(ev, application.SpeechFinal) && !hasKind(ev, application.SpeechAbandoned) {
 		s.reset()
 		return ev
 	}
+	// A cloud request can outlast the pause by more than a second.
+	// Keep accepting corrections without sending a speculative final
+	// request before the normal endpoint. Discard a late reply on resume.
+	if s.local || s.deepseek {
+		if s.previewing {
+			s.gen++
+			s.armPreview()
+			s.previewing = false
+		}
+		if s.endpoint == nil {
+			s.beginEndpoint()
+		}
+		s.endpoint.terminal = ev
+		return nil
+	}
+	s.drainPreview()
 	text, err := s.decodeAll(s.streamCtx, s.tail, s.draft)
+	return s.completeTurn(ev, text, err)
+}
+
+func (s *stream) completeTurn(ev []application.HearingEvent, text string, err error) []application.HearingEvent {
 	if err != nil && s.ear != nil && s.ear.Log != nil && s.streamCtx.Err() == nil {
 		s.ear.Log.Warn("hearing decode failed", "err", err)
 	}
-	if text != "" {
-		text = asr.JoinText(append(append([]string{}, s.committed...), text)...)
+	// Never promote a superseded draft to an executable command.
+	if err != nil || text == "" {
+		text = ""
 	} else {
-		text = asr.JoinText(append(append([]string{}, s.committed...), s.draft)...)
+		text = asr.JoinText(append(s.committed, text)...)
 	}
-	if abandoned && text != "" {
-		for i := range ev {
-			if ev[i].Kind == application.SpeechAbandoned {
+	for i := range ev {
+		if ev[i].Kind == application.SpeechAbandoned || ev[i].Kind == application.SpeechFinal {
+			ev[i].Kind = application.SpeechAbandoned
+			if text != "" {
 				ev[i].Kind = application.SpeechFinal
-				ev[i].Text = text
 			}
-		}
-	}
-	if final && text != "" {
-		for i := range ev {
-			if ev[i].Kind == application.SpeechFinal {
-				ev[i].Text = text
-			}
+			ev[i].Text = text
 		}
 	}
 	s.reset()
@@ -552,6 +623,7 @@ func (s *stream) logDecode(ms int64) {
 }
 
 func (s *stream) reset() {
+	s.dropEndpoint()
 	s.gen++
 	s.tail = nil
 	s.committed = nil

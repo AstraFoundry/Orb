@@ -48,5 +48,6 @@ Write an ADR when a decision:
 | [`032-local-voice-protection.md`](032-local-voice-protection.md) | Verify trusted voices and wake phrases on the microphone host | Accepted |
 | [`033-goal-boards-and-editorial-reader.md`](033-goal-boards-and-editorial-reader.md) | Current work, owner decisions and independent illustrated reading | Accepted |
 | [`034-feed-preferences.md`](034-feed-preferences.md) | Personal instructions for scheduled Feed editions | Accepted |
+| [`035-front-window-control.md`](035-front-window-control.md) | Review computer input on the Mac | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

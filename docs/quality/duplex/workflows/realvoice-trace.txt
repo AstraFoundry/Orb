@@ -1,0 +1,31 @@
+0 === RUN   TestNativeDesktop
+1843 TTS Qwen3-TTS 0.6B
+2983 ASR Qwen3-ASR 0.6B
+6255 READY
+PROMPT prepare Open the main menu, show me dark mode, and switch to it.
+PROMPT voice Open the main menu, show me dark mode, and switch to it.
+1846 CLIP READY
+1847 CLIP_MS 3130
+2200 ONSET
+3668 PARTIAL Open the main menu.
+5007 PARTIAL Open the main menu. Show me dark.
+7619 HEARD Open the main menu, show me dark mode, and switch to it.
+7620 STEP prime 0 gnome-text-editor observed reset false target
+8703 REVIEW click Main Menu
+17220 STEP click 4 gnome-text-editor input_delivered: verify effect from items before continuing reset false target Main Menu
+18344 STEP highlight 3 gnome-text-editor highlighted reset false target Dark style
+18344 INK color="" background="" text="" to=0
+22140 Here.AUDIO
+25624  DONE false
+PROMPT voice Now switch to it.
+2579 CLIP_MS 855
+2965 ONSET
+5078 HEARD Now switch to it.
+5078 STEP prime 0 gnome-text-editor observed reset false target
+6189 REVIEW key escape
+26899 STEP key 0  interrupted reset false target
+28244 I'm not sure which app you mean by "it" — tell me the name and I'll switch to it.AUDIO
+31893 expired
+40448  DONE false
+1147 --- PASS: TestNativeDesktop (151.93s)
+1147 PASS

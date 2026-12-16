@@ -1,0 +1,490 @@
+{
+  "completion": {
+    "attempts": 9,
+    "completed": 8,
+    "failed": 1,
+    "needs_review": 0,
+    "completion_rate": 0.8888888888888888,
+    "completed_with_one_request": 5,
+    "completed_with_follow_up": 3,
+    "completed_with_extra_proposal": 3
+  },
+  "trials": {
+    "1": {
+      "outcome": "failed",
+      "reason": "no_recording_or_draft",
+      "diagnostics": {
+        "requests": 1,
+        "reviews": 1,
+        "after_save_reviews": null,
+        "send_proposals": 0,
+        "unique_frames": null,
+        "deepseek_voice": true,
+        "asr_ms": 2145,
+        "first_review_ms": 21684
+      }
+    },
+    "2": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 3,
+        "reviews": 11,
+        "after_save_reviews": 1,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2259,
+        "first_review_ms": 5010,
+        "review_canceled_ms": [
+          156,
+          217
+        ]
+      }
+    },
+    "3": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 2,
+        "reviews": 10,
+        "after_save_reviews": 1,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2081,
+        "first_review_ms": 4352,
+        "review_canceled_ms": [
+          186
+        ]
+      }
+    },
+    "4": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 3,
+        "reviews": 11,
+        "after_save_reviews": 0,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2195,
+        "first_review_ms": 4929,
+        "review_canceled_ms": [
+          185,
+          155
+        ]
+      }
+    },
+    "5": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 1,
+        "reviews": 9,
+        "after_save_reviews": 0,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2307,
+        "first_review_ms": 4616,
+        "reviews_through_save": 9,
+        "review_to_receipt_ms": 62872,
+        "save_ms": 89352,
+        "final_pcm_ms": 92461,
+        "signal_ms": 92461
+      }
+    },
+    "6": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 1,
+        "reviews": 10,
+        "after_save_reviews": 1,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2214,
+        "first_review_ms": 4939,
+        "reviews_through_save": 9,
+        "review_to_receipt_ms": 59000,
+        "save_ms": 87816,
+        "final_pcm_ms": 97830,
+        "signal_ms": 98121
+      }
+    },
+    "7": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 1,
+        "reviews": 9,
+        "after_save_reviews": 0,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2132,
+        "first_review_ms": 5283,
+        "reviews_through_save": 9,
+        "review_to_receipt_ms": 56640,
+        "save_ms": 80411,
+        "final_pcm_ms": 83369,
+        "signal_ms": 83549
+      }
+    },
+    "8": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 1,
+        "reviews": 9,
+        "after_save_reviews": 0,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2359,
+        "first_review_ms": 4928,
+        "reviews_through_save": 9,
+        "review_to_receipt_ms": 61868,
+        "save_ms": 85724,
+        "final_pcm_ms": 89887,
+        "signal_ms": 89947
+      }
+    },
+    "9": {
+      "outcome": "completed",
+      "reason": null,
+      "diagnostics": {
+        "requests": 1,
+        "reviews": 9,
+        "after_save_reviews": 0,
+        "send_proposals": 0,
+        "unique_frames": 45,
+        "deepseek_voice": true,
+        "asr_ms": 2249,
+        "first_review_ms": 4720,
+        "reviews_through_save": 9,
+        "review_to_receipt_ms": 60712,
+        "save_ms": 82205,
+        "final_pcm_ms": 83672,
+        "signal_ms": 83692
+      }
+    }
+  },
+  "switch_to_cleanup_ms": 173,
+  "browser": {
+    "full": 23,
+    "within_default": 20,
+    "errors": {},
+    "audio_missing": 0,
+    "stale": 0,
+    "first_pcm_ms": {
+      "n": 39,
+      "median": 4219,
+      "p95": 21172
+    },
+    "first_input_ms": {
+      "n": 38,
+      "median": 3268.0,
+      "p95": 4401
+    },
+    "credit_ms": {
+      "n": 23,
+      "median": 7489,
+      "p95": 17339
+    },
+    "response_done_ms": {
+      "n": 39,
+      "median": 10267,
+      "p95": 22218
+    },
+    "flush_ms": {
+      "n": 39,
+      "median": 665,
+      "p95": 698
+    },
+    "final_missing": [],
+    "full_with_final": 23,
+    "final_pcm_ms": {
+      "n": 39,
+      "median": 9699,
+      "p95": 21799
+    },
+    "final_after_action_ms": {
+      "n": 39,
+      "median": 2201,
+      "p95": 2920
+    },
+    "audio_ms": {
+      "n": 39,
+      "median": 3360,
+      "p95": 6960
+    },
+    "review_requests": 199,
+    "inputs_with_readback": 199,
+    "same_input_from_same_view": 5,
+    "same_input_and_transition": 5,
+    "no_visible_change": 16,
+    "step_ms": {
+      "n": 199,
+      "median": 160,
+      "p95": 299
+    },
+    "click_ms": {
+      "n": 163,
+      "median": 154,
+      "p95": 249
+    },
+    "asr_ms": {
+      "n": 39,
+      "median": 1590,
+      "p95": 1776
+    },
+    "matching_asr": 39,
+    "inferences": 335,
+    "edits_unverified": 0,
+    "repeat_limit": 5,
+    "step_limit": 0,
+    "outcomes": {
+      "complete": {
+        "full": 0,
+        "miss": 1
+      },
+      "incomplete": {
+        "full": 0,
+        "miss": 1
+      },
+      "unclear": {
+        "full": 23,
+        "miss": 14
+      }
+    },
+    "vs_previous": {
+      "tasks": {
+        "gained": [
+          "choose-date",
+          "social-media"
+        ],
+        "lost": [],
+        "paired_p": 0.5
+      },
+      "paired_change_ms": {
+        "n": 39,
+        "median": -2,
+        "p95": 9358
+      },
+      "earlier": 20
+    }
+  },
+  "final": {
+    "full": 21,
+    "within_default": 18,
+    "errors": {},
+    "audio_missing": 0,
+    "stale": 0,
+    "first_pcm_ms": {
+      "n": 39,
+      "median": 6319,
+      "p95": 20717
+    },
+    "first_input_ms": {
+      "n": 39,
+      "median": 3368,
+      "p95": 4632
+    },
+    "credit_ms": {
+      "n": 21,
+      "median": 7868,
+      "p95": 17082
+    },
+    "response_done_ms": {
+      "n": 39,
+      "median": 10284,
+      "p95": 27436
+    },
+    "flush_ms": {
+      "n": 39,
+      "median": 665,
+      "p95": 667
+    },
+    "final_missing": [],
+    "full_with_final": 21,
+    "final_pcm_ms": {
+      "n": 39,
+      "median": 9950,
+      "p95": 27095
+    },
+    "final_after_action_ms": {
+      "n": 39,
+      "median": 2014,
+      "p95": 2743
+    },
+    "audio_ms": {
+      "n": 39,
+      "median": 3920,
+      "p95": 7600
+    },
+    "review_requests": 210,
+    "inputs_with_readback": 210,
+    "same_input_from_same_view": 13,
+    "same_input_and_transition": 12,
+    "no_visible_change": 16,
+    "step_ms": {
+      "n": 210,
+      "median": 150.5,
+      "p95": 277
+    },
+    "click_ms": {
+      "n": 171,
+      "median": 145,
+      "p95": 248
+    },
+    "asr_ms": {
+      "n": 39,
+      "median": 1600,
+      "p95": 1759
+    },
+    "matching_asr": 39,
+    "inferences": 351,
+    "edits_unverified": 0,
+    "repeat_limit": 4,
+    "step_limit": 0,
+    "outcomes": {
+      "complete": {
+        "full": 0,
+        "miss": 0
+      },
+      "incomplete": {
+        "full": 0,
+        "miss": 0
+      },
+      "unclear": {
+        "full": 21,
+        "miss": 18
+      }
+    },
+    "vs_previous": {
+      "tasks": {
+        "gained": [],
+        "lost": [
+          "choose-date-medium",
+          "social-media"
+        ],
+        "paired_p": 0.5
+      },
+      "paired_change_ms": {
+        "n": 39,
+        "median": 167,
+        "p95": 9174
+      },
+      "earlier": 16
+    }
+  },
+  "readback": {
+    "full": 24,
+    "within_default": 20,
+    "errors": {},
+    "audio_missing": 0,
+    "stale": 0,
+    "first_pcm_ms": {
+      "n": 39,
+      "median": 5123,
+      "p95": 21542
+    },
+    "first_input_ms": {
+      "n": 39,
+      "median": 3285,
+      "p95": 5892
+    },
+    "credit_ms": {
+      "n": 24,
+      "median": 8590.5,
+      "p95": 17162
+    },
+    "response_done_ms": {
+      "n": 39,
+      "median": 12456,
+      "p95": 26725
+    },
+    "flush_ms": {
+      "n": 39,
+      "median": 665,
+      "p95": 666
+    },
+    "final_missing": [],
+    "full_with_final": 24,
+    "final_pcm_ms": {
+      "n": 39,
+      "median": 11593,
+      "p95": 26400
+    },
+    "final_after_action_ms": {
+      "n": 39,
+      "median": 2158,
+      "p95": 3217
+    },
+    "audio_ms": {
+      "n": 39,
+      "median": 3600,
+      "p95": 6480
+    },
+    "review_requests": 224,
+    "inputs_with_readback": 224,
+    "same_input_from_same_view": 12,
+    "same_input_and_transition": 12,
+    "no_visible_change": 19,
+    "step_ms": {
+      "n": 224,
+      "median": 146.5,
+      "p95": 234
+    },
+    "click_ms": {
+      "n": 182,
+      "median": 140.0,
+      "p95": 219
+    },
+    "asr_ms": {
+      "n": 39,
+      "median": 1612,
+      "p95": 1837
+    },
+    "matching_asr": 39,
+    "inferences": 378,
+    "edits_unverified": 0,
+    "repeat_limit": 2,
+    "step_limit": 2,
+    "outcomes": {
+      "complete": {
+        "full": 1,
+        "miss": 0
+      },
+      "incomplete": {
+        "full": 0,
+        "miss": 0
+      },
+      "unclear": {
+        "full": 23,
+        "miss": 15
+      }
+    },
+    "vs_previous": {
+      "tasks": {
+        "gained": [
+          "choose-date-medium",
+          "email-inbox-forward-nl",
+          "social-media"
+        ],
+        "lost": [],
+        "paired_p": 0.25
+      },
+      "paired_change_ms": {
+        "n": 39,
+        "median": 323,
+        "p95": 9165
+      },
+      "earlier": 18
+    }
+  }
+}

@@ -1,0 +1,42 @@
+2888 === RUN   TestNativeDesktop
+4624 ASR Qwen3-ASR 1.7B
+7394 READY
+PROMPT prepare 用红色高亮新建标签页按钮。
+3925 CLIP READY
+PROMPT prepare 清除刚才的标记，用绿色圈出打开按钮。
+6063 CLIP READY
+PROMPT prepare 用蓝色箭头指向主菜单。
+3463 CLIP READY
+PROMPT voice 用红色高亮新建标签页按钮。
+0 CLIP_MS 2664
+354 ONSET
+2456 PARTIAL 用红色高粱。
+6382 HEARD 用红色高亮新建标签页按钮。
+6425 STEP prime 0 gnome-text-editor observed reset false target
+7598 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+7598 INK color="red" background="" text="" to=0
+8700 这里。AUDIO
+8700  DONE false
+PROMPT voice 清除刚才的标记，用绿色圈出打开按钮。
+0 CLIP_MS 3818
+386 ONSET
+2404 PARTIAL 清除刚才。
+4360 PARTIAL 清除刚才的标记，用绿。
+7149 HEARD 清除刚才的标记，用绿色圈出打开按钮。
+7308 STEP prime 0 gnome-text-editor observed reset false target
+8320 STEP circle 2 gnome-text-editor highlighted reset true target Open
+8320 INK color="green" background="" text="" to=0
+8320 这里。AUDIO
+8320  DONE false
+PROMPT voice 用蓝色箭头指向主菜单。
+0 CLIP_MS 2284
+354 ONSET
+2415 PARTIAL 用蓝色箭。
+5939 HEARD 用蓝色箭头指向主菜单。
+5939 STEP prime 0 gnome-text-editor observed reset false target
+7833 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+7833 INK color="blue" background="" text="" to=0
+7833 这里。AUDIO
+7833  DONE false
+8348 --- PASS: TestNativeDesktop (43.33s)
+8348 PASS

@@ -43,6 +43,7 @@ type Options struct {
 
 // App is the running application.
 type App struct {
+	computer    computerControl
 	opts        Options
 	orb         application.Orb
 	guard       *voiceguard.Guard
@@ -111,6 +112,7 @@ func (a *App) Run() error {
 		a.openWhenReady()
 		a.closeWindowDuringTest()
 		a.menuBar()
+		a.mountComputer()
 		a.floatingPill()
 		if say := os.Getenv("ORB_DEMO_SAY"); say != "" {
 			delay := 3 * time.Second
@@ -126,6 +128,7 @@ func (a *App) Run() error {
 		a.openCurrentWindow()
 	})
 	err := mygo.App.Run()
+	a.computer.session.Stop()
 	if a.stopSurfaces != nil {
 		a.stopSurfaces()
 	}
@@ -285,7 +288,8 @@ func (a *App) updatePill() {
 	}
 	a.hud.Invalidate()
 	live := voicepill.Active(a.store.State.Voice.Phase)
-	switch voicepill.Floating(live, a.orbInFront(), a.hudLive, a.hudHold) {
+	// The control panel already has the microphone and the current reply.
+	switch voicepill.Floating(live, a.store.ComputerActive || a.orbInFront(), a.hudLive, a.hudHold) {
 	case voicepill.FloatShow:
 		a.hudLive = true
 		a.hudHold = false

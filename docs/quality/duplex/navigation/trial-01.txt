@@ -1,0 +1,43 @@
+-918 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+168 READY
+PROMPT voice Go forward three months in this calendar. Tell me the month and year you land on.
+1835 CLIP_MS 4279
+2254 ONSET
+3802 PARTIAL Go forward, twin.
+5560 PARTIAL Go forward three months in this calendar.
+8169 HEARD Go forward three months in this calendar. Tell me the month and year you land on.
+8170 STEP prime 0 orage observed reset false target
+8702 WINDOW_JPEG 46781 532
+10175 REVIEW click calendar
+15192 STEP click 1 orage input_delivered but no visible change: do not claim success or repeat reset false target calendar
+15735 WINDOW_JPEG 46882 542
+17012 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+18032 STEP observe 0 orage observed reset false target
+18565 WINDOW_JPEG 46882 533
+19793 REVIEW key right
+PROMPT voice Try Page Down instead. I want to see March of twenty twenty seven.
+1655 CLIP_MS 3466
+2169 STEP key 0  interrupted reset false target
+2169 FLUSH
+2169 ONSET
+3654 PARTIAL Try page down.
+4963 PARTIAL Try page down instead. I want to.
+7022 HEARD Try page down instead. I want to see March of 2027.
+7022 STEP prime 0 orage observed reset false target
+7560 WINDOW_JPEG 46882 537
+8569 REVIEW key pagedown
+18255 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+18776 WINDOW_JPEG 46882 521
+20110 STEP observe 0 orage observed reset false target
+20702 WINDOW_JPEG 46882 592
+22533 REVIEW key pagedown
+38425 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+40325 That step wasn't approved, so I stopped.AUDIO
+40325 SIGNAL_MS 200
+40325 OVERLAP_READY
+40574 GENERATED
+43086 PLAYOUT samples=66240 stalls=0 dry_ms=0 span_ms=2759
+43086  DONE false
+36 --- PASS: TestNativeDesktop (80.33s)
+37 PASS

@@ -1,0 +1,49 @@
+-664 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+138 READY
+PROMPT voice Change the butter to one hundred grams and save the recipe.
+1984 CLIP_MS 2584
+2401 ONSET
+4036 PARTIAL Change the butter to.
+6490 HEARD Change the butter to 100 grams and save the recipe.
+6746 STEP prime 0 gnome-text-editor observed reset false target
+7413 WINDOW_JPEG 40539 665
+9057 STEP type 1  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+9808 STEP observe 0 gnome-text-editor observed reset false target
+10454 WINDOW_JPEG 40539 645
+11780 REVIEW replace Butter 110 g → Butter 100 g
+16734 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+17385 WINDOW_JPEG 37779 651
+18848 REVIEW key cmd + s
+PROMPT voice Wait, don't save it. Undo that change.
+1733 CLIP_MS 3201
+2125 FLUSH
+2125 ONSET
+2125 STEP key 0  interrupted reset false target
+3760 PARTIAL Wait.
+5447 PARTIAL Wait, don't say Y T.
+6876 HEARD Wait, don't say YT. Undo that change.
+6877 STEP prime 0 gnome-text-editor observed reset false target
+7593 WINDOW_JPEG 37779 716
+8752 REVIEW key cmd + z
+14452 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+15087 WINDOW_JPEG 37586 634
+16389 REVIEW key cmd + z
+20250 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+20922 WINDOW_JPEG 37105 671
+22300 STEP observe 0 gnome-text-editor observed reset false target
+22960 WINDOW_JPEG 37073 659
+24457 REVIEW key cmd + z
+28544 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+29178 WINDOW_JPEG 36182 634
+30528 REVIEW key cmd + z
+35425 STEP key 0 gnome-text-editor input_delivered: original editor text fully restored. Stop undoing. This does not verify disk state. reset false target
+36181 WINDOW_JPEG 38333 755
+38841 The editor shows butter restored to 110 grams, and none of those change attempts was saved, so the file should still be as it was. I'm sorry for the confusion.AUDIO
+38841 SIGNAL_MS 100
+38842 OVERLAP_READY
+41209 GENERATED
+49282 PLAYOUT samples=250560 stalls=0 dry_ms=0 span_ms=10439
+49282  DONE false
+131 --- PASS: TestNativeDesktop (78.13s)
+131 PASS

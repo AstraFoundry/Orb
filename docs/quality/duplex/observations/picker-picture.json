@@ -1,0 +1,62 @@
+[
+  {
+    "warm": false,
+    "ms": 242.5,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": true,
+    "ms": 128.2,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": true,
+    "ms": 95.8,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": false,
+    "ms": 207.3,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": false,
+    "ms": 203.4,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": true,
+    "ms": 101.5,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": true,
+    "ms": 111.8,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": false,
+    "ms": 223.9,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": false,
+    "ms": 205.0,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": true,
+    "ms": 124.1,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": true,
+    "ms": 111.4,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  },
+  {
+    "warm": false,
+    "ms": 278.5,
+    "digest": "e486a778da9be00e1d37ba467bef664ca8dd10ed637852123c596b36f04c809e"
+  }
+]

@@ -1,0 +1,30 @@
+{
+  "spoken": {
+    "expected": [["Main Menu", null], ["Open", "circle"], ["Main Menu", "arrow"], ["Open", null], ["New Tab", "highlight"]],
+    "runs": ["release", "qwenbase", "qwenfast", "localend", "vanilla", "isolateden", "pinned", "finalsmall", "repeat06", "verify17"]
+  },
+  "confirm": {
+    "expected": [["New Tab", "highlight"], ["New Tab", "highlight"], ["New Tab", "highlight"]],
+    "runs": ["qwenprobe", "qwenrepeat", "localprobe", "highlight"]
+  },
+  "mandarin": {
+    "expected": [["Main Menu", null], ["Open", "circle"], ["Main Menu", "arrow"], ["Open", null], ["New Tab", null]],
+    "runs": ["qwenmandarin", "zhcue", "chinese", "isolated", "pinnedzh", "finalzh"]
+  },
+  "correction": {
+    "expected": [["Open", "circle"]],
+    "runs": ["qwenredirect", "limited", "revise", "largerevision"]
+  },
+  "review": {
+    "expected": [["Open", null]],
+    "runs": ["onreview"]
+  },
+  "review-zh": {
+    "expected": [["Open", "circle"]],
+    "runs": ["onreviewzh"]
+  },
+  "ink": {
+    "expected": [["New Tab", "highlight", "red"], ["Open", "circle", "green"], ["Main Menu", "arrow", "blue"]],
+    "runs": ["colorful", "finalink"]
+  }
+}

@@ -1,0 +1,28 @@
+200 === RUN   TestNativeDesktop
+203 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+302 READY
+PROMPT prepare Stop.
+1240 CLIP READY
+PROMPT Describe the current window and its controls in two sentences.
+200 STEP prime 0 gnome-text-editor observed reset false target
+2118 The front window is GNOME Text Editor, showing a restored unsaved document titled "Field notes" with a Draft badge and a banner reading "Document Restored." Its controls include Open, New Tab, Main Menu, Document Properties, Minimize, Maximize and Close along the top bar, plus Save As and Close at the right of the current tab strip, with the blinking cursor in the text area below.AUDIO
+2118 SIGNAL_MS 140
+2119 OVERLAP_READY
+INTERRUPT on-overlap voice Stop.
+2119 CLIP_MS 447
+2537 DUCK
+2537 ONSET
+3803 GENERATED
+4150 FLUSH
+4150 PLAYOUT samples=270720 stalls=0 dry_ms=0 span_ms=11279
+4150 HEARD Stop.
+4375 STEP prime 0 gnome-text-editor observed reset false target
+5031 STEP stop 0  stopped reset false target
+6275 Stopped.AUDIO
+6277 SIGNAL_MS 152
+6279 OVERLAP_READY
+6439 GENERATED
+7196 PLAYOUT samples=22080 stalls=0 dry_ms=0 span_ms=919
+7196  DONE false
+7223 --- PASS: TestNativeDesktop (8.57s)
+7223 PASS

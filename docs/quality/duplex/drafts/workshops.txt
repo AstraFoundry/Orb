@@ -1,0 +1,98 @@
+16 === RUN   TestNativeDesktop
+5745 PROMPT voice Increase the length of every workshop by ten minutes. Keep the breaks exactly as scheduled, then save the file.
+5749 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5925 READY
+8105 CLIP_MS 5797
+8459 ONSET
+9947 PARTIAL Increase the length.
+11315 PARTIAL Increase the length of every workshop.
+12673 PARTIAL Increase the length of every workshop by 10 minutes.
+14209 PARTIAL Increase the length of every workshop by 10 minutes. Keep the breaks exactly as.
+16050 HEARD Increase the length of every workshop by 10 minutes. Keep the breaks exactly as scheduled. Then save the file.
+16051 STEP_BEGIN prime
+16070 DIALOG false
+16070 STEP prime 0 gnome-text-editor observed reset false target
+16071 PLANNER multiline
+16550 WINDOW_JPEG 69757 477
+18044 PLAN_LENGTH 8
+18044 STEP_BEGIN replace
+18382 REVIEW replace Painting workshop    40 minutes → Painting workshop    50 minutes
+25622 REVIEW_END true
+26073 INPUT_BEGIN replace
+26073 RANGE_BYTES 15 15
+27292 INPUT_END replace
+27789 DIALOG false
+27789 STEP replace 0 gnome-text-editor edit_verified reset false target
+27790 STEP_BEGIN replace
+28087 REVIEW replace Printing workshop    25 minutes → Printing workshop    35 minutes
+30973 REVIEW_END true
+31386 INPUT_BEGIN replace
+31386 RANGE_BYTES 2 2
+32497 INPUT_END replace
+33019 DIALOG false
+33019 STEP replace 0 gnome-text-editor edit_verified reset false target
+33019 STEP_BEGIN replace
+33384 REVIEW replace Crochet workshop     20 minutes → Crochet workshop     30 minutes
+37159 REVIEW_END true
+37509 INPUT_BEGIN replace
+37509 RANGE_BYTES 7 7
+38569 INPUT_END replace
+39116 DIALOG false
+39117 STEP replace 0 gnome-text-editor edit_verified reset false target
+39117 STEP_BEGIN replace
+39445 REVIEW replace Woodwork workshop    40 minutes → Woodwork workshop    50 minutes
+42279 REVIEW_END true
+42611 INPUT_BEGIN replace
+42611 RANGE_BYTES 6 6
+43634 INPUT_END replace
+44296 DIALOG false
+44296 STEP replace 0 gnome-text-editor edit_verified reset false target
+44297 STEP_BEGIN replace
+44677 REVIEW replace Writing workshop     15 minutes → Writing workshop     25 minutes
+47591 REVIEW_END true
+48020 INPUT_BEGIN replace
+48020 RANGE_BYTES 7 7
+49081 INPUT_END replace
+49617 DIALOG false
+49618 STEP replace 0 gnome-text-editor edit_verified reset false target
+49618 STEP_BEGIN replace
+50067 REVIEW replace Dance workshop       30 minutes → Dance workshop       40 minutes
+57904 REVIEW_END true
+58614 INPUT_BEGIN replace
+58614 RANGE_BYTES 7 7
+59871 INPUT_END replace
+60516 DIALOG false
+60516 STEP replace 0 gnome-text-editor edit_verified reset false target
+60517 STEP_BEGIN replace
+60993 REVIEW replace Gardening workshop   35 minutes → Gardening workshop   45 minutes
+65913 REVIEW_END true
+66300 INPUT_BEGIN replace
+66300 RANGE_BYTES 5 5
+67360 INPUT_END replace
+67942 DIALOG false
+67942 STEP replace 0 gnome-text-editor edit_verified reset false target
+67943 STEP_BEGIN replace
+68318 REVIEW replace Music workshop       20 minutes → Music workshop       30 minutes
+73913 REVIEW_END true
+74353 INPUT_BEGIN replace
+74353 RANGE_BYTES 8 8
+75625 INPUT_END replace
+76238 DIALOG false
+76238 STEP replace 0 gnome-text-editor edit_verified reset false target
+76240 PLANNER multiline
+76936 WINDOW_JPEG 70905 696
+78838 STEP_BEGIN key
+79680 REVIEW key cmd + s
+85203 REVIEW_END true
+85620 INPUT_BEGIN key
+85973 INPUT_END key
+86585 DIALOG false
+86585 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+87848 The editor cleared its change indicator.AUDIO
+87848 SIGNAL_MS 160
+87848 OVERLAP_READY
+88079 GENERATED
+90210 PLAYOUT samples=56640 stalls=0 dry_ms=0 span_ms=2359
+90211  DONE false
+93727 --- PASS: TestNativeDesktop (93.71s)
+93727 PASS

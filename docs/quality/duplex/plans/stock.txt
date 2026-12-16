@@ -1,0 +1,58 @@
+23 === RUN   TestNativeDesktop
+3413 PROMPT voice In the inventory, take three units off the green scarves, double the number of red hats, and mark the blue gloves as reserved. Save these changes.
+3415 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3537 READY
+6038 CLIP_MS 8621
+6391 ONSET
+9200 PARTIAL In the inventory, take three yuan.
+10356 PARTIAL In the inventory, take three units off the green scarf.
+11688 PARTIAL In the inventory, take three units off the green scarves. Double the.
+12997 PARTIAL In the inventory, take three units off the green scarves. Double the number of red hats.
+17089 HEARD In the inventory, take three units off the green scarves, double the number of red hats, and mark the blue gloves as reserved. Save these changes.
+17089 STEP_BEGIN prime
+17089 DIALOG false
+17089 STEP prime 0 gnome-text-editor observed reset false target
+17089 PLANNER multiline
+17592 WINDOW_JPEG 56446 501
+18941 STEP_BEGIN replace
+19399 REVIEW replace Red hats        11 units  available → Red hats        22 units  available
+22671 REVIEW_END true
+23254 INPUT_BEGIN replace
+23254 RANGE_BYTES 9 9
+24290 INPUT_END replace
+24863 DIALOG false
+24863 STEP replace 0 gnome-text-editor edit_verified reset false target
+24865 STEP_BEGIN replace
+25241 REVIEW replace Blue gloves      8 units  available → Blue gloves      8 units  reserved
+28832 REVIEW_END true
+29309 INPUT_BEGIN replace
+29309 RANGE_BYTES 18 17
+30657 INPUT_END replace
+31294 DIALOG false
+31295 STEP replace 0 gnome-text-editor edit_verified reset false target
+31298 STEP_BEGIN replace
+31679 REVIEW replace Green scarves   22 units  available → Green scarves   19 units  available
+35579 REVIEW_END true
+35956 INPUT_BEGIN replace
+35957 RANGE_BYTES 6 6
+36936 INPUT_END replace
+37564 DIALOG false
+37564 STEP replace 0 gnome-text-editor edit_verified reset false target
+37564 PLANNER multiline
+38114 WINDOW_JPEG 56612 551
+39317 STEP_BEGIN key
+39792 REVIEW key cmd + s
+42389 REVIEW_END true
+42809 INPUT_BEGIN key
+43162 INPUT_END key
+43725 DIALOG false
+43725 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+44199 WINDOW_JPEG 56322 472
+46970 Stock.txt now shows green scarves at 19 units, red hats at 22, and blue gloves marked reserved. The editor cleared its unsaved indicator after Save, but I couldn't confirm the file on disk.AUDIO
+46975 SIGNAL_MS 42
+46982 OVERLAP_READY
+47746 GENERATED
+52730 PLAYOUT samples=138240 stalls=0 dry_ms=0 span_ms=5759
+52730  DONE false
+61583 --- PASS: TestNativeDesktop (61.56s)
+61583 PASS

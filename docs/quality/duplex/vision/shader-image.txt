@@ -1,0 +1,20 @@
+358 === RUN   TestNativeDesktop
+362 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+587 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1643 CLIP_MS 3866
+1998 ONSET
+3658 PARTIAL 哪一行让叶？
+4693 PARTIAL 哪一行让颜色随时间变化？
+5918 PARTIAL 哪一行让颜色随时间变化，影响的是？
+7464 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7464 STEP prime 0 Chromium observed reset false target
+9019 WINDOW_JPEG 85589 1553
+11774 第 17 行，用 u_time 驱动颜色随时间变化，只影响蓝色通道。AUDIO
+11780 SIGNAL_MS 227
+11797 OVERLAP_READY
+12177 GENERATED
+17295 PLAYOUT samples=132480 stalls=0 dry_ms=0 span_ms=5519
+17295  DONE false
+17327 --- PASS: TestNativeDesktop (17.55s)
+17327 PASS

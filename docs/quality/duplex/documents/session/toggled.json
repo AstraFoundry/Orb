@@ -1,0 +1,40 @@
+[
+  {
+    "role": "AXTextArea",
+    "label": "Paragraph",
+    "focused": true,
+    "visual_only": false,
+    "range_editable": true,
+    "selected_text": "Friday",
+    "selection_style": "fg-color:0,0,0 style:normal underline:none weight:600",
+    "scroll_y": "",
+    "insert_only": true,
+    "selected": true,
+    "value": "Review the draft before Friday and notify the team.",
+    "truncated": false,
+    "X": 247,
+    "Y": 263,
+    "W": 793,
+    "H": 15,
+    "id": 12
+  },
+  {
+    "role": "toggle button",
+    "label": "Bold",
+    "focused": true,
+    "visual_only": false,
+    "range_editable": false,
+    "selected_text": "",
+    "selection_style": "",
+    "scroll_y": "",
+    "insert_only": false,
+    "selected": false,
+    "value": "on",
+    "truncated": false,
+    "X": 591,
+    "Y": 65,
+    "W": 33,
+    "H": 35,
+    "id": 13
+  }
+]

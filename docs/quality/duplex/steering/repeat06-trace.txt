@@ -1,0 +1,65 @@
+239 === RUN   TestNativeDesktop
+948 ASR Qwen3-ASR 0.6B
+2366 READY
+PROMPT prepare Please show me the main menu.
+2749 CLIP READY
+PROMPT prepare Circle the open button.
+2612 CLIP READY
+PROMPT prepare Draw an arrow to the main menu.
+2975 CLIP READY
+PROMPT prepare Show me where to open a file.
+3009 CLIP READY
+PROMPT prepare Highlight the new tab button.
+2521 CLIP READY
+PROMPT voice Please show me the main menu.
+0 CLIP_MS 1361
+418 ONSET
+1993 PARTIAL Please show me the main.
+2813 HEARD Please show me the main menu.
+2832 STEP prime 0 gnome-text-editor observed reset false target
+3945 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+3945 INK color="blue" background="" text="" to=0
+5478 Here.AUDIO
+5478  DONE false
+PROMPT voice Circle the open button.
+0 CLIP_MS 1262
+418 ONSET
+1663 PARTIAL Circle the open.
+2314 STEP prime 0 gnome-text-editor observed reset false target
+2314 HEARD Circle the open button.
+3218 STEP circle 2 gnome-text-editor highlighted reset false target Open
+3218 INK color="" background="" text="" to=0
+3218 Here.AUDIO
+3218  DONE false
+PROMPT voice Draw an arrow to the main menu.
+0 CLIP_MS 1567
+386 ONSET
+1675 PARTIAL Draw an arrow.
+2810 HEARD Draw an arrow to the main menu.
+2971 STEP prime 0 gnome-text-editor observed reset false target
+3938 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+3938 INK color="" background="" text="" to=0
+3938 Here.AUDIO
+3938  DONE false
+PROMPT voice Show me where to open a file.
+0 CLIP_MS 1571
+385 ONSET
+1785 PARTIAL Show me where to.
+2725 HEARD Show me where to open a file.
+2901 STEP prime 0 gnome-text-editor observed reset false target
+3932 STEP highlight 2 gnome-text-editor highlighted reset false target Open
+3932 INK color="" background="" text="" to=0
+3933 Here.AUDIO
+3933  DONE false
+PROMPT voice Highlight the new tab button.
+1 CLIP_MS 1256
+387 ONSET
+1724 PARTIAL Highlight the new tab.
+2416 HEARD Highlight the new tab button.
+2416 STEP prime 0 gnome-text-editor observed reset false target
+3331 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+3331 INK color="" background="" text="" to=0
+3331 Here.AUDIO
+3331  DONE false
+4267 --- PASS: TestNativeDesktop (36.83s)
+4267 PASS

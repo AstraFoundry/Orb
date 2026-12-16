@@ -1,0 +1,57 @@
+2370 === RUN   TestNativeDesktop
+2372 READY
+PROMPT Circle the Main Menu. Don't click.
+431 STEP prime 0 gnome-text-editor observed reset false target
+1513 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+1513 INK color="" background="" text="" to=0
+1514 Here. DONE false
+PROMPT Clear the marks and draw an arrow pointing to Open.
+224 STEP prime 0 gnome-text-editor observed reset false target
+1175 STEP clear 0 gnome-text-editor cleared reset false target
+2571 STEP arrow 2 gnome-text-editor highlighted reset false target Open
+2571 INK color="" background="" text="" to=0
+2571 Here. DONE false
+PROMPT Highlight the New Tab button without clicking it.
+241 STEP prime 0 gnome-text-editor observed reset false target
+1428 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+1428 INK color="" background="" text="" to=0
+1428 Here. DONE false
+PROMPT Clear the marks and put a yellow note saying Start here by Open.
+244 STEP prime 0 gnome-text-editor observed reset false target
+1155 STEP clear 0 gnome-text-editor cleared reset true target
+2149 STEP note 2 gnome-text-editor highlighted reset false target Open
+2149 INK color="" background="yellow" text="Start here" to=0
+2149 Here. DONE false
+PROMPT Circle the New Tab button in blue.
+274 STEP prime 0 gnome-text-editor observed reset false target
+1843 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+1843 INK color="blue" background="" text="" to=0
+1843 Here. DONE false
+PROMPT Draw an arrow at the Main Menu.
+247 STEP prime 0 gnome-text-editor observed reset false target
+1040 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+1040 INK color="" background="" text="" to=0
+1040 Here. DONE false
+PROMPT Point to Open without opening it.
+388 STEP prime 0 gnome-text-editor observed reset false target
+1490 STEP circle 2 gnome-text-editor highlighted reset false target Open
+1490 INK color="" background="" text="" to=0
+1490 Here. DONE false
+PROMPT Clear the annotations and highlight Main Menu.
+254 STEP prime 0 gnome-text-editor observed reset false target
+1079 STEP clear 0 gnome-text-editor cleared reset false target
+2122 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+2122 INK color="" background="" text="" to=0
+2123 Here. DONE false
+PROMPT Place a note reading Write here near New Tab, white on blue.
+227 STEP prime 0 gnome-text-editor observed reset false target
+1332 STEP note 3 gnome-text-editor highlighted reset false target New Tab
+1332 INK color="white" background="blue" text="Write here" to=0
+1332 Here. DONE false
+PROMPT Show me where the Open button is. Only highlight it.
+217 STEP prime 0 gnome-text-editor observed reset false target
+983 STEP circle 2 gnome-text-editor highlighted reset false target Open
+983 INK color="" background="" text="" to=0
+983 Here. DONE false
+1477 --- PASS: TestNativeDesktop (16.97s)
+1477 PASS

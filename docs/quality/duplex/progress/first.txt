@@ -1,0 +1,50 @@
+-933 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+200 READY
+PROMPT voice Reply to Kate with a short note about the shader. Attach Shader dot M P four from Downloads. Save as a draft without sending.
+1944 CLIP_MS 7699
+2298 ONSET
+3788 PARTIAL Reply to Kate with.
+6582 PARTIAL Replied to Kate with a short note about the shader.
+7920 PARTIAL Reply to Kate with a short note about the shader. Attach shader.mp.
+9850 PARTIAL Reply to Kate with a short note about the shader. Attach shader.mp4 from downloads.
+11990 HEARD Reply to Kate with a short note about the shader. Attach shader.mp4 from downloads. Save as a draft without sending.
+11990 STEP prime 0 Thunderbird observed reset false target
+12884 REVIEW click Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+19273 STEP click 51 Thunderbird input_delivered: verify effect from items before continuing reset false target Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+19905 STEP observe 0 Thunderbird observed reset false target
+20587 STEP observe 0 Thunderbird observed reset false target
+21877 REVIEW click Reply
+28412 STEP click 1 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Reply
+29622 STEP type 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value reset false target
+30264 STEP observe 0 Thunderbird observed reset false target
+32983 STEP observe 0 Thunderbird observed reset false target
+34147 STEP type 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value reset false target
+35429 I could not complete that step.AUDIO
+35429 SIGNAL_MS 220
+35449 OVERLAP_READY
+35626 GENERATED
+37270 PLAYOUT samples=44160 stalls=0 dry_ms=0 span_ms=1839
+37270  DONE false
+PROMPT voice Attach Shader dot M P four from Downloads to this draft. Do not send.
+1464 CLIP_MS 3848
+2010 ONSET
+3550 PARTIAL Attach shader. dot m.
+4707 PARTIAL Attach shader.mpfour from download.
+7350 HEARD Attach shader. mp4 from downloads to this draft. Do not send.
+7402 STEP prime 0 Thunderbird observed reset false target
+8520 REVIEW click Attach
+13959 STEP click 15 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Attach
+14862 REVIEW click Home
+20216 STEP click 7 Thunderbird input_delivered: verify effect from items before continuing reset false target Home
+22968 REVIEW key escape
+31345 STEP key 0 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target
+32019 STEP observe 0 Thunderbird observed reset false target
+34484 I couldn't confirm that shader.mp4 is attached, and the draft is still unsent. The file picker and draft window didn't give me a verified result.AUDIO
+34488 SIGNAL_MS 182
+34488 OVERLAP_READY
+36574 GENERATED
+43686 PLAYOUT samples=220800 stalls=0 dry_ms=0 span_ms=9199
+43686  DONE false
+28 --- PASS: TestNativeDesktop (116.07s)
+28 PASS

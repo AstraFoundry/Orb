@@ -1,0 +1,80 @@
+12 === RUN   TestNativeDesktop
+5701 PROMPT voice 把图表的图例移到最上面，然后保存。
+5703 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5891 READY
+7660 CLIP_MS 3007
+8014 ONSET
+9578 PARTIAL 把图表的图。
+10805 PARTIAL 把图表的图例移到最上面。
+12635 HEARD 把图表的图例移到最上面，然后保存。
+12635 DIALOG false
+12635 STEP prime 0 soffice observed reset false target
+13977 WINDOW_JPEG 135895 1340
+16359 REVIEW double_click Chart 1
+22504 DIALOG false
+22504 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+23703 WINDOW_JPEG 135783 1199
+25356 DIALOG false
+25357 STEP observe 0 soffice observed reset false target
+26609 WINDOW_JPEG 135783 1250
+29750 REVIEW double_click Chart 1
+42182 DIALOG false
+42182 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+43441 WINDOW_JPEG 116686 1259
+46043 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+52855 DIALOG true
+52855 STEP click 62 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+53565 WINDOW_JPEG 88878 708
+55645 REVIEW click Top
+64224 DIALOG false
+64224 STEP click 2 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Top
+65813 WINDOW_JPEG 117795 1587
+68043 REVIEW key escape
+74780 DIALOG false
+74780 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+75906 WINDOW_JPEG 116156 1123
+77966 REVIEW key escape
+84867 DIALOG false
+84867 STEP key 0 soffice input_delivered: verify effect from items before continuing reset false target
+84868 WINDOW_JPEG 0 0
+86539 REVIEW double_click Chart 1
+98151 DIALOG false
+98152 STEP double_click 11 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+99485 WINDOW_JPEG 136020 1331
+101784 STEP double_click 11  screen_changed: observe again reset false target
+103622 DIALOG false
+103622 STEP observe 0 soffice observed reset false target
+103624 WINDOW_JPEG 0 0
+105785 REVIEW double_click Chart 1
+113078 DIALOG false
+113078 STEP double_click 11 soffice input_delivered but no visible change: do not claim success or repeat reset false target Chart 1
+113079 WINDOW_JPEG 0 0
+115926 REVIEW right_click Chart 1
+125282 DIALOG true
+125282 STEP right_click 11 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Chart 1
+125910 WINDOW_JPEG 108306 627
+127746 REVIEW key escape
+132597 DIALOG false
+132597 STEP key 0 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target
+132599 WINDOW_JPEG 0 0
+134800 REVIEW key cmd + s
+139486 DIALOG true
+139486 STEP key 0 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target
+140769 WINDOW_JPEG 69092 1282
+142764 REVIEW click Use PowerPoint 2007–365 Format
+149236 DIALOG false
+149237 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Use PowerPoint 2007–365 Format
+149237 WINDOW_JPEG 0 0
+150544 DIALOG false
+150545 STEP observe 0 soffice observed reset false target
+150545 WINDOW_JPEG 0 0
+152504 REVIEW click Chart 1
+161160 STEP click 12  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+162427 That step wasn't approved, so I stopped.AUDIO
+162427 SIGNAL_MS 100
+162427 OVERLAP_READY
+162680 GENERATED
+164828 PLAYOUT samples=57600 stalls=0 dry_ms=0 span_ms=2399
+164830  DONE false
+171615 --- PASS: TestNativeDesktop (171.60s)
+171615 PASS

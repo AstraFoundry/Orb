@@ -124,6 +124,7 @@ type voiceRun struct {
 	cleanup      func()
 	audio        bool
 	reply        domain.Turn
+	progress     bool
 	response     string
 	announcement bool
 	// refs are the goals and posts a response talks about, by response ID,
@@ -139,6 +140,9 @@ type voiceRun struct {
 }
 
 func (c *voiceRun) Close() error {
+	if c.cancel != nil {
+		c.cancel()
+	}
 	err := c.Runtime.Close()
 	c.release()
 	return err
@@ -287,6 +291,9 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 
 func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*voiceRun, error) {
 	settings := e.Orb.Snapshot().Settings
+	if e.speechReg != nil {
+		settings = e.speechReg.VoiceSettings(settings)
+	}
 	ctx, cancel := context.WithCancel(e.ctx)
 	// Optional tools stay out of the fixed voice prompt (qwen-audio-agent deep-dive §3).
 	quietFrom, quietUntil := settings.QuietFrom, settings.QuietUntil
@@ -310,7 +317,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		},
 		OnPresence: e.requestPresence,
 		OnTool: func(name, args, summary string) {
-			if e.plugins == nil {
+			if e.plugins == nil || name == computerTool {
 				return
 			}
 			e.plugins.Dispatch(context.Background(), "tool.after", map[string]any{"tool": name, "summary": summary})
@@ -382,6 +389,9 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		e.mu.Lock()
 		e.micReady = application.Dependency{State: application.Ready, Progress: -1}
 		e.mu.Unlock()
+		if host != nil && settings.Visual == "live" && r.Capabilities().Images {
+			go streamDesktop(ctx, host, r)
+		}
 	}
 	if e.plugins != nil {
 		e.plugins.Dispatch(ctx, "session.start", map[string]any{"audio": audio})
@@ -393,6 +403,9 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 	var tools map[string]realtime.ToolHandler
 	if settings.Visual == "on-demand" || settings.Visual == "live" {
 		tools = screenTools(screen.Screen{Host: host}, model)
+		if host != nil {
+			tools[computerTool] = computerSteps(host)
+		}
 	}
 	if e.memory != nil {
 		if tools == nil {
@@ -667,6 +680,9 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 			e.idle(call)
 		}
 	case realtime.TranscriptFinal:
+		if event.Outcome == realtime.OutcomeCarriedLive {
+			return
+		}
 		e.clearRest()
 		if call != nil && !call.cascade {
 			e.injectPage(call, true)
@@ -674,8 +690,17 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		e.userTurn(call, event.Text, false)
 	case realtime.ResponseStarted:
 		e.beginResponse(call, event)
-	case realtime.ResponseText:
+	case realtime.ResponseProgress, realtime.ResponseText:
 		if call.response == event.ResponseID && event.Text != "" {
+			// Keep the same stage row. A provisional spoken status does
+			// not take space from the final answer or become a Feed note.
+			if call.progress {
+				call.reply.Text = ""
+				call.reply.Spoken = 0
+			} else if call.reply.Text != "" && event.Kind == realtime.ResponseProgress {
+				return
+			}
+			call.progress = event.Kind == realtime.ResponseProgress
 			call.reply.Text += event.Text
 			shown := call.reply
 			if caption, note := call.caption(call.reply.Text); note != "" {
@@ -699,6 +724,9 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		e.setPlaybackGain(duckedPlaybackGain)
 	case realtime.PlaybackUnduck:
 		e.setPlaybackGain(fullPlaybackGain)
+		if call.playing && call.response == event.ResponseID {
+			e.setVoice(domain.VoiceSpeaking, "", "")
+		}
 	case realtime.PlaybackFlush:
 		e.audio.Flush()
 		e.setPlaybackGain(fullPlaybackGain)
@@ -832,6 +860,11 @@ func (call *voiceRun) caption(text string) (string, string) {
 }
 
 func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
+	// Playout can drain during a provisional hold. A later redirect
+	// then has no old audio to flush and must start at normal volume.
+	if heard && call.playing {
+		e.setPlaybackGain(fullPlaybackGain)
+	}
 	turn := call.reply
 	if turn.Text != "" && !turn.Done {
 		turn.Actions = withRefs(turn.Actions, e.linkedRefs(turn.Text))
@@ -863,7 +896,7 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 			call.addDialogue(llm.Message{Role: "assistant", Content: full})
 		}
 	}
-	call.reply, call.response, call.playing = domain.Turn{}, "", false
+	call.reply, call.response, call.playing, call.progress = domain.Turn{}, "", false, false
 }
 
 func looksLikeCorrection(text string) bool {
@@ -1060,4 +1093,31 @@ func voiceOpenProblem(err error) string {
 		return "Orb could not open the voice session."
 	}
 	return msg
+}
+
+// Only the desktop can grant a live sharing lease. Sample on one worker
+// without queuing stale frames, including while computer_step awaits review.
+func streamDesktop(ctx context.Context, host computerHost, r *realtime.Runtime) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	var previous [32]byte
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		frameCtx, cancel := context.WithTimeout(ctx, 1800*time.Millisecond)
+		raw, err := host.Action(frameCtx, protocol.ActionComputerFrame, nil)
+		cancel()
+		var frame protocol.ScreenSnapshot
+		if err != nil || json.Unmarshal(raw, &frame) != nil || len(frame.Image) == 0 || len(frame.Image) > 5<<20 {
+			previous = [32]byte{}
+			continue
+		}
+		digest := sha256.Sum256(frame.Image)
+		if digest != previous && ctx.Err() == nil && r.SendImage(frame.Image) == nil {
+			previous = digest
+		}
+	}
 }

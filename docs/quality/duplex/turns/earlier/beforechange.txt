@@ -1,0 +1,29 @@
+243 === RUN   TestNativeDesktop
+244 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+353 READY
+PROMPT prepare No, just point to the new tab button.
+2049 CLIP READY
+PROMPT Describe the current window and its controls in two sentences.
+254 STEP prime 0 gnome-text-editor observed reset false target
+2410 The current window is the Text Editor showing "Field notes," a restored unsaved draft that reads "June 10, July 25, August 17" in the editing area with a "Document Restored" banner above it. Its controls include Open, New Tab, Document Properties and the main menu in the header, Save As and a close button at the right of the banner, and the usual minimize, maximize and close buttons at the top.AUDIO
+2411 SIGNAL_MS 220
+2495 OVERLAP_READY
+INTERRUPT on-overlap voice No, just point to the new tab button.
+2495 CLIP_MS 1725
+2849 DUCK
+2849 ONSET
+3949 FLUSH
+3949 PLAYOUT samples=302400 stalls=0 dry_ms=0 span_ms=12599
+4352 PARTIAL No, just.
+5954 HEARD No, just point to the new tab button.
+5954 STEP prime 0 gnome-text-editor observed reset false target
+6887 STEP highlight 5 gnome-text-editor highlighted reset true target New Tab
+6887 INK color="" background="" text="" to=0
+8277 Here.AUDIO
+8277 SIGNAL_MS 140
+8277 OVERLAP_READY
+8368 GENERATED
+8997 PLAYOUT samples=17280 stalls=0 dry_ms=0 span_ms=719
+8997  DONE false
+9047 --- PASS: TestNativeDesktop (11.21s)
+9047 PASS

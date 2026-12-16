@@ -1,0 +1,48 @@
+0 === RUN   TestNativeDesktop
+7 READY
+PROMPT Circle the Main Menu. Don't click.
+576 STEP prime 0 gnome-text-editor observed reset false target
+1598 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+2123 I circled the Main Menu button without clicking it. DONE false
+PROMPT Clear the marks and draw an arrow pointing to Open.
+175 STEP prime 0 gnome-text-editor observed reset false target
+1395 STEP clear 0 gnome-text-editor cleared reset false target
+2371 STEP arrow 2 gnome-text-editor highlighted reset false target Open
+2998 Marks cleared, and the arrow now points to Open. DONE false
+PROMPT Highlight the New Tab button without clicking it.
+175 STEP prime 0 gnome-text-editor observed reset false target
+1482 STEP highlight 3 gnome-text-editor highlighted reset true target New Tab
+2109 The New Tab button is highlighted, not clicked. DONE false
+PROMPT Clear the marks and put a yellow note saying Start here by Open.
+1 STEP prime 0 gnome-text-editor observed reset false target
+1359 STEP note 2 gnome-text-editor highlighted reset true target Open
+2116 Cleared the marks and added a yellow "Start here" note beside Open. DONE false
+PROMPT Circle the New Tab button in blue.
+449 STEP prime 0 gnome-text-editor observed reset false target
+1366 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+1970 The New Tab button is circled in blue, not clicked. DONE false
+PROMPT Draw an arrow at the Main Menu.
+1 STEP prime 0 gnome-text-editor observed reset false target
+1220 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+2240 An arrow now points at the Main Menu button. DONE false
+PROMPT Point to Open without opening it.
+164 STEP prime 0 gnome-text-editor observed reset false target
+1444 STEP arrow 3  invalid_step: use a supported operation with a valid visible target ID. Observe again. reset false target
+2175 STEP observe 0 gnome-text-editor observed reset false target
+3128 STEP arrow 2  invalid_step: use a supported operation with a valid visible target ID. Observe again. reset false target
+4521 I couldn't place the arrow — the app isn't exposing the Open button as a target right now. Could you bring the Open button into view on screen and I'll point to it right away? DONE false
+PROMPT Clear the annotations and highlight Main Menu.
+184 STEP prime 0 gnome-text-editor observed reset false target
+1468 STEP clear 0 gnome-text-editor cleared reset true target
+2416 STEP highlight 4 gnome-text-editor highlighted reset false target Main Menu
+3056 Cleared the marks and highlighted Main Menu, without clicking it. DONE false
+PROMPT Place a note reading Write here near New Tab, white on blue.
+148 STEP prime 0 gnome-text-editor observed reset false target
+1100 STEP note 3 gnome-text-editor highlighted reset false target New Tab
+2043 Placeholder — the real note was requested as "Write here" beside New Tab, blue background with white text. DONE false
+PROMPT Show me where the Open button is. Only highlight it.
+99 STEP prime 0 gnome-text-editor observed reset false target
+1301 STEP highlight 2 gnome-text-editor highlighted reset true target Open
+1958 The Open button is highlighted at the top left of the window, not clicked. DONE false
+2462 --- PASS: TestNativeDesktop (26.56s)
+2462 PASS

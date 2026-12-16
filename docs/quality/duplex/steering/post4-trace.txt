@@ -1,0 +1,52 @@
+0 === RUN   TestNativeDesktop
+3 READY
+PROMPT Circle the Main Menu. Don't click.
+579 STEP prime 0 gnome-text-editor observed reset false target
+1608 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+1608 Here. DONE false
+PROMPT Clear the marks and draw an arrow pointing to Open.
+261 STEP prime 0 gnome-text-editor observed reset false target
+1384 STEP clear 0 gnome-text-editor cleared reset false target
+2387 STEP arrow 2 gnome-text-editor highlighted reset false target Open
+2877 Cleared the circle and pointed an arrow at Open. DONE false
+PROMPT Highlight the New Tab button without clicking it.
+0 STEP prime 0 gnome-text-editor observed reset false target
+999 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+1523 Highlighted the New Tab button, no click. DONE false
+PROMPT Clear the marks and put a yellow note saying Start here by Open.
+226 STEP prime 0 gnome-text-editor observed reset false target
+1059 STEP clear 0 gnome-text-editor cleared reset false target
+1984 STEP note 2 gnome-text-editor highlighted reset false target Open
+2574 Cleared the marks; the yellow "Start here" note sits by Open, no click. DONE false
+PROMPT Circle the New Tab button in blue.
+128 STEP prime 0 gnome-text-editor observed reset false target
+1146 STEP circle 3 gnome-text-editor highlighted reset true target New Tab
+1796 New Tab is circled in blue now, no click. DONE false
+PROMPT Draw an arrow at the Main Menu.
+0 STEP prime 0 gnome-text-editor observed reset false target
+1115 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+1697 Arrow drawn at the Main Menu, earlier marks kept. DONE false
+PROMPT Point to Open without opening it.
+136 STEP prime 0 gnome-text-editor observed reset false target
+1045 STEP arrow 2 gnome-text-editor highlighted reset false target Open
+1615 An arrow now points at Open, without opening it. DONE false
+PROMPT Clear the annotations and highlight Main Menu.
+35 STEP prime 0 gnome-text-editor observed reset false target
+967 STEP highlight 4 gnome-text-editor highlighted reset true target Main Menu
+1620 All earlier marks are cleared and the Main Menu is highlighted, with no click. DONE false
+PROMPT Place a note reading Write here near New Tab, white on blue.
+0 STEP prime 0 gnome-text-editor observed reset false target
+1251 STEP note 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value reset false target
+1938 STEP observe 0 gnome-text-editor observed reset false target
+3240 STEP note 1 gnome-text-editor highlighted reset false target New Tab
+4274 STEP note 1 gnome-text-editor highlighted reset false target New Tab
+5364 STEP note 1 gnome-text-editor highlighted reset false target New Tab
+6704 STEP note 1 gnome-text-editor highlighted reset false target New Tab
+7661 STEP note 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value reset false target
+8506 I can't place that note right now: the screen view has gone stale, so I can't confirm where New Tab is before marking it. Once the view refreshes, I'll put the white-on-blue "Write here" note beside New Tab without clicking anything. DONE false
+PROMPT Show me where the Open button is. Only highlight it.
+1 STEP prime 0 gnome-text-editor observed reset false target
+1202 STEP highlight 2 gnome-text-editor highlighted reset false target Open
+1890 Open is highlighted at the top left, no click. DONE false
+2417 --- PASS: TestNativeDesktop (27.14s)
+2417 PASS

@@ -1,0 +1,39 @@
+23 === RUN   TestNativeDesktop
+4766 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4941 READY
+5608 PROMPT voice On the roster, West is confirmed now. Replace its pending status with confirmed and save the file.
+8090 CLIP_MS 5306
+8444 ONSET
+9971 PARTIAL On the roster.
+11210 PARTIAL On the roster, West is confirmed.
+12364 PARTIAL On the roster, West is confirmed now. Replace its.
+13697 PARTIAL On the roster, West is confirmed now. Replace its pending status with confirm.
+15403 HEARD On the roster, West is confirmed now. Replace its pending status with confirmed and save the file.
+15403 STEP_BEGIN prime
+15404 DIALOG false
+15404 STEP prime 0 gnome-text-editor observed reset false target
+15934 WINDOW_JPEG 35932 529
+18017 STEP_BEGIN replace
+18258 REVIEW replace West: pending → West: confirmed
+28604 REVIEW_END true
+28950 INPUT_BEGIN replace
+28950 RANGE_BYTES 10 12
+30096 INPUT_END replace
+30548 DIALOG false
+30548 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+30975 WINDOW_JPEG 35906 426
+31991 STEP_BEGIN key
+32264 REVIEW key cmd + s
+36199 REVIEW_END true
+36494 INPUT_BEGIN key
+36846 INPUT_END key
+37296 DIALOG false
+37296 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+38736 The editor cleared its change indicator.AUDIO
+38817 SIGNAL_MS 311
+38858 OVERLAP_READY
+39073 GENERATED
+41778 PLAYOUT samples=72960 stalls=0 dry_ms=0 span_ms=3039
+41778  DONE false
+43354 --- PASS: TestNativeDesktop (43.33s)
+43354 PASS

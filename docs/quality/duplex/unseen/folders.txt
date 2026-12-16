@@ -1,0 +1,33 @@
+21 === RUN   TestNativeDesktop
+5107 PROMPT voice 帮我指出 Packing list.txt 在哪儿。
+5118 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5304 READY
+6990 CLIP_MS 2477
+7344 ONSET
+9085 PARTIAL 猫王指数Pack。
+10121 PARTIAL 马洪指数Parking List WDX.
+11671 HEARD 马红指数parking list WDX在哪儿？
+11671 STEP_BEGIN prime
+11671 DIALOG false
+11671 STEP prime 0 thunar observed reset false target
+11988 WINDOW_JPEG 53154 315
+13673 PROPOSAL_ISSUE other label_mismatch
+14558 STEP_BEGIN observe
+14558 DIALOG false
+14558 STEP observe 0 thunar observed reset false target
+14863 WINDOW_JPEG 53154 302
+15943 STEP_BEGIN observe
+16007 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+16007 PROPOSAL_ISSUE observe stale
+16656 STEP_BEGIN observe
+16698 DIALOG false
+16698 STEP observe 0 thunar observed reset false target
+16985 WINDOW_JPEG 53154 286
+19349 在当前打开的 Field trip 文件夹里就能看到 Packing list.txt，文件管理器里显示的位置是：/workspace/work/desk/hiddenrun/Field trip/。AUDIO
+19350 SIGNAL_MS 260
+19407 OVERLAP_READY
+20494 GENERATED
+29947 PLAYOUT samples=254400 stalls=0 dry_ms=0 span_ms=10599
+29948  DONE false
+34913 --- PASS: TestNativeDesktop (34.89s)
+34913 PASS

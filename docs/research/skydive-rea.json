@@ -1,0 +1,48 @@
+{
+  "evidence_id": "ev_b89be0c0c01d1e6cd3255113de0b82de91bb3c3dbe3717d885659ac63830abf2",
+  "operation": "inspect_macho_function_starts",
+  "limitations": [
+    "A missing LC_FUNCTION_STARTS does not prove the image has no function starts.",
+    "A missing LC_DATA_IN_CODE does not prove those bytes are instructions.",
+    "This reader does not disassemble and does not execute the image."
+  ],
+  "normalized_result": {
+    "artifact": {
+      "path": "Skydive.app/Contents/MacOS/Skydive",
+      "sha256": "1d88c39b3933e46e785f795099e91bcd0ac0dd39a18489d3a60d681844266493",
+      "bytes": 18304080
+    },
+    "format": "macho",
+    "architecture": "arm64",
+    "bits": 64,
+    "function_starts": {
+      "status": "present",
+      "dataoff": 17662288,
+      "datasize": 98688,
+      "file_offset": 17662288,
+      "in_linkedit": true
+    },
+    "coverage": {
+      "status": "complete",
+      "total_starts": 77468,
+      "total_data_in_code": 0,
+      "duplicate_commands": 0,
+      "mis_sized_commands": 0,
+      "outside_linkedit": 0,
+      "truncated_commands": 0,
+      "uleb_truncated": 0,
+      "uleb_overflow": 0,
+      "non_monotonic": 0,
+      "out_of_text": 0,
+      "missing_text_anchor": 0,
+      "text_not_at_header": 0,
+      "unterminated_starts": 0,
+      "trailing_nonzero": 0,
+      "data_trailing_bytes": 0,
+      "section_crossings": 0,
+      "unsorted_data": 0,
+      "unmapped_data": 0,
+      "zero_length_data": 0
+    }
+  }
+}

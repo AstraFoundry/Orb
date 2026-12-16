@@ -1,0 +1,3 @@
+prepare Stop.
+Describe the current window and its controls in two sentences.
+on-overlap voice Stop.

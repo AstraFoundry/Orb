@@ -114,3 +114,55 @@ func TestConnectUseSwitchAndShareAcrossCapabilities(t *testing.T) {
 		t.Fatalf("TTSModel = %q", settings.TTSModel)
 	}
 }
+
+func TestDeepSeekSpeechUsesBothDirectionsWithoutSavingPreferences(t *testing.T) {
+	st := application.Settings{ASRSource: SourceLocalASR06B, TTSSource: SourceLocalTTS17B, Realtime: "gemini", Voice: "vivian", Language: application.English}
+	keys := &memKeys{items: map[string]string{"brain/deepseek": "selection-test"}}
+	svc := &Service{DeepSeekOnly: true, Keys: keys, Settings: func() application.Settings { return st }}
+	got := svc.VoiceSettings(st)
+	if got.Realtime != "cascade" || got.Voice != "tide" || got.TTSModel != "deepseek-tts" || got.ASRModel != "deepseek-asr" {
+		t.Fatal(got)
+	}
+	ear, ok := svc.ResolveCloudASR(t.Context())
+	voice := svc.ResolveTTS(t.Context())
+	if !ok || ear.Provider != "deepseek" || voice.Provider != "deepseek" || !voice.DeepSeekOnly || voice.APIKey != "selection-test" || ear.APIKey != voice.APIKey {
+		t.Fatal("failed to resolve paired speech")
+	}
+	if len(keys.items) != 1 || st.Realtime != "gemini" {
+		t.Fatal("wrote a persistent change")
+	}
+	keys.items = nil
+	ear, ok = svc.ResolveCloudASR(t.Context())
+	if !ok || ear.Provider != "deepseek" || ear.APIKey != "" || svc.CheckTTS(t.Context(), st).State != application.NotReady {
+		t.Fatal("missing key should leave DeepSeek selected but unavailable")
+	}
+	svc.DeepSeekOnly = false
+	if restored := svc.settings(); restored.ASRSource != st.ASRSource || restored.TTSSource != st.TTSSource || restored.Realtime != st.Realtime || restored.Voice != st.Voice {
+		t.Fatal("stored selection did not survive")
+	}
+}
+
+func TestPairSelectionActivatesCascadeInEitherOrder(t *testing.T) {
+	for _, order := range [][]domain.ModelKind{{domain.ModelKindASR, domain.ModelKindTTS}, {domain.ModelKindTTS, domain.ModelKindASR}} {
+		st := application.Settings{Realtime: "gemini", RealtimeModel: "original"}
+		svc := Service{Apply: func(update func(*application.Settings)) error { update(&st); return nil }}
+		selectSource := func(kind domain.ModelKind, provider string) {
+			t.Helper()
+			if err := svc.activate(t.Context(), kind, "orb:"+provider, provider, "test"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		selectSource(order[0], "deepseek")
+		if st.Realtime != "gemini" {
+			t.Fatal("one adapter changed the realtime engine")
+		}
+		selectSource(order[1], "deepseek")
+		if st.Realtime != "cascade" || st.RealtimeModel != "" {
+			t.Fatal("native service bypassed paired speech")
+		}
+		selectSource(domain.ModelKindRealtime, "gemini")
+		if svc.VoiceSettings(st).Realtime != "gemini" {
+			t.Fatal("ignored explicit later choice")
+		}
+	}
+}

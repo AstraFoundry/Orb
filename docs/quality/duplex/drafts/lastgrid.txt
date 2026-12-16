@@ -1,0 +1,24 @@
+22 === RUN   TestNativeDesktop
+3557 PROMPT voice Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+3558 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3715 READY
+5576 CLIP_MS 4476
+5930 ONSET
+7507 PARTIAL Now I need a two byte.
+8675 PARTIAL Now I need a two by two grid with four.
+10128 PARTIAL Now I need a two by two grid with four different spheres.
+12051 HEARD Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+12052 STEP_BEGIN prime
+12052 DIALOG false
+12052 STEP prime 0 gnome-text-editor observed reset false target
+12052 PLANNER multiline
+12542 WINDOW_JPEG 97026 487
+13999 PLANNER check_draft
+15651 I paused before applying the draft.AUDIO
+15651 SIGNAL_MS 160
+15651 OVERLAP_READY
+15889 GENERATED
+18013 PLAYOUT samples=56640 stalls=0 dry_ms=0 span_ms=2359
+18014  DONE false
+20419 --- PASS: TestNativeDesktop (20.40s)
+20419 PASS

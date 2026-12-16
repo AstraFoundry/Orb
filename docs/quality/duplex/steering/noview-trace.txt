@@ -1,0 +1,10 @@
+720 === RUN   TestNativeDesktop
+2054 ASR Qwen3-ASR 0.6B
+5113 READY
+PROMPT Circle the active window's Open button.
+170 STEP prime 0  no_accessible_window: focus the target app or check permissions reset false target
+1139 STEP observe 0  no_accessible_window: focus the target app or check permissions reset false target
+4994 I can’t read the active window.AUDIO
+4994  DONE false
+5552 --- PASS: TestNativeDesktop (9.94s)
+5552 PASS

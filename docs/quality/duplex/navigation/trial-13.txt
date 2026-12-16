@@ -1,0 +1,43 @@
+-922 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+128 READY
+PROMPT voice Use Control Left twice to go back two months. Tell me what month and year you see.
+2007 CLIP_MS 4080
+2362 ONSET
+3910 PARTIAL Use Control Left.
+6201 PARTIAL Use Control Left twice to go back two months. Tell me.
+8183 HEARD Use Control Left twice to go back two months. Tell me what month and year you see.
+8183 STEP prime 0 orage observed reset false target
+8802 WINDOW_JPEG 46965 615
+10070 REVIEW click calendar
+15296 STEP click 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+16393 That step wasn't approved, so I stopped.AUDIO
+16394 SIGNAL_MS 258
+16452 OVERLAP_READY
+16651 GENERATED
+18914 PLAYOUT samples=60480 stalls=0 dry_ms=0 span_ms=2519
+18914  DONE false
+PROMPT voice Only press Control Left twice. No clicking. What month and year are visible afterward?
+1974 CLIP_MS 5071
+2327 ONSET
+3942 PARTIAL Only press Ctrl.
+5168 PARTIAL Only press Control Left twice.
+6463 PARTIAL Only press Control Left twice, no clicking.
+9112 HEARD Only press Control Left twice, no clicking. What month and year are visible afterward?
+9112 STEP prime 0 orage observed reset false target
+9711 WINDOW_JPEG 46965 599
+10983 REVIEW key ctrl + left
+17744 STEP key 0 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+18323 WINDOW_JPEG 45954 579
+19746 REVIEW key ctrl + left
+25349 STEP key 0 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+25911 WINDOW_JPEG 47368 562
+27073 BEFORE_GUARD "I see January 2027."
+28328 I see January 2027.AUDIO
+28328 SIGNAL_MS 140
+28328 OVERLAP_READY
+28744 GENERATED
+31129 PLAYOUT samples=67200 stalls=0 dry_ms=0 span_ms=2799
+31129  DONE false
+13 --- PASS: TestNativeDesktop (65.11s)
+13 PASS

@@ -1,0 +1,30 @@
+-761 === RUN   TestNativeDesktop
+10 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+168 READY
+PROMPT voice Click the Gain slash Volume result, set the level to two decibels and save the project.
+2204 CLIP_MS 4722
+2622 ONSET
+4161 PARTIAL Click the gain.
+5739 PARTIAL Click the gain slash volume result.
+7089 PARTIAL Click the gain slash volume result. Set the level to two decibel.
+8990 HEARD Click the Gain Slash Volume result, set the level to two decibels, and save the project.
+9698 STEP prime 0 Shotcut observed reset false target
+10826 WINDOW_JPEG 144622 1127
+13504 REVIEW click Gain / Volume
+20715 STEP click 50 Shotcut input_delivered: verify effect from items before continuing reset false target Gain / Volume
+21827 WINDOW_JPEG 147296 1112
+23853 REVIEW double_click spin button
+32135 STEP double_click 23 Shotcut input_delivered: verify effect from items before continuing reset false target spin button
+33819 WINDOW_JPEG 147031 1683
+36075 STEP replace 23  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+37724 STEP observe 0 Shotcut observed reset false target
+38812 WINDOW_JPEG 147014 1084
+42814 STEP type 23  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+43751 I could not complete that step.AUDIO
+43753 SIGNAL_MS 167
+43758 OVERLAP_READY
+44018 GENERATED
+45753 PLAYOUT samples=48000 stalls=0 dry_ms=0 span_ms=1999
+45753  DONE false
+552 --- PASS: TestNativeDesktop (69.72s)
+552 PASS

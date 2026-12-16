@@ -1,0 +1,36 @@
+-733 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+103 READY
+PROMPT voice Open the finished clip I Love Me and play it.
+1694 CLIP_MS 2282
+2046 ONSET
+3584 PARTIAL Open the finished.
+5961 HEARD Open the finished clip I love me and play it.
+6487 STEP prime 0 Shotcut observed reset false target
+7312 WINDOW_JPEG 161023 824
+8989 REVIEW click Open File · /workspace/work/desk/renderone/I Love Me.mp4
+13869 STEP click 49 Shotcut input_delivered: new window in same app. Verify using these new items reset false target Open File
+14526 WINDOW_JPEG 58799 656
+16159 REVIEW double_click I Love Me.mp4
+21191 STEP double_click 6 Shotcut input_delivered: new window in same app. Verify using these new items reset false target I Love Me.mp4
+22056 WINDOW_JPEG 0 863
+22950 STEP observe 0 Shotcut observed reset false target
+23787 WINDOW_JPEG 147590 836
+25515 STEP click 5  screen_changed: observe again reset false target
+26752 STEP observe 0 Shotcut observed reset false target
+27695 WINDOW_JPEG 0 942
+29372 STEP click 44  screen_changed: observe again reset false target
+30212 STEP observe 0 Shotcut observed reset false target
+31161 WINDOW_JPEG 0 947
+31919 STEP observe 0 Shotcut observed reset false target
+32825 WINDOW_JPEG 146893 906
+36440 STEP observe 0 Shotcut observed reset false target
+37337 WINDOW_JPEG 161151 893
+43064 I opened I Love Me in Shotcut, but I couldn't confirm it started playing; the player kept changing before my play click reached it.AUDIO
+43064 SIGNAL_MS 220
+43085 OVERLAP_READY
+44030 GENERATED
+51025 PLAYOUT samples=191040 stalls=0 dry_ms=0 span_ms=7959
+51025  DONE false
+22 --- PASS: TestNativeDesktop (65.34s)
+22 PASS

@@ -1,0 +1,46 @@
+1141 TTS Qwen3-TTS 0.6B
+2074 ASR Qwen3-ASR 0.6B
+5598 READY
+PROMPT voice Don't take a screenshot. Just point to the new tab button.
+5850 CLIP_MS 2809
+6204 ONSET
+7693 PARTIAL Don't take a screen.
+8837 PARTIAL Don't take a screenshot. Just point.
+10359 STEP prime 0 gnome-text-editor observed reset false target
+10360 HEARD Don't take a screenshot. Just point to the new tab button.
+11546 STEP highlight 5 gnome-text-editor highlighted reset false target New Tab
+11546 INK color="" background="" text="" to=0
+16034 Here.AUDIO
+17433 SIGNAL_MS 1638
+19089 OVERLAP_READY
+27839 PLAYOUT samples=120960 stalls=17 dry_ms=6998 span_ms=12038
+27840  DONE false
+PROMPT voice Don't take a screenshot. Just point to the new tab button.
+2 CLIP_MS 2809
+356 ONSET
+1713 PARTIAL Don't take a screen.
+2995 PARTIAL Don't take a screenshot. Just point.
+4261 HEARD Don't take a screenshot. Just point to the new tab button.
+4406 STEP prime 0 gnome-text-editor observed reset false target
+5371 STEP arrow 5 gnome-text-editor highlighted reset false target New Tab
+5371 INK color="" background="" text="" to=0
+5600 Here.AUDIO
+7047 SIGNAL_MS 1627
+7047 OVERLAP_READY
+9071 PLAYOUT samples=36480 stalls=6 dry_ms=2191 span_ms=3711
+9071  DONE false
+PROMPT voice Don't take a screenshot. Just point to the new tab button.
+29 CLIP_MS 2809
+382 ONSET
+1886 PARTIAL Don't take a screen.
+3038 PARTIAL Don't take a screenshot. Just point.
+4553 HEARD Don't take a screenshot. Just point to the new tab button.
+4705 STEP prime 0 gnome-text-editor observed reset false target
+5763 STEP circle 5 gnome-text-editor highlighted reset false target New Tab
+5763 INK color="" background="" text="" to=0
+5763 Here.AUDIO
+5764 SIGNAL_MS 500
+5764 PLAYOUT samples=36480 stalls=0 dry_ms=0 span_ms=1520
+5764  DONE false
+1142 --- PASS: TestNativeDesktop (69.63s)
+1142 PASS

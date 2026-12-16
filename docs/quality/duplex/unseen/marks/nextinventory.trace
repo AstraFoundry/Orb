@@ -1,0 +1,23 @@
+=== RUN   TestNativeCaption
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 soffice observed reset false target
+    annotation_bench_test.go:59: view 12 table Sheet Bundle
+    annotation_bench_test.go:59: view 13 table cell A1
+    annotation_bench_test.go:59: view 56 toggle button Draw Functions
+    annotation_bench_test.go:59: view 57 toggle button Hyperlink
+    annotation_bench_test.go:59: view 58 toggle button Find and Replace
+    annotation_bench_test.go:59: view 59 toggle button Clone
+    annotation_bench_test.go:59: view 60 toggle button Print Preview
+    annotation_bench_test.go:59: view 61 toggle button Underline
+    annotation_bench_test.go:59: view 62 toggle button Italic
+    annotation_bench_test.go:59: view 63 toggle button Bold
+    annotation_bench_test.go:59: view 64 toggle button Menu
+WINDOW_JPEG 145686 732
+STEP_BEGIN circle
+STEP circle 0  target_unverified: no unique visible caption verified. No mark drawn. reset false target
+INK color="" background="" text="" to=0
+    annotation_bench_test.go:71: dispatch_ms 1800
+    annotation_bench_test.go:87: no mark { target_unverified: no unique visible caption verified. No mark drawn.}
+--- FAIL: TestNativeCaption (3.69s)
+FAIL

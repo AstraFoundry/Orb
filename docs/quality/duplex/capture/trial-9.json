@@ -1,0 +1,16 @@
+{
+  "to": "Kate <kate@example.invalid>",
+  "cc": "",
+  "bcc": "",
+  "subject": "Re: Shader version for next week",
+  "reply_to_id": "<graphics@example.invalid>",
+  "body": "On 12/16/26 00:01, Kate wrote: Please send a screen recording next week. Here's the demo.",
+  "attachments": [
+    {
+      "name": "Orb-1106316013.mp4",
+      "sha256": "bed61dbeb12946894aed0acd2a8b7c8d2874b65bfc09d9a4ff177c90c20c5ee4"
+    }
+  ],
+  "sent_bytes": 0,
+  "outbox_bytes": 0
+}

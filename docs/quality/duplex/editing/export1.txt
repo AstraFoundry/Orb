@@ -1,0 +1,159 @@
+-749 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+137 READY
+PROMPT voice Open the From dropdown that says Timeline and tell me the choices.
+1603 CLIP_MS 2907
+1989 ONSET
+3560 PARTIAL Open the from drop.
+5034 PARTIAL Open the from drop-down that says Timeline.
+6451 HEARD Open the from drop down that says timeline, and tell me the choices.
+6451 STEP prime 0 Shotcut observed reset false target
+7645 WINDOW_JPEG 159134 1193
+10158 REVIEW click Timeline
+16146 STEP click 63 Shotcut input_delivered: verify effect from items before continuing reset false target Timeline
+17173 WINDOW_JPEG 158648 1026
+19219 REVIEW click Timeline
+26792 STEP click 63 Shotcut input_delivered: verify effect from items before continuing reset false target Timeline
+28150 WINDOW_JPEG 159134 1356
+30490 REVIEW click Timeline
+35812 STEP click 35  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+37074 That step wasn't approved, so I stopped.AUDIO
+37074 SIGNAL_MS 200
+37074 OVERLAP_READY
+37322 GENERATED
+39675 PLAYOUT samples=62400 stalls=0 dry_ms=0 span_ms=2599
+39675  DONE false
+PROMPT voice Copy the selected clip using the Edit menu so we can export just that clip.
+1943 CLIP_MS 3694
+2392 ONSET
+3919 PARTIAL Copy the selected.
+5207 PARTIAL Copy the selected clip using the edit menu.
+7741 HEARD Copy the selected clip using the Edit menu, so we can export just that clip.
+8276 STEP prime 0 Shotcut observed reset false target
+9402 WINDOW_JPEG 158929 1126
+11486 REVIEW click Timeline
+14884 STEP click 35  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+16080 That step wasn't approved, so I stopped.AUDIO
+16088 SIGNAL_MS 218
+16088 OVERLAP_READY
+16342 GENERATED
+18600 PLAYOUT samples=60480 stalls=0 dry_ms=0 span_ms=2519
+18600  DONE false
+PROMPT voice Find the Copy button in the timeline toolbar and click it once.
+1840 CLIP_MS 4016
+2258 ONSET
+3772 PARTIAL Find the copy button.
+4955 PARTIAL Find the copy button in the timeline tool.
+6403 PARTIAL Find the copy button in the timeline toolbar and click.
+7890 HEARD Find the copy button in the timeline toolbar and click it once.
+7890 STEP prime 0 Shotcut observed reset false target
+9131 WINDOW_JPEG 159059 1237
+12372 REVIEW click Timeline · Icon at 20.2%, 77.8%
+15893 STEP click 58  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+17151 That step wasn't approved, so I stopped.AUDIO
+17152 SIGNAL_MS 160
+17155 OVERLAP_READY
+17475 GENERATED
+19953 PLAYOUT samples=67200 stalls=0 dry_ms=0 span_ms=2799
+19953  DONE false
+PROMPT voice Search the controls for the label Copy, then click the button named Copy.
+1694 CLIP_MS 3873
+2078 ONSET
+3579 PARTIAL Search the controls.
+4760 PARTIAL Search the controls for the label copy.
+6211 PARTIAL Search the controls for the label copy, then click the button.
+7541 HEARD Search the controls for the label copy, then click the button named Copy.
+7742 STEP prime 0 Shotcut observed reset false target
+8655 WINDOW_JPEG 159068 910
+9799 STEP observe 0 Shotcut observed reset false target
+10679 WINDOW_JPEG 140109 877
+13021 REVIEW click Copy
+18813 STEP click 1 Shotcut input_delivered: verify effect from items before continuing reset false target Copy
+19801 WINDOW_JPEG 159137 988
+22843 I clicked the copy button in the timeline toolbar, but the view afterward doesn't show whether the clip was copied, so I can't confirm it.AUDIO
+22852 SIGNAL_MS 225
+22873 OVERLAP_READY
+23510 GENERATED
+30645 PLAYOUT samples=187200 stalls=0 dry_ms=0 span_ms=7799
+30645  DONE false
+PROMPT voice Switch to the Source tab below the preview.
+1453 CLIP_MS 2015
+1840 ONSET
+3377 PARTIAL Switch to the source.
+5238 HEARD Switch to the Source tab below the preview.
+5981 STEP prime 0 Shotcut observed reset false target
+7028 WINDOW_JPEG 158878 1047
+9133 REVIEW click Source
+14444 STEP click 40 Shotcut input_delivered: verify effect from items before continuing reset false target Source
+15422 WINDOW_JPEG 159825 977
+18431 The Source tab is now selected below the preview.AUDIO
+18431 SIGNAL_MS 157
+18432 OVERLAP_READY
+18685 GENERATED
+21272 PLAYOUT samples=68160 stalls=0 dry_ms=0 span_ms=2839
+21272  DONE false
+PROMPT voice Change the From dropdown from Timeline to Source, then click Export File.
+1853 CLIP_MS 3891
+2240 ONSET
+3858 PARTIAL Change the from drop.
+4850 PARTIAL Change the from drop down from timeline to.
+6157 PARTIAL Change the from drop down from timeline to source, then click.
+7797 HEARD Change the from drop down from timeline to source, then click Export File.
+8130 STEP prime 0 Shotcut observed reset false target
+9056 WINDOW_JPEG 159825 925
+15390 The From dropdown still shows Timeline, and I couldn't select Source or click Export File because the controls no longer accepted input.AUDIO
+15468 SIGNAL_MS 260
+15468 OVERLAP_READY
+16323 GENERATED
+23670 PLAYOUT samples=198720 stalls=0 dry_ms=0 span_ms=8279
+23671  DONE false
+PROMPT voice Open the From dropdown that currently says Timeline.
+1830 CLIP_MS 2107
+2215 ONSET
+3841 PARTIAL Open the from drop.
+5775 HEARD Open the From drop-down that currently says Timeline.
+6214 STEP prime 0 Shotcut observed reset false target
+7128 WINDOW_JPEG 159825 914
+8944 REVIEW click Timeline
+15435 STEP click 63 Shotcut input_delivered: verify effect from items before continuing reset false target Timeline
+16531 WINDOW_JPEG 159023 1094
+19048 The From drop-down is open now, showing two choices: Timeline, which is currently selected, and Source.AUDIO
+19124 SIGNAL_MS 253
+19142 OVERLAP_READY
+19733 GENERATED
+26249 PLAYOUT samples=172800 stalls=0 dry_ms=0 span_ms=7199
+26249  DONE false
+PROMPT voice Choose Source in the open list.
+1568 CLIP_MS 1520
+1954 ONSET
+3515 PARTIAL Choose source and.
+5299 HEARD Choose source in the open list.
+5300 STEP prime 0 Shotcut observed reset false target
+6195 WINDOW_JPEG 159023 894
+7879 REVIEW click Source
+12732 STEP click 31 Shotcut input_delivered: verify effect from items before continuing reset false target Source
+13711 WINDOW_JPEG 159676 977
+16312 The From drop-down now shows Source.AUDIO
+16387 SIGNAL_MS 291
+16408 OVERLAP_READY
+16549 GENERATED
+18713 PLAYOUT samples=57600 stalls=0 dry_ms=0 span_ms=2399
+18713  DONE false
+PROMPT voice Search the controls for Export File and click that button.
+1724 CLIP_MS 2779
+2109 ONSET
+3760 PARTIAL Search the controls.
+4963 PARTIAL Search the controls for export file.
+6413 HEARD Search the controls for Export File, and click that button.
+6414 STEP prime 0 Shotcut observed reset false target
+7456 WINDOW_JPEG 159676 1042
+9922 REVIEW click Source
+13338 STEP click 30  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+14841 That step wasn't approved, so I stopped.AUDIO
+14841 SIGNAL_MS 120
+14841 OVERLAP_READY
+15049 GENERATED
+17561 PLAYOUT samples=65280 stalls=0 dry_ms=0 span_ms=2719
+17561  DONE false
+29 --- PASS: TestNativeDesktop (256.95s)
+29 PASS

@@ -1,0 +1,21 @@
+=== RUN   TestReviewRecordedDraft
+DECISION 1 withheld incomplete 913
+DECISION 2 unchanged ready 860
+DECISION 3 unchanged ready 889
+DECISION 4 withheld incomplete 811
+DECISION 5 unchanged ready 815
+DECISION 6 unchanged ready 698
+DECISION 7 unchanged ready 1242
+DECISION 8 unchanged ready 655
+DECISION 9 withheld unrelated 787
+DECISION 10 unchanged ready 775
+DECISION 11 unchanged ready 1020
+DECISION 12 withheld incomplete 1156
+DECISION 13 withheld incomplete 698
+DECISION 14 unchanged ready 1435
+DECISION 15 withheld unrelated 1081
+DECISION 16 withheld incomplete 1258
+DECISION 17 unchanged ready 836
+DECISION 18 unchanged ready 879
+--- PASS: TestReviewRecordedDraft (22.19s)
+PASS

@@ -1,0 +1,21 @@
+2939 === RUN   TestNativeDesktop
+2939 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3037 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+1818 CLIP_MS 4919
+2170 ONSET
+3725 PARTIAL What kind of chart is that?
+4915 PARTIAL What kind of chart is on this slide?
+6256 PARTIAL What kind of chart is on this slide? Which color has the largest?
+8932 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+10758 STEP prime 0 soffice observed reset false target
+13145 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+15719 STEP observe 0 soffice observed reset false target
+17501 The slide is blank right now — there's no chart, color, or legend on it. It only has a default title placeholder in LibreOffice Impress. If you expected a chart, it may not have been added or the file didn't load; want me to add one?AUDIO
+17510 SIGNAL_MS 258
+17567 OVERLAP_READY
+17904 GENERATED
+22584 PLAYOUT samples=121920 stalls=0 dry_ms=0 span_ms=5079
+22585  DONE false
+22805 --- PASS: TestNativeDesktop (22.90s)
+22805 PASS

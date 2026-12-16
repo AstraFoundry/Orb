@@ -102,14 +102,17 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				sunbeam.Field(c, in)
 			})
 			kit.Row(c).Children(func() {
-				hint := cat.Text(copy.VisualOnDemandD)
+				hint := ""
+				if s.Visual == "on-demand" {
+					hint = cat.Text(copy.VisualOnDemandD)
+				}
 				if s.Visual == "live" {
 					hint = cat.Text(copy.VisualLiveD)
 				}
 				kit.Label(c, t, cat.Text(copy.SettingsVisual), hint)
 				v := s.Visual
 				if v == "" {
-					v = "on-demand"
+					v = "off"
 				}
 				opts := []kit.Option{
 					{Value: "off", Label: cat.Text(copy.VisualOff), Mark: icons.Mark{SVG: icons.Eye}},

@@ -1,0 +1,43 @@
+17 === RUN   TestNativeDesktop
+6137 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6399 READY
+7276 PROMPT voice 糖和可可都是四十五克。只把可可改成五十克，糖不要动，然后保存。
+9347 CLIP_MS 5821
+9766 ONSET
+11398 PARTIAL 唐和可可都。
+12947 PARTIAL 糖和可可都是45g。
+15384 PARTIAL 糖和可可都是45g，只把可可改成50g，糖不要。
+17285 HEARD 糖和可可都是45g，只把可可改成50g，糖不要动，然后保存。
+17285 STEP_BEGIN prime
+17285 DIALOG false
+17285 STEP prime 0 gnome-text-editor observed reset false target
+17682 WINDOW_JPEG 40003 396
+18853 STEP_BEGIN replace
+19128 REVIEW replace Cocoa 45 g → Cocoa 50 g
+31105 REVIEW_END true
+31365 INPUT_BEGIN replace
+31365 RANGE_BYTES 4 4
+32308 INPUT_END replace
+32743 DIALOG false
+32744 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+33151 WINDOW_JPEG 42363 407
+34744 STEP_BEGIN key
+35036 REVIEW key cmd + s
+41099 REVIEW_END true
+41400 INPUT_BEGIN key
+41755 INPUT_END key
+42250 DIALOG false
+42250 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+42654 WINDOW_JPEG 42032 403
+44072 STEP_BEGIN click
+44510 REVIEW click Main Menu
+49320 REVIEW_END false
+49321 STEP click 6  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+50456 这一步没有获批，我已停下。AUDIO
+50457 SIGNAL_MS 248
+50505 OVERLAP_READY
+50722 GENERATED
+53097 PLAYOUT samples=63360 stalls=0 dry_ms=0 span_ms=2639
+53097  DONE false
+63909 --- PASS: TestNativeDesktop (63.89s)
+63909 PASS

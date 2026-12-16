@@ -79,11 +79,18 @@ type Store struct {
 	// System Settings on a privacy list with the guide under it, reporting
 	// false where it cannot (headless, outside an .app); CloseGuide closes
 	// it. Both nil until the host sets them.
-	Guide       Guide
-	OpenGuide   func(GuidePane) bool
-	CloseGuide  func()
-	ReadAccess  func() ComputerAccess
-	GuideFailed bool
+	Guide             Guide
+	OpenGuide         func(GuidePane) bool
+	CloseGuide        func()
+	ReadAccess        func() ComputerAccess
+	ToggleComputer    func()
+	ComputerActive    bool
+	ComputerSpeed     int
+	AutoScroll        bool
+	ShareFrames       bool
+	SetShareFrames    func(bool)
+	SetControlOptions func(int, bool)
+	GuideFailed       bool
 
 	// Account is the AstraFoundry account (ADR 025); Accounts signs in and
 	// out, nil until the host binds it. Main thread.

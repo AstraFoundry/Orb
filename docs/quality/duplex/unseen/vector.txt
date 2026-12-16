@@ -1,0 +1,20 @@
+38 === RUN   TestNativeDesktop
+3804 PROMPT voice 这三根柱子里哪根最高？
+3808 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4052 READY
+5578 CLIP_MS 1875
+5964 ONSET
+7525 PARTIAL 这三根柱子。
+9222 HEARD 这三根柱子里，哪根最高？
+9224 STEP_BEGIN prime
+9224 DIALOG false
+9224 STEP prime 0 org.inkscape.Inkscape observed reset false target
+9953 WINDOW_JPEG 126986 728
+13818 中间那根橙色的柱子最高。AUDIO
+13878 SIGNAL_MS 258
+13878 OVERLAP_READY
+14031 GENERATED
+16179 PLAYOUT samples=56640 stalls=0 dry_ms=0 span_ms=2359
+16179  DONE false
+18930 --- PASS: TestNativeDesktop (18.89s)
+18930 PASS

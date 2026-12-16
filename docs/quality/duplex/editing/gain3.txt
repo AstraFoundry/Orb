@@ -1,0 +1,63 @@
+-765 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+135 READY
+PROMPT voice In the Filters panel, use the plus button. Search for gain, add it, set it to two decibels and save.
+2657 CLIP_MS 6214
+3011 ONSET
+4588 PARTIAL In the Filters panel.
+6871 PARTIAL In the Filters panel, use the plus button.
+8107 PARTIAL In the Filters panel, use the plus button. Search for Gain.
+9594 PARTIAL In the Filters panel, use the plus button. Search for Gain, add it, set it to two.
+11174 HEARD In the Filters panel, use the plus button. Search for Gain, add it, set it to two decibels and save.
+11175 STEP prime 0 Shotcut observed reset false target
+12139 WINDOW_JPEG 149551 963
+14565 REVIEW click Filters · Icon at 1.7%, 52.6%
+21354 STEP click 57 Shotcut input_delivered: verify effect from items before continuing reset false target Filters · Icon at 1.7%, 52.6%
+22300 WINDOW_JPEG 152123 945
+24990 REVIEW click Filters · Icon at 6.8%, 52.6%
+43606 STEP click 59  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+44912 That step wasn't approved, so I stopped.AUDIO
+44912 SIGNAL_MS 200
+44912 OVERLAP_READY
+45158 GENERATED
+47473 PLAYOUT samples=61440 stalls=0 dry_ms=0 span_ms=2559
+47473  DONE false
+PROMPT voice In the filter search field type gain. Select Gain Volume, turn it up two decibels and save.
+2432 CLIP_MS 5730
+2787 ONSET
+4547 PARTIAL In the filter search.
+6224 PARTIAL In the filter search field type gain.
+7878 PARTIAL In the filter search field type gain, select gain volume.
+10323 HEARD In the filter search field type gain, select gain volume, turn it up two decibels and save.
+10323 STEP prime 0 Shotcut observed reset false target
+12129 WINDOW_JPEG 0 1803
+14322 REVIEW type gain
+19810 STEP type 25 Shotcut edit_verified reset false target AXTextArea
+20969 WINDOW_JPEG 148116 1158
+24499 STEP observe 0 Shotcut observed reset false target
+25678 WINDOW_JPEG 148000 1175
+32890 I typed "gain" in the filter search field, but I couldn't confirm the Gain filter was selected or the level set, so nothing is saved yet.AUDIO
+32890 SIGNAL_MS 220
+32910 OVERLAP_READY
+33673 GENERATED
+40770 PLAYOUT samples=189120 stalls=0 dry_ms=0 span_ms=7879
+40771  DONE false
+PROMPT voice Click the Gain slash Volume result, set the level to two decibels and save the project.
+1939 CLIP_MS 4323
+2359 ONSET
+3948 PARTIAL Click the game.
+5094 PARTIAL Click the gain slash volume result.
+6572 PARTIAL Click the gain slash volume result. Set the level to two decibels.
+8322 HEARD Click the Gain Slash Volume result, set the level to two decibels, and save the project.
+8323 STEP prime 0 Shotcut observed reset false target
+9409 WINDOW_JPEG 148238 1083
+11504 REVIEW click Filters · Icon at 19.1%, 52.6%
+15655 STEP click 62  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+17374 That step wasn't approved, so I stopped.AUDIO
+17374 SIGNAL_MS 140
+17375 OVERLAP_READY
+17686 GENERATED
+20136 PLAYOUT samples=66240 stalls=0 dry_ms=0 span_ms=2759
+20136  DONE false
+40 --- PASS: TestNativeDesktop (127.86s)
+40 PASS

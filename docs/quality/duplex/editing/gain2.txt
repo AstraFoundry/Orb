@@ -1,0 +1,22 @@
+-623 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+138 READY
+PROMPT voice In the Filters panel, use the plus button. Search for gain, add it, set it to two decibels and save.
+1962 CLIP_MS 5966
+2316 ONSET
+3983 PARTIAL In the Filters panel.
+6398 PARTIAL In the Filters panel, use the plus button. Search for.
+7862 PARTIAL In the Filters panel, use the plus button. Search for Gain, add it.
+10333 HEARD In the Filters panel, use the plus button. Search for Gain, add it, set it to two decibels, and save.
+11087 STEP prime 0 Shotcut observed reset false target
+11972 WINDOW_JPEG 147767 884
+15567 REVIEW click Icon at 4.0%, 52.6%
+27738 STEP click 58  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+29284 That step wasn't approved, so I stopped.AUDIO
+29373 SIGNAL_MS 200
+29374 OVERLAP_READY
+29557 GENERATED
+32205 PLAYOUT samples=70080 stalls=0 dry_ms=0 span_ms=2919
+32205  DONE false
+811 --- PASS: TestNativeDesktop (79.39s)
+811 PASS

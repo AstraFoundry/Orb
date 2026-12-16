@@ -1,0 +1,10 @@
+prepare 主菜单在哪儿？
+prepare 圈出打开按钮。
+prepare 用箭头指一下主菜单。
+prepare 在哪里打开文件？
+prepare 标一下新建标签页的按钮。
+voice 主菜单在哪儿？
+voice 圈出打开按钮。
+voice 用箭头指一下主菜单。
+voice 在哪里打开文件？
+voice 标一下新建标签页的按钮。

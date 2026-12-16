@@ -1,0 +1,55 @@
+1 === RUN   TestNativeDesktop
+2843 READY
+PROMPT prepare Please show me the main menu.
+2917 CLIP READY
+PROMPT prepare Circle the open button.
+2557 CLIP READY
+PROMPT prepare Draw an arrow to the main menu.
+3006 CLIP READY
+PROMPT prepare Show me where to open a file.
+3006 CLIP READY
+PROMPT prepare Highlight the new tab button.
+2517 CLIP READY
+PROMPT voice Please show me the main menu.
+0 CLIP_MS 1576
+418 ONSET
+2436 HEARD please show me the main many yor
+2436 STEP prime 0 gnome-text-editor observed reset false
+7281 Sorry, I didn't catch that — could you say what you'd like me to show?AUDIO
+7281  DONE false
+PROMPT voice Circle the open button.
+0 CLIP_MS 1428
+418 ONSET
+2275 HEARD encircle the open bottle
+2275 STEP prime 0 gnome-text-editor observed reset false
+3062 STEP observe 0 gnome-text-editor observed reset false
+3994 A text editor is open, with no bottle visible — want me to check the screen?STEP rest 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value reset false
+10268 I don't see a bottle on the screen — only a text editor is open. Should I check the rest of the screen?AUDIO
+18695  DONE false
+PROMPT voice Draw an arrow to the main menu.
+0 CLIP_MS 1788
+386 ONSET
+2626 HEARD draw an arrow to the main manu
+2626 STEP prime 0 gnome-text-editor observed reset false
+3685 STEP arrow 4 gnome-text-editor highlighted reset false
+8963 Arrow drawn to the Main Menu, top right.AUDIO
+8964  DONE false
+PROMPT voice Show me where to open a file.
+0 CLIP_MS 1699
+386 ONSET
+2562 STEP prime 0 gnome-text-editor observed reset false
+2562 HEARD show me where to open a file
+3767 STEP clear 0 gnome-text-editor cleared reset false
+4755 STEP circle 2 gnome-text-editor highlighted reset false
+10238 The Open button, top left, is circled.AUDIO
+10238  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1453
+418 ONSET
+2307 STEP prime 0 gnome-text-editor observed reset false
+2307 HEARD highlight thee new tale bosom
+3217 STEP highlight 3 gnome-text-editor highlighted reset false
+9084 Highlighted the New Tab button, top left.AUDIO
+9084  DONE false
+9555 --- PASS: TestNativeDesktop (72.50s)
+9555 PASS

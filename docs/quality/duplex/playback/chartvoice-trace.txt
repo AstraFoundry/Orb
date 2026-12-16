@@ -1,0 +1,62 @@
+0 === RUN   TestNativeDesktop
+1365 TTS Qwen3-TTS 0.6B
+2053 ASR Qwen3-ASR 0.6B
+5034 READY
+PROMPT prepare Actually, put the legend on the right instead.
+3644 CLIP READY
+PROMPT prepare Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+5906 CLIP READY
+PROMPT voice Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+3 CLIP_MS 3696
+388 ONSET
+1733 PARTIAL Change the pie chart.
+2951 PARTIAL Change the pie chart to a horizontal.
+4318 PARTIAL Change the pie chart to a horizontal bar chart and put the.
+5761 HEARD Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+6126 STEP prime 0 soffice observed reset false target
+7790 REVIEW double_click Chart 1
+16361 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+17730 REVIEW click Chart Type
+PROMPT voice Actually, put the legend on the right instead.
+2 CLIP_MS 2030
+355 FLUSH
+356 STEP click 41  interrupted reset false target
+356 ONSET
+1702 PARTIAL Actually, put the.
+3911 HEARD Actually, put the legend on the right instead.
+4248 STEP prime 0 soffice observed reset false target
+5592 REVIEW click Chart Type
+11396 STEP click 41 soffice input_delivered: new window in same app. Verify using these new items reset false target Chart Type
+12464 REVIEW click Bar
+21435 STEP click 3 soffice input_delivered: verify effect from items before continuing reset false target Bar
+22135 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+22940 STEP observe 0 soffice observed reset false target
+23819 REVIEW click OK
+30640 STEP click 23 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+32090 REVIEW click Format Legend
+40120 STEP click 57 soffice input_delivered: new window in same app. Verify using these new items reset false target Format Legend
+41082 REVIEW click Position
+150712 STEP click 7  interrupted reset false target
+150712 The chart is now a horizontal bar chart, but the legend change was interrupted before it was confirmed. Can I finish putting the legend on the right?AUDIO
+150712 SIGNAL_MS 1616
+150712 OVERLAP_READY
+150712 PLAYOUT samples=301440 stalls=43 dry_ms=17646 span_ms=30206
+150712  DONE false
+PROMPT Now finish positioning the chart legend on the right and confirm the change.
+9 expired
+317 STEP prime 0 soffice observed reset false target
+1324 REVIEW click Position
+5663 STEP click 7 soffice input_delivered: verify effect from items before continuing reset false target Position
+6640 REVIEW click Right
+13856 STEP click 10 soffice input_delivered: verify effect from items before continuing reset false target Right
+14988 REVIEW click OK
+22760 STEP click 16 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+24707 REVIEW snapshot Downloads
+32154 STEP snapshot 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+33065 That step wasn't approved, so I stopped.AUDIO
+34964 SIGNAL_MS 2021
+34965 OVERLAP_READY
+41170 PLAYOUT samples=80640 stalls=12 dry_ms=4906 span_ms=8266
+41170  DONE false
+691 --- PASS: TestNativeDesktop (252.90s)
+691 PASS

@@ -148,11 +148,13 @@ type TurnArbitrator struct {
 }
 
 type bargeHold struct {
-	at          time.Time
-	responseID  string
-	deliveryID  string
-	text        string
-	backchannel bool
+	grace         time.Duration
+	tracksSustain bool
+	at            time.Time
+	responseID    string
+	deliveryID    string
+	text          string
+	backchannel   bool
 }
 
 type bargeEffect struct {
@@ -285,7 +287,7 @@ func utteranceClass(text string) (empty, back bool) {
 }
 
 func isBackchannelPhrase(normalized string) bool {
-	if backchannelWord[normalized] {
+	if backchannelWord[normalized] || normalized == "o k" || normalized == "o.k" || normalized == "o. k" {
 		return true
 	}
 	parts := strings.Fields(normalized)
@@ -320,9 +322,15 @@ func normalizeUtterance(text string) string {
 // "uh-huh" survives hyphen folding. "yes" is intentionally absent: it can
 // answer a permission question.
 var backchannelWord = map[string]bool{
-	"嗯": true, "嗯嗯": true, "哦": true, "啊": true,
+	"嗯": true, "嗯嗯": true, "哦": true, "啊": true, "啊哼": true, "嗯哼": true, "啊哈": true, "嗯哈": true,
 	"好的": true, "行": true, "对": true,
 	"mm": true, "mmm": true, "mhm": true,
-	"uh": true, "huh": true, "uhhuh": true,
+	"uh": true, "huh": true, "uhhuh": true, "aha": true,
 	"yeah": true, "ok": true, "okay": true,
+}
+
+// IsBackchannelPartial covers unfinished acknowledgments. Never classify
+// a final affirmative answer based solely on this prefix.
+func IsBackchannelPartial(text string) bool {
+	return normalizeUtterance(text) == "好" || IsBackchannel(text)
 }

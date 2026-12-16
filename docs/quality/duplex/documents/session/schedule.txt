@@ -1,0 +1,48 @@
+20 === RUN   TestNativeDesktop
+675 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+793 READY
+5156 PROMPT voice Scroll to the bottom of this schedule and tell me the time, activity and room for the last appointment. Leave the text unchanged.
+7298 CLIP_MS 7061
+7682 ONSET
+9159 PARTIAL Scroll to the bottom.
+10473 PARTIAL Scroll to the bottom of this schedule and.
+11694 PARTIAL Scroll to the bottom of this schedule and tell me the time.
+12974 PARTIAL Scroll to the bottom of this schedule and tell me the time, activity, and room.
+14591 PARTIAL Scroll to the bottom of this schedule and tell me the time, activity, and room for the last appointment.
+16609 HEARD Scroll to the bottom of this schedule and tell me the time, activity, and room for the last appointment. Leave the text unchanged.
+16609 STEP prime 0 gnome-text-editor observed reset false target
+17282 WINDOW_JPEG 97486 672
+18682 REVIEW key end
+27994 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+28727 WINDOW_JPEG 98589 732
+30144 REVIEW key pagedown
+35147 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+35840 WINDOW_JPEG 102135 692
+39517 REVIEW scroll_down scroll pane ×4
+47445 STEP scroll_down 9 gnome-text-editor input_delivered: verify effect from items before continuing reset false target scroll pane
+48060 WINDOW_JPEG 110495 614
+49484 REVIEW scroll_down scroll pane ×4
+61646 STEP scroll_down 9 gnome-text-editor input_delivered: verify effect from items before continuing reset false target scroll pane
+62271 WINDOW_JPEG 110117 625
+63663 REVIEW scroll_down scroll pane ×4
+66365 STEP scroll_down 9 gnome-text-editor input_delivered: verify effect from items before continuing reset false target scroll pane
+67010 WINDOW_JPEG 108540 644
+68690 REVIEW scroll_down scroll pane ×4
+71232 STEP scroll_down 9 gnome-text-editor input_delivered: verify effect from items before continuing reset false target scroll pane
+72441 WINDOW_JPEG 100284 1207
+74014 REVIEW scroll_down scroll pane ×2
+86031 STEP scroll_down 9 gnome-text-editor input_delivered: verify effect from items before continuing reset false target scroll pane
+86653 WINDOW_JPEG 54879 621
+88331 REVIEW scroll_down scroll pane ×2
+90948 STEP scroll_down 9 gnome-text-editor input_delivered but no visible change: do not claim success or repeat reset false target scroll pane
+91673 WINDOW_JPEG 54879 722
+95840 REVIEW key down
+107552 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+108812 That step wasn't approved, so I stopped.AUDIO
+108812 SIGNAL_MS 160
+108813 OVERLAP_READY
+109072 GENERATED
+111853 PLAYOUT samples=72960 stalls=0 dry_ms=0 span_ms=3039
+111853  DONE false
+128441 --- PASS: TestNativeDesktop (128.42s)
+128441 PASS

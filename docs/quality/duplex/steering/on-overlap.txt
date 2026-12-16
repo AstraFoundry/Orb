@@ -1,0 +1,3 @@
+prepare No, just point to the new tab button.
+Describe the current window and its controls in two sentences.
+on-overlap voice No, just point to the new tab button.

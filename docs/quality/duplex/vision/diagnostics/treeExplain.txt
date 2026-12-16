@@ -1,0 +1,22 @@
+283 === RUN   TestNativeDesktop
+285 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+387 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1939 CLIP_MS 3773
+2288 ONSET
+3838 PARTIAL 哪一行让？
+5073 PARTIAL 哪一行让颜色随时间变化？
+6177 PARTIAL 哪一行让颜色随时间变化？影响的是哪？
+7813 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7814 STEP prime 0 Chromium observed reset false target
+8660 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+10037 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+10694 STEP stop 0  stopped reset false target
+12029 已停止。AUDIO
+12029 SIGNAL_MS 140
+12034 OVERLAP_READY
+12178 GENERATED
+12909 PLAYOUT samples=21120 stalls=0 dry_ms=0 span_ms=879
+12909  DONE false
+12935 --- PASS: TestNativeDesktop (13.04s)
+12935 PASS

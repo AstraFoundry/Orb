@@ -1,0 +1,12 @@
+=== RUN   TestNativeCaption
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 mousepad observed reset false target
+    annotation_bench_test.go:59: view 1 AXTextArea AXTextArea
+WINDOW_JPEG 77345 386
+STEP_BEGIN circle
+STEP circle 0  caption_unverified: no unique visible caption verified. No mark drawn. reset false target
+INK color="" background="" text="" to=0
+    annotation_bench_test.go:71: dispatch_ms 1785
+--- PASS: TestNativeCaption (2.67s)
+PASS

@@ -1,0 +1,52 @@
+-768 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+207 READY
+PROMPT voice Set saturation to one hundred thirty percent and save the project.
+1876 CLIP_MS 3595
+2294 ONSET
+3905 PARTIAL set saturation.
+5001 PARTIAL Set saturation to 130 percent.
+7297 HEARD Set saturation to 130% and save the project.
+7300 STEP prime 0 Shotcut observed reset false target
+8143 WINDOW_JPEG 124014 840
+9621 REVIEW double_click Saturation
+14693 STEP double_click 10 Shotcut input_delivered but no visible change: do not claim success or repeat reset false target Saturation
+15366 WINDOW_JPEG 124007 672
+17216 REVIEW replace 130
+22196 STEP replace 10 Shotcut edit_verified reset false target Saturation
+23005 WINDOW_JPEG 124371 808
+24564 REVIEW click Save
+31807 STEP click 30 Shotcut input_delivered: verify effect from items before continuing reset false target Save
+32623 WINDOW_JPEG 128720 815
+36276 Saturation is now 130, and I clicked Save in Shotcut. The app shows the new value, but I can't confirm the save completed.AUDIO
+36276 SIGNAL_MS 252
+36315 OVERLAP_READY
+38382 GENERATED
+44756 PLAYOUT samples=203520 stalls=0 dry_ms=0 span_ms=8479
+44756  DONE false
+PROMPT voice Add two decibels of gain to this clip and save the project.
+1703 CLIP_MS 2569
+2089 ONSET
+3695 PARTIAL Add two decibels.
+4931 PARTIAL Add two decibels of gain to this clip and.
+6643 HEARD Add two decibels of gain to this clip and save the project.
+6643 STEP prime 0 Shotcut observed reset false target
+7398 WINDOW_JPEG 124354 754
+8967 REVIEW click Audio
+18089 STEP click 5 Shotcut input_delivered: verify effect from items before continuing reset false target Audio
+19098 WINDOW_JPEG 127367 1008
+21136 REVIEW click Filters
+36188 STEP click 42 Shotcut input_delivered: verify effect from items before continuing reset false target Filters
+37219 WINDOW_JPEG 127542 1030
+39402 STEP observe 0 Shotcut observed reset false target
+40293 WINDOW_JPEG 127504 889
+42029 REVIEW click Audio (checked)
+52924 STEP click 9  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+54333 That step wasn't approved, so I stopped.AUDIO
+54336 SIGNAL_MS 160
+54336 OVERLAP_READY
+54568 GENERATED
+56815 PLAYOUT samples=59520 stalls=0 dry_ms=0 span_ms=2479
+56815  DONE false
+19 --- PASS: TestNativeDesktop (152.83s)
+19 PASS

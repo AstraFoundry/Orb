@@ -1,0 +1,145 @@
+22 === RUN   TestNativeDesktop
+4122 PROMPT voice Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+4135 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4287 READY
+6274 CLIP_MS 4780
+6626 ONSET
+8295 PARTIAL Now I need a.
+9321 PARTIAL Now I need a two by two grid with.
+10432 PARTIAL Now I need a two by two grid with four different spheres.
+11703 PARTIAL Now I need a two by two grid with four different spheres. Keep them moving.
+13233 HEARD Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+13233 STEP_BEGIN prime
+13233 DIALOG false
+13233 STEP prime 0 gnome-text-editor observed reset false target
+13235 PLANNER multiline
+13673 WINDOW_JPEG 97026 437
+15900 PLAN_REJECT Draft contains 3 unknown keys. Compress the change to the available lines.
+17485 PLAN_LENGTH 7
+17485 STEP_BEGIN replace
+17975 REVIEW replace     float d = dot(p,p); →     int qi=(p.x>0.0?1:0)+(p.y>0.0?2:0); vec2 c=vec2(p.x>0.0?0.5:-0.5,p.y>0.0?0.5:-0.5);
+29283 REVIEW_END true
+29678 INPUT_BEGIN replace
+29678 RANGE_BYTES 17 81
+31442 INPUT_END replace
+31990 DIALOG false
+31991 STEP replace 0 gnome-text-editor edit_verified reset false target
+31991 STEP_BEGIN replace
+32515 REVIEW replace     if (d > 0.64) { gl_FragColor = vec4(0.03,0.03,0.05,1.0); return; } →     float r=(qi==0?0.42:qi==1?0.30:qi==2?0.36:0.46); float rr=r*r;
+37422 REVIEW_END true
+37871 INPUT_BEGIN replace
+37871 RANGE_BYTES 66 62
+40052 INPUT_END replace
+40666 DIALOG false
+40666 STEP replace 0 gnome-text-editor edit_verified reset false target
+40667 STEP_BEGIN replace
+41144 REVIEW replace     vec3 n = vec3(p, sqrt(0.64 - d)) / 0.8; →     vec2 q=p-c-vec2(sin(u_time*1.3+float(qi)*1.7),cos(u_time*1.1+float(qi)*2.3))*(0.5-r);
+45220 REVIEW_END true
+45633 INPUT_BEGIN replace
+45633 RANGE_BYTES 35 81
+47691 INPUT_END replace
+48215 DIALOG false
+48215 STEP replace 0 gnome-text-editor edit_verified reset false target
+48215 STEP_BEGIN replace
+48600 REVIEW replace     float light = 0.4 + 0.6 * max(0.0, dot(n, normalize(vec3(-0.4,0.7,1.0)))); →     float d=dot(q,q); if(d>rr){gl_FragColor=vec4(0.03,0.03,0.05,1.0);return;}
+52133 REVIEW_END true
+52518 INPUT_BEGIN replace
+52518 RANGE_BYTES 68 67
+54918 INPUT_END replace
+55485 DIALOG false
+55485 STEP replace 0 gnome-text-editor edit_verified reset false target
+55485 STEP_BEGIN replace
+55894 REVIEW replace     float band = 0.5 + 0.5 * sin(12.0 * n.y + 2.5 * sin(u_time * 1.7 + 3.0 * n.x) + u_time); →     vec3 n=vec3(q,sqrt(rr-d))/r;
+59819 REVIEW_END true
+60266 INPUT_BEGIN replace
+60266 RANGE_BYTES 87 27
+62533 INPUT_END replace
+63063 DIALOG false
+63063 STEP replace 0 gnome-text-editor edit_verified reset false target
+63064 STEP_BEGIN replace
+63501 REVIEW replace     vec3 color = mix(vec3(0.04,0.25,1.0), vec3(1.0,0.08,0.12), band); →     float light=0.4+0.6*max(0.0,dot(n,normalize(vec3(-0.4,0.7,1.0))));
+68261 REVIEW_END true
+68657 INPUT_BEGIN replace
+68657 RANGE_BYTES 63 64
+71149 INPUT_END replace
+71738 DIALOG false
+71738 STEP replace 0 gnome-text-editor edit_verified reset false target
+71738 STEP_BEGIN replace
+72143 REVIEW replace     color += vec3(1.0, 0.35, 0.25) * pow(band, 4.0) * 0.5; gl_FragColor = vec4(color * light, 1.0); →     float band=0.5+0.5*sin(12.0*n.y+2.5*sin(u_time*1.7+3.0*n.x)+u_time);
+75490 REVIEW_END true
+75924 INPUT_BEGIN replace
+75924 RANGE_BYTES 93 66
+78724 INPUT_END replace
+79279 DIALOG false
+79280 STEP replace 0 gnome-text-editor edit_verified reset false target
+79280 PLANNER multiline
+79778 WINDOW_JPEG 104669 497
+81492 PLAN_LENGTH 7
+81492 STEP_BEGIN replace
+81836 REVIEW replace     int qi=(p.x>0.0?1:0)+(p.y>0.0?2:0); vec2 c=vec2(p.x>0.0?0.5:-0.5,p.y>0.0?0.5:-0.5); →     int qi=(p.x>0.0?1:0)+(p.y>0.0?2:0);
+86774 REVIEW_END true
+87158 INPUT_BEGIN replace
+87158 RANGE_BYTES 49 1
+88650 INPUT_END replace
+89135 DIALOG false
+89135 STEP replace 0 gnome-text-editor edit_verified reset false target
+89135 STEP_BEGIN replace
+89489 REVIEW replace     float r=(qi==0?0.42:qi==1?0.30:qi==2?0.36:0.46); float rr=r*r; →     vec2 c=vec2(p.x>0.0?0.5:-0.5,p.y>0.0?0.5:-0.5);
+95413 REVIEW_END true
+95745 INPUT_BEGIN replace
+95745 RANGE_BYTES 61 46
+97558 INPUT_END replace
+98187 DIALOG false
+98187 STEP replace 0 gnome-text-editor edit_verified reset false target
+98187 STEP_BEGIN replace
+98698 REVIEW replace     vec2 q=p-c-vec2(sin(u_time*1.3+float(qi)*1.7),cos(u_time*1.1+float(qi)*2.3))*(0.5-r); →     float r=(qi==0?0.42:qi==1?0.30:qi==2?0.36:0.46); float rr=r*r;
+109031 REVIEW_END true
+109388 INPUT_BEGIN replace
+109388 RANGE_BYTES 84 61
+111533 INPUT_END replace
+112112 DIALOG false
+112112 STEP replace 0 gnome-text-editor edit_verified reset false target
+112112 STEP_BEGIN replace
+112494 REVIEW replace     float d=dot(q,q); if(d>rr){gl_FragColor=vec4(0.03,0.03,0.05,1.0);return;} →     vec2 q=p-c-vec2(sin(u_time*1.3+float(qi)*1.7),cos(u_time*1.1+float(qi)*2.3))*(0.5-r);
+116674 REVIEW_END true
+117045 INPUT_BEGIN replace
+117045 RANGE_BYTES 73 85
+119319 INPUT_END replace
+119952 DIALOG false
+119952 STEP replace 0 gnome-text-editor edit_verified reset false target
+119952 STEP_BEGIN replace
+120434 REVIEW replace     vec3 n=vec3(q,sqrt(rr-d))/r; →     float d=dot(q,q); if(d>rr){gl_FragColor=vec4(0.03,0.03,0.05,1.0);return;}
+124091 REVIEW_END true
+124651 INPUT_BEGIN replace
+124651 RANGE_BYTES 28 73
+126641 INPUT_END replace
+127213 DIALOG false
+127213 STEP replace 0 gnome-text-editor edit_verified reset false target
+127213 STEP_BEGIN replace
+127690 REVIEW replace     float light=0.4+0.6*max(0.0,dot(n,normalize(vec3(-0.4,0.7,1.0)))); →     vec3 n=vec3(q,sqrt(rr-d))/r;
+130658 REVIEW_END true
+131155 INPUT_BEGIN replace
+131155 RANGE_BYTES 65 27
+133270 INPUT_END replace
+133765 DIALOG false
+133765 STEP replace 0 gnome-text-editor edit_verified reset false target
+133765 STEP_BEGIN replace
+134122 REVIEW replace     float band=0.5+0.5*sin(12.0*n.y+2.5*sin(u_time*1.7+3.0*n.x)+u_time); →     float light=0.4+0.6*max(0.0,dot(n,normalize(vec3(-0.4,0.7,1.0))));
+141043 REVIEW_END true
+141491 INPUT_BEGIN replace
+141491 RANGE_BYTES 60 58
+143500 INPUT_END replace
+143991 DIALOG false
+143991 STEP replace 0 gnome-text-editor edit_verified reset false target
+143992 PLANNER multiline
+144489 WINDOW_JPEG 96477 497
+146120 PROPOSAL_ISSUE replace line_length
+147575 PROPOSAL_ISSUE replace invalid_limit
+149141 I could not complete that step.AUDIO
+149141 SIGNAL_MS 140
+149141 OVERLAP_READY
+149295 GENERATED
+150741 PLAYOUT samples=38400 stalls=0 dry_ms=0 span_ms=1599
+150741  DONE false
+161244 --- PASS: TestNativeDesktop (161.22s)
+161244 PASS

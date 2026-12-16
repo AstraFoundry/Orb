@@ -1,0 +1,87 @@
+29 === RUN   TestNativeDesktop
+4447 PROMPT voice Change the pie chart to a horizontal bar chart and put the legend at the bottom. Save this document.
+4452 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4674 READY
+6347 CLIP READY
+8535 CLIP_MS 5576
+8921 ONSET
+10533 PARTIAL Change the page.
+11790 PARTIAL Change the pie chart to a horizontal.
+12952 PARTIAL Change the pie chart to a horizontal bar chart, and put.
+14791 PARTIAL Change the pie chart to a horizontal bar chart, and put the legend at the bottom.
+16193 HEARD Change the pie chart to a horizontal bar chart, and put the legend at the bottom. Save this document.
+16193 DIALOG false
+16193 STEP prime 0 soffice observed reset false target
+16856 WINDOW_JPEG 124713 662
+18838 REVIEW double_click Chart 1
+25446 DIALOG false
+25446 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+26194 WINDOW_JPEG 112942 747
+28229 REVIEW click Chart Type · Normal
+33961 PROMPT voice Actually, put the legend on the right instead, and save this document.
+33965 CLIP_MS 3748
+34352 FLUSH
+34352 ONSET
+34352 STEP click 47  interrupted reset false target
+37070 PARTIAL Actually, put the legend on the right.
+38237 PARTIAL Actually, put the legend on the right instead. and
+40226 HEARD Actually, put the legend on the right instead, and save this document.
+40247 DIALOG false
+40247 STEP prime 0 soffice observed reset false target
+40967 WINDOW_JPEG 112942 720
+43606 REVIEW click Chart Type · Normal
+48494 DIALOG true
+48494 STEP click 47 soffice input_delivered: new window in same app. Verify using these new items reset false target Chart Type
+49706 WINDOW_JPEG 60033 1211
+51244 REVIEW click Bar
+57881 DIALOG true
+57881 STEP click 3 soffice input_delivered: verify effect from items before continuing reset false target Bar
+58813 WINDOW_JPEG 83881 931
+60605 REVIEW click OK · Bar …
+66758 DIALOG false
+66758 STEP click 23 soffice input_delivered: dialog closed. Check the current window. If back at the intended document and asked to save it, use key save. Do not reopen the dialog to check. reset false target OK
+67603 WINDOW_JPEG 115109 843
+69842 REVIEW click Show the legend without overlapping the chart
+82679 DIALOG false
+82679 STEP click 26 soffice input_delivered: switch changed from on to off reset false target Show the legend without overlapping the chart
+83471 WINDOW_JPEG 115078 792
+85253 REVIEW click Show the legend without overlapping the chart
+95092 DIALOG false
+95092 STEP click 26 soffice input_delivered: switch changed from off to on reset false target Show the legend without overlapping the chart
+95998 WINDOW_JPEG 115801 903
+98377 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+99744 DIALOG false
+99745 STEP observe 0 soffice observed reset false target
+100580 WINDOW_JPEG 115139 834
+103749 REVIEW click Format Legend · Normal
+111466 DIALOG true
+111466 STEP click 60 soffice input_delivered: new window in same app. Verify using these new items reset false target Format Legend
+112200 WINDOW_JPEG 52989 733
+113969 REVIEW click Position
+121117 DIALOG true
+121117 STEP click 9 soffice input_delivered: verify effect from items before continuing reset false target Position
+121781 WINDOW_JPEG 56434 663
+124397 REVIEW click Right
+129568 DIALOG true
+129568 STEP click 10 soffice input_delivered: switch changed from off to on reset false target Right
+130232 WINDOW_JPEG 56404 663
+132081 REVIEW click OK
+138721 DIALOG false
+138721 STEP click 16 soffice input_delivered: dialog closed. Check the current window. If back at the intended document and asked to save it, use key save. Do not reopen the dialog to check. reset false target OK
+139487 WINDOW_JPEG 114071 765
+142483 REVIEW key cmd + s
+147428 DIALOG true
+147428 STEP key 0 soffice input_delivered: new window in same app. Verify using these new items reset false target
+148877 WINDOW_JPEG 68850 1446
+151257 REVIEW click Use PowerPoint 2007–365 Format
+159472 DIALOG false
+159472 STEP click 3 soffice input_delivered: dialog closed. Check the current window. If back at the intended document and asked to save it, use key save. Do not reopen the dialog to check. reset false target Use PowerPoint 2007–365 Format
+160562 WINDOW_JPEG 114545 1091
+163964 I switched the chart to horizontal bars and moved the legend to the right, and it's saved in PowerPoint format. The format sidebar still shows a pie sample, but the chart itself displays bars.AUDIO
+164028 SIGNAL_MS 283
+164046 OVERLAP_READY
+164519 GENERATED
+170604 PLAYOUT samples=159360 stalls=0 dry_ms=0 span_ms=6639
+170604  DONE false
+182361 --- PASS: TestNativeDesktop (182.33s)
+182361 PASS

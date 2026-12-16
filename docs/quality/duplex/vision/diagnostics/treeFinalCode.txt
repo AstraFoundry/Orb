@@ -1,0 +1,30 @@
+411 === RUN   TestNativeDesktop
+411 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+575 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1428 CLIP_MS 3689
+1782 ONSET
+3375 PARTIAL 哪一行让眼？
+4505 PARTIAL 哪一行让颜色随时间变化？
+5607 PARTIAL 哪一行让颜色随时间变化，影响的是？
+7129 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7129 STEP prime 0 Chromium observed reset false target
+8201 STEP observe 0 Chromium observed reset false target
+9545 STEP observe 0 Chromium observed reset false target
+10992 STEP scroll_down 21  screen_changed: observe again reset false target
+12563 STEP observe 0 Chromium observed reset false target
+14230 STEP scroll_down 21  screen_changed: observe again reset false target
+15279 STEP observe 0 Chromium observed reset false target
+17080 STEP key 0  screen_changed: observe again reset false target
+18290 STEP observe 0 Chromium observed reset false target
+20130 STEP key 0  screen_changed: observe again reset false target
+21217 STEP observe 0 Chromium observed reset false target
+23093 STEP key 0  screen_changed: observe again reset false target
+25619 我这边读不到屏幕上的代码内容，没法指出是哪一行。你可以把那段代码贴过来吗？AUDIO
+25619 SIGNAL_MS 260
+25680 OVERLAP_READY
+27686 GENERATED
+31901 PLAYOUT samples=150720 stalls=0 dry_ms=0 span_ms=6279
+31901  DONE false
+31931 --- PASS: TestNativeDesktop (32.10s)
+31931 PASS

@@ -1,0 +1,100 @@
+35 === RUN   TestNativeDesktop
+713 PROMPT voice 把饼图改成横向条形图，图例放在底部，然后保存。
+727 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+912 READY
+2789 CLIP READY
+4782 CLIP_MS 4474
+5136 ONSET
+6920 PARTIAL 把饼图改成。
+7868 PARTIAL 把丙图改成横向条形图。
+9173 PARTIAL 把饼图改成横向条形图，图例。
+11271 HEARD 把饼图改成横向条形图，图例放在底部，然后保存。
+11271 STEP_BEGIN prime
+11373 DIALOG false
+11374 STEP prime 0 soffice observed reset false target
+11990 WINDOW_JPEG 147603 616
+13369 STEP_BEGIN double_click
+13822 REVIEW double_click Chart 1
+17296 REVIEW_END true
+17822 INPUT_BEGIN double_click
+18029 INPUT_END double_click
+18659 DIALOG false
+18659 STEP double_click 11 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+19429 WINDOW_JPEG 126446 767
+21077 STEP_BEGIN click
+21481 REVIEW click Dropdown at 84.2%, 16.8%
+29730 REVIEW_END true
+30236 INPUT_BEGIN click
+30343 INPUT_END click
+30738 DIALOG true
+30738 STEP click 63 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 84.2%, 16.8%
+31159 WINDOW_JPEG 92587 421
+33094 STEP_BEGIN click
+33272 REVIEW click Bar
+36767 REVIEW_END true
+36960 INPUT_BEGIN click
+37067 INPUT_END click
+37591 DIALOG false
+37591 STEP click 2 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Bar
+38290 WINDOW_JPEG 124560 699
+39725 STEP_BEGIN click
+40239 STEP click 63  screen_changed: observe again reset false target
+41170 STEP_BEGIN observe
+41170 DIALOG false
+41170 STEP observe 0 soffice observed reset false target
+41843 WINDOW_JPEG 126726 671
+43347 STEP_BEGIN click
+43780 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+49905 REVIEW_END true
+50307 INPUT_BEGIN click
+50415 INPUT_END click
+50765 DIALOG true
+50765 STEP click 63 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+51193 WINDOW_JPEG 105095 428
+53476 STEP_BEGIN click
+53784 REVIEW click Bottom
+59617 PROMPT voice 改一下，图例放到右边，横向条形图不变，然后保存。
+59622 CLIP_MS 4516
+60008 FLUSH
+60009 ONSET
+60010 REVIEW_END cancelled
+60010 STEP click 3  interrupted reset false target
+61600 PARTIAL 改一下，土。
+63238 PARTIAL 改一下，图例放到右边。和
+64442 PARTIAL 改一下，图例放到右边，横向条形图不变。
+66088 HEARD 改一下，图例放到右边，横向条形图不变，然后保存。
+66088 STEP_BEGIN prime
+66088 DIALOG true
+66088 STEP prime 0 soffice observed reset false target
+66504 WINDOW_JPEG 104792 416
+68616 STEP_BEGIN click
+68790 REVIEW click Right
+74582 REVIEW_END true
+74761 INPUT_BEGIN click
+74868 INPUT_END click
+75415 DIALOG false
+75415 STEP click 1 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Right
+76233 WINDOW_JPEG 126319 817
+78226 STEP_BEGIN click
+78563 REVIEW click Save · Bar …
+81421 REVIEW_END true
+81865 INPUT_BEGIN click
+81991 INPUT_END click
+82453 DIALOG true
+82453 STEP click 50 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Save
+83707 WINDOW_JPEG 64325 1253
+84883 STEP_BEGIN click
+85087 REVIEW click Use PowerPoint 2007–365 Format
+91462 REVIEW_END true
+91711 INPUT_BEGIN click
+91834 INPUT_END click
+92450 DIALOG false
+92451 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Use PowerPoint 2007–365 Format
+93900 已请求保存，结果未确认。AUDIO
+93920 SIGNAL_MS 267
+93969 OVERLAP_READY
+94148 GENERATED
+96461 PLAYOUT samples=61440 stalls=0 dry_ms=0 span_ms=2559
+96462  DONE false
+104811 --- PASS: TestNativeDesktop (104.78s)
+104811 PASS

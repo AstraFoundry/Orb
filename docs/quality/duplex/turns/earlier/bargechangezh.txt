@@ -1,0 +1,30 @@
+283 === RUN   TestNativeDesktop
+284 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+438 READY
+PROMPT prepare 不，别点，只圈出新建标签页按钮。
+1636 CLIP READY
+PROMPT 请用两句话描述当前窗口和里面的控件。
+2 STEP prime 0 gnome-text-editor observed reset false target
+2117 当前窗口是 GNOME 文本编辑器，打开的是标为草稿的「Field notes」文档，正文里写着标题和六月十日、七月二十五日、八月十七日三个日期，上方还有一条提示：未保存的文档已恢复。窗口顶部有打开、新建标签页、主菜单、最小化、最大化和关闭按钮，右上角有「另存为…」和关闭按钮，编辑区旁还有文档属性按钮。AUDIO
+2195 SIGNAL_MS 260
+2195 OVERLAP_READY
+INTERRUPT on-overlap voice 不，别点，只圈出新建标签页按钮。
+2196 CLIP_MS 3343
+2581 DUCK
+2581 ONSET
+3381 FLUSH
+3381 PLAYOUT samples=280800 stalls=0 dry_ms=0 span_ms=11699
+4005 PARTIAL 不比。
+5210 PARTIAL 不比点，只圈。
+7489 HEARD 不，别点，只圈出“新建标签页”按钮。
+7788 STEP prime 0 gnome-text-editor observed reset false target
+8846 STEP circle 5 gnome-text-editor highlighted reset false target New Tab
+8846 INK color="" background="" text="" to=0
+10185 这里。AUDIO
+10186 SIGNAL_MS 140
+10186 OVERLAP_READY
+10275 GENERATED
+10946 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+10946  DONE false
+10978 --- PASS: TestNativeDesktop (12.77s)
+10978 PASS

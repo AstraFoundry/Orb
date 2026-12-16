@@ -1,0 +1,52 @@
+1048 === RUN   TestNativeDesktop
+1049 READY
+PROMPT Circle the Main Menu. Don't click.
+1189 STEP observe 0 gnome-text-editor observed reset false target
+2162 STEP circle 1 gnome-text-editor highlighted reset false target Main Menu
+2162 INK color="" background="" text="" to=0
+2163 Here. DONE false
+PROMPT Clear the marks and draw an arrow pointing to Open.
+848 STEP observe 0 gnome-text-editor observed reset false target
+1644 STEP clear 0 gnome-text-editor cleared reset false target
+2687 STEP arrow 2 gnome-text-editor highlighted reset false target Open
+2687 INK color="" background="" text="" to=0
+2688 Here. DONE false
+PROMPT Highlight the New Tab button without clicking it.
+1446 STEP observe 0 gnome-text-editor observed reset false target
+2664 STEP highlight 1 gnome-text-editor highlighted reset false target New Tab
+2664 INK color="" background="" text="" to=0
+2664 Here. DONE false
+PROMPT Clear the marks and put a yellow note saying Start here by Open.
+1385 ERROR The voice reply could not finish.
+1385  DONE true
+PROMPT Circle the New Tab button in blue.
+0 FLUSH
+866 STEP observe 0 gnome-text-editor observed reset false target
+1794 STEP circle 1 gnome-text-editor highlighted reset true target New Tab
+1794 INK color="blue" background="" text="" to=0
+1795 Here. DONE false
+PROMPT Draw an arrow at the Main Menu.
+1516 STEP observe 0 gnome-text-editor observed reset false target
+2792 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+2792 INK color="" background="" text="" to=0
+2792 Here. DONE false
+PROMPT Point to Open without opening it.
+1101 ERROR The voice reply could not finish.
+1101  DONE true
+PROMPT Clear the annotations and highlight Main Menu.
+0 FLUSH
+2085 STEP observe 0 gnome-text-editor observed reset false target
+2973 STEP clear 0 gnome-text-editor cleared reset false target
+4232 STEP highlight 4 gnome-text-editor highlighted reset false target Main Menu
+4232 INK color="" background="" text="" to=0
+4233 Here. DONE false
+PROMPT Place a note reading Write here near New Tab, white on blue.
+1109 ERROR The voice reply could not finish.
+1109  DONE true
+PROMPT Show me where the Open button is. Only highlight it.
+0 FLUSH
+1178 ERROR The voice reply could not finish.
+1178  DONE true
+1178 FLUSH
+1662 --- PASS: TestNativeDesktop (21.59s)
+1662 PASS

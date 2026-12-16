@@ -1,0 +1,28 @@
+1356 === RUN   TestNativeDesktop
+4096 TTS Qwen3-TTS 0.6B
+5872 ASR Qwen3-ASR 0.6B
+7719 READY
+PROMPT prepare No, just point to the new tab button.
+3646 CLIP READY
+PROMPT Describe the current window and its controls in two sentences.
+189 STEP prime 0 gnome-text-editor observed reset false target
+5120 The window is a text editor holding an empty new document, with the cursor focused in the blank editing area in the middle. Along the top are Open, New Tab, Document Properties and Main Menu buttons on the left and center, and Minimize, Maximize and Close on the right.AUDIO
+6606 SIGNAL_MS 1585
+6606 OVERLAP_READY
+INTERRUPT on-overlap voice No, just point to the new tab button.
+6614 CLIP_MS 1835
+7031 DUCK
+7031 ONSET
+8133 FLUSH
+8133 PLAYOUT samples=23040 stalls=4 dry_ms=1727 span_ms=2687
+10586 HEARD No, just point to the new tab button.
+10586 STEP prime 0 gnome-text-editor observed reset false target
+11472 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+11472 INK color="" background="" text="" to=0
+11808 Here.AUDIO
+13230 SIGNAL_MS 1702
+14016 OVERLAP_READY
+15199 PLAYOUT samples=34560 stalls=6 dry_ms=2110 span_ms=3550
+15199  DONE false
+15871 --- PASS: TestNativeDesktop (25.88s)
+15871 PASS

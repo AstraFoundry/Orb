@@ -1,0 +1,41 @@
+-759 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+144 READY
+PROMPT voice Make just the word Friday bold and save this document.
+1711 CLIP_MS 2819
+2065 ONSET
+3552 PARTIAL Make just the word.
+4867 PARTIAL Make just the word Friday bold.
+6449 HEARD Make just the word Friday bold and save this document.
+6723 STEP prime 0 soffice observed reset false target
+7415 WINDOW_JPEG 98704 690
+8877 REVIEW select_text Friday
+15795 STEP select_text 12 soffice input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. reset false target Paragraph
+16424 WINDOW_JPEG 99805 629
+18269 REVIEW click Paragraph
+24358 STEP click 12  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+25539 That step wasn't approved, so I stopped.AUDIO
+25547 SIGNAL_MS 228
+25567 OVERLAP_READY
+25888 GENERATED
+28300 PLAYOUT samples=66240 stalls=0 dry_ms=0 span_ms=2759
+28300  DONE false
+PROMPT voice Click the Bold toolbar button for the current selection, then save this document.
+1687 CLIP_MS 3858
+2136 ONSET
+3659 PARTIAL Click the bold tube.
+4942 PARTIAL Click the bold toolbar button for the current selection.
+6193 PARTIAL Click the bold toolbar button for the current selection, then.
+7589 HEARD Click the bold toolbar button for the current selection, then save this document.
+7740 STEP prime 0 soffice observed reset false target
+8315 WINDOW_JPEG 99805 574
+9852 REVIEW click Paragraph
+16544 STEP click 12  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+17695 That step wasn't approved, so I stopped.AUDIO
+17774 SIGNAL_MS 278
+17774 OVERLAP_READY
+17937 GENERATED
+20256 PLAYOUT samples=61440 stalls=0 dry_ms=0 span_ms=2559
+20256  DONE false
+35 --- PASS: TestNativeDesktop (70.05s)
+35 PASS

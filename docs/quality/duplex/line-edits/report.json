@@ -1,0 +1,217 @@
+{
+  "artifacts": {
+    "first": {
+      "disk_changed": false,
+      "buffer_matches_disk": true
+    },
+    "revised": {
+      "disk_changed": false,
+      "buffer_matches_disk": true
+    },
+    "prefix": {
+      "disk_changed": false,
+      "buffer_matches_disk": true
+    },
+    "schedule": {
+      "disk_changed": false,
+      "buffer_matches_disk": false
+    },
+    "notice": {
+      "disk_changed": false,
+      "buffer_matches_disk": true
+    },
+    "zh": {
+      "disk_changed": false,
+      "buffer_matches_disk": false
+    },
+    "en": {
+      "disk_changed": true,
+      "buffer_matches_disk": true
+    },
+    "paced": {
+      "disk_changed": true,
+      "buffer_matches_disk": true
+    },
+    "fresh": {
+      "disk_changed": true,
+      "buffer_matches_disk": true
+    },
+    "last": {
+      "disk_changed": false,
+      "buffer_matches_disk": true
+    },
+    "draft": {
+      "disk_changed": false,
+      "buffer_matches_disk": true
+    },
+    "settled": {
+      "disk_changed": true,
+      "buffer_matches_disk": true
+    },
+    "rotate": {
+      "disk_changed": false,
+      "buffer_matches_disk": true
+    },
+    "layout": {
+      "disk_changed": false,
+      "buffer_matches_disk": false
+    }
+  },
+  "timings": {
+    "first": {
+      "reviews": 0,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 9549,
+      "outside_review_ms": 9549,
+      "proposal_issues": [
+        "multiline",
+        "label_mismatch",
+        "invalid_limit"
+      ]
+    },
+    "revised": {
+      "reviews": 1,
+      "declined": 1,
+      "request_end_to_reply_pcm_ms": 15969,
+      "outside_review_ms": 7528,
+      "proposal_issues": [
+        "line_request",
+        "other"
+      ]
+    },
+    "prefix": {
+      "reviews": 0,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 11453,
+      "outside_review_ms": 11453,
+      "proposal_issues": [
+        "multiline",
+        "invalid_limit"
+      ]
+    },
+    "schedule": {
+      "reviews": 1,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 15605,
+      "outside_review_ms": 11704,
+      "proposal_issues": [
+        "line_request",
+        "invalid_limit"
+      ]
+    },
+    "notice": {
+      "reviews": 0,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 7238,
+      "outside_review_ms": 7238,
+      "proposal_issues": [
+        "line_request",
+        "invalid_limit"
+      ]
+    },
+    "zh": {
+      "reviews": 2,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 22239,
+      "outside_review_ms": 13944,
+      "proposal_issues": [
+        "other"
+      ]
+    },
+    "en": {
+      "reviews": 3,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 30000,
+      "outside_review_ms": 17651,
+      "proposal_issues": []
+    },
+    "paced": {
+      "reviews": 3,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 32528,
+      "outside_review_ms": 18832,
+      "proposal_issues": []
+    },
+    "fresh": {
+      "reviews": 3,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 31376,
+      "outside_review_ms": 18149,
+      "proposal_issues": []
+    },
+    "last": {
+      "reviews": 1,
+      "declined": 1,
+      "request_end_to_reply_pcm_ms": 14700,
+      "outside_review_ms": 8772,
+      "proposal_issues": [
+        "multiline",
+        "label_mismatch",
+        "other"
+      ]
+    },
+    "draft": {
+      "reviews": 1,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 12463,
+      "outside_review_ms": 7719,
+      "proposal_issues": [
+        "other"
+      ]
+    },
+    "settled": {
+      "reviews": 5,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 56784,
+      "outside_review_ms": 30344,
+      "proposal_issues": [
+        "multiline",
+        "line_length"
+      ]
+    },
+    "rotate": {
+      "reviews": 0,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 8397,
+      "outside_review_ms": 8397,
+      "proposal_issues": [
+        "multiline",
+        "label_mismatch",
+        "invalid_limit"
+      ]
+    },
+    "layout": {
+      "reviews": 17,
+      "declined": 0,
+      "request_end_to_reply_pcm_ms": 224155,
+      "outside_review_ms": 118831,
+      "proposal_issues": [
+        "line_length",
+        "line_length",
+        "line_length",
+        "line_length",
+        "line_length",
+        "invalid",
+        "missing_frame"
+      ]
+    }
+  },
+  "input": {
+    "default": {
+      "full_input": 9,
+      "dispatch_ms": {
+        "n": 10,
+        "median": 34.0,
+        "p95": 58
+      }
+    },
+    "paced": {
+      "full_input": 10,
+      "dispatch_ms": {
+        "n": 10,
+        "median": 129.0,
+        "p95": 198
+      }
+    }
+  }
+}

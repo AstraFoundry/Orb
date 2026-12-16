@@ -1,0 +1,91 @@
+14 === RUN   TestNativeDesktop
+7299 PROMPT voice 打开今天的创意评审会议，告诉我几点开始、几点结束，主要讨论什么。
+7304 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+7551 READY
+9544 CLIP_MS 5252
+9897 ONSET
+11309 PARTIAL 打开今天的。
+13027 PARTIAL 打开今天的创意评审会议。
+14273 PARTIAL 打开今天的创意评审会议，告诉我几点开始。
+16944 HEARD 打开今天的创意评审会议，告诉我几点开始，几点结束，主要讨论什么？
+16944 STEP_BEGIN prime
+16967 DIALOG false
+16967 STEP prime 0 orage observed reset false target
+18594 WINDOW_JPEG 81115 1627
+19950 STEP_BEGIN double_click
+20082 REVIEW double_click  15:00* Creative review
+24654 REVIEW_END true
+24836 INPUT_BEGIN double_click
+25060 INPUT_END double_click
+25458 DIALOG false
+25458 STEP double_click 7 orage input_delivered: new window in same app. Verify using these new items reset false target  15:00* Creative review
+26010 WINDOW_JPEG 84901 551
+28407 今天的创意评审会从下午3点开始，4点结束，主要讨论新图形并调整着色器。AUDIO
+28417 SIGNAL_MS 260
+28467 OVERLAP_READY
+29271 GENERATED
+35927 PLAYOUT samples=180480 stalls=0 dry_ms=0 span_ms=7519
+35927  DONE false
+38507 PROMPT voice 把这个会议往后推一天，下午三点到四点不变，然后保存。
+40621 CLIP_MS 4617
+41007 ONSET
+42590 PARTIAL 把这个会议往。
+43988 PARTIAL 把这个会议往后推一天。
+45299 PARTIAL 把这个会议往后推一天，下午三点到四点。
+47393 HEARD 把这个会议往后推一天，下午三点到四点不变，然后保存。
+47393 STEP_BEGIN prime
+47466 DIALOG false
+47466 STEP prime 0 orage observed reset false target
+47900 WINDOW_JPEG 84901 434
+49172 STEP_BEGIN click
+49329 REVIEW click 12/16/26
+55780 REVIEW_END true
+56021 INPUT_BEGIN click
+56128 INPUT_END click
+56437 DIALOG true
+56437 STEP click 24 orage input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target 12/16/26
+58074 WINDOW_JPEG 82131 1636
+60628 STEP_BEGIN observe
+60628 DIALOG true
+60629 STEP observe 0 orage observed reset false target
+62343 WINDOW_JPEG 0 1713
+63550 STEP_BEGIN click
+63665 REVIEW click calendar
+73885 REVIEW_END true
+74073 INPUT_BEGIN click
+74179 INPUT_END click
+74520 DIALOG true
+74520 STEP click 2 orage input_delivered but no visible change: do not claim success or repeat reset false target calendar
+76130 WINDOW_JPEG 82416 1606
+79472 STEP_BEGIN click
+79848 REVIEW click Today
+87923 REVIEW_END true
+88073 INPUT_BEGIN click
+88179 INPUT_END click
+88582 DIALOG false
+88583 STEP click 3 orage input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Today
+89013 WINDOW_JPEG 77032 429
+91337 STEP_BEGIN click
+91650 REVIEW click 12/16/26
+97193 REVIEW_END true
+97483 INPUT_BEGIN click
+97589 INPUT_END click
+97895 DIALOG true
+97895 STEP click 12 orage input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target 12/16/26
+99548 WINDOW_JPEG 82131 1652
+101719 STEP_BEGIN observe
+101719 DIALOG true
+101719 STEP observe 0 orage observed reset false target
+103328 WINDOW_JPEG 82131 1608
+104580 STEP_BEGIN click
+104720 REVIEW click calendar
+110256 REVIEW_END false
+110256 STEP click 2  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+112800 这一步没有获批，我已停下。AUDIO
+112890 SIGNAL_MS 271
+112890 OVERLAP_READY
+113930 GENERATED
+115241 PLAYOUT samples=58560 stalls=0 dry_ms=0 span_ms=2439
+115241  DONE false
+126010 --- PASS: TestNativeDesktop (126.00s)
+126010 PASS

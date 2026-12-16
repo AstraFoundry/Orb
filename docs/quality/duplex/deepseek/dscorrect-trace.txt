@@ -1,0 +1,20 @@
+
+211 === RUN   TestNativeDesktop
+212 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+368 READY
+PROMPT voice Click the new tab button. | No, don't click. Just point to it.
+3364 CLIP_MS 4801
+3845 ONSET
+6582 PARTIAL Click the new tab button.
+10232 STEP prime 0 gnome-text-editor observed reset false target
+10233 HEARD Click the new tab button. No, don't click. Just point to it.
+11105 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+11105 INK color="yellow" background="" text="" to=0
+13744 I've circled the New Tab button in the text editor's toolbar, just to the right of Open, and didn't click it.AUDIO
+13744 SIGNAL_MS 160
+13744 OVERLAP_READY
+14376 GENERATED
+20225 PLAYOUT samples=155520 stalls=0 dry_ms=0 span_ms=6479
+20225  DONE false
+20247 --- PASS: TestNativeDesktop (20.40s)
+20247 PASS

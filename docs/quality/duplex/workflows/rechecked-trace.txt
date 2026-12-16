@@ -1,0 +1,17 @@
+0 === RUN   TestNativeDesktop
+1066 TTS Qwen3-TTS 0.6B
+2037 ASR Qwen3-ASR 0.6B
+5026 READY
+PROMPT voice Type the following sentence in this document. We can meet on Friday.
+6353 CLIP_MS 3637
+6769 ONSET
+8185 PARTIAL Type the following.
+9493 PARTIAL Type the following sentence in this document.
+12231 HEARD Type the following sentence in this document: "We can meet on Friday."
+12231 STEP prime 0 gnome-text-editor observed reset false target
+13602 REVIEW type We can meet on Friday.
+22759 STEP type 0 gnome-text-editor edit_verified reset false target
+28168 Done — the sentence is typed in the document, which is still an unsaved draft.AUDIO
+42687  DONE false
+601 --- PASS: TestNativeDesktop (62.81s)
+601 PASS

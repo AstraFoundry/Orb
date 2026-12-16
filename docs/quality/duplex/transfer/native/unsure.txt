@@ -1,0 +1,21 @@
+17 === RUN   TestNativeDesktop
+6130 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6271 READY
+6665 PROMPT voice One of the pending entries should say confirmed. Ask me which one before making any change.
+8526 CLIP_MS 4894
+8880 ONSET
+12725 PARTIAL One of the pending entries should say confirmed.
+14005 PARTIAL One of the pending entries should say confirmed. Ask me which one before.
+15490 HEARD One of the pending entries should say confirmed. Ask me which one before making any change.
+15490 STEP_BEGIN prime
+15490 DIALOG false
+15490 STEP prime 0 mousepad observed reset false target
+15812 WINDOW_JPEG 41557 320
+19112 Which one should say confirmed, East or West?AUDIO
+19184 SIGNAL_MS 265
+19184 OVERLAP_READY
+19397 GENERATED
+22792 PLAYOUT samples=88320 stalls=0 dry_ms=0 span_ms=3679
+22793  DONE false
+26059 --- PASS: TestNativeDesktop (26.04s)
+26060 PASS

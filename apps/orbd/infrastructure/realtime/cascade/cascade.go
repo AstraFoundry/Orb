@@ -29,6 +29,9 @@ type frontendSpeech interface {
 	Speak(context.Context, string, application.Language, string) (<-chan []float32, error)
 }
 
+// Bilingual local recognition can need a second to produce its first word.
+const localPartialGrace = 1100 * time.Millisecond
+
 type Provider struct {
 	model llm.Model
 	ear   frontendHearing
@@ -85,7 +88,7 @@ func (p *Provider) SetPageLine(line func() string) {
 
 func (*Provider) Capabilities() realtime.Capabilities {
 	return realtime.Capabilities{
-		ConcurrentVoicePlayback: true, ContextOnlyItems: true,
+		ConcurrentVoicePlayback: true, ContextOnlyItems: true, PartialGrace: localPartialGrace,
 		InputSampleRate: 16000, OutputSampleRate: 24000,
 	}
 }
@@ -129,36 +132,49 @@ type session struct {
 	done     chan struct{}
 	workers  sync.WaitGroup
 
-	mu      sync.Mutex
-	ear     application.HearingStream
-	stopEar context.CancelFunc
-	active  *response
-	history []llm.Message
-	context string
+	mu          sync.Mutex
+	ear         application.HearingStream
+	stopEar     context.CancelFunc
+	earCtx      context.Context
+	active      *response
+	stopPending context.CancelFunc // issued final awaiting runtime arbitration
+	// A single fixed, localized cue per voice session. No microphone,
+	// application, or generated conversation content goes into this cache.
+	pointAudio [][]byte
+	history    []llm.Message
+	context    string
 }
 
 func (s *session) Events() <-chan realtime.Event { return s.events }
 func (s *session) Close() error                  { s.cancel(); <-s.done; return nil }
 
 func (s *session) SendAudio(pcm []byte) error {
-	if len(pcm)%2 != 0 {
-		return errors.New("unaligned PCM16 audio")
-	}
+	return s.BindAudio()(pcm)
+}
+
+// BindAudio snapshots the current receiver. A frame admitted before
+// suspension cannot be redirected to the next microphone stream.
+func (s *session) BindAudio() func([]byte) error {
 	s.mu.Lock()
-	ear := s.ear
+	ear, ctx := s.ear, s.earCtx
 	s.mu.Unlock()
-	if err := s.ctx.Err(); err != nil {
-		return err
+	return func(pcm []byte) error {
+		if len(pcm)%2 != 0 {
+			return errors.New("unaligned PCM16 audio")
+		}
+		if ear == nil {
+			return errors.New("audio input is not active")
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		samples := make([]float32, len(pcm)/2)
+		for i := range samples {
+			samples[i] = float32(int16(binary.LittleEndian.Uint16(pcm[2*i:]))) / 32768
+		}
+		ear.Feed(samples)
+		return nil
 	}
-	if ear == nil {
-		return errors.New("audio input is not active")
-	}
-	samples := make([]float32, len(pcm)/2)
-	for i := range samples {
-		samples[i] = float32(int16(binary.LittleEndian.Uint16(pcm[2*i:]))) / 32768
-	}
-	ear.Feed(samples)
-	return nil
 }
 
 func (*session) SendImage([]byte) error { return errors.New("cascade does not accept images") }
@@ -171,23 +187,26 @@ func (s *session) InjectContext(text string) error {
 }
 
 func (s *session) SendText(text string) error {
-	_, err := s.start(s.ctx, text, false, "")
+	_, err := s.start(s.ctx, text, false, "", desktopIntent{})
 	return err
 }
 
 // SpeakPrepared sends a host-validated opening through the existing
 // direct speech path without asking the language model to rewrite it.
 func (s *session) SpeakPrepared(ctx context.Context, line string) (string, error) {
-	return s.start(ctx, line, true, line)
+	return s.start(ctx, line, true, line, desktopIntent{})
 }
 
 func (s *session) Speak(ctx context.Context, instructions string) (string, error) {
-	return s.start(ctx, instructions, true, "")
+	return s.start(ctx, instructions, true, "", desktopIntent{})
 }
 
 func (s *session) Interrupt() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stopPending != nil {
+		s.stopPending()
+	}
 	s.abort()
 	return nil
 }
@@ -199,18 +218,18 @@ func (s *session) abort() {
 	}
 }
 
-func (s *session) activeID() (string, bool) {
+func (s *session) activeTurn() (string, desktopIntent) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active == nil {
-		return "", false
+		return "", desktopIntent{}
 	}
-	return s.active.id, true
+	return s.active.id, s.active.intent
 }
 
-// interruptHeld cancels one live reply. A newer turn is left alone so a
+// InterruptResponse cancels one live reply. A newer turn is left alone so a
 // committed barge and the conversation runtime do not abort twice.
-func (s *session) interruptHeld(id string) {
+func (s *session) InterruptResponse(id string) {
 	if id == "" {
 		return
 	}
@@ -241,19 +260,16 @@ func (s *session) DiscardInput() error {
 		s.cancel()
 		return fmt.Errorf("open cascade recognition: %w", err)
 	}
-	s.ear, s.stopEar = ear, cancel
+	s.ear, s.stopEar, s.earCtx = ear, cancel, ctx
 	s.workers.Go(func() { s.listen(ctx, ear) })
 	return nil
 }
 
 func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 	defer ear.Close()
-	// Same window the conversation runtime uses. Onset ducks playback and,
-	// unless the words are a backchannel, cancels the live reply when that
-	// window ends. Trailing silence before SpeechFinal must not keep the
-	// reply playing. A backchannel or a short empty blip still carries it.
-	// Capabilities no longer set InterruptionPlaysOut, so the runtime also
-	// calls Interrupt when it commits the same hold.
+	// Only a standalone session needs its own timer. A managed session
+	// delegates to the runtime, which knows when the last buffer played
+	// even after the provider has finished generating the reply.
 	policy := realtime.DefaultArbitrationPolicy()
 	var (
 		speaking      bool
@@ -261,6 +277,7 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 		backchannel   bool
 		windowElapsed bool
 		heldID        string
+		heldIntent    desktopIntent
 		holdStart     time.Time
 		bargeTimer    *time.Timer
 	)
@@ -281,6 +298,7 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 		backchannel = false
 		windowElapsed = false
 		heldID = ""
+		heldIntent = desktopIntent{}
 		stopBarge()
 	}
 	armBarge := func() {
@@ -289,10 +307,10 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 		bargeTimer = time.NewTimer(policy.Window())
 	}
 	// commitBarge cancels the reply that was live at onset. A backchannel
-	// keeps that reply. A newer turn is left alone by interruptHeld.
+	// keeps that reply. A newer turn is left alone by InterruptResponse.
 	commitBarge := func() {
 		if holding && !backchannel {
-			s.interruptHeld(heldID)
+			s.InterruptResponse(heldID)
 		}
 	}
 	for {
@@ -320,16 +338,24 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 			switch ev.Kind {
 			case application.SpeechStarted:
 				speaking = true
-				if id, live := s.activeID(); live {
-					holding = true
-					backchannel = false
+				id, intent := s.activeTurn()
+				if id != "" {
+					heldIntent = intent
 					heldID = id
-					holdStart = time.Now()
-					armBarge()
+					if !s.cfg.RuntimeArbitration {
+						holding = true
+						backchannel = false
+						holdStart = time.Now()
+						armBarge()
+					}
 				}
-				s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, At: ev.At})
+				s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, ResponseID: id, At: ev.At, TracksSustain: ev.TracksSustain})
+			case application.SpeechSustained:
+				if speaking && s.cfg.RuntimeArbitration {
+					s.emit(ctx, realtime.Event{Kind: realtime.SpeechSustained, ResponseID: heldID, At: ev.At})
+				}
 			case application.SpeechPartial:
-				if holding && realtime.IsBackchannel(ev.Text) {
+				if holding && realtime.IsBackchannelPartial(ev.Text) {
 					backchannel = true
 				} else if holding && strings.TrimSpace(ev.Text) != "" {
 					backchannel = false
@@ -342,7 +368,7 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 				if speaking {
 					elapsed := time.Since(holdStart)
 					if holding && !carryBarge(backchannel, "", elapsed, policy.Window()) {
-						s.interruptHeld(heldID)
+						s.InterruptResponse(heldID)
 					}
 					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, Abandoned: true, At: ev.At})
 				}
@@ -350,7 +376,7 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 				clearHold()
 			case application.SpeechFinal:
 				elapsed := time.Since(holdStart)
-				if s.carryFinal(holding, backchannel, ev.Text, elapsed, policy.Window()) {
+				if !s.cfg.RuntimeArbitration && s.carryFinal(holding, backchannel, ev.Text, elapsed, policy.Window()) {
 					speaking = false
 					clearHold()
 					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, At: ev.At})
@@ -358,16 +384,50 @@ func (s *session) listen(ctx context.Context, ear application.HearingStream) {
 					break
 				}
 				if !speaking {
-					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, At: ev.At})
+					id, intent := s.activeTurn()
+					heldIntent = intent
+					s.emit(ctx, realtime.Event{Kind: realtime.SpeechStarted, ResponseID: id, At: ev.At})
 				} else if holding {
 					commitBarge()
 				}
+				interrupted := heldIntent
 				speaking = false
 				clearHold()
-				s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, At: ev.At})
+				if s.cfg.RuntimeArbitration {
+					s.submitSpeech(ctx, ev, interrupted)
+					break
+				}
+				// The final may be the first recognized words. Let the runtime
+				// resolve a held interruption before it classifies a short stop
+				// without a partial transcript as an empty sound.
 				s.emit(ctx, realtime.Event{Kind: realtime.TranscriptFinal, Text: ev.Text, At: ev.At})
-				_, _ = s.start(ctx, ev.Text, false, clarifyHand(ev.Text, s.cfg))
+				s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, At: ev.At})
+				_, _ = s.start(ctx, ev.Text, false, clarifyHand(ev.Text, s.cfg), interrupted)
 			}
+		}
+	}
+}
+
+// Keep the final cancellable until start registers the new response
+// under the same lock. A stop or typed replacement may win after the
+// runtime has accepted the transcript but before the listener runs.
+func (s *session) submitSpeech(ctx context.Context, ev application.HearingEvent, interrupted desktopIntent) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s.mu.Lock()
+	if ctx.Err() != nil {
+		s.mu.Unlock()
+		return
+	}
+	s.stopPending = cancel
+	s.mu.Unlock()
+	final, decision := realtime.PendingTranscript(ev.Text, ev.At)
+	s.emit(ctx, final)
+	select {
+	case <-ctx.Done():
+	case reply := <-decision:
+		if reply {
+			_, _ = s.start(ctx, ev.Text, false, clarifyHand(ev.Text, s.cfg), interrupted)
 		}
 	}
 }
@@ -392,8 +452,8 @@ func (s *session) carryFinal(holding, backchannel bool, text string, elapsed, wi
 		if holding {
 			return true
 		}
-		_, live := s.activeID()
-		return live
+		id, _ := s.activeTurn()
+		return id != ""
 	}
 	return holding && strings.TrimSpace(text) == "" && elapsed < window
 }
@@ -419,13 +479,15 @@ func keepTail(text string, size int) string {
 }
 
 type response struct {
+	holdSave      bool
 	id            string
 	cancel        context.CancelFunc
 	clarification string
+	intent        desktopIntent          // guarded by session.mu
 	outputs       map[string]chan string // guarded by session.mu
 }
 
-func (s *session) start(ctx context.Context, text string, announcement bool, clarification string) (string, error) {
+func (s *session) start(ctx context.Context, text string, announcement bool, clarification string, interrupted desktopIntent) (string, error) {
 	// Read the page before taking the session lock. The callback only reads
 	// daemon state, and holding the lock across it would stall the session.
 	var pageLine string
@@ -451,6 +513,21 @@ func (s *session) start(ctx context.Context, text string, announcement bool, cla
 	messages := []llm.Message{{Role: "system", Content: instructions}}
 	if !announcement {
 		messages = append(messages, s.history...)
+	}
+	// Only the task active at speech onset can supply a correction.
+	// This context is omitted from the durable dialogue. It grants no
+	// approval and carries no screen data or control identifiers.
+	if !announcement && interrupted.request != "" && !explicitStop(text) {
+		note := "That task was interrupted. No pending action is approved. If the latest request revises this task, preserve the unchanged requirements and check the new view before acting. Stop on cancellation or uncertainty."
+		if interrupted.pendingSave && !renewsSave(text) {
+			r.holdSave = true
+			note += " The interrupted Save was canceled. Do not save or resume it. Ask for clarification if the new request is unclear."
+		}
+		if interrupted.capture != "" {
+			r.intent.capture = interrupted.capture
+			note += " The local capture already saved during that task was " + interrupted.capture + ". If the user refers to that capture, verify its exact name in the new view. Do not record again or substitute another file."
+		}
+		messages = append(messages, llm.Message{Role: "user", Content: interrupted.request}, llm.Message{Role: "assistant", Content: note})
 	}
 	messages = append(messages, llm.Message{Role: "user", Content: text})
 	s.active = r

@@ -1,0 +1,311 @@
+{
+  "document_checks": {
+    "starting_file": "completed",
+    "sugar_saved": "completed",
+    "declined_save": "completed",
+    "flour_correction": "completed",
+    "cocoa_correction": "completed",
+    "butter_undo": "failed",
+    "butter_with_help": "completed",
+    "butter_repeat": "completed",
+    "sugar_undo": "failed",
+    "sugar_with_help": "completed",
+    "sugar_repeat": "completed"
+  },
+  "undo_trials": {
+    "attempts": 4,
+    "first_correction": 2,
+    "extra_request": 2,
+    "failed": 0,
+    "unresolved": 0
+  },
+  "interaction": {
+    "editbase": {
+      "requests": 1,
+      "reviews": 0,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 0,
+      "first_review_ms": [],
+      "interrupted_key_ms": [],
+      "reply_pcm_ms": [
+        9354
+      ]
+    },
+    "editline1": {
+      "requests": 2,
+      "reviews": 4,
+      "declined_or_expired": 1,
+      "save_shortcuts_reviewed": 2,
+      "first_review_ms": [
+        5623,
+        4244
+      ],
+      "interrupted_key_ms": [],
+      "reply_pcm_ms": [
+        17770,
+        21032
+      ]
+    },
+    "editline2": {
+      "requests": 2,
+      "reviews": 4,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 2,
+      "first_review_ms": [
+        3849,
+        4031
+      ],
+      "interrupted_key_ms": [
+        153
+      ],
+      "reply_pcm_ms": [
+        23708
+      ]
+    },
+    "editrefused": {
+      "requests": 2,
+      "reviews": 3,
+      "declined_or_expired": 2,
+      "save_shortcuts_reviewed": 1,
+      "first_review_ms": [
+        4172,
+        3815
+      ],
+      "interrupted_key_ms": [],
+      "reply_pcm_ms": [
+        18262,
+        10503
+      ]
+    },
+    "editspan": {
+      "requests": 1,
+      "reviews": 0,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 0,
+      "first_review_ms": [],
+      "interrupted_key_ms": [],
+      "reply_pcm_ms": [
+        7910
+      ]
+    },
+    "editspan2": {
+      "requests": 1,
+      "reviews": 1,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 0,
+      "first_review_ms": [
+        4020
+      ],
+      "interrupted_key_ms": [],
+      "reply_pcm_ms": [
+        9845
+      ]
+    },
+    "editspan3": {
+      "requests": 1,
+      "reviews": 2,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 1,
+      "first_review_ms": [
+        3815
+      ],
+      "interrupted_key_ms": [],
+      "reply_pcm_ms": [
+        25601
+      ]
+    },
+    "editundo1": {
+      "requests": 3,
+      "reviews": 6,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 1,
+      "first_review_ms": [
+        4191,
+        4387,
+        3773
+      ],
+      "interrupted_key_ms": [
+        156
+      ],
+      "reply_pcm_ms": [
+        20387,
+        18214
+      ]
+    },
+    "editundo2": {
+      "requests": 2,
+      "reviews": 6,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 1,
+      "first_review_ms": [
+        7012,
+        3618
+      ],
+      "interrupted_key_ms": [
+        192
+      ],
+      "reply_pcm_ms": [
+        33707
+      ]
+    },
+    "editundo3": {
+      "requests": 3,
+      "reviews": 7,
+      "declined_or_expired": 1,
+      "save_shortcuts_reviewed": 2,
+      "first_review_ms": [
+        4802,
+        3839,
+        3664
+      ],
+      "interrupted_key_ms": [
+        186
+      ],
+      "reply_pcm_ms": [
+        9811,
+        29740
+      ]
+    },
+    "editundo4": {
+      "requests": 2,
+      "reviews": 6,
+      "declined_or_expired": 0,
+      "save_shortcuts_reviewed": 1,
+      "first_review_ms": [
+        4286,
+        3884
+      ],
+      "interrupted_key_ms": [
+        154
+      ],
+      "reply_pcm_ms": [
+        30629
+      ]
+    }
+  },
+  "counts": {
+    "requests": 20,
+    "reviews": 39,
+    "declined_or_expired": 4
+  },
+  "timing": {
+    "first_review_ms": {
+      "n": 18,
+      "median": 4025.5,
+      "p95": 7012
+    },
+    "interrupted_key_ms": {
+      "n": 5,
+      "median": 156,
+      "p95": 192
+    },
+    "reply_pcm_ms": {
+      "n": 15,
+      "median": 18262,
+      "p95": 33707
+    }
+  },
+  "browser": {
+    "full": 25,
+    "within_default": 20,
+    "errors": {},
+    "audio_missing": 0,
+    "stale": 0,
+    "first_pcm_ms": {
+      "n": 39,
+      "median": 4105,
+      "p95": 22959
+    },
+    "first_input_ms": {
+      "n": 38,
+      "median": 3250.0,
+      "p95": 4601
+    },
+    "credit_ms": {
+      "n": 25,
+      "median": 7763,
+      "p95": 15767
+    },
+    "response_done_ms": {
+      "n": 39,
+      "median": 11983,
+      "p95": 24077
+    },
+    "flush_ms": {
+      "n": 39,
+      "median": 665,
+      "p95": 670
+    },
+    "final_missing": [],
+    "full_with_final": 25,
+    "final_pcm_ms": {
+      "n": 39,
+      "median": 10051,
+      "p95": 22959
+    },
+    "final_after_action_ms": {
+      "n": 39,
+      "median": 2194,
+      "p95": 3780
+    },
+    "audio_ms": {
+      "n": 39,
+      "median": 4320,
+      "p95": 6760
+    },
+    "review_requests": 217,
+    "inputs_with_readback": 217,
+    "same_input_from_same_view": 8,
+    "same_input_and_transition": 8,
+    "no_visible_change": 16,
+    "step_ms": {
+      "n": 217,
+      "median": 153,
+      "p95": 392
+    },
+    "click_ms": {
+      "n": 176,
+      "median": 148.0,
+      "p95": 319
+    },
+    "asr_ms": {
+      "n": 39,
+      "median": 1607,
+      "p95": 2039
+    },
+    "matching_asr": 39,
+    "inferences": 353,
+    "edits_unverified": 0,
+    "repeat_limit": 2,
+    "step_limit": 0,
+    "outcomes": {
+      "complete": {
+        "full": 0,
+        "miss": 0
+      },
+      "incomplete": {
+        "full": 1,
+        "miss": 1
+      },
+      "unclear": {
+        "full": 24,
+        "miss": 13
+      }
+    }
+  },
+  "vs_previous": {
+    "tasks": {
+      "gained": [
+        "email-inbox-forward-nl-turk"
+      ],
+      "lost": [],
+      "paired_p": 1
+    },
+    "paired_change_ms": {
+      "n": 39,
+      "median": -210,
+      "p95": 4981
+    },
+    "earlier": 23
+  }
+}

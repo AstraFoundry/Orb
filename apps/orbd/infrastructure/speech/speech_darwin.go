@@ -138,7 +138,7 @@ func (s *Speaker) synthesize(ctx context.Context, text string, lang application.
 	}
 	sid := speakerID(voice, lang)
 	eng.mu.Lock()
-	audioOut := tts.Generate(text, sid, 1)
+	audioOut := tts.Generate(kokoroText(text, lang), sid, 1)
 	rate := 0
 	if audioOut != nil {
 		rate = audioOut.SampleRate

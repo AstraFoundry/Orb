@@ -1,0 +1,47 @@
+{
+  "complete": [
+    "email-inbox-reply",
+    "multi-orderings",
+    "social-media",
+    "use-autocomplete"
+  ],
+  "incomplete": [
+    "buy-ticket",
+    "email-inbox-delete",
+    "email-inbox-important"
+  ],
+  "unclear": [
+    "book-flight-nodelay",
+    "book-flight",
+    "choose-date-easy",
+    "choose-date-medium",
+    "choose-date-nodelay",
+    "choose-date",
+    "daily-calendar",
+    "email-inbox-forward-nl-turk",
+    "email-inbox-forward-nl",
+    "email-inbox-forward",
+    "email-inbox-nl-turk",
+    "email-inbox-noscroll",
+    "email-inbox-star-reply",
+    "email-inbox",
+    "form-sequence-2",
+    "form-sequence-3",
+    "form-sequence",
+    "login-user-popup",
+    "login-user",
+    "multi-layouts",
+    "navigate-tree",
+    "order-food",
+    "phone-book",
+    "read-table-2",
+    "read-table",
+    "search-engine",
+    "sign-agreement",
+    "social-media-all",
+    "social-media-some",
+    "stock-market",
+    "text-editor",
+    "use-autocomplete-nodelay"
+  ]
+}

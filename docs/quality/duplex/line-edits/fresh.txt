@@ -1,0 +1,47 @@
+28 === RUN   TestNativeDesktop
+4271 PROMPT voice There is room for four more people at the West clinic. Switch the Central clinic to Studio A. Keep every other detail and save.
+4283 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4475 READY
+6849 CLIP_MS 7439
+7266 ONSET
+8757 PARTIAL There is room for.
+11369 PARTIAL There's room for four more people at the West Clinic.
+14156 PARTIAL There's room for four more people at the West Clinic. Switch the Central Clinic to Studio A.
+16664 HEARD There's room for four more people at the West Clinic. Switch the Central Clinic to Studio A, keep every other detail, and save.
+16666 STEP_BEGIN prime
+16808 DIALOG false
+16808 STEP prime 0 gnome-text-editor observed reset false target
+17417 WINDOW_JPEG 61937 608
+18743 STEP_BEGIN replace
+19489 REVIEW replace Central / Sunday / 10:00 / Studio C / 20 seats → Central / Sunday / 10:00 / Studio A / 20 seats
+22160 REVIEW_END true
+22750 INPUT_BEGIN replace
+22750 RANGE_BYTES 13 13
+23952 INPUT_END replace
+24495 DIALOG false
+24495 STEP replace 0 gnome-text-editor edit_verified reset false target
+24970 WINDOW_JPEG 62200 474
+26969 STEP_BEGIN replace
+27662 REVIEW replace West / Saturday / 09:00 / Studio B / 16 seats → West / Saturday / 09:00 / Studio B / 20 seats
+32538 REVIEW_END true
+32978 INPUT_BEGIN replace
+32978 RANGE_BYTES 20 20
+34190 INPUT_END replace
+34760 DIALOG false
+34761 STEP replace 0 gnome-text-editor edit_verified reset false target
+35231 WINDOW_JPEG 62187 470
+37192 STEP_BEGIN key
+37742 REVIEW key cmd + s
+43422 REVIEW_END true
+43809 INPUT_BEGIN key
+44165 INPUT_END key
+44700 DIALOG false
+44700 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+45864 The editor cleared its change indicator.AUDIO
+45956 SIGNAL_MS 240
+45957 OVERLAP_READY
+46203 GENERATED
+48665 PLAYOUT samples=67200 stalls=0 dry_ms=0 span_ms=2799
+48665  DONE false
+55398 --- PASS: TestNativeDesktop (55.37s)
+55399 PASS

@@ -1,0 +1,39 @@
+-735 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+125 READY
+PROMPT voice Add a gain filter to the selected clip, raise it by two decibels and save the project.
+2009 CLIP_MS 4779
+2393 ONSET
+4015 PARTIAL Add a game filter.
+5127 PARTIAL Add a game filter to the selected clip.
+6366 PARTIAL Add a gain filter to the selected clip. Raise it by.
+8794 HEARD Add a gain filter to the selected clip, raise it by two decibels, and save the project.
+8795 STEP prime 0 Shotcut observed reset false target
+9801 WINDOW_JPEG 127502 1005
+11737 REVIEW double_click Saturation
+17520 STEP double_click 24  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+18877 That step wasn't approved, so I stopped.AUDIO
+18877 SIGNAL_MS 260
+18938 OVERLAP_READY
+19448 GENERATED
+21517 PLAYOUT samples=63360 stalls=0 dry_ms=0 span_ms=2639
+21518  DONE false
+PROMPT voice In the Filters panel, use the plus button. Search for gain, add it, set it to two decibels and save.
+2014 CLIP_MS 6616
+2368 ONSET
+3995 PARTIAL In the Filters panel.
+6183 PARTIAL In the Filters panel, use the plus button.
+8924 PARTIAL In the Filters panel, use the plus button. Search for Gain, add it, set it.
+10937 HEARD In the Filters panel, use the plus button. Search for Gain, add it, set it to 2 decibels, and save.
+11675 STEP prime 0 Shotcut observed reset false target
+12756 WINDOW_JPEG 127473 1080
+14955 REVIEW click Icon at 6.8%, 52.6%
+25123 STEP click 59  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+26667 That step wasn't approved, so I stopped.AUDIO
+26788 SIGNAL_MS 288
+26788 OVERLAP_READY
+26903 GENERATED
+29227 PLAYOUT samples=61440 stalls=0 dry_ms=0 span_ms=2559
+29227  DONE false
+166 --- PASS: TestNativeDesktop (84.08s)
+166 PASS

@@ -1,0 +1,28 @@
+24 === RUN   TestNativeDesktop
+4101 PROMPT voice Move the chart legend to the bottom. Save this document.
+4115 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4333 READY
+5842 CLIP READY
+7353 CLIP_MS 3052
+7707 ONSET
+9279 PARTIAL Move the chart ledge.
+10700 PARTIAL Move the chart legend to the bottom.
+12424 HEARD Move the chart legend to the bottom. Save this document.
+12424 DIALOG false
+12424 STEP prime 0 soffice observed reset false target
+13110 WINDOW_JPEG 135895 685
+15381 REVIEW double_click Chart 1
+21132 DIALOG false
+21132 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+21776 WINDOW_JPEG 135783 643
+23364 REVIEW right_click Chart 1
+27474 STEP right_click 12  window_changed_after_input: verify before continuing reset false target Chart 1
+28207 STEP observe 0  no_accessible_window: focus the target app or check permissions reset false target
+29608 I cannot read the active window.AUDIO
+29609 SIGNAL_MS 160
+29609 OVERLAP_READY
+29794 GENERATED
+31568 PLAYOUT samples=47040 stalls=0 dry_ms=0 span_ms=1959
+31569  DONE false
+35390 --- PASS: TestNativeDesktop (35.37s)
+35390 PASS

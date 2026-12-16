@@ -1,0 +1,5 @@
+0bf397645fb0cdbc2f3b9698612f4a66eadf30ef0e039f6b436ac5e2fbc85352  Orb/scripts/duplex/desktop.py
+143d6e030328e9e4f108d861a517462d54c60b81fe9d85aa4e75b978170710c9  work/costs/desktop.py
+c9b8924f906b2da4157f7d858d8c1e03b23a6ea2ed63731bf5b8552b67e7e438  Orb/scripts/duplex/desktop_geometry.py
+c9b8924f906b2da4157f7d858d8c1e03b23a6ea2ed63731bf5b8552b67e7e438  work/costs/desktop_geometry.py
+ac80de6b2378cf78dd43e82b506669f3df2374bc346146556c586fa3c243e5d8  ../planned/native.test

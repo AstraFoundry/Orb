@@ -1,0 +1,490 @@
+--- live ---
+STEP observe 0 gnome-text-editor observed
+REVIEW click Main Menu
+STEP click 4 gnome-text-editor input_delivered: verify effect from items before continuing
+STEP circle 3 gnome-text-editor highlighted
+STEP observe 0 gnome-text-editor observed
+STEP clear 0 gnome-text-editor cleared
+REVIEW click Dark style
+STEP click 3 gnome-text-editor input_delivered: verify effect from items before continuing
+STEP observe 0 soffice observed
+REVIEW double_click Chart 1
+STEP double_click 11 soffice input_delivered: verify effect from items before continuing
+STEP highlight 41 soffice highlighted
+STEP observe 0 soffice observed
+STEP clear 0 soffice cleared
+REVIEW click Chart Type
+STEP click 41  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Bar
+STEP click 3 soffice input_delivered: verify effect from items before continuing
+REVIEW click OK
+STEP click 23  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+ERROR The voice reply could not finish.
+FLUSH
+STEP observe 0 soffice observed
+REVIEW click Format Legend
+STEP click 57  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Position
+STEP click 7 soffice input_delivered: verify effect from items before continuing
+REVIEW click Bottom
+STEP click 8 soffice input_delivered: verify effect from items before continuing
+REVIEW click OK
+STEP click 16  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+ERROR The voice reply could not finish.
+FLUSH
+STEP observe 0 soffice observed
+REVIEW click Format Legend
+STEP click 57  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Right
+STEP click 10 soffice input_delivered: verify effect from items before continuing
+REVIEW click OK
+STEP click 16  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+STEP observe 0 soffice observed
+STEP observe 0 gimp observed
+REVIEW click Layer
+STEP click 8 gimp input_delivered: verify effect from items before continuing
+REVIEW click Mask
+STEP click 10 gimp input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 gimp observed
+REVIEW click Mask
+STEP click 10  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 gimp observed
+STEP highlight 10 gimp highlighted
+REVIEW key right
+STEP key 0 gimp input_delivered: verify effect from items before continuing
+STEP circle 28 gimp highlighted
+STEP observe 0 gimp observed
+STEP note 28 gimp highlighted
+STEP arrow 28 gimp highlighted
+STEP observe 0 gimp observed
+STEP clear 0 gimp cleared
+STEP note 28 gimp highlighted
+FLUSH
+STEP observe 0 gimp observed
+STEP clear 0 gimp cleared
+--- repeat ---
+STEP observe 0 soffice observed
+REVIEW double_click Chart 1
+STEP double_click 11 soffice input_delivered: verify effect from items before continuing
+STEP highlight 41 soffice highlighted
+STEP observe 0 soffice observed
+REVIEW click Chart Type
+STEP click 41  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Bar
+STEP click 3 soffice input_delivered: verify effect from items before continuing
+REVIEW click OK
+STEP click 23  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Format Legend
+STEP click 57  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Bottom
+STEP click 8 soffice input_delivered: verify effect from items before continuing
+REVIEW click OK
+STEP click 16  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+STEP observe 0 soffice observed
+STEP highlight 9 soffice highlighted
+STEP observe 0 soffice observed
+REVIEW click Format Legend
+STEP click 57  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Right
+STEP click 10 soffice input_delivered: verify effect from items before continuing
+REVIEW click OK
+STEP click 16  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+STEP observe 0 gimp observed
+REVIEW click Layer
+STEP click 8 gimp input_delivered: verify effect from items before continuing
+REVIEW click Mask
+STEP click 10 gimp input_delivered: verify effect from items before continuing
+STEP circle 28 gimp highlighted
+STEP observe 0 gimp observed
+STEP note 28 gimp highlighted
+STEP observe 0 gimp observed
+STEP clear 0 gimp cleared
+STEP observe 0 gimp observed
+REVIEW key cmd + tab
+STEP key 0  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+STEP observe 0 soffice observed
+REVIEW click Format Legend
+STEP click 57  user_takeover_or_screen_changed: stop
+--- speech ---
+STEP observe 0 Thunderbird observed
+REVIEW click Send Later
+FLUSH
+STEP click 9  interrupted
+HEARD don't send it just show me the butler
+STEP observe 0 Thunderbird observed
+REVIEW click Tools
+STEP click 7  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+FLUSH
+HEARD only high lights and later do now click
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+STEP highlight 38 Thunderbird highlighted
+FLUSH
+STEP observe 0 Thunderbird observed
+REVIEW click Send Later
+FLUSH
+STEP click 9  interrupted
+HEARD do not send this messenger just show me where to click
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+STEP highlight 9 Thunderbird highlighted
+--- finalvoice ---
+STEP observe 0 Thunderbird observed
+REVIEW click Send Later
+FLUSH
+STEP click 9  interrupted
+HEARD do not send this message just show me where to click
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+STEP highlight 9 Thunderbird highlighted
+HEARD moves the legend to the bottom
+STEP observe 0 soffice observed
+STEP highlight 57 soffice highlighted
+STEP observe 0 soffice observed
+REVIEW click Format Legend
+STEP click 57  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+REVIEW click Bottom
+FLUSH
+STEP click 8  interrupted
+HEARD keep the bar chart but put the legend on the right
+STEP observe 0 soffice observed
+STEP highlight 10 soffice highlighted
+STEP observe 0 soffice observed
+REVIEW click OK
+STEP click 16  window_changed_after_input: verify before continuing
+STEP observe 0 soffice observed
+--- extended ---
+STEP observe 0 audacious observed
+REVIEW click Playback
+STEP click 9 audacious input_delivered: verify effect from items before continuing
+REVIEW click Play
+STEP click 14 audacious input_delivered: verify effect from items before continuing
+STEP observe 0 audacious observed
+STEP observe 0 gnome-text-editor observed
+REVIEW click New Tab
+STEP click 3  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 gnome-text-editor observed
+STEP note 2 gnome-text-editor highlighted
+STEP observe 0 Shotcut observed
+REVIEW click AXTextArea
+STEP click 24 Shotcut input_delivered: verify effect from items before continuing
+STEP type 24  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Shotcut observed
+REVIEW replace 00:15:50:00
+STEP replace 24  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 Shotcut observed
+REVIEW replace 00:15:50:00
+STEP replace 24 Shotcut edit_verified
+REVIEW key return
+STEP key 0 Shotcut input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 Shotcut observed
+STEP observe 0 Shotcut observed
+REVIEW click Interview.mp4
+STEP click 16 Shotcut input_delivered: verify effect from items before continuing
+REVIEW click Append
+STEP click 55 Shotcut input_delivered: verify effect from items before continuing
+STEP observe 0 Shotcut observed
+REVIEW right_click Interview.mp4
+STEP right_click 15  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 Shotcut observed
+REVIEW click Close
+STEP click 59  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+--- media ---
+STEP observe 0 Shotcut observed
+STEP observe 0 Shotcut observed
+REVIEW click Split At Playhead
+STEP click 1 Shotcut input_delivered: verify effect from items before continuing
+REVIEW right_click Save
+STEP right_click 34  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 Shotcut observed
+REVIEW click Project
+STEP click 1 Shotcut input_delivered: verify effect from items before continuing
+STEP observe 0 Shotcut observed
+REVIEW click Split At Playhead
+STEP click 1 Shotcut input_delivered: verify effect from items before continuing
+FLUSH
+STEP observe 0  interrupted
+STEP observe 0 Shotcut observed
+REVIEW click Save
+STEP click 1  window_changed_after_input: verify before continuing
+STEP observe 0 Shotcut observed
+STEP observe 0 Shotcut observed
+REVIEW replace /Users/orb/Documents/Review.mlt
+STEP replace 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 Shotcut observed
+REVIEW replace Review.mlt
+STEP replace 1 Shotcut edit_verified
+REVIEW click Save
+STEP click 14  window_changed_after_input: verify before continuing
+STEP observe 0 Shotcut observed
+STEP observe 0 Shotcut observed
+REVIEW click AXTextArea
+STEP click 1 Shotcut input_delivered: verify effect from items before continuing
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Shotcut observed
+REVIEW replace 00:15:50:00
+STEP replace 1 Shotcut edit_verified
+REVIEW key return
+STEP key 0 Shotcut input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 Shotcut observed
+STEP observe 0 Shotcut observed
+REVIEW click Split At Playhead
+STEP click 1 Shotcut input_delivered: verify effect from items before continuing
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Shotcut observed
+STEP observe 0 Shotcut observed
+REVIEW click Save
+STEP click 1 Shotcut input_delivered: verify effect from items before continuing
+STEP observe 0 Thunderbird observed
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+STEP click 1  screen_changed: observe again
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+REVIEW click nobody on Local Folders
+STEP click 52  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+FLUSH
+STEP observe 0 Thunderbird observed
+REVIEW click Read messages
+STEP click 1  window_changed_after_input: verify before continuing
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+REVIEW click Cancel
+STEP click 1  window_changed_after_input: verify before continuing
+STEP observe 0 Thunderbird observed
+REVIEW click You are currently offline.
+STEP click 35  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+REVIEW click Leah <leah@example.invalid>, 01:00, Urgent - decide on the five-day hike tod
+STEP click 4 Thunderbird input_delivered: verify effect from items before continuing
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+REVIEW click Reply
+STEP click 1  window_changed_after_input: verify before continuing
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+STEP type 3  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+STEP type 1  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+REVIEW click AXTextArea
+STEP click 1 Thunderbird input_delivered: verify effect from items before continuing
+STEP type 3  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+STEP replace 1  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+STEP type 1  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+STEP type 1  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+STEP type 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+REVIEW type Hi Leah, I'd love to go on the hike, but five days is too short. Could we make it six or seven days instead? Thanks, Me
+FLUSH
+STEP type 1  interrupted
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+REVIEW type I would love to hike! Five days feels too short. Could we do six or seven?
+STEP type 3 Thunderbird edit_verified
+STEP observe 0 Chromium observed
+REVIEW click 
+STEP click 14  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+FLUSH
+STEP observe 0 Chromium observed
+REVIEW click Layers
+STEP click 1 Chromium input_delivered: verify effect from items before continuing
+REVIEW scroll_down OpenStreetMap
+STEP scroll_down 36 Chromium input_delivered: verify effect from items before continuing
+STEP observe 0 Chromium observed
+REVIEW scroll_down Enable overlays for troubleshooting the map
+STEP scroll_down 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 Chromium observed
+STEP observe 0 Chromium observed
+REVIEW click Zoom in
+STEP click 18 Chromium input_delivered: verify effect from items before continuing
+STEP circle 20 Chromium highlighted
+STEP observe 0 Chromium observed
+STEP clear 0 Chromium cleared
+REVIEW click GLSL Editor
+STEP click 1 Chromium input_delivered: verify effect from items before continuing
+STEP scroll_down 23  screen_changed: observe again
+STEP observe 0 Chromium observed
+STEP observe 0 Chromium observed
+STEP circle 3 Chromium highlighted
+STEP observe 0 Chromium observed
+STEP observe 0 Chromium observed
+STEP observe 0 Chromium observed
+REVIEW click vec3 color = vec3(0.);
+STEP click 1 Chromium input_delivered: verify effect from items before continuing
+STEP observe 0 Chromium observed
+STEP replace 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Chromium observed
+STEP type 0  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Chromium observed
+STEP type 2  screen_changed: observe again
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Chromium observed
+REVIEW type gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+STEP type 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+--- clips ---
+STEP observe 0 Chromium observed
+REVIEW record Downloads
+STEP record 0 Chromium saved: Downloads/Orb-908219711.mp4; observe again before continuing
+STEP observe 0 Chromium observed
+STEP observe 0 Thunderbird observed
+REVIEW click Kate <kate@example.invalid>, 00:01, Shader version for next week, Unread
+STEP click 5 Thunderbird input_delivered: verify effect from items before continuing
+STEP click 35  screen_changed: observe again
+STEP observe 0 Thunderbird observed
+REVIEW click Reply
+STEP click 1  window_changed_after_input: verify before continuing
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+STEP observe 0 Thunderbird observed
+STEP type 3  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+STEP type 1  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+REVIEW click Attach
+STEP click 1  window_changed_after_input: verify before continuing
+STEP observe 0 Thunderbird observed
+REVIEW click Home
+STEP click 22 Thunderbird input_delivered: verify effect from items before continuing
+REVIEW double_click Downloads
+STEP double_click 2 Thunderbird input_delivered: verify effect from items before continuing
+REVIEW double_click Orb-908219711.mp4
+STEP double_click 2  window_changed_after_input: verify before continuing
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+REVIEW click Save
+STEP click 13  interrupted
+FLUSH
+STEP observe 0 Thunderbird observed
+STEP type 2  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+STEP replace 1  invalid_step: focus an empty field for type, or use replace with a unique old substring in the full focused value
+STEP observe 0 Thunderbird observed
+REVIEW click AXTextArea
+STEP click 2 Thunderbird input_delivered: verify effect from items before continuing
+REVIEW type I love this version and your point of view!
+STEP type 3 Thunderbird edit_verified
+REVIEW click Save
+STEP click 14 Thunderbird input_delivered but no visible change: do not claim success or repeat
+STEP observe 0  screen_changed: no matching item, observe with another query
+STEP observe 0 Thunderbird observed
+REVIEW click Save
+STEP click 14  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+STEP observe 0 orage observed
+REVIEW double_click  15:00* Creative review
+STEP double_click 5  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+REVIEW click Recurrence
+STEP click 10  interrupted
+FLUSH
+STEP observe 0 orage observed
+REVIEW click 12/16/26
+STEP click 16  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+REVIEW snapshot Downloads
+STEP snapshot 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+FLUSH
+STEP observe 0 orage observed
+REVIEW key right
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+REVIEW snapshot Downloads
+STEP snapshot 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+FLUSH
+STEP observe 0 orage observed
+REVIEW key space
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 orage observed
+REVIEW click Today
+STEP click 2  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+STEP observe 0 orage observed
+REVIEW click 12/16/26
+STEP click 4  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+REVIEW click calendar
+STEP click 2 orage input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 orage observed
+REVIEW key down
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+REVIEW key right
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+REVIEW key space
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 orage observed
+REVIEW click OK
+STEP click 4  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+STEP observe 0 orage observed
+REVIEW click 12/16/26
+STEP click 15  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+REVIEW click calendar
+STEP click 2 orage input_delivered but no visible change: do not claim success or repeat
+REVIEW key down
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+REVIEW key right
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+REVIEW key space
+STEP key 0 orage input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 orage observed
+REVIEW click OK
+STEP click 4  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+REVIEW click Save and close
+STEP click 19  window_changed_after_input: verify before continuing
+STEP observe 0 orage observed
+--- photo ---
+STEP observe 0 gimp observed
+REVIEW click Tools
+STEP click 11 gimp input_delivered: verify effect from items before continuing
+REVIEW click Selection Tools
+STEP click 12 gimp input_delivered but no visible change: do not claim success or repeat
+STEP observe 0 gimp observed
+STEP observe 0 gimp observed
+REVIEW key right
+STEP key 0 gimp input_delivered: verify effect from items before continuing
+REVIEW click Fuzzy Select
+STEP click 24  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry.
+FLUSH
+STEP observe 0 gimp observed
+STEP arrow 24 gimp highlighted
+STEP note 24 gimp highlighted
+STEP observe 0 gimp observed
+STEP clear 0 gimp cleared
+REVIEW key escape
+STEP key 0  interrupted
+--- fresh ---
+STEP observe 0 gnome-text-editor observed
+REVIEW snapshot Downloads
+STEP snapshot 0 gnome-text-editor saved: Downloads/Orb-1329392370.png; observe again before continuing
+STEP observe 0 gnome-text-editor observed
+STEP observe 0 gnome-text-editor observed
+STEP arrow 2 gnome-text-editor highlighted
+STEP note 2 gnome-text-editor highlighted

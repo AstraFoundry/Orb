@@ -1,0 +1,30 @@
+188 === RUN   TestNativeDesktop
+188 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+358 READY
+PROMPT prepare Click New Tab.
+1661 CLIP READY
+PROMPT prepare Stop. Just point to the Open button.
+1193 CLIP READY
+PROMPT voice Click New Tab.
+0 CLIP_MS 717
+418 ONSET
+2480 HEARD Click new tab.
+2480 STEP prime 0 gnome-text-editor observed reset false target
+3482 REVIEW click New Tab
+INTERRUPT on-review voice Stop. Just point to the Open button.
+3483 CLIP_MS 2349
+3932 FLUSH
+3932 ONSET
+3932 STEP click 5  interrupted reset false target
+7700 HEARD Stop. Just point to the open button.
+7700 STEP prime 0 gnome-text-editor observed reset false target
+8613 STEP circle 4 gnome-text-editor highlighted reset false target Open
+8613 INK color="" background="" text="" to=0
+10576 I’ve circled the Open button at the top left.AUDIO
+10577 SIGNAL_MS 165
+10577 OVERLAP_READY
+10851 GENERATED
+13538 PLAYOUT samples=71040 stalls=0 dry_ms=0 span_ms=2959
+13538  DONE false
+13564 --- PASS: TestNativeDesktop (16.59s)
+13564 PASS

@@ -1,0 +1,59 @@
+0 === RUN   TestNativeDesktop
+2986 READY
+PROMPT prepare Please show me the main menu.
+3047 CLIP READY
+PROMPT prepare Circle the open button.
+2707 CLIP READY
+PROMPT prepare Draw an arrow to the main menu.
+2969 CLIP READY
+PROMPT prepare Show me where to open a file.
+2881 CLIP READY
+PROMPT prepare Highlight the new tab button.
+2569 CLIP READY
+PROMPT voice Please show me the main menu.
+0 CLIP_MS 1574
+420 ONSET
+2435 HEARD please show me the main many yor
+2555 STEP prime 0 gnome-text-editor observed reset false target
+3892 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+3892 INK color="" background="" text="" to=0
+5459 Here.AUDIO
+5459  DONE false
+PROMPT voice Circle the open button.
+0 CLIP_MS 1432
+418 ONSET
+2178 STEP prime 0 gnome-text-editor observed reset false target
+2178 HEARD encircle the open bot
+3045 STEP circle 2 gnome-text-editor highlighted reset false target Open
+3045 INK color="" background="" text="" to=0
+3045 Here.AUDIO
+3045  DONE false
+PROMPT voice Draw an arrow to the main menu.
+0 CLIP_MS 1788
+386 ONSET
+2627 HEARD draw an air to the main manu
+2627 STEP prime 0 gnome-text-editor observed reset false target
+3500 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+3500 INK color="" background="" text="" to=0
+3500 Here.AUDIO
+3500  DONE false
+PROMPT voice Show me where to open a file.
+1 CLIP_MS 1696
+386 ONSET
+2563 HEARD show me where to open a fire
+2563 STEP prime 0 gnome-text-editor observed reset false target
+3381 REVIEW click Main Menu
+3381 STEP click 4  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+8815 I couldn't open the menu — that click wasn't approved. Say "open the menu" again and I'll try once more.AUDIO
+12026  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1454
+418 ONSET
+2306 STEP prime 0 gnome-text-editor observed reset false target
+2307 HEARD highlight thee new tale bosom
+3580 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+3580 INK color="" background="" text="" to=0
+3581 Here.AUDIO
+3581  DONE false
+4058 --- PASS: TestNativeDesktop (46.12s)
+4059 PASS

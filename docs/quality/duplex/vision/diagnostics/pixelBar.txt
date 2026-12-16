@@ -1,0 +1,26 @@
+217 === RUN   TestNativeDesktop
+217 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+563 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+2007 CLIP_MS 5695
+2360 ONSET
+3966 PARTIAL What kind of chart is on?
+5690 PARTIAL What kind of chart is on this slide?
+8173 PARTIAL What kind of chart is on this slide? Which color has the largest value?
+9863 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+10408 STEP prime 0 soffice observed reset false target
+12239 WINDOW_JPEG 0 1829
+13083 STEP observe 0 soffice observed reset false target
+15179 WINDOW_JPEG 0 2094
+16249 STEP observe 0 soffice observed reset false target
+18155 WINDOW_JPEG 0 1905
+19195 STEP observe 0 soffice observed reset false target
+20683 WINDOW_JPEG 107988 1487
+23278 It's a horizontal bar chart titled "Sales." The red bar is the longest, so red has the largest value, and the legend sits on the right side of the chart.AUDIO
+23281 SIGNAL_MS 77
+23282 OVERLAP_READY
+24092 GENERATED
+31921 PLAYOUT samples=207360 stalls=0 dry_ms=0 span_ms=8639
+31921  DONE false
+31964 --- PASS: TestNativeDesktop (32.31s)
+31964 PASS

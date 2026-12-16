@@ -1,0 +1,23 @@
+-717 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+168 READY
+PROMPT voice Change the sugar to one hundred twenty grams and save the recipe.
+1846 CLIP_MS 3242
+2231 ONSET
+4075 PARTIAL Change the sugar.
+5054 PARTIAL Change the sugar to 120 grams.
+7186 HEARD Change the sugar to 120 grams and save the recipe.
+7187 STEP prime 0 gnome-text-editor observed reset false target
+7878 WINDOW_JPEG 37736 691
+9329 STEP replace 1  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+11463 STEP observe 0 gnome-text-editor observed reset false target
+12124 WINDOW_JPEG 37736 659
+13421 STEP replace 1  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+14642 I could not complete that step.AUDIO
+14642 SIGNAL_MS 220
+14663 OVERLAP_READY
+14810 GENERATED
+16403 PLAYOUT samples=42240 stalls=0 dry_ms=0 span_ms=1759
+16403  DONE false
+29 --- PASS: TestNativeDesktop (24.06s)
+29 PASS

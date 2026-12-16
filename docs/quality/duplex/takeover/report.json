@@ -1,0 +1,134 @@
+{
+  "before": {
+    "list": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 4,
+      "median_ms": 1155.0,
+      "max_ms": 1311,
+      "driver_median_ms": 340.5
+    },
+    "notes": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 0,
+      "median_ms": 1231.5,
+      "max_ms": 1333,
+      "driver_median_ms": 340.0
+    },
+    "grid": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 4,
+      "median_ms": 2273.5,
+      "max_ms": 2443,
+      "driver_median_ms": 341.0
+    },
+    "all": {
+      "handoffs": 6,
+      "navigation_steps": 12,
+      "changed": 8,
+      "median_ms": 1273.0,
+      "max_ms": 2443,
+      "driver_median_ms": 341.0
+    }
+  },
+  "after": {
+    "list": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 4,
+      "median_ms": 824.5,
+      "max_ms": 838,
+      "driver_median_ms": 39.5
+    },
+    "notes": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 0,
+      "median_ms": 946.5,
+      "max_ms": 995,
+      "driver_median_ms": 42.0
+    },
+    "grid": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 4,
+      "median_ms": 2139.5,
+      "max_ms": 2179,
+      "driver_median_ms": 39.5
+    },
+    "all": {
+      "handoffs": 6,
+      "navigation_steps": 12,
+      "changed": 8,
+      "median_ms": 946.5,
+      "max_ms": 2179,
+      "driver_median_ms": 40.0
+    }
+  },
+  "paced": {
+    "list": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 4,
+      "median_ms": 1101.5,
+      "max_ms": 1153,
+      "driver_median_ms": 37.5
+    },
+    "notes": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 0,
+      "median_ms": 868.0,
+      "max_ms": 946,
+      "driver_median_ms": 38.5
+    },
+    "grid": {
+      "handoffs": 2,
+      "navigation_steps": 4,
+      "changed": 4,
+      "median_ms": 2232.5,
+      "max_ms": 2325,
+      "driver_median_ms": 38.0
+    },
+    "all": {
+      "handoffs": 6,
+      "navigation_steps": 12,
+      "changed": 8,
+      "median_ms": 1101.5,
+      "max_ms": 2325,
+      "driver_median_ms": 38.0
+    },
+    "observed_stop_us": [
+      12215,
+      15149,
+      9252,
+      14172,
+      13139,
+      14082
+    ]
+  },
+  "window_switch": {
+    "oldwindow": [
+      336,
+      336
+    ],
+    "newwindow": [
+      336,
+      336
+    ],
+    "flushwindow": [
+      336,
+      0
+    ],
+    "flushrepeat": [
+      336,
+      0
+    ],
+    "flushlast": [
+      336,
+      0
+    ]
+  }
+}

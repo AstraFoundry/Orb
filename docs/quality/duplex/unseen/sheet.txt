@@ -1,0 +1,92 @@
+18 === RUN   TestNativeDesktop
+4256 PROMPT voice Please make the header row bold and save the spreadsheet.
+4264 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4429 READY
+6141 CLIP READY
+7764 CLIP_MS 2483
+8182 ONSET
+9696 PARTIAL Please make the header.
+12227 HEARD Please make the header row bold and save the spreadsheet.
+12227 STEP_BEGIN prime
+12227 DIALOG false
+12227 STEP prime 0 soffice observed reset false target
+12228 WINDOW_JPEG 0 0
+13076 STEP_BEGIN click
+13608 REVIEW click A1
+23531 REVIEW_END true
+24128 INPUT_BEGIN click
+24255 INPUT_END click
+24902 DIALOG false
+24902 STEP click 13 soffice input_delivered but no visible change: do not claim success or repeat reset false target A1
+25464 WINDOW_JPEG 210994 562
+26535 PROPOSAL_ISSUE click repeat
+28672 PROPOSAL_ISSUE drag label_mismatch
+29470 STEP_BEGIN drag
+29872 REVIEW drag A1 → Q1
+38271 PROMPT voice Actually, just make the product header bold and save it.
+38278 CLIP_MS 3038
+38668 FLUSH
+38668 ONSET
+38668 REVIEW_END cancelled
+38668 STEP drag 13  interrupted reset false target
+38668 PROPOSAL_ISSUE drag other
+40222 PARTIAL Actually.
+41625 PARTIAL Actually, just make the product header.
+43403 HEARD Actually, just make the product header bold and save it.
+43403 STEP_BEGIN prime
+43495 DIALOG false
+43495 STEP prime 0 soffice observed reset false target
+44328 WINDOW_JPEG 210994 831
+45804 STEP_BEGIN click
+46965 REVIEW click A1
+51173 REVIEW_END true
+51853 INPUT_BEGIN click
+51984 INPUT_END click
+52649 DIALOG false
+52649 STEP click 13 soffice input_delivered but no visible change: do not claim success or repeat reset false target A1
+53388 WINDOW_JPEG 210994 737
+55070 PROPOSAL_ISSUE click repeat
+56000 STEP_BEGIN key
+57043 REVIEW key right
+61519 REVIEW_END true
+62105 INPUT_BEGIN key
+62449 INPUT_END key
+63216 DIALOG false
+63216 STEP key 0 soffice input_delivered: verify effect from items before continuing reset false target
+64043 WINDOW_JPEG 211070 827
+65711 STEP_BEGIN click
+66253 REVIEW click A1
+72003 REVIEW_END true
+72650 INPUT_BEGIN click
+72781 INPUT_END click
+73650 DIALOG false
+73650 STEP click 13 soffice input_delivered: verify effect from items before continuing reset false target A1
+74407 WINDOW_JPEG 210994 754
+75927 PROPOSAL_ISSUE click repeat
+76828 STEP_BEGIN observe
+76829 DIALOG false
+76829 STEP observe 0 soffice observed reset false target
+77514 WINDOW_JPEG 158398 685
+78836 STEP_BEGIN click
+79383 REVIEW click Bold
+87537 REVIEW_END true
+88066 INPUT_BEGIN click
+88558 INPUT_END click
+89208 DIALOG false
+89208 STEP click 1 soffice input_delivered: switch changed from off to on reset false target Bold
+89934 WINDOW_JPEG 211439 725
+91180 STEP_BEGIN click
+92066 REVIEW click Save
+98538 REVIEW_END true
+99149 INPUT_BEGIN click
+99275 INPUT_END click
+100486 DIALOG false
+100486 STEP click 56 soffice input_delivered: verify effect from items before continuing reset false target Save
+101565 Save requested. I can't confirm it.AUDIO
+101572 SIGNAL_MS 190
+101572 OVERLAP_READY
+101844 GENERATED
+104847 PLAYOUT samples=78720 stalls=0 dry_ms=0 span_ms=3279
+104847  DONE false
+110390 --- PASS: TestNativeDesktop (110.37s)
+110391 PASS

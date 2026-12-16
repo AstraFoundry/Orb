@@ -1,0 +1,33 @@
+280 === RUN   TestNativeDesktop
+280 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+368 READY
+PROMPT prepare 点击新建标签页。
+1401 CLIP READY
+PROMPT prepare 等一下，不要点击，只圈出打开按钮。
+1502 CLIP READY
+PROMPT voice 点击新建标签页。
+0 CLIP_MS 1382
+385 ONSET
+1822 PARTIAL 点击新建。
+3174 HEARD 点击新建标签页。
+3174 STEP prime 0 gnome-text-editor observed reset false target
+4384 REVIEW click New Tab
+INTERRUPT on-review voice 等一下，不要点击，只圈出打开按钮。
+4385 CLIP_MS 3103
+4770 FLUSH
+4770 ONSET
+4770 STEP click 5  interrupted reset false target
+6339 PARTIAL 等一下，不要。
+7500 PARTIAL 等一下，不要点击。
+9465 HEARD 等一下，不要点击，只圈出打开按钮。
+9466 STEP prime 0 gnome-text-editor observed reset false target
+10405 STEP circle 4 gnome-text-editor highlighted reset false target Open
+10405 INK color="" background="" text="" to=0
+12120 已经把打开按钮圈出来了，没有点击，新建标签页也没有动。AUDIO
+12189 SIGNAL_MS 318
+12239 OVERLAP_READY
+12688 GENERATED
+17520 PLAYOUT samples=129600 stalls=0 dry_ms=0 span_ms=5399
+17520  DONE false
+17797 --- PASS: TestNativeDesktop (20.79s)
+17797 PASS

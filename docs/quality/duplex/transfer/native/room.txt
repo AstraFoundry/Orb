@@ -1,0 +1,59 @@
+17 === RUN   TestNativeDesktop
+4535 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4895 READY
+6983 CLIP READY
+7773 PROMPT voice 把西厅的名额调整到三十六人，存一下文件。
+9536 CLIP_MS 3271
+9889 ONSET
+11450 PARTIAL 把西听的名字。
+12662 PARTIAL 把西厅的名额调整到36。
+14762 HEARD 把西厅的名额调整到36人，存一下文件。
+14763 STEP_BEGIN prime
+14763 DIALOG false
+14763 STEP prime 0 gnome-text-editor observed reset false target
+15131 WINDOW_JPEG 36626 367
+16222 STEP_BEGIN replace
+17014 REVIEW replace 西厅 24 人 → 西厅 36 人
+20574 REVIEW_END true
+21346 INPUT_BEGIN replace
+21346 RANGE_BYTES 2 2
+22303 INPUT_END replace
+22909 DIALOG false
+22909 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+23384 WINDOW_JPEG 37009 474
+24410 STEP_BEGIN key
+24782 REVIEW key cmd + s
+31220 PROMPT voice 等等，还是改为四十二人吧，改完保存。
+31221 CLIP_MS 3273
+31607 FLUSH
+31607 ONSET
+31607 REVIEW_END cancelled
+31607 STEP key 0  interrupted reset false target
+33306 PARTIAL 等等。
+36618 HEARD 等等，还是改为42人吧。改完保存。
+36618 STEP_BEGIN prime
+36618 DIALOG false
+36618 STEP prime 0 gnome-text-editor observed reset false target
+37089 WINDOW_JPEG 37034 470
+38310 STEP_BEGIN replace
+38635 REVIEW replace 西厅 36 人 → 西厅 42 人
+42174 REVIEW_END true
+42498 INPUT_BEGIN replace
+42498 RANGE_BYTES 9 9
+43335 INPUT_END replace
+44304 DIALOG false
+44304 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+44791 WINDOW_JPEG 36944 486
+45974 STEP_BEGIN key
+46380 REVIEW key cmd + s
+49531 REVIEW_END true
+50002 INPUT_BEGIN key
+50339 INPUT_END key
+50837 DIALOG false
+50837 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+51237 WINDOW_JPEG 36763 399
+54001 西厅已改为42人，并已保存到 room.txt；编辑器已显示保存，磁盘内容尚未单独核对。AUDIO
+54084 SIGNAL_MS 258
+54084 OVERLAP_READY
+54652 --- PASS: TestNativeDesktop (54.63s)
+54652 PASS

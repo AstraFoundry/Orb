@@ -1,0 +1,42 @@
+-650 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+140 READY
+PROMPT voice Change the sugar to one hundred grams and save the recipe.
+1851 CLIP_MS 2577
+2267 ONSET
+3863 PARTIAL Change the sugar to.
+5019 PARTIAL Change the sugar to 100 grams and.
+6831 HEARD Change the sugar to 100 grams and save the recipe.
+6831 STEP prime 0 gnome-text-editor observed reset false target
+7657 WINDOW_JPEG 38106 824
+8914 REVIEW replace Sugar 120 g → Sugar 100 g
+12895 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+13593 WINDOW_JPEG 37709 697
+15157 REVIEW key cmd + s
+PROMPT voice Undo that change.
+1677 CLIP_MS 1114
+2031 FLUSH
+2031 ONSET
+2031 STEP key 0  interrupted reset false target
+4587 HEARD Undo that change.
+4670 STEP prime 0 gnome-text-editor observed reset false target
+5393 WINDOW_JPEG 37721 723
+6875 REVIEW key cmd + z
+11244 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+11991 WINDOW_JPEG 37559 745
+13477 REVIEW key cmd + z
+17349 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+18042 WINDOW_JPEG 36981 692
+20148 REVIEW key cmd + z
+23560 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+24256 WINDOW_JPEG 36144 694
+25690 REVIEW key cmd + z
+32287 STEP key 0 gnome-text-editor input_delivered: original editor text fully restored. Stop undoing. If done, say only that the original text is back. No disk state is verified. reset false target
+33620 Original text restored.AUDIO
+33621 SIGNAL_MS 120
+33621 OVERLAP_READY
+33838 GENERATED
+35541 PLAYOUT samples=46080 stalls=0 dry_ms=0 span_ms=1919
+35541  DONE false
+108 --- PASS: TestNativeDesktop (57.95s)
+108 PASS

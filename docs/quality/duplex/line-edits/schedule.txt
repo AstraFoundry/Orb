@@ -1,0 +1,37 @@
+17 === RUN   TestNativeDesktop
+4988 PROMPT voice Move lunch to twelve fifteen and change the meeting place for the group photo to the library stairs. Keep all other details and save the document.
+4991 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5176 READY
+7360 CLIP_MS 7586
+7714 ONSET
+9278 PARTIAL Move lunch to.
+10479 PARTIAL Move lunch to 12 fifteen.
+11718 PARTIAL Move lunch to 1215, and change the meeting place.
+13142 PARTIAL Move lunch to 1215, and change the meeting place for the group photo to the library.
+14848 PARTIAL Move lunch to 1215, and change the meeting place for the group photo to the library stairs. Keep.
+17544 HEARD Move lunch to 12:15 and change the meeting place for the group photo to the library stairs. Keep all other details and save the document.
+17546 STEP_BEGIN prime
+17546 DIALOG false
+17546 STEP prime 0 gnome-text-editor observed reset false target
+18026 WINDOW_JPEG 59599 480
+19407 STEP_BEGIN replace
+20039 REVIEW replace 11:45   River pavilion   Lunch → 12:15   River pavilion   Lunch
+23940 REVIEW_END true
+24311 INPUT_BEGIN replace
+24311 RANGE_BYTES 3 3
+25566 INPUT_END replace
+26179 DIALOG false
+26179 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+26713 WINDOW_JPEG 59413 534
+28120 LINE_PROPOSAL
+28121 PROPOSAL_ISSUE replace line_request
+29437 LINE_PROPOSAL
+29437 PROPOSAL_ISSUE replace invalid_limit
+30751 I could not complete that step.AUDIO
+30757 SIGNAL_MS 193
+30757 OVERLAP_READY
+31001 GENERATED
+33031 PLAYOUT samples=54720 stalls=0 dry_ms=0 span_ms=2279
+33031  DONE false
+34511 --- PASS: TestNativeDesktop (34.49s)
+34512 PASS

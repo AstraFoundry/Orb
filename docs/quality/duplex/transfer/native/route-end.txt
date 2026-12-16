@@ -1,0 +1,4 @@
+Platform assignments
+Lakeside = 11
+Oak Park = 3
+Summit = 7

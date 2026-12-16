@@ -1,0 +1,35 @@
+0 === RUN   TestNativeDesktop
+1752 TTS Qwen3-TTS 0.6B
+2650 ASR Qwen3-ASR 0.6B
+PROMPT prepare Open the main menu, show me dark mode, and switch to it.
+573 READY
+6717 CLIP READY
+PROMPT voice Open the main menu, show me dark mode, and switch to it.
+11 CLIP_MS 3127
+366 ONSET
+1903 PARTIAL Open the main menu.
+3161 PARTIAL Open the main menu. Show me dark.
+5545 STEP prime 0 gnome-text-editor observed reset false target
+5546 HEARD Open the main menu, show me dark mode, and switch to it.
+6581 REVIEW click Main Menu
+10268 STEP click 1 gnome-text-editor input_delivered: verify effect from items before continuing reset false target Main Menu
+11322 REVIEW click Dark style
+19238 STEP click 3 gnome-text-editor input_delivered: verify effect from items before continuing reset false target Dark style
+20501 STEP highlight 3 gnome-text-editor highlighted reset false target Dark style (checked)
+20501 INK color="" background="" text="" to=0
+26187 The main menu is open, the dark style option is circled, and it's now selected.AUDIO
+40101  DONE false
+PROMPT voice Clear the mark. Point to light mode and then switch to it.
+4016 CLIP_MS 2408
+4435 ONSET
+6008 PARTIAL Clear the mark. Point.
+7126 PARTIAL Clear the mark. Point to light mode, and then.
+8395 HEARD Clear the mark. Point to light mode, and then switch to it.
+8469 STEP prime 0 gnome-text-editor observed reset false target
+9621 STEP clear 0 gnome-text-editor cleared reset false target
+10519 STEP highlight 2 gnome-text-editor highlighted reset false target Light style
+10519 INK color="" background="" text="" to=0
+10752 Here.AUDIO
+14428  DONE false
+775 --- PASS: TestNativeDesktop (80.92s)
+776 PASS

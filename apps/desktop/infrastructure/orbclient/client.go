@@ -17,7 +17,9 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
 	"orb.local/core/application"
+	"orb.local/core/inputgate"
 	"orb.local/core/protocol"
 )
 
@@ -218,7 +220,7 @@ func (c *Client) connect() error {
 	conn.SetReadLimit(protocol.MaxMessage)
 	hello, err := protocol.Pack(protocol.Hello, "", protocol.Greeting{
 		Version: protocol.Version, Token: endpoint.Token, Client: "orb-desktop",
-		Capabilities: []string{protocol.CapabilityAudio, protocol.CapabilityReceipts, protocol.CapabilityActions},
+		Capabilities: []string{protocol.CapabilityAudio, protocol.CapabilityReceipts, protocol.CapabilityActions, protocol.CapabilityInputGate},
 	})
 	if err != nil {
 		return err
@@ -296,6 +298,17 @@ func (c *Client) connect() error {
 }
 
 func (c *Client) read(p *connection, actions chan<- protocol.Envelope) {
+	// Reviews cannot block the mic lane. Keep cancellation ordered with requests
+	// even when speech interrupts before the worker goroutine starts.
+	var activeID string
+	var activeGrant chan bool
+	var cancelStep context.CancelFunc
+	defer func() {
+		if cancelStep != nil {
+			cancelStep()
+		}
+	}()
+
 	for {
 		kind, data, err := p.conn.Read(p.ctx)
 		if err != nil {
@@ -342,7 +355,53 @@ func (c *Client) read(p *connection, actions chan<- protocol.Envelope) {
 				default:
 				}
 			}
+		case protocol.ActionCommit, protocol.ActionRecheck:
+			if e.ID == activeID && activeGrant != nil {
+				select {
+				case activeGrant <- e.Type == protocol.ActionRecheck:
+				default:
+				}
+			}
+		case protocol.ActionCancel:
+			if e.ID == activeID && cancelStep != nil {
+				cancelStep()
+			}
 		case protocol.ActionRequest:
+			if a, err := protocol.Decode[protocol.Action](e); err == nil && (a.Name == protocol.ActionComputer || a.Name == protocol.ActionWindowPreview) && c.opts.Action != nil {
+				if cancelStep != nil {
+					cancelStep()
+				}
+				stepCtx, cancel := context.WithTimeout(p.ctx, protocol.HostActionTimeout(a.Name))
+				grant := make(chan bool, 1)
+				activeID, cancelStep, activeGrant = e.ID, cancel, grant
+				go func(id string) {
+					stepCtx = inputgate.With(stepCtx, func(ctx context.Context) (bool, error) {
+						ready, err := protocol.Pack(protocol.ActionReady, id, nil)
+						if err != nil {
+							return false, err
+						}
+						if err := p.write(ready); err != nil {
+							return false, err
+						}
+						select {
+						case again := <-grant:
+							return again, ctx.Err()
+						case <-ctx.Done():
+							return false, ctx.Err()
+						}
+					})
+					defer cancel()
+					result, err := c.opts.Action(stepCtx, a)
+					reply, packErr := protocol.Pack(protocol.ActionResult, id, result)
+					if err != nil || packErr != nil {
+						reply = protocol.Envelope{Type: protocol.ActionResult, ID: id, Error: "Computer step unavailable."}
+					}
+					if p.write(reply) != nil {
+						_ = p.conn.CloseNow()
+					}
+				}(e.ID)
+				continue
+			}
 			select {
 			case actions <- e:
 			default:

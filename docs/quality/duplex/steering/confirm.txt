@@ -1,0 +1,4 @@
+prepare Highlight the new tab button.
+voice Highlight the new tab button.
+voice Highlight the new tab button.
+voice Highlight the new tab button.

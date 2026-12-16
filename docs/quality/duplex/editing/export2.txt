@@ -1,0 +1,81 @@
+-765 === RUN   TestNativeDesktop
+6 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+130 READY
+PROMPT voice Search for the button labeled Export File and click it.
+1915 CLIP_MS 2977
+2299 ONSET
+3880 PARTIAL Search for the button.
+5051 PARTIAL Search for the button labeled"Export."
+6915 HEARD Search for the button labeled Export File and click it.
+7563 STEP prime 0 Shotcut observed reset false target
+8530 WINDOW_JPEG 159676 965
+9731 STEP observe 0 Shotcut observed reset false target
+10681 WINDOW_JPEG 141423 949
+12606 REVIEW click Export File
+17220 STEP click 1 Shotcut input_delivered: new window in same app. Verify using these new items reset false target Export File
+18011 WINDOW_JPEG 94757 789
+21357 I found and clicked Export File, which opened a save dialog with the name Interview.mp4 filled in. It's waiting for you to choose a folder and press Save.AUDIO
+21357 SIGNAL_MS 160
+21358 OVERLAP_READY
+23420 GENERATED
+31318 PLAYOUT samples=239040 stalls=0 dry_ms=0 span_ms=9959
+31318  DONE false
+PROMPT voice Save the file as I Love Me dot M P four in the renderone folder.
+1719 CLIP_MS 4063
+2105 ONSET
+3738 PARTIAL Save the file.
+4841 PARTIAL Save the file as"I Love Me".
+6159 PARTIAL Save the file as I Love Me. dot M P four.
+7852 HEARD Save the file as I Love Me. dot MP four in the Render One folder.
+7853 STEP prime 0 Shotcut observed reset false target
+8643 WINDOW_JPEG 94757 788
+10197 REVIEW click renderone
+14720 STEP click 51 Shotcut input_delivered: verify effect from items before continuing reset false target renderone
+15409 WINDOW_JPEG 45873 688
+16656 REVIEW click File name:
+20075 STEP click 5 Shotcut input_delivered: verify effect from items before continuing reset false target File name:
+20765 WINDOW_JPEG 50100 689
+22155 STEP replace 4  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+25082 STEP observe 0 Shotcut observed reset false target
+25795 WINDOW_JPEG 50100 711
+27117 REVIEW replace I Love Me.mp4
+36677 STEP replace 4 Shotcut edit_verified reset false target File name:
+37383 WINDOW_JPEG 50087 705
+38726 REVIEW click Save · renderone
+44675 STEP click 11 Shotcut input_delivered: new window in same app. Verify using these new items reset false target Save
+46393 WINDOW_JPEG 0 1717
+47516 REVIEW click Yes
+58914 STEP click 1 Shotcut input_delivered: new window in same app. Verify using these new items reset false target Yes
+59824 WINDOW_JPEG 160089 910
+62970 I saved it as I Love Me.mp4 in the renderone folder, but the export job shows as failed. The Jobs panel doesn't say why, so I'd check the export settings before trying again.AUDIO
+62970 SIGNAL_MS 160
+62970 OVERLAP_READY
+65477 GENERATED
+74171 PLAYOUT samples=268800 stalls=0 dry_ms=0 span_ms=11199
+74171  DONE false
+PROMPT voice Retry the failed export job for I Love Me. The renderer is fixed.
+1760 CLIP_MS 3984
+2145 ONSET
+3659 PARTIAL Retract the failed.
+5995 PARTIAL Retray the failed export job for I Love Me.
+7807 HEARD Retray the failed export job for I love me. The renderer is fixed.
+7929 STEP prime 0 Shotcut observed reset false target
+8845 WINDOW_JPEG 160089 913
+11197 REVIEW right_click /workspace/work/desk/renderone/I Love Me.mp4
+15744 STEP right_click 42 Shotcut input_delivered: verify effect from items before continuing reset false target /workspace/work/desk/renderone/I Love Me.mp4
+16635 WINDOW_JPEG 156067 889
+18339 STEP observe 0 Shotcut observed reset false target
+19273 WINDOW_JPEG 139560 932
+20989 REVIEW click /workspace/work/desk/renderone/I Love Me.mp4
+26678 STEP click 1 Shotcut input_delivered but no visible change: do not claim success or repeat reset false target /workspace/work/desk/renderone/I Love Me.mp4
+27539 WINDOW_JPEG 160377 858
+29913 REVIEW right_click /workspace/work/desk/renderone/I Love Me.mp4
+33297 STEP right_click 41  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+34716 That step wasn't approved, so I stopped.AUDIO
+34723 SIGNAL_MS 197
+34723 OVERLAP_READY
+34970 GENERATED
+37476 PLAYOUT samples=66240 stalls=0 dry_ms=0 span_ms=2759
+37477  DONE false
+13 --- PASS: TestNativeDesktop (169.06s)
+13 PASS

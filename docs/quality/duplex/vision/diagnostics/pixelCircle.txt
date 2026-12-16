@@ -1,0 +1,36 @@
+2614 === RUN   TestNativeDesktop
+2615 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+2738 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+1802 CLIP_MS 4947
+2284 ONSET
+3807 PARTIAL What kind of chart is on this?
+4990 PARTIAL What kind of chart is on this slide?
+6172 PARTIAL What kind of chart is on this slide? Which color has the largest?
+8776 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+10601 STEP prime 0 soffice observed reset false target
+12798 WINDOW_JPEG 0 2195
+15552 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+18078 STEP observe 0 soffice observed reset false target
+20047 WINDOW_JPEG 0 1968
+22956 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+25235 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+27834 STEP observe 0 soffice observed reset false target
+29836 WINDOW_JPEG 0 2001
+32902 STEP observe 0 soffice observed reset false target
+35164 WINDOW_JPEG 0 2262
+37346 STEP observe 0 soffice observed reset false target
+39453 WINDOW_JPEG 0 2105
+42230 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+44834 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+47191 STEP observe 0 soffice observed reset false target
+49439 WINDOW_JPEG 0 2247
+52128 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+54156 I can't see the slide right now; the access to it has expired, so I don't want to guess the chart kind, the largest color or the legend's spot. If you bring the slide back up, I'll look again.AUDIO
+54156 SIGNAL_MS 160
+54156 OVERLAP_READY
+55271 GENERATED
+63717 PLAYOUT samples=229440 stalls=0 dry_ms=0 span_ms=9559
+63717  DONE false
+64466 --- PASS: TestNativeDesktop (64.59s)
+64466 PASS

@@ -1,0 +1,32 @@
+16 === RUN   TestNativeDesktop
+685 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+834 READY
+3591 CLIP READY
+8572 PROMPT voice Go to the top of the schedule and read the first entry.
+10055 CLIP_MS 2335
+10439 ONSET
+12043 PARTIAL Go to the top of the sketch.
+14291 HEARD Go to the top of the schedule and read the first entry.
+14321 STEP prime 0 gnome-text-editor observed reset false target
+15083 WINDOW_JPEG 111245 761
+16707 REVIEW scroll_up scroll pane ×4
+19733 PROMPT voice Actually, stay here. What is the first activity at nine on day nine, and in which room?
+19737 CLIP_MS 5752
+20124 FLUSH
+20125 ONSET
+20125 STEP scroll_up 9  interrupted reset false target
+21709 PARTIAL Actually.
+22978 PARTIAL Actually, stay here.
+24112 PARTIAL Actually, stay here. What is the first activity?
+25341 PARTIAL Actually, stay here. What is the first activity at nine on?
+27456 HEARD Actually, stay here. What is the first activity at nine on day nine, and in which room?
+27456 STEP prime 0 gnome-text-editor observed reset false target
+28154 WINDOW_JPEG 111245 695
+30458 The first activity at nine on day nine is Caption review, in the Aspen room.AUDIO
+30468 SIGNAL_MS 137
+30468 OVERLAP_READY
+30907 GENERATED
+35658 PLAYOUT samples=124800 stalls=0 dry_ms=0 span_ms=5199
+35658  DONE false
+36646 --- PASS: TestNativeDesktop (36.63s)
+36646 PASS

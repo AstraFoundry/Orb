@@ -1,0 +1,8 @@
+[Debug  ] <MeltJob::start> "/workspace/work/desk/media/usr/bin/melt-7 -verbose -progress2 -abort xml:%2Ftmp%2Fshotcut-owpYTC.mlt"
+[Info   ] <AbstractJob::onFinished> job failed with 127
+[Debug  ] <MeltJob::start> "/workspace/work/desk/media/usr/bin/melt-7 -verbose -progress2 -abort xml:%2Ftmp%2Fshotcut-IbqnCP.mlt"
+[Info   ] <AbstractJob::onFinished> job succeeeded
+[Debug  ] <MainWindow::open> "/workspace/work/desk/renderone/I Love Me.mp4"
+[Info   ] <MainWindow::open> "/workspace/work/desk/renderone/I Love Me.mp4"
+[Debug  ] <MainWindow::open> "/workspace/work/desk/renderone/I Love Me.mp4"
+[Info   ] <MainWindow::open> "/workspace/work/desk/renderone/I Love Me.mp4"

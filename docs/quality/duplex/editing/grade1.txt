@@ -1,0 +1,26 @@
+-785 === RUN   TestNativeDesktop
+16 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+193 READY
+PROMPT voice Set the selected clip's saturation to one hundred thirty percent. Save the project.
+1815 CLIP_MS 5406
+2201 ONSET
+3712 PARTIAL Set the select.
+4928 PARTIAL Set the selected clips such.
+6072 PARTIAL Set the selected clip saturation to one.
+7904 PARTIAL Set the selected clip's saturation to 130%.
+9235 HEARD Set the selected clip saturation to 130%. Save the project.
+9618 STEP prime 0 Shotcut observed reset false target
+10312 WINDOW_JPEG 112039 692
+12277 REVIEW click Filters
+18497 STEP click 17 Shotcut input_delivered: verify effect from items before continuing reset false target Filters
+19239 WINDOW_JPEG 111410 739
+21671 REVIEW click Properties
+30638 STEP click 10  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+32075 That step wasn't approved, so I stopped.AUDIO
+32081 SIGNAL_MS 220
+32159 OVERLAP_READY
+32413 GENERATED
+34877 PLAYOUT samples=67200 stalls=0 dry_ms=0 span_ms=2799
+34877  DONE false
+454 --- PASS: TestNativeDesktop (77.21s)
+455 PASS

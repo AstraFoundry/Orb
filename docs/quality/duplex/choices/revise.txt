@@ -1,0 +1,84 @@
+37 === RUN   TestNativeDesktop
+3992 PROMPT voice Move the chart legend to the bottom. Save this document.
+3995 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4169 READY
+5891 CLIP READY
+7745 CLIP_MS 3217
+8098 ONSET
+9640 PARTIAL Move the chart.
+11334 PARTIAL Move the chart legend to the bottom.
+12955 HEARD Move the chart legend to the bottom. Save this document.
+13416 DIALOG false
+13416 STEP prime 0 soffice observed reset false target
+14311 WINDOW_JPEG 135969 893
+16179 REVIEW double_click Chart 1
+23491 DIALOG false
+23491 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+24358 WINDOW_JPEG 135783 866
+25990 REVIEW right_click Chart 1
+32477 DIALOG true
+32477 STEP right_click 12 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Chart 1
+33041 WINDOW_JPEG 101936 564
+34693 REVIEW key escape
+40652 DIALOG false
+40653 STEP key 0 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target
+41615 WINDOW_JPEG 120847 962
+43344 REVIEW click Edit Object
+48395 DIALOG false
+48395 STEP click 37 soffice input_delivered: verify effect from items before continuing reset false target Edit Object
+49246 WINDOW_JPEG 115597 849
+50789 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+58870 DIALOG true
+58870 STEP click 62 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+59364 WINDOW_JPEG 88878 493
+60747 REVIEW click Bottom
+65371 PROMPT voice Actually, put it on the left instead, and save this document.
+65373 CLIP_MS 3332
+65759 FLUSH
+65759 ONSET
+65759 STEP click 3  interrupted reset false target
+67322 PARTIAL Actually.
+68504 PARTIAL Actually, put it on the left instead.
+70594 HEARD Actually, put it on the left instead, and save this document.
+70594 DIALOG true
+70594 STEP prime 0 soffice observed reset false target
+71064 WINDOW_JPEG 88559 469
+72909 REVIEW click Left
+79165 DIALOG false
+79165 STEP click 4 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target Left
+79996 WINDOW_JPEG 117109 830
+82320 REVIEW key cmd + s
+89138 DIALOG false
+89138 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+90528 Save requested. I can't confirm it.AUDIO
+90532 SIGNAL_MS 233
+90562 OVERLAP_READY
+90948 GENERATED
+94330 PLAYOUT samples=91200 stalls=0 dry_ms=0 span_ms=3799
+94330  DONE false
+109689 PROMPT voice Please save this document using the toolbar.
+111369 CLIP_MS 2221
+111787 ONSET
+113319 PARTIAL Please save this.
+115412 HEARD Please save this document using the toolbar.
+115892 DIALOG false
+115892 STEP prime 0 soffice observed reset false target
+116813 WINDOW_JPEG 117109 920
+118569 REVIEW click Save · Bar …
+123172 DIALOG true
+123172 STEP click 48 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Save
+124403 WINDOW_JPEG 68850 1229
+125746 REVIEW click Use PowerPoint 2007–365 Format
+131041 DIALOG false
+131041 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target Use PowerPoint 2007–365 Format
+131948 WINDOW_JPEG 117133 905
+134588 REVIEW key cmd + s
+145144 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+146243 That step wasn't approved, so I stopped.AUDIO
+146245 SIGNAL_MS 223
+146265 OVERLAP_READY
+146496 GENERATED
+148724 PLAYOUT samples=59520 stalls=0 dry_ms=0 span_ms=2479
+148724  DONE false
+157887 --- PASS: TestNativeDesktop (157.85s)
+157902 PASS

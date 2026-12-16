@@ -1,0 +1,78 @@
+44 === RUN   TestNativeDesktop
+4540 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4782 READY
+5303 PROMPT voice Can we make this shader a lot more dynamic? Add some colors, like reds and blues. Edit the code and save it.
+7529 CLIP_MS 5993
+7914 ONSET
+9608 PARTIAL Can we make this shader?
+11891 PARTIAL Can we make this shader a lot more dynamic? Add some color.
+13248 PARTIAL Can we make this shader a lot more dynamic? Add some colors, like reds and blues.
+15675 HEARD Can we make this shader a lot more dynamic? Add some colors like reds and blues. Edit the code and save it.
+15675 STEP_BEGIN prime
+15676 DIALOG false
+15676 STEP prime 0 gnome-text-editor observed reset false target
+16374 WINDOW_JPEG 82931 698
+20578 STEP_BEGIN replace
+21463 REVIEW replace     float band = 0.5 + 0.5 * sin(12.0 * n.y); →     float band = 0.5 + 0.5 * sin(12.0 * n.y + 2.0 * u_time);
+24325 REVIEW_END true
+24820 INPUT_BEGIN replace
+24820 RANGE_BYTES 2 17
+26057 INPUT_END replace
+26884 DIALOG false
+26884 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+27524 WINDOW_JPEG 85008 639
+32196 I could not complete that step.AUDIO
+32206 SIGNAL_MS 150
+32206 OVERLAP_READY
+32449 GENERATED
+34277 PLAYOUT samples=49920 stalls=0 dry_ms=0 span_ms=2079
+34277  DONE false
+46242 PROMPT voice Switch the sphere from gray to orange and purple. Leave the file unsaved.
+47946 CLIP_MS 4060
+48331 ONSET
+49901 PARTIAL Switch the sphere.
+52423 PARTIAL Switch the sphere from gray to orange and purple.
+54004 HEARD Switch the sphere from gray to orange and purple. Leave the file unsaved.
+54006 STEP_BEGIN prime
+54006 DIALOG false
+54006 STEP prime 0 gnome-text-editor observed reset false target
+54464 WINDOW_JPEG 83615 458
+56887 STEP_BEGIN replace
+57382 REVIEW replace     vec3 color = vec3(0.5 + 0.4 * band); →     vec3 color = mix(vec3(1.0,0.45,0.05), vec3(0.45,0.1,0.9), band);
+60666 REVIEW_END true
+61103 INPUT_BEGIN replace
+61103 RANGE_BYTES 16 44
+62494 INPUT_END replace
+62988 DIALOG false
+62988 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+63481 WINDOW_JPEG 88461 493
+65872 The sphere now blends orange and purple across its moving bands, and the file is still unsaved.AUDIO
+65873 SIGNAL_MS 20
+65875 OVERLAP_READY
+66352 GENERATED
+71554 PLAYOUT samples=136320 stalls=0 dry_ms=0 span_ms=5679
+71554  DONE false
+74555 PROMPT voice Now save those changes.
+76025 CLIP_MS 1100
+76379 ONSET
+78919 HEARD Now save those changes.
+78919 STEP_BEGIN prime
+79141 DIALOG false
+79141 STEP prime 0 gnome-text-editor observed reset false target
+79706 WINDOW_JPEG 87438 564
+81009 STEP_BEGIN key
+81638 REVIEW key cmd + s
+85739 REVIEW_END true
+86358 INPUT_BEGIN key
+86718 INPUT_END key
+87546 DIALOG false
+87546 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+88265 WINDOW_JPEG 88298 719
+90719 Saved the orange and purple sphere shader; the editor cleared its unsaved indicator, though I can't confirm the file on disk.AUDIO
+90719 SIGNAL_MS 160
+90720 OVERLAP_READY
+91567 GENERATED
+98641 PLAYOUT samples=190080 stalls=0 dry_ms=0 span_ms=7919
+98641  DONE false
+99304 --- PASS: TestNativeDesktop (99.26s)
+99304 PASS

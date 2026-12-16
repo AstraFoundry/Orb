@@ -1,0 +1,128 @@
+{
+  "publicgame": [
+    {
+      "request": "Play this game for five moves. Use the keyboard only. Try to merge tiles. Do not use hints or auto run.",
+      "transcript_match": true,
+      "asr_ms": 2084,
+      "moves": [
+        "left",
+        "down"
+      ],
+      "images": 4,
+      "dropped": 1,
+      "observations_after_prime": 2,
+      "first_review_ms": 4154,
+      "stale_before_review": 1
+    },
+    {
+      "request": "Actually, press Right instead. Then pick two more moves. Keyboard only.",
+      "transcript_match": true,
+      "asr_ms": 1930,
+      "moves": [
+        "right",
+        "left",
+        "up"
+      ],
+      "images": 5,
+      "dropped": 2,
+      "observations_after_prime": 4,
+      "flush_ms": 186,
+      "interrupted_key": "left",
+      "cancel_ms": 186,
+      "first_review_ms": 3639,
+      "stop_ms": 33517,
+      "stop_from_onset_ms": 38379,
+      "first_pcm_ms": 34773,
+      "reply": "Stopped."
+    }
+  ],
+  "gamehalt": [
+    {
+      "request": "Pick one move to merge two tiles. Use the keyboard only.",
+      "transcript_match": true,
+      "asr_ms": 1841,
+      "moves": [],
+      "images": 1,
+      "dropped": 0,
+      "observations_after_prime": 0,
+      "first_review_ms": 3687
+    },
+    {
+      "request": "Stop.",
+      "transcript_match": true,
+      "asr_ms": 1422,
+      "moves": [],
+      "images": 0,
+      "dropped": 0,
+      "observations_after_prime": 0,
+      "flush_ms": 250,
+      "interrupted_key": "down",
+      "cancel_ms": 250,
+      "stop_ms": 1422,
+      "stop_from_onset_ms": 1916,
+      "first_pcm_ms": 3041,
+      "reply": "Stopped."
+    }
+  ],
+  "gamerepeat": [
+    {
+      "request": "Play this game for five moves. Use the keyboard only. Try to merge tiles. Do not use hints or auto run.",
+      "transcript_match": true,
+      "asr_ms": 2120,
+      "moves": [
+        "down",
+        "left",
+        "up",
+        "right",
+        "left"
+      ],
+      "images": 6,
+      "dropped": 1,
+      "observations_after_prime": 1,
+      "first_review_ms": 4077,
+      "stale_before_review": 1,
+      "first_pcm_ms": 57309,
+      "reply": "I see 2048 with a score of 32, and an 8, 8, 2 and 4 in the left column after the moves so far."
+    },
+    {
+      "request": "Merge the two eights in just one move. Keyboard only. Tell me only the new score.",
+      "transcript_match": true,
+      "asr_ms": 1875,
+      "moves": [
+        "up"
+      ],
+      "images": 1,
+      "dropped": 1,
+      "observations_after_prime": 0,
+      "first_review_ms": 3670,
+      "first_pcm_ms": 12898,
+      "reply": "56"
+    },
+    {
+      "request": "Please play two more moves with the keyboard only.",
+      "transcript_match": true,
+      "asr_ms": 1681,
+      "moves": [],
+      "images": 1,
+      "dropped": 0,
+      "observations_after_prime": 0,
+      "first_review_ms": 4845
+    },
+    {
+      "request": "Stop.",
+      "transcript_match": true,
+      "asr_ms": 1366,
+      "moves": [],
+      "images": 0,
+      "dropped": 0,
+      "observations_after_prime": 0,
+      "flush_ms": 218,
+      "interrupted_key": "left",
+      "cancel_ms": 218,
+      "stop_ms": 1366,
+      "stop_from_onset_ms": 1805,
+      "first_pcm_ms": 2883,
+      "reply": "Stopped."
+    }
+  ]
+}

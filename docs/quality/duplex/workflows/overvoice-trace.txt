@@ -1,0 +1,23 @@
+2706 === RUN   TestNativeDesktop
+5146 TTS Qwen3-TTS 0.6B
+6304 ASR Qwen3-ASR 0.6B
+9441 READY
+PROMPT prepare No, just point to the new tab button.
+3166 CLIP READY
+PROMPT Describe the current window and its controls in two sentences.
+0 STEP prime 0 gnome-text-editor observed reset false target
+5554 A GNOME Text Editor window sits open on a blank New Document, with a large empty text area filling most of it. Along the top bar are Open and New Tab on the left, and on the right Document Properties, Main Menu, Minimize, Maximize, and Close.AUDIO
+INTERRUPT on-audio voice No, just point to the new tab button.
+5563 CLIP_MS 1830
+5981 DUCK
+5981 ONSET
+7082 FLUSH
+7954 PARTIAL No, just point.
+8855 HEARD No, just point to the new tab button.
+8956 STEP prime 0 gnome-text-editor observed reset false target
+10019 STEP highlight 4 gnome-text-editor highlighted reset false target New Tab
+10019 INK color="" background="" text="" to=0
+10992 I've pointed out the New Tab button, in the top bar just to the right of Open.AUDIO
+27042  DONE false
+28292 --- PASS: TestNativeDesktop (38.19s)
+28293 PASS

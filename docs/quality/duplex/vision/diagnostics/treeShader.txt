@@ -1,0 +1,22 @@
+285 === RUN   TestNativeDesktop
+286 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+429 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1771 CLIP_MS 4001
+2120 ONSET
+3671 PARTIAL 哪一行让严？
+6037 PARTIAL 哪一行让颜色随时间变化，影响？
+7696 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7764 STEP prime 0 Chromium observed reset false target
+9376 STEP scroll_down 0  screen_changed: observe again reset false target
+10643 STEP observe 0 Chromium observed reset false target
+12602 STEP scroll_down 21  screen_changed: observe again reset false target
+13638 STEP observe 0 Chromium observed reset false target
+16216 让颜色随时间变化的是这一行：color = vec3(st.x, st.y, abs(sin(u_time)))。它影响的是蓝色通道，也就是第三个分量。AUDIO
+16217 SIGNAL_MS 60
+16217 OVERLAP_READY
+19462 GENERATED
+30297 PLAYOUT samples=337920 stalls=0 dry_ms=0 span_ms=14079
+30297  DONE false
+30328 --- PASS: TestNativeDesktop (30.47s)
+30329 PASS

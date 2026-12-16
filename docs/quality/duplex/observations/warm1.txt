@@ -1,0 +1,106 @@
+32 === RUN   TestNativeDesktop
+4294 PROMPT voice 请把今天的创意评审改到十二月二十三日下午三点到四点，议程不变，然后保存。
+4312 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4526 READY
+7251 CLIP_MS 6503
+7636 ONSET
+9204 PARTIAL 请把今天的创。
+10370 PARTIAL 请把今天的创意评审改到十。
+11867 PARTIAL 请把今天的创意评审改到12月23日。
+13215 PARTIAL 请把今天的创意评审改到12月23日下午三点到四点。
+16116 HEARD 请把今天的创意评审改到12月23日下午三点到四点，一成不变，然后保存。
+16116 STEP_BEGIN prime
+16116 DIALOG false
+16116 STEP prime 0 orage observed reset false target
+16365 WINDOW_JPEG 81115 248
+18662 STEP_BEGIN click
+19263 REVIEW click calendar · 23
+26853 REVIEW_END true
+27081 INPUT_BEGIN click
+27205 INPUT_END click
+27445 DIALOG false
+27445 STEP click 1 orage input_delivered: verify effect from items before continuing reset false target 23
+27620 WINDOW_JPEG 68614 174
+28930 STEP_BEGIN observe
+28935 DIALOG false
+28936 STEP observe 0 orage observed reset false target
+29125 WINDOW_JPEG 68614 187
+30248 STEP_BEGIN click
+30961 REVIEW click calendar · 16
+34096 REVIEW_END true
+34351 INPUT_BEGIN click
+34459 INPUT_END click
+34680 DIALOG false
+34680 STEP click 1 orage input_delivered: verify effect from items before continuing reset false target 16
+34919 WINDOW_JPEG 80767 239
+36169 STEP_BEGIN double_click
+36215 REVIEW double_click  15:00* Creative review
+41274 REVIEW_END true
+41343 INPUT_BEGIN double_click
+41560 INPUT_END double_click
+41895 DIALOG false
+41895 STEP double_click 7 orage input_delivered: new window in same app. Verify using these new items reset false target  15:00* Creative review
+42145 WINDOW_JPEG 85319 250
+44664 STEP_BEGIN click
+44780 REVIEW click 12/16/26 · Start
+51932 REVIEW_END true
+52092 INPUT_BEGIN click
+52201 INPUT_END click
+52418 DIALOG true
+52418 STEP click 24 orage input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target 12/16/26
+52606 WINDOW_JPEG 82131 187
+53888 STEP_BEGIN click
+54588 REVIEW click calendar · 23
+58669 REVIEW_END true
+58950 INPUT_BEGIN click
+59062 INPUT_END click
+59280 DIALOG true
+59280 STEP click 2 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target 23
+59453 WINDOW_JPEG 82910 172
+60731 STEP_BEGIN click
+60772 REVIEW click OK
+70345 REVIEW_END true
+70407 INPUT_BEGIN click
+70514 INPUT_END click
+70809 DIALOG false
+70809 STEP click 4 orage input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target OK
+71028 WINDOW_JPEG 77283 217
+72283 STEP_BEGIN click
+72381 REVIEW click 12/16/26 · End
+77637 REVIEW_END true
+77768 INPUT_BEGIN click
+77875 INPUT_END click
+78082 DIALOG true
+78082 STEP click 23 orage input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target 12/16/26
+78246 WINDOW_JPEG 82131 163
+79896 STEP_BEGIN click
+80450 REVIEW click calendar · 23
+87587 REVIEW_END true
+87799 INPUT_BEGIN click
+87905 INPUT_END click
+88112 DIALOG true
+88113 STEP click 2 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target 23
+88285 WINDOW_JPEG 82910 171
+90052 STEP_BEGIN click
+90080 REVIEW click OK
+95401 REVIEW_END true
+95449 INPUT_BEGIN click
+95558 INPUT_END click
+95859 DIALOG false
+95859 STEP click 4 orage input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target OK
+96064 WINDOW_JPEG 77284 204
+97580 STEP_BEGIN click
+97680 REVIEW click Save
+102666 REVIEW_END true
+102783 INPUT_BEGIN click
+102890 INPUT_END click
+103209 DIALOG false
+103209 STEP click 26 orage input_delivered: verify effect from items before continuing reset false target Save
+104857 已请求保存，结果未确认。AUDIO
+104859 SIGNAL_MS 252
+104900 OVERLAP_READY
+105116 GENERATED
+107349 PLAYOUT samples=59520 stalls=0 dry_ms=0 span_ms=2479
+107356  DONE false
+117222 --- PASS: TestNativeDesktop (117.19s)
+117222 PASS

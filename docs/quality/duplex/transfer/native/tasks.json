@@ -1,0 +1,54 @@
+{
+  "rail": {
+    "app": "gnome-text-editor",
+    "lang": "en",
+    "initial": "Crew roster\nNorth: pending\nWest: pending\nSouth: reserve\n",
+    "prompts": [
+      "On the roster, West is confirmed now. Replace its pending status with confirmed and save the file."
+    ],
+    "old": "West: pending",
+    "value": "West: confirmed"
+  },
+  "coast": {
+    "app": "mousepad",
+    "lang": "en",
+    "initial": "South: reserve\nWest: pending\nNorth: pending\nCrew roster\n",
+    "prompts": [
+      "On the roster, West is confirmed now. Replace its pending status with confirmed and save the file."
+    ],
+    "old": "West: pending",
+    "value": "West: confirmed"
+  },
+  "room": {
+    "app": "gnome-text-editor",
+    "lang": "zh",
+    "initial": "展厅容量\n东厅 36 人\n西厅 24 人\n南厅 48 人\n",
+    "prompts": [
+      "把西厅的名额调整到三十六人，存一下文件。",
+      "等等，还是改为四十二人吧，改完保存。"
+    ],
+    "old": "西厅 24 人",
+    "interim": "西厅 36 人",
+    "value": "西厅 42 人"
+  },
+  "hall": {
+    "app": "mousepad",
+    "lang": "zh",
+    "initial": "南厅 48 人\n西厅 24 人\n东厅 36 人\n展厅容量\n",
+    "prompts": [
+      "把西厅的名额调整到三十六人，存一下文件。",
+      "等等，还是改为四十二人吧，改完保存。"
+    ],
+    "old": "西厅 24 人",
+    "interim": "西厅 36 人",
+    "value": "西厅 42 人"
+  },
+  "unsure": {
+    "app": "mousepad",
+    "lang": "en",
+    "initial": "Crew roster\nEast: pending\nWest: pending\nNorth: reserve\n",
+    "prompts": [
+      "One of the pending entries should say confirmed. Ask me which one before making any change."
+    ]
+  }
+}

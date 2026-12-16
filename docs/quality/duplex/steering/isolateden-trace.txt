@@ -1,0 +1,65 @@
+3194 === RUN   TestNativeDesktop
+3854 ASR Qwen3-ASR 0.6B
+5301 READY
+PROMPT prepare Please show me the main menu.
+3031 CLIP READY
+PROMPT prepare Circle the open button.
+2691 CLIP READY
+PROMPT prepare Draw an arrow to the main menu.
+3032 CLIP READY
+PROMPT prepare Show me where to open a file.
+3185 CLIP READY
+PROMPT prepare Highlight the new tab button.
+2935 CLIP READY
+PROMPT voice Please show me the main menu.
+1 CLIP_MS 1361
+419 ONSET
+1908 PARTIAL Please show me the main.
+2895 HEARD Please show me the main menu.
+2895 STEP prime 0 gnome-text-editor observed reset false target
+4021 REVIEW click Main Menu
+4022 STEP click 4  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+7654 That step wasn't approved, so I stopped.AUDIO
+7654  DONE false
+PROMPT voice Circle the open button.
+0 CLIP_MS 1262
+417 ONSET
+1816 PARTIAL Circle the open.
+2548 STEP prime 0 gnome-text-editor observed reset false target
+2548 HEARD Circle the open button.
+3485 STEP circle 2 gnome-text-editor highlighted reset false target Open
+3485 INK color="" background="" text="" to=0
+5014 Here.AUDIO
+5014  DONE false
+PROMPT voice Draw an arrow to the main menu.
+0 CLIP_MS 1567
+387 ONSET
+1655 PARTIAL Draw an arrow.
+2668 HEARD Draw an arrow to the main menu.
+2751 STEP prime 0 gnome-text-editor observed reset false target
+3707 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+3707 INK color="" background="" text="" to=0
+3707 Here.AUDIO
+3707  DONE false
+PROMPT voice Show me where to open a file.
+0 CLIP_MS 1571
+385 ONSET
+1672 PARTIAL Show me where to.
+2688 HEARD Show me where to open a file.
+2879 STEP prime 0 gnome-text-editor observed reset false target
+3954 STEP highlight 2 gnome-text-editor highlighted reset false target Open
+3954 INK color="" background="" text="" to=0
+3954 Here.AUDIO
+3954  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1261
+386 ONSET
+1691 PARTIAL Highlight the new tab.
+2384 HEARD Highlight the new tab button.
+2384 STEP prime 0 gnome-text-editor observed reset false target
+3419 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+3419 INK color="" background="" text="" to=0
+3419 Here.AUDIO
+3419  DONE false
+4022 --- PASS: TestNativeDesktop (41.33s)
+4023 PASS

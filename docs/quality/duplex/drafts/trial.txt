@@ -1,0 +1,9 @@
+=== RUN   TestReviewRecordedDraft
+DECISION 1 withheld 1386
+DECISION 2 unchanged 930
+DECISION 3 withheld 1182
+DECISION 4 withheld 1241
+DECISION 5 unchanged 896
+DECISION 6 unchanged 874
+--- PASS: TestReviewRecordedDraft (10.37s)
+PASS

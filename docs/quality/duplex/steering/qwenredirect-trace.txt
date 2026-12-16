@@ -1,0 +1,21 @@
+2669 === RUN   TestNativeDesktop
+3369 ASR Qwen3-ASR 0.6B
+6382 READY
+PROMPT prepare Click New Tab. | No, don't click. Only circle the Open button.
+5860 CLIP READY
+PROMPT voice Click New Tab. | No, don't click. Only circle the Open button.
+0 CLIP_MS 3574
+418 ONSET
+1628 HEARD Click new tab.
+1678 STEP prime 0 gnome-text-editor observed reset false target
+1986 FLUSH
+1986 ONSET
+3387 PARTIAL No, don't click. Only.
+5329 STEP prime 0 gnome-text-editor observed reset false target
+5329 HEARD No, don't click. Only circle the open budget.
+6468 REVIEW snapshot Downloads
+6468 STEP snapshot 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+9815 That step wasn't approved, so I stopped.AUDIO
+9815  DONE false
+10298 --- PASS: TestNativeDesktop (19.87s)
+10298 PASS

@@ -17,6 +17,7 @@ func TestComputerAccessFlow(t *testing.T) {
 		cat := store.Copy()
 		var grants runtime.ComputerAccess
 		store.ReadAccess = func() runtime.ComputerAccess { return grants }
+		store.ToggleComputer = func() { store.ComputerActive = !store.ComputerActive }
 		var request runtime.GuidePane
 		store.OpenGuide = func(p runtime.GuidePane) bool { request = p; return p != runtime.GuideComputer }
 		tt := ui.NewTester(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 640, 300)
@@ -52,6 +53,16 @@ func TestComputerAccessFlow(t *testing.T) {
 		tt.Frame()
 		if tt.HasText(cat.Text(copy.ComputerOpen)) || tt.HasText(cat.Text(copy.ComputerMissing)) {
 			t.Fatalf("completed: %v", tt.Texts())
+		}
+		if tt.HasText(cat.Text(copy.ComputerGranted)) || !tt.HasText(cat.Text(copy.ControlHint)) {
+			t.Fatalf("redundant grant rows or missing disclosure: %v", tt.Texts())
+		}
+		if err := tt.Click(cat.Text(copy.ControlStart)); err != nil || !store.ComputerActive {
+			t.Fatalf("start: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click(cat.Text(copy.ControlStop)); err != nil || store.ComputerActive {
+			t.Fatalf("stop: %v", err)
 		}
 		tt.SetWindowActive(false)
 		tt.Frame()

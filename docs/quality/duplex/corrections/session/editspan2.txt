@@ -1,0 +1,21 @@
+-765 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+117 READY
+PROMPT voice Change the sugar to one hundred twenty grams and save the recipe.
+2086 CLIP_MS 3077
+2504 ONSET
+4141 PARTIAL Change the sugar to.
+5391 PARTIAL Change the sugar to 120 grams.
+7119 HEARD Change the sugar to 120 grams and save the recipe.
+7121 STEP prime 0 gnome-text-editor observed reset false target
+7796 WINDOW_JPEG 37736 674
+9383 REVIEW replace Sugar 150 g → Sugar 120 g
+13398 STEP replace 1  delivery_unknown: stop and check the app reset false target AXTextArea
+15208 I stopped. Please check whether that step took effect.AUDIO
+15208 SIGNAL_MS 160
+15208 OVERLAP_READY
+15494 GENERATED
+18891 PLAYOUT samples=88320 stalls=0 dry_ms=0 span_ms=3679
+18891  DONE false
+28 --- PASS: TestNativeDesktop (32.60s)
+28 PASS

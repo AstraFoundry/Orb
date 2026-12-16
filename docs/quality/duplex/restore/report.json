@@ -1,0 +1,82 @@
+{
+  "save": "completed",
+  "undo": {
+    "undo": "completed",
+    "again": "completed",
+    "final": "failed",
+    "repeat": "completed"
+  },
+  "completed_undo": 3,
+  "timings": {
+    "edit": {
+      "reviews": 3,
+      "cancelled": [],
+      "from_last_request_ms": 35548,
+      "last_step_to_pcm_ms": 1428,
+      "undo_reviews": 0,
+      "marker_receipt": true,
+      "restoration_receipt": false,
+      "save_during_undo": null
+    },
+    "undo": {
+      "reviews": 6,
+      "cancelled": [
+        {
+          "op": "key",
+          "ms": 186
+        }
+      ],
+      "from_last_request_ms": 31283,
+      "last_step_to_pcm_ms": 1305,
+      "undo_reviews": 4,
+      "marker_receipt": false,
+      "restoration_receipt": false,
+      "save_during_undo": false
+    },
+    "again": {
+      "reviews": 6,
+      "cancelled": [
+        {
+          "op": "key",
+          "ms": 153
+        }
+      ],
+      "from_last_request_ms": 39353,
+      "last_step_to_pcm_ms": 4425,
+      "undo_reviews": 4,
+      "marker_receipt": false,
+      "restoration_receipt": true,
+      "save_during_undo": false
+    },
+    "final": {
+      "reviews": 6,
+      "cancelled": [
+        {
+          "op": "key",
+          "ms": 187
+        }
+      ],
+      "from_last_request_ms": 23878,
+      "last_step_to_pcm_ms": 2994,
+      "undo_reviews": 3,
+      "marker_receipt": false,
+      "restoration_receipt": false,
+      "save_during_undo": false
+    },
+    "repeat": {
+      "reviews": 7,
+      "cancelled": [
+        {
+          "op": "key",
+          "ms": 186
+        }
+      ],
+      "from_last_request_ms": 23116,
+      "last_step_to_pcm_ms": 1414,
+      "undo_reviews": 4,
+      "marker_receipt": false,
+      "restoration_receipt": true,
+      "save_during_undo": false
+    }
+  }
+}

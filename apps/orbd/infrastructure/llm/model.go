@@ -59,6 +59,11 @@ func (m *model) Stream(ctx context.Context, request core.Request) (<-chan core.D
 		return nil, scrub(err, key)
 	}
 	format, dialect := wireOf(chat)
+	request = withWindowPreview(ctx, m.profile, request)
+	if err := ctx.Err(); err != nil {
+		_ = provider.Close()
+		return nil, err
+	}
 	messages, err := encodeMessages(format, request)
 	if err != nil {
 		_ = provider.Close()

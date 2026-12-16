@@ -1,0 +1,20 @@
+174 === RUN   TestNativeDesktop
+1690 ASR Qwen3-ASR 0.6B
+2927 READY
+PROMPT prepare Click New Tab. | No, don't click. Only circle the Open button.
+6413 CLIP READY
+PROMPT voice Click New Tab. | No, don't click. Only circle the Open button.
+0 CLIP_MS 3569
+418 ONSET
+1594 STEP prime 0 gnome-text-editor observed reset false target
+1596 HEARD Click new tab.
+1986 FLUSH
+1986 ONSET
+3513 PARTIAL No, don't click. Only.
+5257 HEARD No, don't click. Only circle the open budget.
+5257 STEP prime 0 gnome-text-editor observed reset false target
+6112 STEP stop 0  stopped reset false target
+18698 I don't see anything labeled "open budget" on the screen — just a blank text editor. Can you tell me where the budget is, or should I circle the Open button in the editor?Nothing was clicked, and I've stopped pointing.AUDIO
+18699  DONE false
+19194 --- PASS: TestNativeDesktop (28.36s)
+19194 PASS

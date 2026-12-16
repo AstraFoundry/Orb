@@ -1,0 +1,221 @@
+{
+  "native_voice": {
+    "observer_tasks": {
+      "attempts": 3,
+      "completed": 2,
+      "partial": 1
+    },
+    "editor_initial": {
+      "attempts": 5,
+      "completed": 4,
+      "failed": 1
+    },
+    "editor_rechecks": {
+      "attempts": 3,
+      "completed": 3
+    },
+    "settings": {
+      "first_attempts": 7,
+      "completed": 5,
+      "failed": 2,
+      "unresolved": 0,
+      "recovered_with_help": true
+    },
+    "legend_initial": {
+      "attempts": 6,
+      "completed": 4,
+      "failed": 2
+    },
+    "legend_extra_request": "completed",
+    "reschedules": {
+      "attempts": 5,
+      "failed": 2,
+      "completed": 3
+    },
+    "record_and_reply": {
+      "attempts": 9,
+      "completed": 8,
+      "failed": 1,
+      "needs_review": 0,
+      "completion_rate": 0.8888888888888888,
+      "completed_with_one_request": 5,
+      "completed_with_follow_up": 3,
+      "completed_with_extra_proposal": 3,
+      "one_request_successes": {
+        "reviews_through_save": {
+          "n": 5,
+          "median": 9,
+          "p95": 9
+        },
+        "save_ms": {
+          "n": 5,
+          "median": 85724,
+          "p95": 89352
+        },
+        "final_pcm_ms": {
+          "n": 5,
+          "median": 89887,
+          "p95": 97830
+        }
+      }
+    },
+    "writer": {
+      "first_attempts": 4,
+      "completed": 2,
+      "failed": 2,
+      "unresolved": 0,
+      "recovered": 2
+    },
+    "undo": {
+      "attempts": 4,
+      "completed": 3,
+      "failed": 1
+    },
+    "grid_save": {
+      "attempts": 10,
+      "failed": 10,
+      "completed": 0
+    }
+  },
+  "voice_diagnostics": {
+    "observer": {
+      "vector": {
+        "first_end_to_pcm_ms": 6165,
+        "latest_end_to_pcm_ms": 6165,
+        "reviews": 0,
+        "cancelled_before_input": []
+      },
+      "folders": {
+        "first_end_to_pcm_ms": 9682,
+        "latest_end_to_pcm_ms": 9682,
+        "reviews": 0,
+        "cancelled_before_input": []
+      },
+      "sheet": {
+        "first_end_to_pcm_ms": 91118,
+        "latest_end_to_pcm_ms": 60049,
+        "reviews": 7,
+        "cancelled_before_input": [
+          {
+            "op": "drag",
+            "ms": 190
+          }
+        ]
+      }
+    },
+    "successful_reschedule_end_to_pcm_ms": {
+      "n": 3,
+      "median": 66285,
+      "p95": 72115
+    },
+    "calendar_stale_approval": {
+      "blocked_before_input": true,
+      "decision_to_stop_ms": 288
+    }
+  },
+  "host_only": {
+    "navigation": {
+      "before": {
+        "handoffs": 6,
+        "navigation_steps": 12,
+        "changed": 8,
+        "median_ms": 1273.0,
+        "max_ms": 2443,
+        "driver_median_ms": 341.0
+      },
+      "after": {
+        "handoffs": 6,
+        "navigation_steps": 12,
+        "changed": 8,
+        "median_ms": 946.5,
+        "max_ms": 2179,
+        "driver_median_ms": 40.0
+      },
+      "paced": {
+        "handoffs": 6,
+        "navigation_steps": 12,
+        "changed": 8,
+        "median_ms": 1101.5,
+        "max_ms": 2325,
+        "driver_median_ms": 38.0
+      }
+    },
+    "paced_stop_us": {
+      "n": 6,
+      "median": 13610.5,
+      "p95": 15149
+    },
+    "window_switch_ink_pixels": {
+      "oldwindow": [
+        336,
+        336
+      ],
+      "newwindow": [
+        336,
+        336
+      ],
+      "flushwindow": [
+        336,
+        0
+      ],
+      "flushrepeat": [
+        336,
+        0
+      ],
+      "flushlast": [
+        336,
+        0
+      ]
+    }
+  },
+  "browser_only": {
+    "seed": 314159,
+    "groups": {
+      "all": {
+        "attempts": 130,
+        "full": 78,
+        "within_default": 64
+      },
+      "workflows": {
+        "attempts": 39,
+        "full": 26,
+        "within_default": 22
+      },
+      "other": {
+        "attempts": 91,
+        "full": 52,
+        "within_default": 42
+      }
+    },
+    "workflow_wins_over_three_runs": {
+      "0": 8,
+      "1": 4,
+      "2": 7,
+      "3": 20
+    },
+    "reply_vs_reward": {
+      "complete": {
+        "full": 0,
+        "miss": 0
+      },
+      "incomplete": {
+        "full": 0,
+        "miss": 4
+      },
+      "unclear": {
+        "full": 78,
+        "miss": 48
+      }
+    },
+    "speech_end_to_reward_ms": {
+      "n": 78,
+      "median": 5789.5,
+      "p95": 25004
+    },
+    "speech_end_to_final_pcm_ms": {
+      "n": 130,
+      "median": 8979.5,
+      "p95": 26590
+    }
+  }
+}

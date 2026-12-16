@@ -1,0 +1,103 @@
+24 === RUN   TestNativeDesktop
+4571 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4848 READY
+5343 PROMPT voice Can we make this shader a lot more dynamic? Add some colors, like reds and blues. Edit the code and save it.
+7652 CLIP_MS 6328
+8038 ONSET
+9696 PARTIAL Can we make this shade?
+12285 PARTIAL Can we make this shader a lot more dynamic? Add some.
+14568 PARTIAL Can we make this shader a lot more dynamic? Add some colors like reds and blues. Edit.
+16256 HEARD Can we make this shader a lot more dynamic? Add some colors like reds and blues. Edit the code and save it.
+16256 STEP_BEGIN prime
+16256 DIALOG false
+16256 STEP prime 0 gnome-text-editor observed reset false target
+16818 WINDOW_JPEG 82881 561
+19227 STEP_BEGIN replace
+19553 STEP replace 1  invalid_step: no text entered. Supply one non-empty line, up to 120 characters, with no control characters or line breaks. reset false target
+22024 STEP_BEGIN observe
+22024 DIALOG false
+22024 STEP observe 0 gnome-text-editor observed reset false target
+22538 WINDOW_JPEG 82881 514
+24974 STEP_BEGIN replace
+25378 STEP replace 1  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+26559 I could not complete that step.AUDIO
+26565 SIGNAL_MS 180
+26588 OVERLAP_READY
+26763 GENERATED
+28361 PLAYOUT samples=43200 stalls=0 dry_ms=0 span_ms=1799
+28361  DONE false
+32990 PROMPT voice Try again. Make just one short edit at a time. Give it animated red and blue stripes and save the file.
+35103 CLIP_MS 6368
+35521 ONSET
+38225 PARTIAL Try again. Make just one.
+39422 PARTIAL Try again. Make just one short edit at a time.
+40806 PARTIAL Try again. Make just one short edit at a time. Give it animation.
+43798 HEARD Try again. Make just one short edit at a time. Give it animated red and blue stripes, and save the file.
+43799 STEP_BEGIN prime
+43799 DIALOG false
+43799 STEP prime 0 gnome-text-editor observed reset false target
+44313 WINDOW_JPEG 82881 514
+45724 STEP_BEGIN replace
+46070 REVIEW replace     float band = 0.5 + 0.5 * sin(12.0 * n.y); →     float band = 0.5 + 0.5 * sin(12.0 * n.y + 2.5 * u_time);
+49156 REVIEW_END true
+49523 INPUT_BEGIN replace
+49524 RANGE_BYTES 2 17
+50565 INPUT_END replace
+51188 DIALOG false
+51189 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+51852 WINDOW_JPEG 84835 663
+53950 STEP_BEGIN replace
+54387 REVIEW replace     vec3 color = vec3(0.5 + 0.4 * band); →     vec3 color = mix(vec3(0.9,0.1,0.1), vec3(0.1,0.3,0.95), band);
+59661 REVIEW_END true
+60050 INPUT_BEGIN replace
+60050 RANGE_BYTES 16 42
+61363 INPUT_END replace
+61995 DIALOG false
+61995 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+62551 WINDOW_JPEG 88184 554
+63964 STEP_BEGIN key
+64963 REVIEW key cmd + s
+70438 REVIEW_END true
+70844 INPUT_BEGIN key
+71198 INPUT_END key
+71938 DIALOG false
+71938 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+73223 The editor cleared its change indicator.AUDIO
+73292 SIGNAL_MS 288
+73312 OVERLAP_READY
+73464 GENERATED
+75624 PLAYOUT samples=57600 stalls=0 dry_ms=0 span_ms=2399
+75624  DONE false
+84784 PROMPT voice Now have it rotate across different axes. Keep those colors, and save the shader.
+86761 CLIP_MS 4519
+87116 ONSET
+88780 PARTIAL Now have it rotate.
+91096 PARTIAL Now have it rotate across different axes. Keep the.
+93400 HEARD Now have it rotate across different axes. Keep those colors and save the shader.
+93401 STEP_BEGIN prime
+93803 DIALOG false
+93803 STEP prime 0 gnome-text-editor observed reset false target
+94272 WINDOW_JPEG 86925 467
+97238 STEP_BEGIN replace
+97543 STEP replace 1  invalid_step: no text entered. Supply one non-empty line, up to 120 characters, with no control characters or line breaks. reset false target
+98597 STEP_BEGIN observe
+98854 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+100441 STEP_BEGIN observe
+100605 DIALOG false
+100605 STEP observe 0 gnome-text-editor observed reset false target
+101093 WINDOW_JPEG 86925 488
+102641 STEP_BEGIN replace
+103037 REVIEW replace     float band = 0.5 + 0.5 * sin(12.0 * n.y + 2.5 * u_time); →     float a = 0.6 * u_time; vec3 r = vec3(p.x, cos(a)*p.y - sin(a)*n.z, sin(a)*p.y + cos(a)*n.z);
+106993 REVIEW_END true
+107500 INPUT_BEGIN replace
+107500 RANGE_BYTES 48 85
+109472 INPUT_END replace
+110332 STEP replace 1  edit_not_verified: stop and ask the user to check the field; do not retry reset false target AXTextArea
+111425 I could not verify the edit. Please check the field.AUDIO
+111426 SIGNAL_MS 160
+111426 OVERLAP_READY
+111756 GENERATED
+114867 PLAYOUT samples=82560 stalls=0 dry_ms=0 span_ms=3439
+114868  DONE false
+136217 --- PASS: TestNativeDesktop (136.19s)
+136218 PASS

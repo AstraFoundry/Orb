@@ -1,0 +1,60 @@
+-881 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+242 READY
+PROMPT voice Play this game for five moves. Use the keyboard only. Try to merge tiles. Do not use hints or auto run.
+2287 CLIP_MS 6411
+2711 ONSET
+4328 PARTIAL Play this game for.
+5635 PARTIAL Play this game for five moves.
+6851 PARTIAL Play this game for five moves. Use the keyboard only.
+8594 PARTIAL Play this game for five moves. Use the keyboard only. Try to merge tiles.
+10982 HEARD Play this game for five moves. Use the keyboard only. Try to merge tiles. Do not use hints or auto run.
+10982 STEP prime 0 Chromium observed reset false target
+11432 WINDOW_JPEG 41453 449
+13052 REVIEW key left
+22862 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+23339 WINDOW_JPEG 42237 476
+24304 STEP observe 0 Chromium observed reset false target
+24786 WINDOW_JPEG 42237 482
+26007 REVIEW key down
+37515 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+37992 WINDOW_JPEG 0 476
+39248 STEP key 0  screen_changed: observe again reset false target
+39836 STEP observe 0 Chromium observed reset false target
+40297 WINDOW_JPEG 42091 461
+41430 REVIEW key left
+PROMPT voice Actually, press Right instead. Then pick two more moves. Keyboard only.
+1940 CLIP_MS 4862
+2326 FLUSH
+2326 ONSET
+2326 STEP key 0  interrupted reset false target
+3786 PARTIAL Actually.
+6157 PARTIAL Actually, press right instead. Then pick.
+8932 HEARD Actually, press right instead. Then pick two more moves. Keyboard only.
+8932 STEP prime 0 Chromium observed reset false target
+9411 WINDOW_JPEG 42091 478
+10641 REVIEW key right
+16767 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+17250 WINDOW_JPEG 0 482
+18440 STEP observe 0 Chromium observed reset false target
+18942 WINDOW_JPEG 43859 500
+20400 REVIEW key left
+26687 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+27172 WINDOW_JPEG 44630 484
+28259 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+28911 STEP observe 0 Chromium observed reset false target
+29362 WINDOW_JPEG 44630 447
+30761 REVIEW key up
+37617 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+38112 WINDOW_JPEG 0 494
+38898 STEP observe 0 Chromium observed reset false target
+39406 WINDOW_JPEG 44405 502
+40519 STEP stop 0  stopped reset false target
+41775 Stopped.AUDIO
+41775 SIGNAL_MS 160
+41775 OVERLAP_READY
+41933 GENERATED
+42816 PLAYOUT samples=24960 stalls=0 dry_ms=0 span_ms=1039
+42816  DONE false
+34 --- PASS: TestNativeDesktop (114.05s)
+34 PASS

@@ -1,0 +1,15 @@
+=== RUN   TestNativeCaption
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 thunar observed reset false target
+    annotation_bench_test.go:59: view 17 toggle button Search for Files...
+WINDOW_JPEG 52272 335
+STEP_BEGIN circle
+INPUT_BEGIN circle
+INPUT_END circle
+DIALOG false
+STEP circle 0 thunar highlighted reset false target Packing list.txt
+INK color="" background="" text="" to=0
+    annotation_bench_test.go:71: dispatch_ms 1428
+--- PASS: TestNativeCaption (4.24s)
+PASS

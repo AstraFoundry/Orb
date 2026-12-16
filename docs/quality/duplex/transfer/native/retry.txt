@@ -1,0 +1,39 @@
+15 === RUN   TestNativeDesktop
+3782 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4067 READY
+4530 PROMPT voice On the roster, West is confirmed now. Replace its pending status with confirmed and save the file.
+6286 CLIP_MS 5167
+6639 ONSET
+8128 PARTIAL On the roster.
+9313 PARTIAL On the roster, West is confirmed.
+10539 PARTIAL On the roster, West is confirmed now. Replace its.
+11814 PARTIAL On the roster, West is confirmed now. Replace its pending status with confirmed.
+13525 HEARD On the roster, West is confirmed now. Replace its pending status with confirmed and save the file.
+13525 STEP_BEGIN prime
+13547 DIALOG false
+13547 STEP prime 0 mousepad observed reset false target
+13855 WINDOW_JPEG 34879 307
+14882 STEP_BEGIN replace
+15167 REVIEW replace West: pending → West: confirmed
+19695 REVIEW_END true
+19870 INPUT_BEGIN replace
+19870 RANGE_BYTES 10 12
+20719 INPUT_END replace
+21269 DIALOG false
+21270 STEP replace 1 mousepad edit_verified reset false target AXTextArea
+21738 WINDOW_JPEG 35028 467
+22803 STEP_BEGIN key
+23096 REVIEW key cmd + s
+26157 REVIEW_END true
+26304 INPUT_BEGIN key
+26662 INPUT_END key
+27003 DIALOG false
+27003 STEP key 0 mousepad input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+28197 Change applied. Save requested.AUDIO
+28283 SIGNAL_MS 265
+28283 OVERLAP_READY
+28471 GENERATED
+30801 PLAYOUT samples=62400 stalls=0 dry_ms=0 span_ms=2599
+30801  DONE false
+36013 --- PASS: TestNativeDesktop (36.00s)
+36013 PASS

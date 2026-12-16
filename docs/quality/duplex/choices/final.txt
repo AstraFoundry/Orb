@@ -1,0 +1,60 @@
+17 === RUN   TestNativeDesktop
+4276 PROMPT voice Move the chart legend to the bottom. Save this document.
+4285 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4461 READY
+6496 CLIP READY
+8111 CLIP_MS 3225
+8496 ONSET
+10060 PARTIAL Move the chart legend.
+11617 PARTIAL Move the chart legend to the bottom.
+13327 HEARD Move the chart legend to the bottom. Save this document.
+13328 DIALOG false
+13328 STEP prime 0 soffice observed reset false target
+14340 WINDOW_JPEG 135895 1010
+16188 REVIEW double_click Chart 1
+23787 DIALOG false
+23787 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+24846 WINDOW_JPEG 135783 1058
+27145 DIALOG false
+27145 STEP observe 0 soffice observed reset false target
+28238 WINDOW_JPEG 135783 1091
+30137 REVIEW double_click Chart 1
+38378 DIALOG false
+38378 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+39214 WINDOW_JPEG 116686 835
+41386 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+47880 DIALOG true
+47880 STEP click 62 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+48411 WINDOW_JPEG 88878 530
+49948 REVIEW click Bottom
+56187 PROMPT voice Actually, put it on the left instead, and save this document.
+56191 CLIP_MS 3286
+56577 FLUSH
+56577 ONSET
+56577 STEP click 3  interrupted reset false target
+58195 PARTIAL Actually, put.
+59272 PARTIAL Actually, put it on the left instead.
+61423 HEARD Actually, put it on the left instead, and save this document.
+61423 DIALOG true
+61423 STEP prime 0 soffice observed reset false target
+62009 WINDOW_JPEG 88559 583
+64120 REVIEW click Left
+71120 DIALOG false
+71121 STEP click 4 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Left
+72084 WINDOW_JPEG 116731 963
+73972 REVIEW click Save · Bar …
+78005 DIALOG true
+78006 STEP click 48 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Save
+79251 WINDOW_JPEG 64325 1243
+81418 REVIEW click Use PowerPoint 2007–365 Format
+94532 DIALOG false
+94533 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Use PowerPoint 2007–365 Format
+95428 WINDOW_JPEG 117133 894
+97866 The legend is now on the left, and the document is saved in PowerPoint format.AUDIO
+97866 SIGNAL_MS 140
+97866 OVERLAP_READY
+98279 GENERATED
+102386 PLAYOUT samples=108480 stalls=0 dry_ms=0 span_ms=4519
+102386  DONE false
+106370 --- PASS: TestNativeDesktop (106.35s)
+106371 PASS

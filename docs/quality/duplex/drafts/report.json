@@ -1,0 +1,509 @@
+{
+  "live": {
+    "diagnose": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [
+        "Provide 2 to 6 changed lines. Use replace for a single line.",
+        "Change 1 needs a different, nonempty text on one line of at most 120 characters. No tabs or newlines."
+      ],
+      "lengths": [],
+      "draft_checks": 0,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 8446,
+      "outside_review_ms": 8446,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "fit": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [
+        "Change 8 has 6 lines. Use one final line per change. Distribute edits over existing lines.",
+        "Change 3 has 241 characters. Shorten it to at most 120 including spaces."
+      ],
+      "lengths": [],
+      "draft_checks": 0,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 8667,
+      "outside_review_ms": 8667,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "whole": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [
+        "Draft contains 15 lines. Keep exactly 14 lines including blank lines.",
+        "Draft contains 19 lines. Keep exactly 14 lines including blank lines."
+      ],
+      "lengths": [],
+      "draft_checks": 0,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 9495,
+      "outside_review_ms": 9495,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "repair": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [
+        "Draft contains 47 lines. Keep exactly 14 lines including blank lines.",
+        "Draft contains 15 lines. Keep exactly 14 lines including blank lines.",
+        "Draft contains 17 lines. Keep exactly 14 lines including blank lines."
+      ],
+      "lengths": [],
+      "draft_checks": 0,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 17814,
+      "outside_review_ms": 17814,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 4,
+      "proposal_issues": []
+    },
+    "keyed": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [
+        "Draft refers to a missing line. Use only L keys in edit_lines. The last line is L14.",
+        "Draft refers to a missing line. Use only L keys in edit_lines. The last line is L14."
+      ],
+      "lengths": [],
+      "draft_checks": 0,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 10655,
+      "outside_review_ms": 10655,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 3,
+      "proposal_issues": []
+    },
+    "focused": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [
+        "Change 5 needs an exact unique old line from edit_lines, including spaces. Use each once.",
+        "Change 3 needs an exact unique old line from edit_lines, including spaces. Use each once."
+      ],
+      "lengths": [],
+      "draft_checks": 0,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 6439,
+      "outside_review_ms": 6439,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "slots": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": true,
+      "rejections": [
+        "Draft contains 3 unknown keys. Compress the change to the available lines."
+      ],
+      "lengths": [
+        7,
+        7
+      ],
+      "draft_checks": 0,
+      "reviews": 14,
+      "first_review_ms": 6721,
+      "reply_pcm_ms": 137887,
+      "outside_review_ms": 63110,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 14,
+      "inferences_offering_plans": 3,
+      "proposal_issues": [
+        "line_length",
+        "invalid_limit"
+      ]
+    },
+    "preflight": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [
+        "Received 0 changes. Provide 2 to 12 changed lines. Use replace for one line.",
+        "Change 1 has 124 characters. Shorten it to at most 120 including spaces."
+      ],
+      "lengths": [],
+      "draft_checks": 0,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 11950,
+      "outside_review_ms": 11950,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 2,
+      "proposal_issues": [
+        "invalid",
+        "missing_frame"
+      ]
+    },
+    "again": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [],
+      "lengths": [],
+      "draft_checks": 1,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 6204,
+      "outside_review_ms": 6204,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 1,
+      "proposal_issues": []
+    },
+    "lastgrid": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": false,
+      "rejections": [],
+      "lengths": [],
+      "draft_checks": 1,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 5399,
+      "outside_review_ms": 5399,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 1,
+      "proposal_issues": []
+    },
+    "workshops": {
+      "result": "pass",
+      "saved_change": true,
+      "buffer_changed": true,
+      "rejections": [],
+      "lengths": [
+        8
+      ],
+      "draft_checks": 0,
+      "reviews": 9,
+      "first_review_ms": 4280,
+      "reply_pcm_ms": 73746,
+      "outside_review_ms": 30222,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 8,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "lights": {
+      "result": "fail",
+      "saved_change": false,
+      "buffer_changed": true,
+      "rejections": [],
+      "lengths": [
+        3
+      ],
+      "draft_checks": 1,
+      "reviews": 2,
+      "first_review_ms": 6190,
+      "reply_pcm_ms": 26232,
+      "outside_review_ms": 11257,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 1,
+      "inferences_offering_plans": 1,
+      "proposal_issues": [
+        "other"
+      ]
+    },
+    "signals": {
+      "result": "pass",
+      "saved_change": true,
+      "buffer_changed": true,
+      "rejections": [],
+      "lengths": [
+        3
+      ],
+      "draft_checks": 1,
+      "reviews": 4,
+      "first_review_ms": 5585,
+      "reply_pcm_ms": 33499,
+      "outside_review_ms": 18747,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 3,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "bars": {
+      "result": "pass",
+      "saved_change": true,
+      "buffer_changed": true,
+      "rejections": [],
+      "lengths": [
+        3
+      ],
+      "draft_checks": 1,
+      "reviews": 4,
+      "first_review_ms": 6306,
+      "reply_pcm_ms": 36474,
+      "outside_review_ms": 19687,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 3,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    }
+  },
+  "replay": {
+    "initial": {
+      "slots": [
+        {
+          "action": "withheld",
+          "reason": null,
+          "ms": 1386
+        }
+      ],
+      "signals": [
+        {
+          "action": "unchanged",
+          "reason": null,
+          "ms": 930
+        }
+      ],
+      "feedback": [
+        {
+          "action": "withheld",
+          "reason": null,
+          "ms": 1182
+        }
+      ],
+      "group": [
+        {
+          "action": "withheld",
+          "reason": null,
+          "ms": 1241
+        }
+      ],
+      "workshops": [
+        {
+          "action": "unchanged",
+          "reason": null,
+          "ms": 896
+        }
+      ],
+      "tea": [
+        {
+          "action": "unchanged",
+          "reason": null,
+          "ms": 874
+        }
+      ]
+    },
+    "amendments": {
+      "slots": [
+        {
+          "action": "withheld",
+          "reason": "scope",
+          "ms": 1294
+        },
+        {
+          "action": "withheld",
+          "reason": "scope",
+          "ms": 1264
+        }
+      ],
+      "signals": [
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 758
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 755
+        }
+      ],
+      "feedback": [
+        {
+          "action": "withheld",
+          "reason": "bounds",
+          "ms": 1332
+        },
+        {
+          "action": "revised",
+          "reason": "amended",
+          "ms": 917
+        }
+      ],
+      "group": [
+        {
+          "action": "withheld",
+          "reason": "pause",
+          "ms": 866
+        },
+        {
+          "action": "withheld",
+          "reason": "scope",
+          "ms": 1496
+        }
+      ],
+      "workshops": [
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 630
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 816
+        }
+      ],
+      "tea": [
+        {
+          "action": "revised",
+          "reason": "amended",
+          "ms": 939
+        },
+        {
+          "action": "revised",
+          "reason": "amended",
+          "ms": 997
+        }
+      ]
+    },
+    "read_only": {
+      "slots": [
+        {
+          "action": "withheld",
+          "reason": "incomplete",
+          "ms": 913
+        },
+        {
+          "action": "withheld",
+          "reason": "incomplete",
+          "ms": 1156
+        },
+        {
+          "action": "withheld",
+          "reason": "incomplete",
+          "ms": 698
+        }
+      ],
+      "signals": [
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 860
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 1020
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 1435
+        }
+      ],
+      "feedback": [
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 889
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 775
+        },
+        {
+          "action": "withheld",
+          "reason": "unrelated",
+          "ms": 1081
+        }
+      ],
+      "group": [
+        {
+          "action": "withheld",
+          "reason": "incomplete",
+          "ms": 811
+        },
+        {
+          "action": "withheld",
+          "reason": "unrelated",
+          "ms": 787
+        },
+        {
+          "action": "withheld",
+          "reason": "incomplete",
+          "ms": 1258
+        }
+      ],
+      "workshops": [
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 815
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 655
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 836
+        }
+      ],
+      "tea": [
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 698
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 1242
+        },
+        {
+          "action": "unchanged",
+          "reason": "ready",
+          "ms": 879
+        }
+      ]
+    }
+  }
+}

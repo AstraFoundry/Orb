@@ -1,0 +1,26 @@
+232 === RUN   TestNativeDesktop
+232 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+414 READY
+PROMPT prepare 停下。
+2519 CLIP READY
+PROMPT 请用两句话描述当前窗口和里面的控件。
+0 STEP prime 0 gnome-text-editor observed reset false target
+2003 当前是文本编辑器窗口，正在编辑名为“Field notes”的草稿，正文有标题和三组日期，上方显示未保存文档已恢复。控件有打开、新建标签页、主菜单、最小化、最大化、关闭、另存为和文档属性。AUDIO
+2082 SIGNAL_MS 278
+2082 OVERLAP_READY
+INTERRUPT on-overlap voice 停下。
+2082 CLIP_MS 415
+2532 DUCK
+2533 ONSET
+4030 FLUSH
+4030 PLAYOUT samples=230400 stalls=0 dry_ms=0 span_ms=9599
+4030 HEARD 停下。
+4030 STEP stop 0  stopped reset false target
+5025 已停止。AUDIO
+5025 SIGNAL_MS 140
+5025 OVERLAP_READY
+5179 GENERATED
+5867 PLAYOUT samples=20160 stalls=0 dry_ms=0 span_ms=839
+5867  DONE false
+5908 --- PASS: TestNativeDesktop (8.61s)
+5908 PASS

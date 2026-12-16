@@ -1,0 +1,92 @@
+14 === RUN   TestNativeDesktop
+7501 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+7632 READY
+9340 CLIP READY
+10956 CLIP READY
+13039 CLIP READY
+14595 CLIP READY
+17214 PROMPT voice Turn on Display Line Numbers.
+17216 CLIP_MS 1540
+17601 ONSET
+19186 PARTIAL Turn on display.
+20546 HEARD Turn on display line numbers.
+20575 STEP prime 0 gnome-text-editor observed reset false target
+21468 WINDOW_JPEG 80279 892
+22925 REVIEW click Display Line Numbers
+31774 STEP click 12 gnome-text-editor input_delivered: switch changed from off to on reset false target Display Line Numbers
+33012 It's on now.AUDIO
+33014 SIGNAL_MS 207
+33034 OVERLAP_READY
+33180 GENERATED
+34013 PLAYOUT samples=24000 stalls=0 dry_ms=0 span_ms=999
+34014  DONE false
+40894 PROMPT voice Turn on Display Line Numbers.
+40895 CLIP_MS 1540
+41280 ONSET
+42788 PARTIAL Turn on display.
+44250 HEARD Turn on display line numbers.
+44250 STEP prime 0 gnome-text-editor observed reset false target
+45554 It's already on.AUDIO
+45558 SIGNAL_MS 175
+45570 OVERLAP_READY
+45747 GENERATED
+46875 PLAYOUT samples=31680 stalls=0 dry_ms=0 span_ms=1319
+46875  DONE false
+52943 PROMPT voice Turn off Display Line Numbers.
+52943 CLIP_MS 1470
+53361 ONSET
+54907 PARTIAL Turn off display lock.
+56173 HEARD Turn off display line numbers.
+56414 STEP prime 0 gnome-text-editor observed reset false target
+57506 WINDOW_JPEG 81211 1087
+59172 REVIEW click Display Line Numbers
+64264 STEP click 12 gnome-text-editor input_delivered: switch changed from on to off reset false target Display Line Numbers
+65669 It's off now.AUDIO
+65669 SIGNAL_MS 200
+65670 OVERLAP_READY
+65822 GENERATED
+66832 PLAYOUT samples=27840 stalls=0 dry_ms=0 span_ms=1159
+66833  DONE false
+71925 PROMPT voice Turn on Display Overview Map.
+71926 CLIP_MS 1765
+72412 ONSET
+73865 PARTIAL Turn on display.
+75323 HEARD Turn on display overview map.
+75414 STEP prime 0 gnome-text-editor observed reset false target
+76388 WINDOW_JPEG 80033 973
+78049 REVIEW click Display Overview Map
+84869 PROMPT voice Actually, turn on Highlight Current Line.
+84872 CLIP_MS 2086
+85259 FLUSH
+85259 ONSET
+85259 STEP click 16  interrupted reset false target
+86893 PARTIAL Actually, Tern.
+88585 HEARD Actually, turn on highlight current line.
+88585 STEP prime 0 gnome-text-editor observed reset false target
+89756 WINDOW_JPEG 80033 1168
+91393 REVIEW click Highlight Current Line
+100210 STEP click 14 gnome-text-editor input_delivered: switch changed from off to on reset false target Highlight Current Line
+101295 WINDOW_JPEG 81769 1083
+103382 Highlight current line is now on.AUDIO
+103459 SIGNAL_MS 263
+103459 OVERLAP_READY
+103632 GENERATED
+105864 PLAYOUT samples=59520 stalls=0 dry_ms=0 span_ms=2479
+105864  DONE false
+110537 PROMPT voice Turn on Display Overview Map.
+110537 CLIP_MS 1765
+111018 ONSET
+112545 PARTIAL Turn on display.
+114027 HEARD Turn on display overview map.
+114027 STEP prime 0 gnome-text-editor observed reset false target
+114866 WINDOW_JPEG 81570 838
+116899 REVIEW click Display Overview Map
+124297 STEP click 16  user_takeover_or_screen_changed: stop reset false target
+125630 The screen changed, so I stopped.AUDIO
+125630 SIGNAL_MS 160
+125630 OVERLAP_READY
+125921 GENERATED
+128270 PLAYOUT samples=63360 stalls=0 dry_ms=0 span_ms=2639
+128270  DONE false
+138598 --- PASS: TestNativeDesktop (138.58s)
+138599 PASS

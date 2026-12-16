@@ -1,0 +1,20 @@
+[
+  {
+    "run_id": "01a27b2d-6e13-771f-80b1-fa8cbc5bc456",
+    "status": "failed",
+    "command_id": "input.clickPoint",
+    "failure_details": {
+      "code": "command_failed",
+      "message": "connect and register Portal application (install its desktop entry with auv doctor --portal-setup): ZBus Error: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files"
+    }
+  },
+  {
+    "run_id": "01a27cba-8cce-7616-be64-63342a42e72e",
+    "status": "failed",
+    "command_id": "window.focus",
+    "failure_details": {
+      "code": "unsupported",
+      "message": "window.focus is not supported by this driver; Linux support is not written yet; pull requests are welcome at https://github.com/moeru-ai/auv"
+    }
+  }
+]

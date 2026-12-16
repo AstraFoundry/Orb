@@ -1,0 +1,24 @@
+-896 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+157 READY
+PROMPT voice Use Control Right three times to advance three months. What month and year is displayed now?
+2168 CLIP_MS 4411
+2521 ONSET
+3993 PARTIAL Use Control Right.
+5298 PARTIAL Use Control Right three times to advance.
+6784 PARTIAL Use Control Right three times to advance three months.
+8730 HEARD Use Control Right three times to advance three months. What month and year is displayed now?
+8730 STEP prime 0 orage observed reset false target
+9270 WINDOW_JPEG 47585 538
+10588 STEP  0  invalid_step: use a supported operation with a valid visible target ID. Observe again. reset false target
+11338 STEP observe 0 orage observed reset false target
+11895 WINDOW_JPEG 47585 556
+13053 STEP  0  invalid_step: use a supported operation with a valid visible target ID. Observe again. reset false target
+14213 I could not complete that step.AUDIO
+14213 SIGNAL_MS 160
+14213 OVERLAP_READY
+14434 GENERATED
+16094 PLAYOUT samples=45120 stalls=0 dry_ms=0 span_ms=1879
+16094  DONE false
+18 --- PASS: TestNativeDesktop (21.42s)
+18 PASS

@@ -1,0 +1,66 @@
+-883 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+227 READY
+PROMPT voice Record this window, then switch to Thunderbird. Save an unsent reply to Kate with that recording attached. The exact message is Here is the demo.
+2658 CLIP_MS 9130
+3015 ONSET
+4644 PARTIAL Record this window.
+7071 PARTIAL Record this window, then switch to Thunderbird.
+8426 PARTIAL Record this window, then switch to Thunderbird. Save an unsent reply to.
+11285 PARTIAL Record this window, then switch to Thunderbird. Save an unsent reply to Kate with that recording attached.
+14069 HEARD Record this window, then switch to Thunderbird. Save an unsent reply to Kate with that recording attached. The exact message is: Here is the demo.
+14069 STEP prime 0 Chromium observed reset false target
+14670 WINDOW_JPEG 67253 597
+16340 REVIEW record Downloads
+25953 STEP record 0 Chromium saved: Downloads/Orb-161990754.mp4; observe again before continuing reset false target
+26949 STEP observe 0 Chromium observed reset false target
+27590 WINDOW_JPEG 67403 640
+29189 REVIEW key cmd + tab
+39026 STEP key 0  window_changed_after_input: verify before continuing reset false target
+39801 STEP observe 0 Thunderbird observed reset false target
+40337 WINDOW_JPEG 62777 534
+42041 REVIEW click New Message
+PROMPT voice Open Kate's message and reply there. Save the draft with the recording attached.
+2211 CLIP_MS 4419
+2596 FLUSH
+2597 STEP click 22  interrupted reset false target
+2597 ONSET
+4228 PARTIAL OpenKate's message.
+6192 PARTIAL Open Kate's message and reply there.
+8686 HEARD Open Kate's message and reply there. Save the draft with the recording attached.
+8847 STEP prime 0 Thunderbird observed reset false target
+9488 WINDOW_JPEG 62777 638
+11025 REVIEW click Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+16802 STEP click 43 Thunderbird input_delivered: verify effect from items before continuing reset false target Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+17255 WINDOW_JPEG 0 451
+18280 STEP click 27  screen_changed: observe again reset false target
+19212 STEP observe 0 Thunderbird observed reset false target
+19697 WINDOW_JPEG 64294 484
+21043 REVIEW click Reply · Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+26283 STEP click 27 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Reply
+26751 WINDOW_JPEG 72803 466
+28139 REVIEW type Here is the demo.
+34609 STEP type 0 Thunderbird edit_verified reset false target
+35067 WINDOW_JPEG 74724 455
+36679 REVIEW click Attach
+42050 STEP click 14 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Attach
+42551 WINDOW_JPEG 51363 500
+43826 REVIEW click Open · Orb-161990754.mp4
+49205 STEP click 13 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Open
+49682 WINDOW_JPEG 86923 475
+51305 REVIEW click Save · Orb-161990754 .mp4 84.4 KB
+58212 STEP click 14 Thunderbird input_delivered but no visible change: do not claim success or repeat reset false target Save
+58687 WINDOW_JPEG 87284 473
+59998 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+60722 STEP observe 0 Thunderbird observed reset false target
+61302 WINDOW_JPEG 87284 579
+62454 REVIEW key return · Orb-161990754 .mp4 84.4 KB
+66459 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+67807 That step wasn't approved, so I stopped.AUDIO
+67807 SIGNAL_MS 160
+67807 OVERLAP_READY
+68054 GENERATED
+70167 PLAYOUT samples=56640 stalls=0 dry_ms=0 span_ms=2359
+70167  DONE false
+48 --- PASS: TestNativeDesktop (130.65s)
+48 PASS

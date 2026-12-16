@@ -1,0 +1,192 @@
+{
+  "documents": {
+    "trip": {
+      "result": "pass",
+      "reviews": 3,
+      "first_review_ms": 4464,
+      "reply_pcm_ms": 24395,
+      "outside_review_ms": 13391,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 2,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "notice": {
+      "result": "pass",
+      "reviews": 3,
+      "first_review_ms": 4404,
+      "reply_pcm_ms": 25766,
+      "outside_review_ms": 15896,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 2,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "stock": {
+      "result": "pass",
+      "reviews": 4,
+      "first_review_ms": 4540,
+      "reply_pcm_ms": 32111,
+      "outside_review_ms": 18751,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 3,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "tea": {
+      "result": "pass",
+      "reviews": 4,
+      "first_review_ms": 4819,
+      "reply_pcm_ms": 31238,
+      "outside_review_ms": 16659,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 3,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "stop": {
+      "result": "pass",
+      "reviews": 2,
+      "first_review_ms": 6461,
+      "reply_pcm_ms": 2920,
+      "outside_review_ms": 12106,
+      "cancelled": [
+        {
+          "op": "replace",
+          "ms": 250
+        }
+      ],
+      "playout_finished": true,
+      "edit_readbacks": 1,
+      "inferences_offering_plans": 1,
+      "proposal_issues": [
+        "other"
+      ]
+    },
+    "rail": {
+      "result": "pass",
+      "reviews": 2,
+      "first_review_ms": 4626,
+      "reply_pcm_ms": 21967,
+      "outside_review_ms": 10525,
+      "cancelled": [],
+      "playout_finished": false,
+      "edit_readbacks": 2,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    }
+  },
+  "shader": {
+    "feedback": {
+      "result": "fail",
+      "disk_changed": false,
+      "buffer_changed": true,
+      "reviews": 8,
+      "first_review_ms": 4240,
+      "reply_pcm_ms": 99029,
+      "outside_review_ms": 54694,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 8,
+      "inferences_offering_plans": 0,
+      "proposal_issues": [
+        "line_length",
+        "multiline",
+        "multiline",
+        "line_length",
+        "line_length",
+        "invalid_limit"
+      ]
+    },
+    "follow_up_save": {
+      "matches_previous_buffer": true,
+      "motion": [
+        20.394,
+        20.459,
+        20.347,
+        20.566
+      ],
+      "quadrant_pairs": [
+        [
+          27.927,
+          20.324,
+          28.385,
+          14.544,
+          20.401,
+          28.672
+        ],
+        [
+          27.55,
+          20.28,
+          18.806,
+          12.989,
+          20.053,
+          18.806
+        ]
+      ],
+      "reviews": 1,
+      "first_review_ms": 3907,
+      "reply_pcm_ms": 13399,
+      "outside_review_ms": 7001,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 0,
+      "proposal_issues": []
+    },
+    "group": {
+      "result": "fail",
+      "disk_changed": false,
+      "buffer_changed": true,
+      "reviews": 6,
+      "first_review_ms": 7923,
+      "reply_pcm_ms": 62916,
+      "outside_review_ms": 37064,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 6,
+      "inferences_offering_plans": 4,
+      "proposal_issues": [
+        "invalid",
+        "invalid",
+        "invalid_limit"
+      ]
+    },
+    "grid": {
+      "result": "fail",
+      "disk_changed": false,
+      "buffer_changed": false,
+      "reviews": 0,
+      "first_review_ms": null,
+      "reply_pcm_ms": 7813,
+      "outside_review_ms": 7813,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 0,
+      "inferences_offering_plans": 2,
+      "proposal_issues": []
+    },
+    "retry": {
+      "result": "fail",
+      "disk_changed": false,
+      "buffer_changed": true,
+      "reviews": 3,
+      "first_review_ms": 4216,
+      "reply_pcm_ms": 63403,
+      "outside_review_ms": 35361,
+      "cancelled": [],
+      "playout_finished": true,
+      "edit_readbacks": 1,
+      "inferences_offering_plans": 5,
+      "proposal_issues": [
+        "multiline",
+        "multiline",
+        "invalid_limit"
+      ]
+    }
+  }
+}

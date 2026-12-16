@@ -1,0 +1,175 @@
+{
+  "outcomes": {
+    "initial": {
+      "original": "completed",
+      "blocked": "failed",
+      "mixed": "failed",
+      "linked": "completed",
+      "slide": "completed"
+    },
+    "completed": 3,
+    "failed": 2,
+    "unresolved": 0,
+    "additional_requests": {
+      "resumed": "completed",
+      "helped": "completed"
+    },
+    "chart": {
+      "source": {
+        "file": "Sales.pptx",
+        "sha256": "0e47ee42d1a3228363768cfde3c63f5862fb67aef21bb4fae26cb2621baf1bf4",
+        "kind": "pieChart",
+        "orientation": null,
+        "legend": "t",
+        "series": [
+          {
+            "points": [
+              10.0,
+              25.0,
+              17.0
+            ],
+            "categories": [
+              "June",
+              "July",
+              "August"
+            ]
+          }
+        ]
+      },
+      "saved": {
+        "file": "confirmed.pptx",
+        "sha256": "e8bdbfb60a1bab8c270133e98731cf44f7d1db404d4c1300a221b7f6ed59e095",
+        "kind": "barChart",
+        "orientation": "bar",
+        "legend": "r",
+        "series": [
+          {
+            "points": [
+              10.0,
+              25.0,
+              17.0
+            ],
+            "categories": [
+              "June",
+              "July",
+              "August"
+            ]
+          }
+        ]
+      },
+      "bar": true,
+      "right": true,
+      "data_preserved": true,
+      "non_overlapping": true,
+      "result": "completed"
+    }
+  },
+  "takeover": "completed",
+  "cancelled_click_ms": [
+    187
+  ],
+  "sessions": {
+    "original": {
+      "reviews": 6,
+      "review_to_step_total_ms": 40307,
+      "first_review_ms": [
+        4172
+      ],
+      "reply_pcm_ms": [
+        57812
+      ],
+      "reviews_after_save": 0,
+      "save_step_to_reply_ms": 973,
+      "save_requested_in_dialog": [
+        false
+      ]
+    },
+    "blocked": {
+      "reviews": 1,
+      "review_to_step_total_ms": 5273,
+      "first_review_ms": [
+        4032
+      ],
+      "reply_pcm_ms": [
+        10504
+      ],
+      "reviews_after_save": null,
+      "save_step_to_reply_ms": null,
+      "save_requested_in_dialog": [
+        false
+      ]
+    },
+    "resumed": {
+      "reviews": 2,
+      "review_to_step_total_ms": 14338,
+      "first_review_ms": [
+        3690
+      ],
+      "reply_pcm_ms": [
+        21459
+      ],
+      "reviews_after_save": 0,
+      "save_step_to_reply_ms": 1249,
+      "save_requested_in_dialog": [
+        false
+      ]
+    },
+    "slide": {
+      "reviews": 13,
+      "review_to_step_total_ms": 92921,
+      "first_review_ms": [
+        4527,
+        5693
+      ],
+      "reply_pcm_ms": [
+        126051
+      ],
+      "reviews_after_save": 1,
+      "save_step_to_reply_ms": 16536,
+      "save_requested_in_dialog": [
+        false
+      ]
+    },
+    "mixed": {
+      "reviews": 0,
+      "review_to_step_total_ms": 0,
+      "first_review_ms": [],
+      "reply_pcm_ms": [
+        8540
+      ],
+      "reviews_after_save": null,
+      "save_step_to_reply_ms": null,
+      "save_requested_in_dialog": []
+    },
+    "helped": {
+      "reviews": 6,
+      "review_to_step_total_ms": 42628,
+      "first_review_ms": [
+        4938
+      ],
+      "reply_pcm_ms": [
+        65205
+      ],
+      "reviews_after_save": 0,
+      "save_step_to_reply_ms": 3548,
+      "save_requested_in_dialog": [
+        false
+      ]
+    },
+    "linked": {
+      "reviews": 6,
+      "review_to_step_total_ms": 42099,
+      "first_review_ms": [
+        6510
+      ],
+      "reply_pcm_ms": [
+        65777
+      ],
+      "reviews_after_save": 0,
+      "save_step_to_reply_ms": 1406,
+      "save_requested_in_dialog": [
+        false
+      ]
+    }
+  }
+}

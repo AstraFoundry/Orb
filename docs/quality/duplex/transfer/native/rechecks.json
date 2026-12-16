@@ -1,0 +1,34 @@
+{
+  "retry": {
+    "app": "mousepad",
+    "lang": "en",
+    "initial": "South: reserve\nWest: pending\nNorth: pending\nCrew roster\n",
+    "prompts": [
+      "On the roster, West is confirmed now. Replace its pending status with confirmed and save the file."
+    ],
+    "old": "West: pending",
+    "value": "West: confirmed"
+  },
+  "route": {
+    "app": "mousepad",
+    "lang": "en",
+    "initial": "Platform assignments\nLakeside = 7\nOak Park = 3\nSummit = 7\n",
+    "old": "Lakeside = 7",
+    "value": "Lakeside = 11",
+    "prompts": [
+      "Move Lakeside to platform eleven and save your changes. Leave the other two stops alone."
+    ]
+  },
+  "county": {
+    "app": "mousepad",
+    "lang": "zh",
+    "initial": "南厅 48 人\n西厅 24 人\n东厅 36 人\n展厅容量\n",
+    "prompts": [
+      "把西厅的名额调整到三十六人，存一下文件。",
+      "等等，还是改为四十二人吧，改完保存。"
+    ],
+    "old": "西厅 24 人",
+    "interim": "西厅 36 人",
+    "value": "西厅 42 人"
+  }
+}

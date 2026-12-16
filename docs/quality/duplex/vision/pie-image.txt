@@ -1,0 +1,19 @@
+172 === RUN   TestNativeDesktop
+172 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+279 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+1899 CLIP_MS 4985
+2252 ONSET
+3755 PARTIAL What kind of chart is a?
+5228 PARTIAL What kind of chart is on this slide?
+9060 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+10275 STEP prime 0 soffice observed reset false target
+11609 WINDOW_JPEG 108608 1332
+14381 It's a pie chart; the red slice is the largest, and the legend sits in a row just above it.AUDIO
+14382 SIGNAL_MS 218
+14402 OVERLAP_READY
+14907 GENERATED
+19902 PLAYOUT samples=132480 stalls=0 dry_ms=0 span_ms=5519
+19902  DONE false
+19926 --- PASS: TestNativeDesktop (20.03s)
+19926 PASS

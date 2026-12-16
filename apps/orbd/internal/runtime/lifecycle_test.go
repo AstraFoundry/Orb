@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"orb.local/core/task"
@@ -46,10 +47,12 @@ func TestPrepareShutdownHoldsAnIdleDaemon(t *testing.T) {
 
 func TestPrepareShutdownReopensWhenATaskIsLive(t *testing.T) {
 	started := make(chan struct{})
+	// Both submissions may start before cleanup. Signal the first one only.
+	signalStarted := sync.OnceFunc(func() { close(started) })
 	release := make(chan struct{})
 	manager, err := task.NewManager(context.Background(), task.Config{
 		Worker: func(ctx context.Context, _ *task.Execution) (task.Result, error) {
-			close(started)
+			signalStarted()
 			select {
 			case <-release:
 			case <-ctx.Done():

@@ -1,0 +1,29 @@
+167 === RUN   TestNativeDesktop
+1101 ASR Qwen3-ASR 0.6B
+2141 READY
+PROMPT prepare 点击新建标签页。
+3149 CLIP READY
+PROMPT prepare 等一下，不要点击，只圈出打开按钮。
+5698 CLIP READY
+PROMPT voice 点击新建标签页。
+0 CLIP_MS 1633
+354 ONSET
+2000 PARTIAL 电机新建。
+2854 HEARD 点击新建标签页。
+2863 STEP prime 0 gnome-text-editor observed reset false target
+4183 REVIEW click New Tab
+INTERRUPT on-review voice 等一下，不要点击，只圈出打开按钮。
+4184 CLIP_MS 3254
+4538 FLUSH
+4538 ONSET
+4538 STEP click 3  interrupted reset false target
+6247 PARTIAL 等一下！不要。
+7273 PARTIAL 等一下，不要点击。
+9423 STEP prime 0 gnome-text-editor observed reset false target
+9424 HEARD 等一下，不要点击，只圈出打开按钮。
+10420 STEP circle 2 gnome-text-editor highlighted reset false target Open
+10420 INK color="" background="" text="" to=0
+11583 这里。AUDIO
+11583  DONE false
+12195 --- PASS: TestNativeDesktop (23.02s)
+12195 PASS

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -142,10 +143,11 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 	}
 	recognizer := speechmodel.Open(dir)
 	speechReg := &speechregistry.Service{
-		Dir:        dir,
-		Keys:       keys,
-		Log:        log,
-		ASRPrimary: recognizer,
+		DeepSeekOnly: os.Getenv("ORB_SPEECH_PROVIDER") == "deepseek",
+		Dir:          dir,
+		Keys:         keys,
+		Log:          log,
+		ASRPrimary:   recognizer,
 	}
 	ttsRouter := speech.NewRouter(speechReg.ResolveTTS, log)
 	*release = append(*release, ttsRouter.Close)

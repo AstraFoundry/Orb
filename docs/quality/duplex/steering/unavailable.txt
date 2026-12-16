@@ -1,0 +1,1 @@
+Circle the active window's Open button.

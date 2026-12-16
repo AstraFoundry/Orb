@@ -1,0 +1,174 @@
+{
+  "outcomes": {
+    "baseline": "completed",
+    "revised": "completed",
+    "aligned": "completed",
+    "redirect": "completed",
+    "recipe": "completed",
+    "retake": "completed"
+  },
+  "unchanged_during_interruption": {
+    "recipe": true,
+    "retake": true
+  },
+  "timing": {
+    "baseline": {
+      "reviews": 6,
+      "first_review_ms": 4364,
+      "cancelled_before_input": [],
+      "first_end_to_pcm_ms": 49926,
+      "outside_review_ms": 24853,
+      "latest_end_to_pcm_ms": 49926,
+      "last_step_to_pcm_ms": 1199,
+      "first_end_to_signal_ms": 50201,
+      "reviewed_steps_ms": {
+        "preflight": 2090,
+        "operator": 25073,
+        "pending_until_cancel": 0,
+        "revalidate": 2049,
+        "input": 2650,
+        "readback": 2811
+      },
+      "single_click_ms": [
+        407,
+        411,
+        407,
+        409
+      ],
+      "missing_images": 0
+    },
+    "revised": {
+      "reviews": 8,
+      "first_review_ms": 4406,
+      "cancelled_before_input": [],
+      "first_end_to_pcm_ms": 71205,
+      "outside_review_ms": 33522,
+      "latest_end_to_pcm_ms": 71205,
+      "last_step_to_pcm_ms": 3016,
+      "first_end_to_signal_ms": 71471,
+      "reviewed_steps_ms": {
+        "preflight": 3690,
+        "operator": 37683,
+        "pending_until_cancel": 0,
+        "revalidate": 3068,
+        "input": 1122,
+        "readback": 4506
+      },
+      "single_click_ms": [
+        107,
+        111,
+        140,
+        129,
+        107
+      ],
+      "missing_images": 0
+    },
+    "aligned": {
+      "reviews": 5,
+      "first_review_ms": 4978,
+      "cancelled_before_input": [],
+      "first_end_to_pcm_ms": 45669,
+      "outside_review_ms": 20612,
+      "latest_end_to_pcm_ms": 45669,
+      "last_step_to_pcm_ms": 1228,
+      "first_end_to_signal_ms": 45960,
+      "reviewed_steps_ms": {
+        "preflight": 2307,
+        "operator": 25057,
+        "pending_until_cancel": 0,
+        "revalidate": 1885,
+        "input": 642,
+        "readback": 2673
+      },
+      "single_click_ms": [
+        110,
+        106,
+        112,
+        107
+      ],
+      "missing_images": 0
+    },
+    "redirect": {
+      "reviews": 8,
+      "first_review_ms": 4366,
+      "cancelled_before_input": [
+        {
+          "op": "click",
+          "ms": 188
+        }
+      ],
+      "first_end_to_pcm_ms": 84444,
+      "outside_review_ms": 41850,
+      "latest_end_to_pcm_ms": 29562,
+      "last_step_to_pcm_ms": 1449,
+      "first_end_to_signal_ms": 84711,
+      "reviewed_steps_ms": {
+        "preflight": 2491,
+        "operator": 36368,
+        "pending_until_cancel": 6226,
+        "revalidate": 2499,
+        "input": 885,
+        "readback": 3525
+      },
+      "single_click_ms": [
+        107,
+        107,
+        108,
+        107,
+        126,
+        123
+      ],
+      "missing_images": 0
+    },
+    "recipe": {
+      "reviews": 5,
+      "first_review_ms": 4216,
+      "cancelled_before_input": [
+        {
+          "op": "key",
+          "ms": 154
+        }
+      ],
+      "first_end_to_pcm_ms": 70602,
+      "outside_review_ms": 32555,
+      "latest_end_to_pcm_ms": 31516,
+      "last_step_to_pcm_ms": 5544,
+      "first_end_to_signal_ms": 70890,
+      "reviewed_steps_ms": {
+        "preflight": 1820,
+        "operator": 26826,
+        "pending_until_cancel": 11221,
+        "revalidate": 1350,
+        "input": 3236,
+        "readback": 1899
+      },
+      "single_click_ms": [],
+      "missing_images": 0
+    },
+    "retake": {
+      "reviews": 5,
+      "first_review_ms": 4320,
+      "cancelled_before_input": [
+        {
+          "op": "key",
+          "ms": 187
+        }
+      ],
+      "first_end_to_pcm_ms": 49467,
+      "outside_review_ms": 27300,
+      "latest_end_to_pcm_ms": 19133,
+      "last_step_to_pcm_ms": 1373,
+      "first_end_to_signal_ms": 49687,
+      "reviewed_steps_ms": {
+        "preflight": 1934,
+        "operator": 17062,
+        "pending_until_cancel": 5105,
+        "revalidate": 1203,
+        "input": 2984,
+        "readback": 1802
+      },
+      "single_click_ms": [],
+      "missing_images": 0
+    }
+  }
+}

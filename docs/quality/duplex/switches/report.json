@@ -1,0 +1,490 @@
+{
+  "native": {
+    "baseline_screen_only": {
+      "baseline": {
+        "requests": 1,
+        "reviews": 1,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          5026
+        ],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          17408
+        ],
+        "playout_end_ms": 21128,
+        "signal_ms": 17713,
+        "inputs": 1,
+        "receipt_to_pcm_ms": 3829,
+        "result": "completed"
+      },
+      "restored": {
+        "requests": 1,
+        "reviews": 1,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          4147
+        ],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          17598
+        ],
+        "playout_end_ms": 21158,
+        "signal_ms": 17780,
+        "inputs": 1,
+        "receipt_to_pcm_ms": 3393,
+        "result": "completed"
+      }
+    },
+    "first_attempts": 7,
+    "completed": 5,
+    "failed": 2,
+    "unresolved": 0,
+    "recovered_with_help": true,
+    "takeover_protection": "completed",
+    "trials": {
+      "on": {
+        "requests": 1,
+        "reviews": 1,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          3969
+        ],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          14056
+        ],
+        "playout_end_ms": 15058,
+        "signal_ms": 14263,
+        "inputs": 1,
+        "receipt_to_pcm_ms": 1238,
+        "result": "completed"
+      },
+      "same": {
+        "requests": 1,
+        "reviews": 0,
+        "declined_or_expired": 0,
+        "first_review_ms": [],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          2919
+        ],
+        "playout_end_ms": 4240,
+        "signal_ms": 3094,
+        "inputs": 0,
+        "receipt_to_pcm_ms": null,
+        "result": "completed"
+      },
+      "off": {
+        "requests": 1,
+        "reviews": 1,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          4559
+        ],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          11056
+        ],
+        "playout_end_ms": 12220,
+        "signal_ms": 11256,
+        "inputs": 1,
+        "receipt_to_pcm_ms": 1405,
+        "result": "completed"
+      },
+      "changed": {
+        "requests": 2,
+        "reviews": 2,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          4158,
+          4235
+        ],
+        "interrupted_click_ms": [
+          187
+        ],
+        "reply_pcm_ms": [
+          16224
+        ],
+        "playout_end_ms": 18706,
+        "signal_ms": 16487,
+        "inputs": 1,
+        "receipt_to_pcm_ms": 3172,
+        "withdrawn_input": false,
+        "result": "completed"
+      },
+      "stale": {
+        "requests": 1,
+        "reviews": 1,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          4397
+        ],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          13128
+        ],
+        "playout_end_ms": 15768,
+        "signal_ms": 13288,
+        "inputs": 0,
+        "receipt_to_pcm_ms": null,
+        "result": "failed"
+      },
+      "returned": {
+        "requests": 2,
+        "reviews": 2,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          6788,
+          4812
+        ],
+        "interrupted_click_ms": [
+          186
+        ],
+        "reply_pcm_ms": [
+          12562
+        ],
+        "playout_end_ms": 13445,
+        "signal_ms": 12729,
+        "inputs": 1,
+        "receipt_to_pcm_ms": 1171,
+        "withdrawn_input": false,
+        "result": "completed"
+      },
+      "missed": {
+        "requests": 1,
+        "reviews": 1,
+        "declined_or_expired": 1,
+        "first_review_ms": [
+          4608
+        ],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          10616
+        ],
+        "playout_end_ms": 13256,
+        "signal_ms": 10894,
+        "inputs": 0,
+        "receipt_to_pcm_ms": null,
+        "result": "failed"
+      },
+      "guided": {
+        "requests": 1,
+        "reviews": 1,
+        "declined_or_expired": 0,
+        "first_review_ms": [
+          4269
+        ],
+        "interrupted_click_ms": [],
+        "reply_pcm_ms": [
+          13686
+        ],
+        "playout_end_ms": 17448,
+        "signal_ms": 13961,
+        "inputs": 1,
+        "receipt_to_pcm_ms": 4005,
+        "result": "completed"
+      }
+    }
+  },
+  "browser": {
+    "full": 24,
+    "within_default": 18,
+    "errors": {},
+    "audio_missing": 0,
+    "stale": 0,
+    "first_pcm_ms": {
+      "n": 39,
+      "median": 10929,
+      "p95": 27351
+    },
+    "first_input_ms": {
+      "n": 35,
+      "median": 2914,
+      "p95": 4689
+    },
+    "credit_ms": {
+      "n": 24,
+      "median": 8220.5,
+      "p95": 22135
+    },
+    "response_done_ms": {
+      "n": 39,
+      "median": 11436,
+      "p95": 27760
+    },
+    "flush_ms": {
+      "n": 39,
+      "median": 665,
+      "p95": 667
+    },
+    "final_missing": [],
+    "full_with_final": 24,
+    "final_pcm_ms": {
+      "n": 39,
+      "median": 10929,
+      "p95": 27351
+    },
+    "final_after_action_ms": {
+      "n": 39,
+      "median": 2287,
+      "p95": 6367
+    },
+    "audio_ms": {
+      "n": 39,
+      "median": 3440,
+      "p95": 7280
+    },
+    "review_requests": 187,
+    "inputs_with_readback": 187,
+    "same_input_from_same_view": 9,
+    "same_input_and_transition": 7,
+    "no_visible_change": 6,
+    "step_ms": {
+      "n": 187,
+      "median": 139,
+      "p95": 235
+    },
+    "click_ms": {
+      "n": 148,
+      "median": 136.0,
+      "p95": 204
+    },
+    "asr_ms": {
+      "n": 39,
+      "median": 1608,
+      "p95": 1719
+    },
+    "matching_asr": 39,
+    "inferences": 305,
+    "edits_unverified": 0,
+    "repeat_limit": 3,
+    "step_limit": 0,
+    "outcomes": {
+      "complete": {
+        "full": 0,
+        "miss": 1
+      },
+      "incomplete": {
+        "full": 0,
+        "miss": 3
+      },
+      "unclear": {
+        "full": 24,
+        "miss": 11
+      }
+    },
+    "captures_ms": {
+      "n": 199,
+      "median": 76,
+      "p95": 134
+    },
+    "with_picture": 37,
+    "without_input": [
+      "book-flight-nodelay",
+      "multi-orderings",
+      "order-food",
+      "stock-market"
+    ],
+    "lost_view": {
+      "episodes": 0,
+      "full": 0
+    },
+    "vs_previous": {
+      "tasks": {
+        "gained": [
+          "email-inbox-forward",
+          "multi-layouts"
+        ],
+        "lost": [
+          "multi-orderings"
+        ],
+        "paired_p": 1
+      },
+      "paired_change_ms": {
+        "n": 39,
+        "median": -5,
+        "p95": 12017
+      },
+      "earlier": 20
+    }
+  },
+  "covered": {
+    "full": 22,
+    "within_default": 17,
+    "errors": {},
+    "audio_missing": 0,
+    "stale": 0,
+    "first_pcm_ms": {
+      "n": 39,
+      "median": 11596,
+      "p95": 33966
+    },
+    "first_input_ms": {
+      "n": 36,
+      "median": 2724.0,
+      "p95": 4586
+    },
+    "credit_ms": {
+      "n": 22,
+      "median": 7595.0,
+      "p95": 23163
+    },
+    "response_done_ms": {
+      "n": 39,
+      "median": 11831,
+      "p95": 34283
+    },
+    "flush_ms": {
+      "n": 39,
+      "median": 665,
+      "p95": 667
+    },
+    "final_missing": [],
+    "full_with_final": 22,
+    "final_pcm_ms": {
+      "n": 39,
+      "median": 11596,
+      "p95": 33965
+    },
+    "final_after_action_ms": {
+      "n": 39,
+      "median": 1351,
+      "p95": 7198
+    },
+    "audio_ms": {
+      "n": 39,
+      "median": 2120,
+      "p95": 6840
+    },
+    "review_requests": 225,
+    "inputs_with_readback": 196,
+    "same_input_from_same_view": 9,
+    "same_input_and_transition": 7,
+    "no_visible_change": 7,
+    "step_ms": {
+      "n": 196,
+      "median": 140.0,
+      "p95": 254
+    },
+    "click_ms": {
+      "n": 134,
+      "median": 138.5,
+      "p95": 207
+    },
+    "asr_ms": {
+      "n": 39,
+      "median": 1590,
+      "p95": 1695
+    },
+    "matching_asr": 39,
+    "inferences": 327,
+    "edits_unverified": 0,
+    "repeat_limit": 3,
+    "step_limit": 1,
+    "outcomes": {
+      "complete": {
+        "full": 0,
+        "miss": 0
+      },
+      "incomplete": {
+        "full": 0,
+        "miss": 3
+      },
+      "unclear": {
+        "full": 22,
+        "miss": 14
+      }
+    },
+    "captures_ms": {
+      "n": 236,
+      "median": 71.0,
+      "p95": 135
+    },
+    "with_picture": 37,
+    "without_input": [
+      "form-sequence",
+      "multi-orderings",
+      "stock-market"
+    ],
+    "lost_view": {
+      "episodes": 29,
+      "full": 22
+    },
+    "vs_previous": {
+      "tasks": {
+        "gained": [],
+        "lost": [
+          "email-inbox-forward",
+          "social-media"
+        ],
+        "paired_p": 0.5
+      },
+      "paired_change_ms": {
+        "n": 39,
+        "median": -21,
+        "p95": 17677
+      },
+      "earlier": 20
+    }
+  },
+  "recheck": {
+    "episodes": 6,
+    "full": 2,
+    "lost_after_click": 4,
+    "cue_emitted": 4,
+    "lost_after_click_full": 2
+  },
+  "wins_in_five_runs": {
+    "0": [
+      "book-flight",
+      "book-flight-nodelay",
+      "daily-calendar",
+      "email-inbox-forward-nl",
+      "email-inbox-forward-nl-turk",
+      "form-sequence",
+      "login-user",
+      "login-user-popup",
+      "order-food",
+      "social-media-all",
+      "social-media-some",
+      "stock-market",
+      "text-editor"
+    ],
+    "1": [
+      "email-inbox-forward",
+      "search-engine"
+    ],
+    "2": [
+      "multi-orderings",
+      "social-media"
+    ],
+    "3": [],
+    "4": [
+      "multi-layouts"
+    ],
+    "5": [
+      "buy-ticket",
+      "choose-date",
+      "choose-date-easy",
+      "choose-date-medium",
+      "choose-date-nodelay",
+      "email-inbox",
+      "email-inbox-delete",
+      "email-inbox-important",
+      "email-inbox-nl-turk",
+      "email-inbox-noscroll",
+      "email-inbox-reply",
+      "email-inbox-star-reply",
+      "form-sequence-2",
+      "form-sequence-3",
+      "navigate-tree",
+      "phone-book",
+      "read-table",
+      "read-table-2",
+      "sign-agreement",
+      "use-autocomplete",
+      "use-autocomplete-nodelay"
+    ]
+  }
+}

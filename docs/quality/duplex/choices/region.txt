@@ -1,0 +1,60 @@
+41 === RUN   TestNativeDesktop
+3509 PROMPT voice Move the chart legend to the bottom. Save this document.
+3511 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3716 READY
+6065 CLIP_MS 3072
+6418 ONSET
+7883 PARTIAL Move the chart leg.
+9446 PARTIAL Move the chart legend to the bottom.
+11109 HEARD Move the chart legend to the bottom. Save this document.
+11324 DIALOG false
+11324 STEP prime 0 soffice observed reset false target
+11974 WINDOW_JPEG 134182 649
+13791 REVIEW double_click Chart 1
+18713 DIALOG false
+18714 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+19394 WINDOW_JPEG 135783 680
+21216 REVIEW click Chart 1
+30102 DIALOG false
+30102 STEP click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+30791 WINDOW_JPEG 120847 688
+32737 REVIEW click Edit Object
+40732 DIALOG false
+40732 STEP click 38 soffice input_delivered: verify effect from items before continuing reset false target Edit Object
+41318 WINDOW_JPEG 115597 585
+43268 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+46797 DIALOG true
+46797 STEP click 62 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+47172 WINDOW_JPEG 88878 374
+48760 REVIEW click Bottom
+53445 DIALOG false
+53445 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target Bottom
+54205 WINDOW_JPEG 117704 759
+56866 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+64199 DIALOG true
+64199 STEP click 19 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+64673 WINDOW_JPEG 91151 473
+65929 REVIEW key escape
+70281 DIALOG false
+70281 STEP key 0 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target
+70970 WINDOW_JPEG 118184 688
+72781 REVIEW click Chart Area
+78430 DIALOG false
+78431 STEP click 9 soffice input_delivered: verify effect from items before continuing reset false target Chart Area
+79005 WINDOW_JPEG 118719 571
+80670 REVIEW click Save · Bar …
+85172 DIALOG true
+85172 STEP click 48 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Save
+86318 WINDOW_JPEG 68850 1145
+88089 REVIEW click Use PowerPoint 2007–365 Format
+91821 DIALOG false
+91822 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target Use PowerPoint 2007–365 Format
+92487 WINDOW_JPEG 119020 665
+95009 The legend is at the bottom, and the document is saved.AUDIO
+95010 SIGNAL_MS 180
+95010 OVERLAP_READY
+95275 GENERATED
+98288 PLAYOUT samples=78720 stalls=0 dry_ms=0 span_ms=3279
+98288  DONE false
+106098 --- PASS: TestNativeDesktop (106.06s)
+106098 PASS

@@ -1,0 +1,36 @@
+246 === RUN   TestNativeDesktop
+246 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+345 READY
+PROMPT voice 只高亮让颜色随时间变化的那一行代码。
+1702 CLIP_MS 3236
+2120 ONSET
+3591 PARTIAL 纸高亮。
+4875 PARTIAL 纸高亮让颜色随失。
+6955 HEARD 指高亮，让颜色随时间变化的那一行代码。
+6956 STEP prime 0 Chromium observed reset false target
+7885 WINDOW_JPEG 85435 929
+9356 STEP observe 0 Chromium observed reset false target
+10388 WINDOW_JPEG 85467 1031
+12047 STEP highlight 1  screen_changed: observe again reset false target
+12048 INK color="" background="" text="" to=0
+12921 STEP observe 0 Chromium observed reset false target
+13818 WINDOW_JPEG 85389 896
+15368 STEP observe 0 Chromium observed reset false target
+16341 WINDOW_JPEG 85332 972
+19092 STEP highlight 2  screen_changed: observe again reset false target
+19092 INK color="" background="" text="" to=0
+20302 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+21622 STEP observe 0 Chromium observed reset false target
+22572 WINDOW_JPEG 0 948
+23830 STEP observe 0 Chromium observed reset false target
+24761 WINDOW_JPEG 85710 928
+28098 STEP highlight 3 Chromium highlighted reset false target color = vec3(st.x,st.y,abs(sin(u_time)));
+28098 INK color="" background="" text="" to=0
+30912 已高亮这一行：color = vec3(st.x,st.y,abs(sin(u_time)));，它用随时间变化的正弦值决定颜色。AUDIO
+30998 SIGNAL_MS 248
+30998 OVERLAP_READY
+31608 GENERATED
+40913 PLAYOUT samples=240000 stalls=0 dry_ms=0 span_ms=9999
+40913  DONE false
+40937 --- PASS: TestNativeDesktop (41.04s)
+40939 PASS

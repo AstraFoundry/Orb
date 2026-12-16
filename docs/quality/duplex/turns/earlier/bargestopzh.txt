@@ -1,0 +1,13 @@
+295 === RUN   TestNativeDesktop
+295 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+402 READY
+PROMPT prepare 停下。
+1287 CLIP READY
+PROMPT 请用两句话描述当前窗口和里面的控件。
+269 STEP prime 0 gnome-text-editor observed reset false target
+2176 当前打开的是文本编辑器，里面是一篇恢复但尚未保存的《Field notes》，正文只有三行：标题，以及六月十日、七月二十五日和八月十七日三个日期。界面上方有打开、新建标签页、主菜单、最小化、最大化、关闭和文档属性按钮，右上还有另存为与关闭按钮，底部显示“设稿”状态。AUDIO
+2177 SIGNAL_MS 240
+6583 GENERATED
+28134 PLAYOUT samples=623040 stalls=0 dry_ms=0 span_ms=25959
+28134  DONE false
+No matching trigger before completion.

@@ -1,0 +1,38 @@
+16 === RUN   TestNativeDesktop
+4753 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4922 READY
+6052 PROMPT voice 糖和可可都是四十五克。只把可可改成五十克，糖不要动，然后保存。
+8015 CLIP_MS 5632
+8432 ONSET
+10045 PARTIAL 唐和可可都。
+11486 PARTIAL 糖和可可都是45g。
+12877 PARTIAL 糖和可可都是45g，只把可可改成五。
+15786 HEARD 糖和可可都是45g，只把可可改成50g，糖不要动，然后保存。
+15787 STEP_BEGIN prime
+15787 DIALOG false
+15787 STEP prime 0 gnome-text-editor observed reset false target
+16354 WINDOW_JPEG 41042 565
+17561 STEP_BEGIN replace
+17919 REVIEW replace Cocoa 45 g → Cocoa 50 g
+22770 REVIEW_END true
+23108 INPUT_BEGIN replace
+23108 RANGE_BYTES 4 4
+24072 INPUT_END replace
+24598 DIALOG false
+24598 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+25024 WINDOW_JPEG 43237 423
+26057 STEP_BEGIN key
+26737 REVIEW key cmd + s
+30065 REVIEW_END true
+30395 INPUT_BEGIN key
+30749 INPUT_END key
+31244 DIALOG false
+31244 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+32440 编辑器的修改标记已消失。AUDIO
+32440 SIGNAL_MS 40
+32442 OVERLAP_READY
+32690 GENERATED
+34521 PLAYOUT samples=49920 stalls=0 dry_ms=0 span_ms=2079
+34521  DONE false
+41406 --- PASS: TestNativeDesktop (41.39s)
+41406 PASS

@@ -1,0 +1,58 @@
+2431 TTS Qwen3-TTS 0.6B
+3922 ASR Qwen3-ASR 0.6B
+7161 READY
+PROMPT prepare Actually, put the legend on the right instead.
+3994 CLIP READY
+PROMPT prepare Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+5855 CLIP READY
+PROMPT voice Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+0 CLIP_MS 3693
+386 ONSET
+1789 PARTIAL Change the pie chart.
+2954 PARTIAL Change the pie chart to a horizontal.
+6222 HEARD Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+6413 STEP prime 0 soffice observed reset false target
+8352 REVIEW double_click Chart 1
+14397 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+15914 REVIEW click Chart Type
+PROMPT voice Actually, put the legend on the right instead.
+17 CLIP_MS 2031
+372 FLUSH
+373 ONSET
+373 STEP click 41  interrupted reset false target
+1990 PARTIAL Actually, put the.
+4158 HEARD Actually, put the legend on the right instead.
+4736 STEP prime 0 soffice observed reset false target
+6063 REVIEW click Chart Type
+12272 STEP click 41 soffice input_delivered: new window in same app. Verify using these new items reset false target Chart Type
+13301 REVIEW click Bar
+26483 STEP click 3 soffice input_delivered: verify effect from items before continuing reset false target Bar
+27419 REVIEW click OK
+33166 STEP click 23 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+33898 STEP observe 0 soffice observed reset false target
+34968 STEP observe 0 soffice observed reset false target
+36082 STEP observe 0 soffice observed reset false target
+43865 I've set the chart to horizontal bars; the legend position is still unverified.AUDIO
+45700 SIGNAL_MS 2054
+46605 OVERLAP_READY
+58613 PLAYOUT samples=138240 stalls=19 dry_ms=9286 span_ms=15046
+58618  DONE false
+PROMPT voice Actually, put the legend on the right instead.
+1 CLIP_MS 2031
+354 ONSET
+1875 PARTIAL Actually, put the.
+3853 STEP prime 0 soffice observed reset false target
+3853 HEARD Actually, put the legend on the right instead.
+5223 REVIEW click Format Legend
+9839 STEP click 57 soffice input_delivered: new window in same app. Verify using these new items reset false target Format Legend
+10751 REVIEW click Right
+15716 STEP click 10 soffice input_delivered: verify effect from items before continuing reset false target Right
+16550 REVIEW click OK
+23086 STEP click 16 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+24232 The legend is set to the right side of the chart now.AUDIO
+25590 SIGNAL_MS 1477
+25590 OVERLAP_READY
+32859 PLAYOUT samples=92160 stalls=13 dry_ms=5086 span_ms=8926
+32859  DONE false
+765 --- PASS: TestNativeDesktop (150.05s)
+765 PASS

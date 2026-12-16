@@ -139,7 +139,8 @@ func (p *Preview) speak(opt domain.VoiceOption) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	ch, err := p.Speaker.Speak(ctx, text, lang, opt.ID)
+	stream := application.WithSpeechStatus(ctx)
+	ch, err := p.Speaker.Speak(stream, text, lang, opt.ID)
 	if err != nil {
 		if p.Log != nil {
 			p.Log.Warn("voice preview", "err", err.Error())
@@ -153,6 +154,9 @@ func (p *Preview) speak(opt domain.VoiceOption) {
 		buf := make([]float32, len(chunk))
 		copy(buf, chunk)
 		p.Audio.Play(buf)
+	}
+	if err := application.SpeechError(stream); err != nil && ctx.Err() == nil && p.Log != nil {
+		p.Log.Warn("voice preview", "err", err.Error())
 	}
 	type sealer interface {
 		SealPlayback() func(context.Context) error

@@ -1,0 +1,39 @@
+16 === RUN   TestNativeDesktop
+5762 PROMPT voice Turn the three circles into a traffic light. Top red, middle yellow, bottom green. Make all three the same size. Keep the background, then save the file.
+5765 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5860 READY
+8452 CLIP_MS 9473
+8873 ONSET
+10419 PARTIAL Turn the three circle.
+12706 PARTIAL Turn the three circles into a traffic light: top red.
+15504 PARTIAL Turn the three circles into a traffic light: top red, middle yellow, bottom green.
+18150 PARTIAL Turn the three circles into a traffic light: top red, middle yellow, bottom green. Make all three the same size. Keep the background.
+20285 HEARD Turn the three circles into a traffic light, top red, middle yellow, bottom green. Make all three the same size. Keep the background, then save the file.
+20285 STEP_BEGIN prime
+20388 DIALOG false
+20388 STEP prime 0 gnome-text-editor observed reset false target
+20389 PLANNER multiline
+20832 WINDOW_JPEG 116364 441
+22248 PLANNER check_draft
+23872 PLAN_LENGTH 3
+23872 STEP_BEGIN replace
+24315 REVIEW replace   <circle cx="56" cy="64" r="18" fill="white"/> →   <circle cx="105" cy="84" r="46" fill="red"/>
+34946 REVIEW_END true
+35412 INPUT_BEGIN replace
+35412 RANGE_BYTES 30 29
+37120 INPUT_END replace
+37837 DIALOG false
+37837 STEP replace 0 gnome-text-editor edit_verified reset false target
+37838 STEP_BEGIN replace
+38289 REVIEW replace   <circle cx="140" cy="220" r="31" fill="white"/> →   <circle cx="105" cy="210" r="46" fill="yellow"/>
+42633 REVIEW_END true
+43010 STEP replace 0  user_takeover_or_screen_changed: stop reset false target
+43011 PROPOSAL_ISSUE replace other
+44357 The screen changed, so I stopped.AUDIO
+44357 SIGNAL_MS 120
+44361 OVERLAP_READY
+44622 GENERATED
+46558 PLAYOUT samples=52800 stalls=0 dry_ms=0 span_ms=2199
+46558  DONE false
+52329 --- PASS: TestNativeDesktop (52.31s)
+52329 PASS

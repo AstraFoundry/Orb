@@ -1,0 +1,79 @@
+16 === RUN   TestNativeDesktop
+6582 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6703 READY
+9183 CLIP READY
+10062 PROMPT voice 把西厅的名额调整到三十六人，存一下文件。
+11931 CLIP_MS 3166
+12316 ONSET
+13832 PARTIAL 把西厅的名字。
+15086 PARTIAL 把西厅的名额调整到36。
+17165 HEARD 把西厅的名额调整到36人，存一下文件。
+17166 STEP_BEGIN prime
+17166 DIALOG false
+17166 STEP prime 0 mousepad observed reset false target
+17514 WINDOW_JPEG 38168 347
+18651 STEP_BEGIN select_text
+18813 STEP select_text 3  invalid_step: select_text requires a unique exact old substring on one line in the focused range_editable text area. No input sent. reset false target
+20245 STEP_BEGIN observe
+20245 DIALOG false
+20245 STEP observe 0 mousepad observed reset false target
+20534 WINDOW_JPEG 38168 287
+21686 STEP_BEGIN replace
+21845 REVIEW replace 西厅 24 人 → 西厅 36 人
+26427 REVIEW_END true
+26563 INPUT_BEGIN replace
+26563 RANGE_BYTES 2 2
+27189 INPUT_END replace
+27513 DIALOG false
+27513 STEP replace 3 mousepad edit_verified reset false target AXTextArea
+27843 WINDOW_JPEG 38256 328
+28976 STEP_BEGIN key
+29201 REVIEW key cmd + s
+33969 PROMPT voice 等等，还是改为四十二人吧，改完保存。
+33969 CLIP_MS 3509
+34355 FLUSH
+34355 ONSET
+34355 REVIEW_END cancelled
+34355 STEP key 0  interrupted reset false target
+39469 HEARD 等等，还是改为42人吧。改完保存。
+39469 STEP_BEGIN prime
+39550 DIALOG false
+39550 STEP prime 0 mousepad observed reset false target
+39805 WINDOW_JPEG 38256 254
+40782 STEP_BEGIN replace
+41369 REVIEW replace 西厅 36 人 → 西厅 42 人
+45199 REVIEW_END true
+45363 INPUT_BEGIN replace
+45363 RANGE_BYTES 9 9
+45988 INPUT_END replace
+46330 DIALOG false
+46330 STEP replace 3 mousepad edit_verified reset false target AXTextArea
+46613 WINDOW_JPEG 38262 282
+47673 STEP_BEGIN key
+48069 REVIEW key cmd + s
+52464 REVIEW_END true
+52636 INPUT_BEGIN key
+52995 INPUT_END key
+53366 DIALOG false
+53366 STEP key 0 mousepad input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+53644 WINDOW_JPEG 38215 277
+55670 STEP_BEGIN click
+55859 REVIEW click File
+62231 REVIEW_END true
+62563 INPUT_BEGIN click
+62697 INPUT_END click
+63391 DIALOG false
+63391 STEP click 4 mousepad input_delivered: verify effect from items before continuing reset false target File
+63764 WINDOW_JPEG 31275 372
+65068 STEP_BEGIN click
+65243 REVIEW click Save
+68978 REVIEW_END false
+68978 STEP click 15  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+70239 这一步没有获批，我已停下。AUDIO
+70317 SIGNAL_MS 258
+70317 OVERLAP_READY
+70487 GENERATED
+72600 PLAYOUT samples=56640 stalls=0 dry_ms=0 span_ms=2359
+72601  DONE false
+74445 --- PASS: TestNativeDesktop (74.43s)
+74445 PASS

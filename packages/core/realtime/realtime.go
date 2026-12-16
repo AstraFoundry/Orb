@@ -39,6 +39,8 @@ const (
 
 // Capabilities a provider declares (qwen-audio-agent's provider flags).
 type Capabilities struct {
+	// Time to wait for a slow recognizer while playback is ducked.
+	PartialGrace            time.Duration
 	ConcurrentVoicePlayback bool // full duplex: speaks while work runs, model decides replies
 	InterruptionPlaysOut    bool // provider cancels its response on speech onset
 	AutomaticToolResponses  bool
@@ -48,12 +50,23 @@ type Capabilities struct {
 	OutputSampleRate        int
 }
 
+// WindowPreview is local to a conversation. It is never a model tool.
+// Only the completion following this exact desktop receipt may use it.
+type WindowPreview func(ctx context.Context, responseID, callID string) []byte
+
 // Config opens a session.
 type Config struct {
-	Language     string
-	Voice        string
-	Instructions string // the fixed voice prompt plus user personalization
-	Tools        []Tool
+	// PrimeDesktop permits the cascade to ask for a current view before
+	// inference. The desktop independently checks its live sharing lease.
+	PrimeDesktop  bool          `json:"-"`
+	WindowPreview WindowPreview `json:"-"`
+	// RuntimeArbitration lets a cascade defer the decision to start a
+	// reply until the runtime has checked actual playback and input state.
+	RuntimeArbitration bool `json:"-"`
+	Language           string
+	Voice              string
+	Instructions       string // the fixed voice prompt plus user personalization
+	Tools              []Tool
 	// Hands are available product names for disambiguating speech.
 	Hands []string
 	// TextOnly opens a session for typed turns without microphone capture,
@@ -71,13 +84,15 @@ type Tool struct {
 type EventKind string
 
 const (
-	SpeechStarted     EventKind = "speech.started" // user began talking (barge-in signal)
+	SpeechStarted     EventKind = "speech.started"   // user began talking (barge-in signal)
+	SpeechSustained   EventKind = "speech.sustained" // provider → runtime only
 	SpeechStopped     EventKind = "speech.stopped"
 	TranscriptPartial EventKind = "transcript.partial"
 	TranscriptFinal   EventKind = "transcript.final"
 	ResponseStarted   EventKind = "response.started"
-	ResponseText      EventKind = "response.text"  // text of what is being said
-	ResponseAudio     EventKind = "response.audio" // PCM16 at OutputSampleRate
+	ResponseProgress  EventKind = "response.progress" // temporary caption, replaced by the answer
+	ResponseText      EventKind = "response.text"     // text of what is being said
+	ResponseAudio     EventKind = "response.audio"    // PCM16 at OutputSampleRate
 	ResponseDone      EventKind = "response.done"
 	ToolCall          EventKind = "tool.call"
 	Error             EventKind = "error"
@@ -87,12 +102,15 @@ const (
 	DeliveryChanged   EventKind = "delivery.changed" // runtime delivery state transition
 )
 
-// Event is one session event.
+// Event is one session event. On SpeechStarted, sessions supporting
+// InterruptResponse supply the ID that was active at onset, if any.
 type Event struct {
-	Kind       EventKind
-	ResponseID string
-	DeliveryID string
-	Delivery   *Delivery
+	TracksSustain bool      // speech onset includes a subsequent voiced-duration signal
+	accept        chan bool // internal one-shot reply for PendingTranscript
+	Kind          EventKind
+	ResponseID    string
+	DeliveryID    string
+	Delivery      *Delivery
 	// Abandoned is set on SpeechStopped when no model response will follow.
 	Abandoned bool
 	// AwaitingToolResponse keeps a foreground turn open after a native model
@@ -108,6 +126,15 @@ type Event struct {
 	// provisional hold. Empty on every other event.
 	Outcome string
 	At      time.Time
+}
+
+// PendingTranscript offers one final utterance to a runtime-managed session.
+// The runtime publishes the transcript and speech stop in order. Only a
+// positive decision should start a reply. The provider must also watch its
+// context, since the runtime can close or discard the microphone at any time.
+func PendingTranscript(text string, at time.Time) (Event, <-chan bool) {
+	accept := make(chan bool, 1)
+	return Event{Kind: TranscriptFinal, Text: text, At: at, accept: accept}, accept
 }
 
 // Session is one live voice conversation.

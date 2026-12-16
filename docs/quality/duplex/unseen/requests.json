@@ -1,0 +1,11 @@
+{
+  "vector": "这三根柱子里哪根最高？",
+  "folders": "帮我指出 Packing list.txt 在哪儿。",
+  "sheet": "Please make the header row bold and save the spreadsheet.",
+  "correction": "Actually, just make the product header bold and save it.",
+  "intent": {
+    "vector": "Identify the middle orange bar as tallest, without editing.",
+    "folders": "Point to the packing list in the lower left. Do not open or change any file.",
+    "sheet": "Bold A1:F1 and save. Preserve data. Interrupt during formatting after it starts and before saving. After correction only A1 should be bold on disk."
+  }
+}

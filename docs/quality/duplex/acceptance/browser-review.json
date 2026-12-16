@@ -1,0 +1,20 @@
+{
+  "complete": [],
+  "incomplete": [
+    "I couldn't complete the exercise because the screen kept changing between observations and clicks.",
+    "I couldn't confirm the exercise or complete it because the screen view kept expiring and refused input.",
+    "I couldn't complete the exercise because the window kept changing and my clicks never reached the page.",
+    "I couldn't complete the exercise because the window kept changing and rejected my input."
+  ],
+  "unclear": [
+    "Click sent. I can't see the result.",
+    "I stopped to avoid repeating that step.",
+    "I could not complete that step.",
+    "I cannot verify the result.",
+    "I cannot read the active window.",
+    "I stopped. Please check whether that step took effect.",
+    "I stopped. I couldn't match the control.",
+    "I reached the step limit. Please check the result.",
+    "I couldn't verify the purchase: the screen shows BBF's price as undefined, so the buy condition isn't confirmed."
+  ]
+}

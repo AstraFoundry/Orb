@@ -1,0 +1,47 @@
+{
+  "source": {
+    "file": "Sales.pptx",
+    "sha256": "0e47ee42d1a3228363768cfde3c63f5862fb67aef21bb4fae26cb2621baf1bf4",
+    "kind": "pieChart",
+    "orientation": null,
+    "legend": "t",
+    "series": [
+      {
+        "points": [
+          10.0,
+          25.0,
+          17.0
+        ],
+        "categories": [
+          "June",
+          "July",
+          "August"
+        ]
+      }
+    ]
+  },
+  "saved": {
+    "file": "VoiceCloud.pptx",
+    "sha256": "bec12a30348711977aef45d261022ba6d9bb2e6083998e55057ffd74e0305bcc",
+    "kind": "barChart",
+    "orientation": "bar",
+    "legend": "r",
+    "series": [
+      {
+        "points": [
+          10.0,
+          25.0,
+          17.0
+        ],
+        "categories": [
+          "June",
+          "July",
+          "August"
+        ]
+      }
+    ]
+  },
+  "bar": true,
+  "right": true,
+  "data_preserved": true
+}

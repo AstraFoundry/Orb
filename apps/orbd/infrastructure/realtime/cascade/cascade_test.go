@@ -704,3 +704,149 @@ func TestTypedMemoryWaitsForReceipt(t *testing.T) {
 		}
 	}
 }
+
+func TestBoundAudioCannotCrossSuspension(t *testing.T) {
+	s := openCascade(t, &scriptModel{}, &fakeEar{}, fakeSpeech{}).(*session)
+	old := s.BindAudio()
+	if err := s.DiscardInput(); err != nil {
+		t.Fatal(err)
+	}
+	if err := old([]byte{1, 2}); !errors.Is(err, context.Canceled) {
+		t.Fatal("old microphone still admitted input", err)
+	}
+	if err := s.SendAudio([]byte{1, 2}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRuntimeCarriesFinalWhileGeneratedAudioDrains(t *testing.T) {
+	ear := &fakeEar{}
+	m := &scriptModel{script: [][]llm.Delta{{{Text: "Hello.", Done: true}}, {{Text: "Now listening.", Done: true}}}}
+	p := NewCustom(m, ear, fakeSpeech{})
+	defer p.Close()
+	r, err := realtime.OpenRuntime(t.Context(), p, realtime.Config{Language: "en"}, nil, realtime.RuntimeOptions{Arbitration: realtime.DefaultArbitrationPolicy()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	next := func(kind realtime.EventKind) realtime.Event {
+		t.Helper()
+		deadline := time.After(2 * time.Second)
+		for {
+			select {
+			case ev, ok := <-r.Events():
+				if !ok || ev.Kind == realtime.PlaybackFlush || ev.Kind == realtime.Error {
+					t.Fatalf("unexpected event: %+v", ev)
+				}
+				if ev.Kind == kind {
+					return ev
+				}
+			case <-deadline:
+				t.Fatalf("no %v", kind)
+			}
+		}
+	}
+	if err := r.SendText("Say hello."); err != nil {
+		t.Fatal(err)
+	}
+	id := next(realtime.ResponseAudio).ResponseID
+	if err := r.PlaybackStarted(id); err != nil {
+		t.Fatal(err)
+	}
+	next(realtime.ResponseDone)
+	stream := ear.latest()
+	voice := func(text string) {
+		stream.events <- application.HearingEvent{Kind: application.SpeechStarted, TracksSustain: true}
+		stream.events <- application.HearingEvent{Kind: application.SpeechFinal, Text: text}
+	}
+	voice("啊哼。")
+	next(realtime.PlaybackUnduck)
+	if err := r.PlaybackCompleted(id); err != nil {
+		t.Fatal(err)
+	}
+	voice("Okay.")
+	next(realtime.ResponseDone)
+	calls := m.requests()
+	if len(calls) != 2 || calls[1].Messages[len(calls[1].Messages)-1].Content != "Okay." {
+		t.Fatal("backchannel triggered inference or idle speech was suppressed")
+	}
+}
+
+func TestStopAfterTranscriptBeforeGeneration(t *testing.T) {
+	ear := &fakeEar{}
+	m := &scriptModel{script: [][]llm.Delta{{{Text: "Ready.", Done: true}}}}
+	p := NewCustom(m, ear, fakeSpeech{})
+	defer p.Close()
+	starting, resume := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	p.Page = func() string { once.Do(func() { close(starting); <-resume }); return "" }
+	r, err := realtime.OpenRuntime(t.Context(), p, realtime.Config{}, nil, realtime.RuntimeOptions{Arbitration: realtime.DefaultArbitrationPolicy()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
+	stream := ear.latest()
+	stream.events <- application.HearingEvent{Kind: application.SpeechFinal, Text: "Stale request"}
+	select {
+	case <-starting:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no pending generation")
+	}
+	if err := r.Interrupt(); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	stream.events <- application.HearingEvent{Kind: application.SpeechFinal, Text: "New request"}
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case ev, ok := <-r.Events():
+			if !ok || ev.Kind == realtime.Error {
+				t.Fatal(ev)
+			}
+			if ev.Kind == realtime.ResponseDone {
+				reqs := m.requests()
+				if len(reqs) != 1 || reqs[0].Messages[len(reqs[0].Messages)-1].Content != "New request" {
+					t.Fatal("interrupted request reached model")
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("no replacement after stop")
+		}
+	}
+}
+
+type interruptedSpeech struct{ calls int }
+
+func (v *interruptedSpeech) Speak(ctx context.Context, _ string, _ application.Language, _ string) (<-chan []float32, error) {
+	v.calls++
+	out := make(chan []float32, 1)
+	out <- []float32{0.25}
+	if v.calls == 1 {
+		application.ReportSpeechError(ctx, errors.New("unexpected end"))
+	}
+	close(out)
+	return out, nil
+}
+func TestPartialSpeechCannotPopulatePointCue(t *testing.T) {
+	v := &interruptedSpeech{}
+	s := openCascade(t, &scriptModel{}, &fakeEar{}, v).(*session)
+	say := func() error {
+		parts := make(chan string, 1)
+		parts <- s.pointCue()
+		close(parts)
+		return s.synthesize(t.Context(), "cue", parts)
+	}
+	if err := say(); err == nil || len(s.pointAudio) != 0 || v.calls != 1 {
+		t.Fatal("partial cue cached or retried")
+	}
+	if err := say(); err != nil || len(s.pointAudio) == 0 || v.calls != 2 {
+		t.Fatal("next cue did not recover")
+	}
+	if err := say(); err != nil || v.calls != 2 {
+		t.Fatal("complete cue not reused")
+	}
+}

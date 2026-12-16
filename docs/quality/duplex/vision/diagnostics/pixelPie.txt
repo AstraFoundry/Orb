@@ -1,0 +1,20 @@
+291 === RUN   TestNativeDesktop
+292 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+392 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+1894 CLIP_MS 5344
+2251 ONSET
+3744 PARTIAL What kind of chart is this?
+5497 PARTIAL What kind of chart is on this slide?
+6774 PARTIAL What kind of chart is on this slide? Which color has the largest?
+9450 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+10507 STEP prime 0 soffice observed reset false target
+11780 WINDOW_JPEG 108613 1273
+14723 It's a pie chart, and the red slice for July is the largest. The legend sits directly above the pie, listing June in blue, July in red, and August in green.AUDIO
+14725 SIGNAL_MS 220
+14742 OVERLAP_READY
+16937 GENERATED
+25970 PLAYOUT samples=269760 stalls=0 dry_ms=0 span_ms=11239
+25973  DONE false
+26028 --- PASS: TestNativeDesktop (26.13s)
+26029 PASS

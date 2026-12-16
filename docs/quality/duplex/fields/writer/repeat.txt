@@ -1,0 +1,73 @@
+19 === RUN   TestNativeDesktop
+3734 PROMPT voice Set the title to Spring Review and the subject to Budget. Save the document.
+3750 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3949 READY
+6168 CLIP_MS 4340
+6553 ONSET
+8090 PARTIAL Set the title to.
+9379 PARTIAL Set the title to Spring Review.
+11221 PARTIAL Set the title to Spring Review and the subject to Budget.
+12667 HEARD Set the title to Spring Review and the subject to Budget. Save the document.
+12667 STEP prime 0 soffice observed reset false target
+13409 WINDOW_JPEG 82035 740
+14743 REVIEW click AXTextArea
+24237 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+24964 WINDOW_JPEG 88144 726
+26726 REVIEW type Spring Review
+32124 STEP type 4 soffice edit_verified reset false target AXTextArea
+32927 WINDOW_JPEG 89023 801
+34889 REVIEW click AXTextArea
+40370 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+41187 WINDOW_JPEG 93560 816
+42924 REVIEW type Budget
+51298 STEP type 4 soffice edit_verified reset false target AXTextArea
+52114 WINDOW_JPEG 93897 814
+53644 REVIEW click OK
+59878 STEP click 21 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+60493 WINDOW_JPEG 69657 613
+62230 STEP observe 0 soffice observed reset false target
+62876 WINDOW_JPEG 69657 646
+64997 REVIEW click File
+75506 STEP click 1 soffice input_delivered: verify effect from items before continuing reset false target File
+76129 WINDOW_JPEG 64217 624
+78599 REVIEW click Properties...
+83660 STEP click 23 soffice input_delivered: new window in same app. Verify using these new items reset false target Properties...
+84410 WINDOW_JPEG 84701 749
+86297 REVIEW click OK
+92037 STEP click 21 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+92659 WINDOW_JPEG 69657 621
+94780 REVIEW click File
+103204 STEP click 1 soffice input_delivered: verify effect from items before continuing reset false target File
+104107 WINDOW_JPEG 64273 902
+108528 I entered Spring Review as the title and Budget as the subject and clicked OK on the document properties. The File menu refused a repeat click, so I couldn't confirm the dialog was closed or verify the saved properties. Please check the document properties and save it with Command-S.AUDIO
+108528 SIGNAL_MS 220
+108548 OVERLAP_READY
+109070 GENERATED
+114769 PLAYOUT samples=149760 stalls=0 dry_ms=0 span_ms=6239
+114769  DONE false
+118575 PROMPT voice Close the menu with Escape, then save the document.
+120509 CLIP_MS 2565
+120958 ONSET
+122484 PARTIAL Close the menu with a.
+123744 PARTIAL Close the menu with Escape, then save.
+125004 HEARD Close the menu with Escape, then save the document.
+125005 STEP prime 0 soffice observed reset false target
+125802 WINDOW_JPEG 64273 796
+129111 REVIEW key escape
+134419 STEP key 0 soffice input_delivered: verify effect from items before continuing reset false target
+135084 WINDOW_JPEG 69570 664
+137126 REVIEW click Save
+143992 STEP click 26 soffice input_delivered: verify effect from items before continuing reset false target Save
+144779 WINDOW_JPEG 68833 782
+146714 STEP observe 0 soffice observed reset false target
+147423 WINDOW_JPEG 68833 707
+149814 REVIEW click File
+156592 STEP click 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+158604 That step wasn't approved, so I stopped.AUDIO
+158611 SIGNAL_MS 115
+158620 OVERLAP_READY
+158927 GENERATED
+161206 PLAYOUT samples=62400 stalls=0 dry_ms=0 span_ms=2599
+161206  DONE false
+170016 --- PASS: TestNativeDesktop (170.00s)
+170016 PASS

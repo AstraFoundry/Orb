@@ -1,0 +1,23 @@
+Orage calendar after saving
+SUMMARY:Creative review
+DESCRIPTION:Review the new graphics and adjust the shader.
+DTSTART:20261217T150000
+DTEND:20261217T160000
+
+Shotcut project after reopening, splitting and saving
+{'producer': 'chain0', 'in': '00:00:00.000', 'out': '00:15:49.667'}
+{'producer': 'chain1', 'in': '00:15:50.000', 'out': '00:16:00.667'}
+
+Window recording
+[STREAM]
+codec_type=video
+width=1200
+height=840
+duration=3.000000
+nb_frames=45
+[/STREAM]
+
+Original  55c5d56c5fcc475491ca82ee5541bc5b02ceee39923c830b30aab925a5256ea9
+Attached  55c5d56c5fcc475491ca82ee5541bc5b02ceee39923c830b30aab925a5256ea9
+mail/Mail/Local Folders/Unsent Messages 0 bytes
+office/Mail/Local Folders-1/Unsent Messages 0 bytes

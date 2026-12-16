@@ -43,7 +43,9 @@ func computerAccess(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 				ui.Icon(c, icon).Size(17, 17).TextColor(t.Muted)
 				ui.Column(c).Grow(1).Gap(2).Children(func() {
 					ui.Text(c, cat.Text(name)).FontSize(theme.Body + 1).TextColor(t.Text)
-					ui.Text(c, cat.Text(hint)).FontSize(theme.Body).TextColor(t.Muted)
+					if !granted {
+						ui.Text(c, cat.Text(hint)).FontSize(theme.Body).TextColor(t.Muted)
+					}
 				})
 				if granted {
 					ui.Icon(c, icons.CircleCheck).Size(15, 15).TextColor(t.Success)
@@ -59,6 +61,52 @@ func computerAccess(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 		card.Children(func() {
 			if a.Unbundled {
 				kit.Row(c).Children(func() { ui.Text(c, cat.Text(copy.ComputerBundle)).FontSize(theme.Body).TextColor(t.Muted) })
+				return
+			}
+			if a.ScreenRecording && a.Accessibility && store.ToggleComputer != nil {
+				kit.Row(c).Children(func() {
+					ui.Icon(c, icons.CircleCheck).Size(17, 17).TextColor(t.Success)
+					ui.Text(c, cat.Text(copy.ControlHint)).Grow(1).Shrink(1).FontSize(theme.Body).TextColor(t.Muted)
+					key := copy.ControlStart
+					if store.ComputerActive {
+						key = copy.ControlStop
+					}
+					if kit.Hints(c, false) {
+						kit.Keys(c, "option", "shift", "space")
+					}
+					sunbeam.Button(c, cat.Text(key)).OnClick(store.ToggleComputer)
+				})
+				if store.SetShareFrames != nil && store.State.Settings.Visual == "live" && store.ComputerActive {
+					kit.Row(c).Children(func() {
+						ui.Text(c, cat.Text(copy.ControlStream)).Grow(1).FontSize(theme.Body).TextColor(t.Text)
+						i := 0
+						if store.ShareFrames {
+							i = 1
+						}
+						if kit.Segmented(c, &i, cat.Text(copy.PluginOff), cat.Text(copy.PluginOn)).Label(cat.Text(copy.ControlStream)).Changed() {
+							store.SetShareFrames(i == 1)
+						}
+					})
+				}
+				if store.SetControlOptions != nil {
+					kit.Row(c).Children(func() {
+						ui.Text(c, cat.Text(copy.ControlPace)).Grow(1).FontSize(theme.Body).TextColor(t.Text)
+						i := store.ComputerSpeed
+						if kit.Segmented(c, &i, cat.Text(copy.ControlSlow), cat.Text(copy.ControlBalanced), cat.Text(copy.ControlFast)).Label(cat.Text(copy.ControlPace)).Changed() {
+							store.SetControlOptions(i, store.AutoScroll)
+						}
+					})
+					kit.Row(c).Children(func() {
+						ui.Text(c, cat.Text(copy.ControlScroll)).Grow(1).FontSize(theme.Body).TextColor(t.Text)
+						i := 0
+						if store.AutoScroll {
+							i = 1
+						}
+						if kit.Segmented(c, &i, cat.Text(copy.PluginOff), cat.Text(copy.PluginOn)).Label(cat.Text(copy.ControlScroll)).Changed() {
+							store.SetControlOptions(store.ComputerSpeed, i == 1)
+						}
+					})
+				}
 				return
 			}
 			row(runtime.GuideScreenRecording, copy.ComputerScreen, copy.ComputerScreenHint, icons.Eye, a.ScreenRecording)

@@ -1,0 +1,60 @@
+643 === RUN   TestNativeDesktop
+2853 ASR Qwen3-ASR 1.7B
+7248 READY
+PROMPT prepare Please show me the main menu.
+2825 CLIP READY
+PROMPT prepare Circle the open button.
+2559 CLIP READY
+PROMPT prepare Draw an arrow to the main menu.
+2997 CLIP READY
+PROMPT prepare Show me where to open a file.
+2816 CLIP READY
+PROMPT prepare Highlight the new tab button.
+2598 CLIP READY
+PROMPT voice Please show me the main menu.
+0 CLIP_MS 1361
+418 ONSET
+4289 HEARD Please show me the main menu.
+4289 STEP prime 0 gnome-text-editor observed reset false target
+5693 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+5693 INK color="red" background="" text="" to=0
+7468 Here.AUDIO
+7469  DONE false
+PROMPT voice Circle the open button.
+1 CLIP_MS 1260
+421 ONSET
+4168 HEARD Circle the open button.
+4227 STEP prime 0 gnome-text-editor observed reset false target
+5225 STEP circle 2 gnome-text-editor highlighted reset false target Open
+5225 INK color="" background="" text="" to=0
+5225 Here.AUDIO
+5225  DONE false
+PROMPT voice Draw an arrow to the main menu.
+0 CLIP_MS 1565
+386 ONSET
+4772 HEARD Draw an arrow to the main menu.
+4772 STEP prime 0 gnome-text-editor observed reset false target
+5822 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+5822 INK color="" background="" text="" to=0
+13012 I've drawn an arrow pointing at the Main Menu button in the top right of the text editor.AUDIO
+13013  DONE false
+PROMPT voice Show me where to open a file.
+1 CLIP_MS 1569
+386 ONSET
+5089 HEARD Show me where to open a file.
+5090 STEP prime 0 gnome-text-editor observed reset false target
+5914 STEP arrow 2 gnome-text-editor highlighted reset false target Open
+5914 INK color="" background="" text="" to=0
+5914 Here.AUDIO
+5914  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1261
+386 ONSET
+4296 HEARD Highlight the new tab button.
+4296 STEP prime 0 gnome-text-editor observed reset false target
+5319 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+5320 INK color="" background="" text="" to=0
+5320 Here.AUDIO
+5320  DONE false
+6046 --- PASS: TestNativeDesktop (58.07s)
+6046 PASS

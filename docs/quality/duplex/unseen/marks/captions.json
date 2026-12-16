@@ -1,0 +1,6 @@
+[
+  {"window":"folders","caption":"Packing list.txt","want":"second row on the left","source":"earlier missed request"},
+  {"window":"memo","caption":"Delivery window","want":"second scheduled entry, before the time","source":"observer"},
+  {"window":"inventory","caption":"Lemonade","want":"first column of row five","source":"observer"},
+  {"window":"memo","caption":"Customer pickup","want":"no mark, two matches","source":"observer"}
+]

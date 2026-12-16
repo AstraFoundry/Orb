@@ -1,0 +1,58 @@
+-766 === RUN   TestNativeDesktop
+5 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+385 READY
+PROMPT voice Change the sugar to one hundred grams and save the recipe.
+1941 CLIP_MS 2978
+2358 ONSET
+3907 PARTIAL Change the sugar to.
+5281 PARTIAL Change the sugar to 100 grams.
+6881 HEARD Change the sugar to 100 grams and save the recipe.
+6881 STEP prime 0 gnome-text-editor observed reset false target
+7778 WINDOW_JPEG 38333 894
+9921 REVIEW replace Sugar 120 g → Sugar 100 g
+14668 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+15362 WINDOW_JPEG 37721 692
+16747 REVIEW key cmd + s
+PROMPT voice Undo that change.
+1491 CLIP_MS 1046
+1877 FLUSH
+1877 ONSET
+1877 STEP key 0  interrupted reset false target
+4336 HEARD 横地的情。
+4337 STEP prime 0 gnome-text-editor observed reset false target
+5010 WINDOW_JPEG 37721 673
+6576 REVIEW key cmd + s
+11246 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+12548 That step wasn't approved, so I stopped.AUDIO
+12551 SIGNAL_MS 157
+12551 OVERLAP_READY
+12807 GENERATED
+15468 PLAYOUT samples=70080 stalls=0 dry_ms=0 span_ms=2919
+15468  DONE false
+PROMPT voice Please undo the change you just made to the sugar.
+1838 CLIP_MS 2624
+2255 ONSET
+3885 PARTIAL Please undo.
+4876 PARTIAL Please undo the change you just made.
+6331 HEARD Please undo the change you just made to the sugar.
+6332 STEP prime 0 gnome-text-editor observed reset false target
+7147 WINDOW_JPEG 37721 814
+8326 REVIEW key cmd + z
+12165 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+12797 WINDOW_JPEG 37559 631
+13973 REVIEW key cmd + z
+18463 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+19097 WINDOW_JPEG 36981 634
+20626 REVIEW key cmd + z
+25764 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+26394 WINDOW_JPEG 36144 628
+27533 REVIEW key cmd + z
+33052 STEP key 0 gnome-text-editor input_delivered: original editor text fully restored. Stop undoing. If done, say only that the original text is back. No disk state is verified. reset false target
+34402 Original text restored.AUDIO
+34402 SIGNAL_MS 140
+34404 OVERLAP_READY
+34613 GENERATED
+36203 PLAYOUT samples=43200 stalls=0 dry_ms=0 span_ms=1799
+36203  DONE false
+106 --- PASS: TestNativeDesktop (90.54s)
+106 PASS

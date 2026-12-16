@@ -1,0 +1,80 @@
+42 === RUN   TestNativeDesktop
+3732 PROMPT voice Set the title to Spring Review and the subject to Budget. Save the document.
+3747 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3927 READY
+5869 CLIP_MS 4357
+6254 ONSET
+7799 PARTIAL Set the title to.
+8946 PARTIAL Set the title to Spring Review and.
+10268 PARTIAL Set the title to Spring Review and the subject to Budget.
+12224 HEARD Set the title to Spring Review and the subject to Budget. Save the document.
+12293 DIALOG true
+12293 STEP prime 0 soffice observed reset false target
+12925 WINDOW_JPEG 82035 631
+14598 REVIEW click AXTextArea
+21364 DIALOG true
+21365 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+22090 WINDOW_JPEG 88144 724
+23599 REVIEW type Spring Review
+28287 DIALOG true
+28288 STEP type 0 soffice edit_verified reset false target
+28960 WINDOW_JPEG 89023 673
+31426 REVIEW click AXTextArea
+39203 DIALOG true
+39204 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+39941 WINDOW_JPEG 93560 736
+41524 REVIEW type Budget
+49052 DIALOG true
+49052 STEP type 0 soffice edit_verified reset false target
+49695 WINDOW_JPEG 93897 642
+51212 REVIEW click OK
+56613 DIALOG false
+56613 STEP click 21 soffice input_delivered: dialog closed. Check the current window. If back at the intended document and asked to save it, use key save. Do not reopen the dialog to check. reset false target OK
+57227 WINDOW_JPEG 69745 614
+59121 REVIEW key cmd + s
+67265 DIALOG false
+67265 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+68238 Save requested. I can't confirm it.AUDIO
+68238 SIGNAL_MS 220
+68258 OVERLAP_READY
+68613 GENERATED
+71841 PLAYOUT samples=86400 stalls=0 dry_ms=0 span_ms=3599
+71841  DONE false
+85419 PROMPT voice Save this document.
+86958 CLIP_MS 1114
+87343 ONSET
+89783 HEARD Save this document.
+89784 DIALOG false
+89784 STEP prime 0 soffice observed reset false target
+90402 WINDOW_JPEG 71021 618
+92304 REVIEW key cmd + s
+97577 STEP key 0  user_takeover_or_screen_changed: stop reset false target
+98776 The screen changed, so I stopped.AUDIO
+98776 SIGNAL_MS 160
+98778 OVERLAP_READY
+99015 GENERATED
+101138 PLAYOUT samples=56640 stalls=0 dry_ms=0 span_ms=2359
+101139  DONE false
+111215 PROMPT voice Go ahead and save the document.
+112680 CLIP_MS 1561
+113068 ONSET
+114695 PARTIAL Go ahead and say.
+116167 HEARD Go ahead and save the document.
+116168 DIALOG true
+116168 STEP prime 0 soffice observed reset false target
+116868 WINDOW_JPEG 84701 700
+118131 REVIEW click OK
+125390 DIALOG false
+125390 STEP click 21 soffice input_delivered: dialog closed. Check the current window. If back at the intended document and asked to save it, use key save. Do not reopen the dialog to check. reset false target OK
+126047 WINDOW_JPEG 71021 656
+127572 REVIEW key cmd + s
+134651 DIALOG false
+134651 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+135900 Save requested. I can't confirm it.AUDIO
+135975 SIGNAL_MS 273
+135975 OVERLAP_READY
+136369 GENERATED
+139660 PLAYOUT samples=90240 stalls=0 dry_ms=0 span_ms=3759
+139660  DONE false
+147921 --- PASS: TestNativeDesktop (147.88s)
+147922 PASS

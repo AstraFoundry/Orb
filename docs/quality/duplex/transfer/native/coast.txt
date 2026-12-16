@@ -1,0 +1,40 @@
+17 === RUN   TestNativeDesktop
+4665 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4890 READY
+10561 PROMPT voice On the roster, West is confirmed now. Replace its pending status with confirmed and save the file.
+12592 CLIP_MS 5315
+12947 ONSET
+14334 PARTIAL On the roster.
+16792 PARTIAL On the roster, West is confirmed now. Replace its.
+18076 PARTIAL On the roster, West is confirmed now. Replace its pending status with.
+19894 HEARD On the roster, West is confirmed now. Replace its pending status with confirmed and save the file.
+19894 STEP_BEGIN prime
+19894 DIALOG false
+19894 STEP prime 0 mousepad observed reset false target
+20137 WINDOW_JPEG 34879 242
+21220 STEP_BEGIN click
+21419 REVIEW click Document
+26643 REVIEW_END true
+26775 INPUT_BEGIN click
+26901 INPUT_END click
+27466 DIALOG false
+27466 STEP click 5 mousepad input_delivered: verify effect from items before continuing reset false target Document
+27733 WINDOW_JPEG 39335 266
+29675 STEP_BEGIN click
+29838 REVIEW click Document
+32891 REVIEW_END true
+33073 INPUT_BEGIN click
+33210 INPUT_END click
+33632 DIALOG false
+33633 STEP click 5 mousepad input_delivered: verify effect from items before continuing reset false target Document
+33913 WINDOW_JPEG 35032 279
+34863 STEP_BEGIN click
+35019 REVIEW click Document
+40949 REVIEW_END false
+40949 STEP click 5  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+42061 That step wasn't approved, so I stopped.AUDIO
+42157 SIGNAL_MS 250
+42172 OVERLAP_READY
+42778 GENERATED
+44407 --- PASS: TestNativeDesktop (44.39s)
+44408 PASS

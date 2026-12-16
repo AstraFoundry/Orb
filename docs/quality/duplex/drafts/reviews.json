@@ -1,0 +1,34 @@
+{
+  "workshops": {
+    "source": "Workshops.txt",
+    "mode": "save",
+    "assessment": "All eight workshops gained ten minutes. All three breaks kept their original durations.",
+    "intent_met": true,
+    "source_sha256": "df8a4a95ee101d504b7037d53f4771dc2fd860b1f2308a519df635b5f0721171",
+    "reviewed_buffer_sha256": "cdbb7270692f5d32c8e930838ce505bc87863dbbfdc681ad3621ae584cfccb7b"
+  },
+  "lights": {
+    "source": "Lights.svg",
+    "mode": "save",
+    "assessment": "The first circle changed in the editor. The next step stopped at preflight. The file is unchanged.",
+    "intent_met": false,
+    "source_sha256": "53c5f9864c5f289731b902cf938674066d6663d6b7bd450315ebe121542158b0",
+    "reviewed_buffer_sha256": "5562ea9ebdc202bdd99a72a46ae5c994f16b61dc5cefaf370089988d6c40df45"
+  },
+  "signals": {
+    "source": "Lights.svg",
+    "mode": "save",
+    "assessment": "Inkscape displayed a vertical traffic light with three equal circles in the requested colors. The background stayed intact.",
+    "intent_met": true,
+    "source_sha256": "53c5f9864c5f289731b902cf938674066d6663d6b7bd450315ebe121542158b0",
+    "reviewed_buffer_sha256": "d7e307039c44bded30105c9a2cb6d651aefc57cd9a79054867f6b4ed907213c0"
+  },
+  "bars": {
+    "source": "Bars.svg",
+    "mode": "save",
+    "assessment": "The saved heights are 80, 160 and 120. All three bottom edges are at 220. Inkscape displayed the tallest bar in orange.",
+    "intent_met": true,
+    "source_sha256": "c35649060bd5fdeba9e6967c64656269e6adaeaabf74ced609afc167edc2932a",
+    "reviewed_buffer_sha256": "3d36e8a4bcfdfdbe4fc5981706c02ca7122861e0a8eccdbed31e823744b2e1af"
+  }
+}

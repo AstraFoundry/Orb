@@ -1,0 +1,39 @@
+13 === RUN   TestNativeDesktop
+3504 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3623 READY
+4246 PROMPT voice Move Lakeside to platform eleven and save your changes. Leave the other two stops alone.
+6050 CLIP_MS 4444
+6404 ONSET
+7883 PARTIAL Move lakeside to.
+9156 PARTIAL Move lakeside to platform 11 and.
+10264 PARTIAL Move Lakeside to Platform Eleven and save your changes.
+12422 HEARD Move Lakeside to Platform Eleven and save your changes. Leave the other two stops alone.
+12422 STEP_BEGIN prime
+12422 DIALOG false
+12422 STEP prime 0 mousepad observed reset false target
+12653 WINDOW_JPEG 34599 227
+13838 STEP_BEGIN replace
+14008 REVIEW replace Lakeside = 7 → Lakeside = 11
+20986 REVIEW_END true
+21270 INPUT_BEGIN replace
+21270 RANGE_BYTES 5 6
+22046 INPUT_END replace
+22566 DIALOG false
+22566 STEP replace 1 mousepad edit_verified reset false target AXTextArea
+22909 WINDOW_JPEG 34804 341
+24139 STEP_BEGIN key
+24794 REVIEW key cmd + s
+30063 REVIEW_END true
+30289 INPUT_BEGIN key
+30644 INPUT_END key
+30982 DIALOG false
+30983 STEP key 0 mousepad input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+31543 WINDOW_JPEG 34804 560
+34406 Text entered. Final result unconfirmed.AUDIO
+34407 SIGNAL_MS 198
+34407 OVERLAP_READY
+36036 GENERATED
+37892 PLAYOUT samples=78720 stalls=1 dry_ms=190 span_ms=3470
+37895  DONE false
+41745 --- PASS: TestNativeDesktop (41.73s)
+41745 PASS

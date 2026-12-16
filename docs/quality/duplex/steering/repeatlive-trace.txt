@@ -1,0 +1,38 @@
+3 === RUN   TestNativeDesktop
+3648 READY
+PROMPT Change the pie chart in the current presentation to a horizontal bar chart and put the legend at the bottom.
+651 STEP prime 0 soffice observed reset false target
+3677 REVIEW double_click Chart 1
+PROMPT prepare Actually, put the legend on the right instead.
+3522 CLIP READY
+6908 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+8930 REVIEW click Chart Type
+PROMPT voice Actually, put the legend on the right instead.
+1 CLIP_MS 2023
+386 FLUSH
+386 ONSET
+386 STEP click 41  interrupted reset false target
+2915 HEARD actually put the legend on the right inste
+3792 STEP prime 0 soffice observed reset false target
+4225 expired
+6369 REVIEW click Chart Type
+10105 STEP click 41 soffice input_delivered: new window in same app. Verify using these new items reset false target Chart Type
+11285 REVIEW click Bar
+16465 STEP click 3 soffice input_delivered: verify effect from items before continuing reset false target Bar
+17342 REVIEW click OK
+22214 STEP click 23 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+24618 STEP observe 0 soffice observed reset false target
+26868 REVIEW click Format Legend
+31132 STEP click 57 soffice input_delivered: new window in same app. Verify using these new items reset false target Format Legend
+32245 REVIEW click Right
+36902 STEP click 10 soffice input_delivered: verify effect from items before continuing reset false target Right
+37879 REVIEW click OK
+43224 STEP click 16 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+45649 STEP observe 0 soffice observed reset false target
+47714 STEP observe 0 soffice observed reset false target
+49898 REVIEW click Chart Type
+70261 STEP click 49  interrupted reset false target
+77022 I couldn't verify the change, so the legend may still be at the bottom. Please check the chart and tell me if it moved right.expired
+78365 AUDIO
+1655 --- PASS: TestNativeDesktop (115.20s)
+1655 PASS

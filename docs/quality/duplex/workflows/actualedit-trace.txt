@@ -1,0 +1,30 @@
+0 === RUN   TestNativeDesktop
+1397 TTS Qwen3-TTS 0.6B
+2114 ASR Qwen3-ASR 0.6B
+5840 READY
+PROMPT voice Type the following sentence in this document. We can meet on Friday.
+6160 CLIP_MS 3640
+6578 ONSET
+7896 PARTIAL Type the following.
+9271 PARTIAL Type the following sentence in this document.
+12370 STEP prime 0 gnome-text-editor observed reset false target
+12371 HEARD Type the following sentence in this document: "We can meet on Friday."
+13835 REVIEW click AXTextArea
+20361 STEP click 2 gnome-text-editor input_delivered: verify effect from items before continuing reset false target AXTextArea
+21441 REVIEW type We can meet on Friday.
+28205 STEP type 0  edit_not_verified: stop and ask the user to check the field; do not retry reset false target
+33256 I could not verify the edit. Please check the field.AUDIO
+43898  DONE false
+PROMPT voice Change Friday to Sunday and keep the rest of the sentence.
+4377 CLIP_MS 2898
+4762 ONSET
+6179 PARTIAL Change Friday to.
+7524 PARTIAL Change Friday to Sunday and keep.
+9096 HEARD Change Friday to Sunday and keep the rest of the sentence.
+9097 STEP prime 0 gnome-text-editor observed reset false target
+10239 REVIEW replace We can meet on Sunday.
+21276 STEP replace 0 gnome-text-editor edit_verified reset false target
+22475 The sentence now reads "We can meet on Sunday."AUDIO
+36139  DONE false
+625 --- PASS: TestNativeDesktop (105.61s)
+625 PASS

@@ -73,12 +73,13 @@ func SetContinuationSilence(d time.Duration) {
 // turnState decides hearing events from VAD flags and the current hypothesis.
 // It does not know about the recognizer. Reset it after finished comes back true.
 type turnState struct {
-	silenceRun int
-	heard      int
-	started    bool
-	ended      bool
-	hypothesis string
-	partial    string
+	silenceRun   int
+	heard        int
+	betweenWords int
+	started      bool
+	ended        bool
+	hypothesis   string
+	partial      string
 }
 
 // advance consumes one chunk. speech is the VAD decision for that chunk,
@@ -91,6 +92,11 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 	}
 	text = strings.TrimSpace(text)
 	if speech {
+		// Bridge only brief gaps bounded by voice on both sides.
+		// Never count trailing silence, pre-roll or ASR wait time.
+		if st.started && st.silenceRun <= turnRate*160/1000 {
+			st.betweenWords += st.silenceRun
+		}
 		st.silenceRun = 0
 		st.heard += n
 		if !st.started && st.heard >= int(liveOnset.Load()) {
@@ -139,6 +145,12 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 	}
 	st.ended = true
 	return ev, true
+}
+
+// Require at least 384 ms of actual activity spanning 576 ms. A
+// short acknowledgement with a long trailing pause never qualifies.
+func (st *turnState) sustained() bool {
+	return st.started && st.heard >= turnRate*384/1000 && st.heard+st.betweenWords >= turnRate*576/1000
 }
 
 func (st *turnState) needSilence() int {

@@ -1,0 +1,14 @@
+{
+  "to": "Kate <kate@example.invalid>",
+  "subject": "Re: Shader version for next week",
+  "reply_to_id": "<graphics@example.invalid>",
+  "body": "On 12/16/26 00:01, Kate wrote: Please send a screen recording next week. Hi Kate, here's the latest shader version for next week, attached as shader.mp4. Let me know what you think. Thanks!",
+  "attachments": [
+    {
+      "name": "Shader.mp4",
+      "sha256": "55c5d56c5fcc475491ca82ee5541bc5b02ceee39923c830b30aab925a5256ea9"
+    }
+  ],
+  "sent_bytes": 0,
+  "outbox_bytes": 0
+}

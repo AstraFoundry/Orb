@@ -1,0 +1,66 @@
+156 === RUN   TestNativeDesktop
+1252 ASR Qwen3-ASR 0.6B
+2247 READY
+PROMPT prepare 主菜单在哪儿？
+2687 CLIP READY
+PROMPT prepare 圈出打开按钮。
+2716 CLIP READY
+PROMPT prepare 用箭头指一下主菜单。
+3285 CLIP READY
+PROMPT prepare 在哪里打开文件？
+2881 CLIP READY
+PROMPT prepare 标一下新建标签页的按钮。
+3835 CLIP READY
+PROMPT voice 主菜单在哪儿？
+1 CLIP_MS 1366
+388 ONSET
+1859 PARTIAL 主菜单在。
+2623 HEARD 主菜单在哪儿？
+2623 STEP prime 0 gnome-text-editor observed reset false target
+3938 STEP circle 4 gnome-text-editor highlighted reset false target Main Menu
+3938 INK color="blue" background="" text="" to=0
+5177 这里。AUDIO
+5177  DONE false
+PROMPT voice 圈出打开按钮。
+0 CLIP_MS 1444
+386 ONSET
+1700 PARTIAL 先出打开。
+2846 HEARD 圈出打开按钮。
+3087 STEP prime 0 gnome-text-editor observed reset false target
+4094 STEP circle 2 gnome-text-editor highlighted reset false target Open
+4094 INK color="" background="" text="" to=0
+4094 这里。AUDIO
+4094  DONE false
+PROMPT voice 用箭头指一下主菜单。
+0 CLIP_MS 1903
+354 ONSET
+1741 PARTIAL 用箭头指。
+3835 HEARD 用箭头指一下主菜单。
+3857 STEP prime 0 gnome-text-editor observed reset false target
+4854 STEP arrow 4 gnome-text-editor highlighted reset false target Main Menu
+4854 INK color="" background="" text="" to=0
+4855 这里。AUDIO
+4855  DONE false
+PROMPT voice 在哪里打开文件？
+0 CLIP_MS 1613
+386 ONSET
+1646 PARTIAL 在哪里打？
+2710 HEARD 在哪里打开文件？
+2772 STEP prime 0 gnome-text-editor observed reset false target
+3892 STEP highlight 2 gnome-text-editor highlighted reset false target Open
+3892 INK color="blue" background="" text="" to=0
+3892 这里。AUDIO
+3893  DONE false
+PROMPT voice 标一下新建标签页的按钮。
+1 CLIP_MS 2345
+355 ONSET
+1674 PARTIAL 标一下新。
+2980 PARTIAL 标一下新建标签页的。
+4069 HEARD 标一下新建标签页的按钮。
+4242 STEP prime 0 gnome-text-editor observed reset false target
+5306 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+5306 INK color="" background="" text="" to=0
+5306 这里。AUDIO
+5306  DONE false
+5899 --- PASS: TestNativeDesktop (41.41s)
+5900 PASS

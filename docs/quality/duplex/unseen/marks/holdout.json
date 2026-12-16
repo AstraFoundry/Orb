@@ -1,0 +1,30 @@
+[
+  {
+    "run": "studio",
+    "window": "studio",
+    "caption": "Sponsor forms.txt",
+    "ambiguous": false,
+    "want": "second item in second row"
+  },
+  {
+    "run": "weekend",
+    "window": "weekend",
+    "caption": "Confirm the bakery order.",
+    "ambiguous": false,
+    "want": "last Friday instruction"
+  },
+  {
+    "run": "season",
+    "window": "season",
+    "caption": "Courtyard",
+    "ambiguous": false,
+    "want": "A6"
+  },
+  {
+    "run": "repeated",
+    "window": "weekend",
+    "caption": "the skylight above the stage",
+    "ambiguous": true,
+    "want": "two occurrences, no mark"
+  }
+]

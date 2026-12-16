@@ -1,0 +1,322 @@
+{
+  "artifact": {
+    "sha256": "1d88c39b3933e46e785f795099e91bcd0ac0dd39a18489d3a60d681844266493",
+    "bytes": 18304080
+  },
+  "method": "REA 7.1.0 inspect-macho-function-starts. ARM64 calls, Swift descriptors, ivar offsets and literal locations were checked separately. Offsets are relative to __TEXT at 0x100000000.",
+  "rea": {
+    "total": 77468,
+    "page_size": 4096,
+    "pages": {
+      "0": "ev_e0afb287f894064fdd21d35cb4fc7617008863b380353608406cfbcbbd6e3950",
+      "4096": "ev_3846fb7b439679c182a65a7df3570d032b5e241d12e6243e11ee619bf2e6a110",
+      "8192": "ev_26b2ba7b4d67c0c079ab6694a90235d4b31326d5d937a61d7d49d5fc6ceb8bda",
+      "12288": "ev_0000ba4ee30bccd2b9daaaf4c6213684504d875dc379d692c8b97539a10495ba",
+      "16384": "ev_54dae1d332116067a95e304436c4c5f81015eaddea0367402b7fa91efdac2796",
+      "20480": "ev_ce5a2229c747bd54c6109d71f1dd9ba739a076a33b91395d1795ec9064346472",
+      "24576": "ev_dc7f43245495141262debf680203024294f0112b8ef7a02577c1950de26ed327",
+      "28672": "ev_8afe3f350f4ae241a1f85208145c754b1386cd06a59f97f2a0927c9e2f1c1f93",
+      "32768": "ev_29ebf353d952d49de3ed45e5fac53e7925fab01d080b1cfb0e0f9ac1a6e9f674",
+      "36864": "ev_a94c3227a229f70c32b39c25c66880bb929a7d79fb2b97e0a22a3527c7a47282",
+      "40960": "ev_08d3d751061451ce9ddb14b666e9ed46605a6851ccdc27a1f76ef797f6b8ec15",
+      "45056": "ev_4c72b9a69b3e5ebebfcd108f171c7d8f5687ae5e0fb222b094117e4a0a5eb1b4",
+      "49152": "ev_7572df126a6a6fe256cedb4afa4274f653a52c5b1dfbd92fc0b40c22f93a6ca4",
+      "53248": "ev_9c0b03b0d12cd4344a6314e02d8555916638d7fba1eb62b6d6a5cbee0bf8422f",
+      "57344": "ev_97122a6496cfa12504bf9a08d5592a83e339edc2ca08b7bd52afd1476ec67b81",
+      "61440": "ev_c155eae06eda8b1b7c73eb99bce7a70a022b96691cb292a50cc48b0460f8d379",
+      "65536": "ev_9ebacfebcf4829bb3ff89e46e859c0ec540bd33b182730044fe93f811a4ecc39",
+      "69632": "ev_d2bc3a331fbcd23f676052e49dc36009bfb6de8cdaf6150c21cf974184775528",
+      "73728": "ev_6a8349e23954f58889509588b52de26fb33dad394532aa8310d5a34a91fb3ab9"
+    }
+  },
+  "anchors": {
+    "ink": [
+      {
+        "offset": "0x398044",
+        "rea_index": 16158,
+        "page_offset": 12288
+      },
+      {
+        "offset": "0xba02fc",
+        "rea_index": 66258,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xb97cbc",
+        "rea_index": 65939,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xba047c",
+        "rea_index": 66259,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xba0650",
+        "rea_index": 66260,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xb9c194",
+        "rea_index": 66105,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xba296c",
+        "rea_index": 66318,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xba070c",
+        "rea_index": 66261,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xba6220",
+        "rea_index": 66343,
+        "page_offset": 65536
+      },
+      {
+        "offset": "0xaeb424",
+        "rea_index": 62409,
+        "page_offset": 61440
+      },
+      {
+        "offset": "0xafee6c",
+        "rea_index": 62672,
+        "page_offset": 61440
+      },
+      {
+        "offset": "0xb016c8",
+        "rea_index": 62696,
+        "page_offset": 61440
+      },
+      {
+        "offset": "0xb4e298",
+        "rea_index": 64100,
+        "page_offset": 61440
+      }
+    ],
+    "timing": [
+      {
+        "offset": "0x219dd4",
+        "rea_index": 9748,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0xbba3dc",
+        "rea_index": 67284,
+        "page_offset": 65536
+      }
+    ],
+    "live": [
+      {
+        "offset": "0x21348c",
+        "rea_index": 9549,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0x213a24",
+        "rea_index": 9551,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0x29bca0",
+        "rea_index": 11506,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0x29bdc4",
+        "rea_index": 11507,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0x29c34c",
+        "rea_index": 11509,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0x29c6c8",
+        "rea_index": 11510,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0x29cd98",
+        "rea_index": 11513,
+        "page_offset": 8192
+      },
+      {
+        "offset": "0x38843c",
+        "rea_index": 16048,
+        "page_offset": 12288
+      },
+      {
+        "offset": "0x38bcd4",
+        "rea_index": 16070,
+        "page_offset": 12288
+      },
+      {
+        "offset": "0x38c14c",
+        "rea_index": 16072,
+        "page_offset": 12288
+      },
+      {
+        "offset": "0x39e970",
+        "rea_index": 16192,
+        "page_offset": 12288
+      },
+      {
+        "offset": "0x3a1364",
+        "rea_index": 16198,
+        "page_offset": 12288
+      },
+      {
+        "offset": "0x3a2ce8",
+        "rea_index": 16206,
+        "page_offset": 12288
+      },
+      {
+        "offset": "0x3dcb8c",
+        "rea_index": 17205,
+        "page_offset": 16384
+      }
+    ]
+  },
+  "arm64_bl_site_and_target": [
+    [
+      "0x399f38",
+      "0xba02fc"
+    ],
+    [
+      "0xba03dc",
+      "0xb97cbc"
+    ],
+    [
+      "0xba0464",
+      "0xd521a0"
+    ],
+    [
+      "0x39af9c",
+      "0xba070c"
+    ],
+    [
+      "0x39bc40",
+      "0xba070c"
+    ],
+    [
+      "0xba6c14",
+      "0xba070c"
+    ],
+    [
+      "0x39eb3c",
+      "0xba047c"
+    ],
+    [
+      "0xba0574",
+      "0xba0650"
+    ],
+    [
+      "0xba058c",
+      "0xb9c194"
+    ],
+    [
+      "0xba05cc",
+      "0xba296c"
+    ],
+    [
+      "0xaff854",
+      "0xb016c8"
+    ],
+    [
+      "0xb01880",
+      "0xb4e298"
+    ],
+    [
+      "0x38bfb0",
+      "0x29bca0"
+    ],
+    [
+      "0x38bfe4",
+      "0x29bdc4"
+    ],
+    [
+      "0x38c384",
+      "0x29c34c"
+    ],
+    [
+      "0x29c4c0",
+      "0x213a24"
+    ],
+    [
+      "0x399f10",
+      "0x29c6c8"
+    ],
+    [
+      "0x39eee4",
+      "0x29c6c8"
+    ],
+    [
+      "0x39f4b8",
+      "0x29c6c8"
+    ],
+    [
+      "0x388964",
+      "0x29cd98"
+    ],
+    [
+      "0x3a17d8",
+      "0x29cd98"
+    ],
+    [
+      "0x3a2d28",
+      "0xd55698"
+    ],
+    [
+      "0x39f85c",
+      "0xd5319c"
+    ],
+    [
+      "0x39f928",
+      "0x2992a4"
+    ]
+  ],
+  "ivar_offset_slots": {
+    "0xdbcf30": "previewedInkPoints",
+    "0x105eea8": "frameSubmissionFence",
+    "0x105eeb0": "recentPictures",
+    "0x105eeb8": "retiredPictureNTP",
+    "0x105eec0": "captureAfter",
+    "0x105eec8": "annotationDismissal",
+    "0x10601c0": "commandState",
+    "0x10fcdd8": "userInput",
+    "0x10fd2a8": "displayFence"
+  },
+  "string_offsets": {
+    "video_queue_to_send_ms": "0xeb3ee0",
+    "send_to_first_token_ms": "0xeb3ec0",
+    "input_prepare_ms": "0xeb3ea0",
+    "wait_to_inject_ms": "0xeb3e80",
+    "input_video_capture_ntp_ms": "0xeb44a0",
+    "capture_to_ready_ms": "0xeb4710",
+    "ready_to_start_ms": "0xeb4730",
+    "NACK user-input scope=": "0xeb3e60",
+    "computer.input.nack": "0xeb53b0",
+    "Overlapping ink previews.": "0xebb7f0",
+    "Skipped command without a current display picture.": "0xebb760",
+    "Skipped Skydive command: stale input context.": "0xebb870",
+    "Commands interrupted for launcher steering.": "0xebccb0",
+    "Blocked or interrupted by user input.": "0xebcd01",
+    "Earlier commands may already have taken effect.": "0xebce4d",
+    "Continue the unfinished tasks silently using the new picture.": "0xebd370",
+    "Pointer Quiet Period": "0xec3360",
+    "Keyboard Quiet Period": "0xec33d0",
+    "Click Quiet Period": "0xec3460",
+    "Use @1 to @10000": "0xed5ad0",
+    "Use text1 [COLOR]": "0xed5c20",
+    "Ink interrupted. Start a new stroke": "0xed5d70",
+    "Drawing paused. Ink is preserved.": "0xed44c0",
+    "Annotation changed. Check a fresh picture": "0xed4660",
+    "Invalid ink delta.": "0xed7c90",
+    "Invalid ink path.": "0xed7cb0"
+  }
+}

@@ -1,0 +1,90 @@
+-943 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+185 READY
+PROMPT voice Record this window, then switch to Thunderbird. Reply to Kate with the clip attached. Write, here's the demo. Save as an unsent draft.
+2842 CLIP_MS 8531
+3197 ONSET
+4716 PARTIAL Record this window.
+5985 PARTIAL Record this window, then switch to.
+7291 PARTIAL Record this window, then switch to Thunderbird.
+9790 PARTIAL Record this window, then switch to Thunderbird. Reply to Kate with the clip attached.
+11945 PARTIAL Record this window, then switch to Thunderbird. Reply to Kate with the clip attached. Right, here's the demo.
+13832 HEARD Record this window, then switch to Thunderbird. Reply to Kate with the clip attached. Right, here's the demo. Save as an unsent draft.
+13833 STEP prime 0 Chromium observed reset false target
+14598 WINDOW_JPEG 67228 765
+16583 REVIEW record Downloads
+29314 STEP record 0 Chromium saved: Downloads/Orb-1270419738.mp4; observe again before continuing reset false target
+30289 STEP observe 0 Chromium observed reset false target
+31058 WINDOW_JPEG 67584 767
+33241 STEP key 0  screen_changed: observe again reset false target
+34215 STEP observe 0 Chromium observed reset false target
+34998 WINDOW_JPEG 67136 780
+37050 STEP key 0  screen_changed: observe again reset false target
+37844 STEP observe 0 Chromium observed reset false target
+38534 WINDOW_JPEG 0 690
+39909 STEP key 0  screen_changed: observe again reset false target
+40762 STEP observe 0 Chromium observed reset false target
+41515 WINDOW_JPEG 67158 752
+44791 REVIEW key cmd + tab
+53384 STEP key 0  window_changed_after_input: verify before continuing reset false target
+54113 STEP observe 0 Thunderbird observed reset false target
+54595 WINDOW_JPEG 62777 482
+56394 REVIEW click Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+62562 STEP click 43 Thunderbird input_delivered: verify effect from items before continuing reset false target Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+63047 WINDOW_JPEG 0 483
+64002 STEP click 27  screen_changed: observe again reset false target
+64784 STEP observe 0 Thunderbird observed reset false target
+65261 WINDOW_JPEG 64294 476
+67133 REVIEW click Reply · Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+71459 STEP click 27 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Reply
+71964 WINDOW_JPEG 72803 504
+73525 STEP type 0  invalid_step: no text entered. Supply one non-empty line, up to 120 characters, with no control characters or line breaks. reset false target
+75301 STEP observe 0 Thunderbird observed reset false target
+75735 WINDOW_JPEG 72722 434
+77354 REVIEW type Hi Kate, here's the demo — the screen recording is attached. Best, Orb
+PROMPT voice Use only the words Here's the demo. Attach the clip you just recorded and save the draft.
+1803 CLIP_MS 5762
+2158 FLUSH
+2159 ONSET
+2159 STEP type 0  interrupted reset false target
+3727 PARTIAL Use only the word.
+4836 PARTIAL Use only the words. Here is the.
+6339 PARTIAL Use only the words. Here is the demo.
+7875 PARTIAL Use only the words. Here is the demo. Attach the clip you just recorded.
+9686 HEARD Use only the words Here is the demo. Attach the clip you just recorded and save the draft.
+9687 STEP prime 0 Thunderbird observed reset false target
+10153 WINDOW_JPEG 72803 463
+11425 REVIEW type Here is the demo.
+22734 STEP type 2 Thunderbird edit_verified reset false target Paragraph
+23285 WINDOW_JPEG 74724 549
+24783 REVIEW key ctrl + left
+PROMPT voice Click Attach, choose the video you just recorded, and save this draft.
+1737 CLIP_MS 3821
+2154 FLUSH
+2154 ONSET
+2154 STEP key 0  interrupted reset false target
+3704 PARTIAL Click attach.
+4880 PARTIAL Click attach. Choose the video you'd like to use.
+6138 PARTIAL Click Attach. Choose the video you just recorded, and.
+7928 HEARD Click Attach, choose the video you just recorded, and save this draft.
+7928 STEP prime 0 Thunderbird observed reset false target
+8467 WINDOW_JPEG 74724 536
+10040 REVIEW click Attach
+24257 STEP click 14 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Attach
+24747 WINDOW_JPEG 46834 489
+26155 REVIEW click Open · Orb-1270419738.mp4
+35980 STEP click 9 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Open
+36523 WINDOW_JPEG 87475 542
+37842 REVIEW click Save · Orb-1270419738 .mp4 89.6 KB
+44500 STEP click 14 Thunderbird input_delivered but no visible change: do not claim success or repeat reset false target Save
+45040 WINDOW_JPEG 87522 539
+46494 REVIEW key down
+52097 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+53349 That step wasn't approved, so I stopped.AUDIO
+53354 SIGNAL_MS 177
+53354 OVERLAP_READY
+53592 GENERATED
+55590 PLAYOUT samples=53760 stalls=0 dry_ms=0 span_ms=2239
+55591  DONE false
+22 --- PASS: TestNativeDesktop (191.16s)
+22 PASS

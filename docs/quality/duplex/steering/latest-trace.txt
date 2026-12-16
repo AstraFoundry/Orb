@@ -1,0 +1,34 @@
+0 === RUN   TestNativeDesktop
+3185 READY
+PROMPT prepare Actually, put the legend on the right instead.
+3779 CLIP READY
+PROMPT Change the pie chart in the current presentation to a horizontal bar chart and put the legend at the bottom.
+4320 STEP prime 0 soffice observed reset false target
+15477 REVIEW double_click Chart 1
+29527 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+37938 REVIEW click Chart Type
+PROMPT voice Actually, put the legend on the right instead.
+1 CLIP_MS 2025
+355 FLUSH
+355 ONSET
+355 STEP click 41  interrupted reset false target
+2946 HEARD actually put the legend on the right inste
+6284 STEP prime 0 soffice observed reset false target
+15206 REVIEW click Chart Type
+28404 STEP click 41 soffice input_delivered: new window in same app. Verify using these new items reset false target Chart Type
+30554 REVIEW click Bar
+39801 STEP click 3 soffice input_delivered: verify effect from items before continuing reset false target Bar
+42150 REVIEW click OK
+50734 STEP click 23 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+58890 REVIEW click Format Legend
+68995 STEP click 57 soffice input_delivered: new window in same app. Verify using these new items reset false target Format Legend
+70355 REVIEW click Right
+80627 STEP click 10 soffice input_delivered: verify effect from items before continuing reset false target Right
+82788 REVIEW click OK
+94673 STEP click 16 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+100223 STEP observe 0 soffice observed reset false target
+105597 STEP observe 0 soffice observed reset false target
+118541 I changed the chart type to horizontal Bar and set the legend to Right, but couldn't verify the result on screen after the final dialog closed. Please check that it now shows horizontal bars with the legend on the right.AUDIO
+118541  DONE false
+2866 --- PASS: TestNativeDesktop (186.94s)
+2867 PASS

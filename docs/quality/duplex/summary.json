@@ -1,0 +1,400 @@
+{
+  "all": {
+    "asr_ms": {
+      "median": 662.0,
+      "n": 130,
+      "p95": 666
+    },
+    "duck_ms": {
+      "median": null,
+      "n": 0,
+      "p95": null
+    },
+    "episodes": 130,
+    "errors": {
+      "voice_error": 32
+    },
+    "errors_after_8_or_more_actions": 18,
+    "first_input_ms": {
+      "median": 2195.0,
+      "n": 120,
+      "p95": 4949
+    },
+    "first_pcm_ms": {
+      "median": 9345,
+      "n": 113,
+      "p95": 17778
+    },
+    "first_text_ms": {
+      "median": 2912,
+      "n": 113,
+      "p95": 7689
+    },
+    "first_tool_ms": {
+      "median": 1365.5,
+      "n": 130,
+      "p95": 1717
+    },
+    "flush_ms": {
+      "median": null,
+      "n": 0,
+      "p95": null
+    },
+    "full": 71,
+    "full_credit_ms": {
+      "median": 3888,
+      "n": 71,
+      "p95": 7779
+    },
+    "full_with_complete_reply": 71,
+    "full_with_pcm": 71,
+    "full_within_default": 70,
+    "misses_after_8_or_more_actions": 19,
+    "not_finished": 44,
+    "pcm_before_result": 6,
+    "pcm_missing": 17,
+    "positive_partial": 3,
+    "response_done_ms": {
+      "median": 12490.0,
+      "n": 98,
+      "p95": 22534
+    },
+    "spoken_trigger": {
+      "please complete the exercise shown on the screen": 65,
+      "please complete the exercise shown only screen": 65
+    },
+    "stale_audio": 0,
+    "synthesis_to_pcm_ms": {
+      "median": 5598,
+      "n": 113,
+      "p95": 10480
+    }
+  },
+  "controls": {
+    "ack_count": 8,
+    "ack_false_flush": 8,
+    "ack_partial_after_flush": 8,
+    "ack_partial_ms": {
+      "median": 1109.5,
+      "n": 8,
+      "p95": 1160
+    },
+    "ack_review_cancelled": 8,
+    "dismiss": {
+      "median": 386.0,
+      "n": 24,
+      "p95": 430
+    },
+    "duck": {
+      "median": 185.0,
+      "n": 24,
+      "p95": 220
+    },
+    "flush": {
+      "median": 386.0,
+      "n": 24,
+      "p95": 419
+    },
+    "intentional": 24,
+    "missing_transcript": 4,
+    "partial": {
+      "median": 953.5,
+      "n": 20,
+      "p95": 1032
+    },
+    "silence_count": 4,
+    "silence_false_flush": 0,
+    "stale_pcm": 0,
+    "unexpected_input": 0
+  },
+  "interrupted_workflows": {
+    "asr_ms": {
+      "median": 661,
+      "n": 39,
+      "p95": 669
+    },
+    "duck_ms": {
+      "median": 217,
+      "n": 39,
+      "p95": 223
+    },
+    "episodes": 39,
+    "errors": {
+      "voice_error": 10
+    },
+    "errors_after_8_or_more_actions": 5,
+    "first_input_ms": {
+      "median": 2188.5,
+      "n": 38,
+      "p95": 5057
+    },
+    "first_pcm_ms": {
+      "median": 5580,
+      "n": 33,
+      "p95": 17465
+    },
+    "first_text_ms": {
+      "median": 1208,
+      "n": 33,
+      "p95": 7880
+    },
+    "first_tool_ms": {
+      "median": 1311,
+      "n": 39,
+      "p95": 1635
+    },
+    "flush_ms": {
+      "median": 418,
+      "n": 39,
+      "p95": 461
+    },
+    "full": 23,
+    "full_credit_ms": {
+      "median": 6207,
+      "n": 23,
+      "p95": 8153
+    },
+    "full_with_complete_reply": 23,
+    "full_with_pcm": 23,
+    "full_within_default": 22,
+    "misses_after_8_or_more_actions": 5,
+    "not_finished": 12,
+    "pcm_before_result": 9,
+    "pcm_missing": 6,
+    "positive_partial": 0,
+    "response_done_ms": {
+      "median": 15236,
+      "n": 29,
+      "p95": 18721
+    },
+    "spoken_trigger": {
+      "please complete the exercise shown on the screen": 29,
+      "please complete the exercise shown only screen": 10
+    },
+    "stale_audio": 0,
+    "synthesis_to_pcm_ms": {
+      "median": 4271,
+      "n": 33,
+      "p95": 9945
+    }
+  },
+  "paired_outcomes": {
+    "miss_to_miss": 14,
+    "miss_to_pass": 2,
+    "pass_to_miss": 2,
+    "pass_to_pass": 21
+  },
+  "serial": {
+    "asr_ms": {
+      "median": 645.0,
+      "n": 8,
+      "p95": 663
+    },
+    "duck_ms": {
+      "median": 217.0,
+      "n": 8,
+      "p95": 218
+    },
+    "episodes": 8,
+    "errors": {
+      "voice_error": 2
+    },
+    "errors_after_8_or_more_actions": 2,
+    "first_input_ms": {
+      "median": 2050.5,
+      "n": 8,
+      "p95": 2512
+    },
+    "first_pcm_ms": {
+      "median": 4737.5,
+      "n": 6,
+      "p95": 13736
+    },
+    "first_text_ms": {
+      "median": 1165.0,
+      "n": 6,
+      "p95": 5962
+    },
+    "first_tool_ms": {
+      "median": 1360.0,
+      "n": 8,
+      "p95": 1773
+    },
+    "flush_ms": {
+      "median": 418.0,
+      "n": 8,
+      "p95": 497
+    },
+    "full": 4,
+    "full_credit_ms": {
+      "median": 5542.0,
+      "n": 4,
+      "p95": 5888
+    },
+    "full_with_complete_reply": 4,
+    "full_with_pcm": 4,
+    "full_within_default": 4,
+    "misses_after_8_or_more_actions": 2,
+    "not_finished": 3,
+    "pcm_before_result": 2,
+    "pcm_missing": 2,
+    "positive_partial": 0,
+    "response_done_ms": {
+      "median": 12274.5,
+      "n": 6,
+      "p95": 16883
+    },
+    "spoken_trigger": {
+      "please complete the exercise shown on the screen": 6,
+      "please complete the exercise shown only screen": 2
+    },
+    "stale_audio": 0,
+    "synthesis_to_pcm_ms": {
+      "median": 3373.5,
+      "n": 6,
+      "p95": 8862
+    }
+  },
+  "serial_tasks_parallel": {
+    "asr_ms": {
+      "median": 662.0,
+      "n": 8,
+      "p95": 664
+    },
+    "duck_ms": {
+      "median": 217.0,
+      "n": 8,
+      "p95": 218
+    },
+    "episodes": 8,
+    "errors": {
+      "voice_error": 2
+    },
+    "errors_after_8_or_more_actions": 1,
+    "first_input_ms": {
+      "median": 2262.5,
+      "n": 8,
+      "p95": 6816
+    },
+    "first_pcm_ms": {
+      "median": 5578,
+      "n": 7,
+      "p95": 18720
+    },
+    "first_text_ms": {
+      "median": 1071,
+      "n": 7,
+      "p95": 4987
+    },
+    "first_tool_ms": {
+      "median": 1328.5,
+      "n": 8,
+      "p95": 1635
+    },
+    "flush_ms": {
+      "median": 418.0,
+      "n": 8,
+      "p95": 471
+    },
+    "full": 5,
+    "full_credit_ms": {
+      "median": 5738,
+      "n": 5,
+      "p95": 6369
+    },
+    "full_with_complete_reply": 5,
+    "full_with_pcm": 5,
+    "full_within_default": 5,
+    "misses_after_8_or_more_actions": 1,
+    "not_finished": 3,
+    "pcm_before_result": 3,
+    "pcm_missing": 1,
+    "positive_partial": 0,
+    "response_done_ms": {
+      "median": 16698.0,
+      "n": 6,
+      "p95": 18721
+    },
+    "spoken_trigger": {
+      "please complete the exercise shown on the screen": 6,
+      "please complete the exercise shown only screen": 2
+    },
+    "stale_audio": 0,
+    "synthesis_to_pcm_ms": {
+      "median": 4224,
+      "n": 7,
+      "p95": 13498
+    }
+  },
+  "workflows": {
+    "asr_ms": {
+      "median": 662,
+      "n": 39,
+      "p95": 670
+    },
+    "duck_ms": {
+      "median": null,
+      "n": 0,
+      "p95": null
+    },
+    "episodes": 39,
+    "errors": {
+      "voice_error": 13
+    },
+    "errors_after_8_or_more_actions": 11,
+    "first_input_ms": {
+      "median": 2172.5,
+      "n": 38,
+      "p95": 5022
+    },
+    "first_pcm_ms": {
+      "median": 7822,
+      "n": 33,
+      "p95": 19567
+    },
+    "first_text_ms": {
+      "median": 2742,
+      "n": 33,
+      "p95": 8961
+    },
+    "first_tool_ms": {
+      "median": 1399,
+      "n": 39,
+      "p95": 3426
+    },
+    "flush_ms": {
+      "median": null,
+      "n": 0,
+      "p95": null
+    },
+    "full": 23,
+    "full_credit_ms": {
+      "median": 5995,
+      "n": 23,
+      "p95": 8321
+    },
+    "full_with_complete_reply": 23,
+    "full_with_pcm": 23,
+    "full_within_default": 23,
+    "misses_after_8_or_more_actions": 12,
+    "not_finished": 15,
+    "pcm_before_result": 4,
+    "pcm_missing": 6,
+    "positive_partial": 0,
+    "response_done_ms": {
+      "median": 13186.0,
+      "n": 26,
+      "p95": 22534
+    },
+    "spoken_trigger": {
+      "please complete the exercise shown on the screen": 19,
+      "please complete the exercise shown only screen": 20
+    },
+    "stale_audio": 0,
+    "synthesis_to_pcm_ms": {
+      "median": 4292,
+      "n": 33,
+      "p95": 12173
+    }
+  }
+}

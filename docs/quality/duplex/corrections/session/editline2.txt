@@ -1,0 +1,38 @@
+-706 === RUN   TestNativeDesktop
+5 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+199 READY
+PROMPT voice Change the cocoa to fifty grams and save the recipe.
+2851 CLIP_MS 2786
+3236 ONSET
+4859 PARTIAL Change the code.
+5955 PARTIAL Change the cocoa to 50 grams.
+7494 HEARD Change the cocoa to 50 grams and save the recipe.
+7664 STEP prime 0 gnome-text-editor observed reset false target
+8313 WINDOW_JPEG 39816 647
+9686 REVIEW replace Cocoa 45 g → Cocoa 50 g
+13743 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+14415 WINDOW_JPEG 39944 672
+16920 REVIEW key cmd + s
+PROMPT voice Wait, make that forty grams and save it.
+1980 CLIP_MS 2151
+2333 FLUSH
+2333 ONSET
+2333 STEP key 0  interrupted reset false target
+3796 PARTIAL Wait. Make the.
+6188 HEARD Wait. Make that 40 grams and save it.
+6189 STEP prime 0 gnome-text-editor observed reset false target
+6890 WINDOW_JPEG 39944 699
+8362 REVIEW replace Cocoa 50 g → Cocoa 40 g
+14389 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+15022 WINDOW_JPEG 39933 632
+16637 REVIEW key cmd + s
+24069 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+24745 WINDOW_JPEG 39811 675
+28039 Cocoa is now 40 grams, and I've saved the recipe.AUDIO
+28040 SIGNAL_MS 140
+28040 OVERLAP_READY
+28331 GENERATED
+31560 PLAYOUT samples=84480 stalls=0 dry_ms=0 span_ms=3519
+31560  DONE false
+177 --- PASS: TestNativeDesktop (58.55s)
+177 PASS

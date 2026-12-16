@@ -1,0 +1,60 @@
+-749 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+146 READY
+PROMPT voice Change the butter to one hundred grams and save the recipe.
+1780 CLIP_MS 2653
+2204 ONSET
+3801 PARTIAL Change the butter to one.
+4858 PARTIAL Change the butter to 100 grams.
+6418 HEARD Change the butter to 100 grams, and save the recipe.
+6419 STEP prime 0 gnome-text-editor observed reset false target
+7445 WINDOW_JPEG 39819 1025
+8824 REVIEW replace Butter 110 g → Butter 100 g
+13649 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+14631 WINDOW_JPEG 39950 982
+17206 REVIEW key cmd + s
+PROMPT voice Wait, don't save it. Undo that change.
+1597 CLIP_MS 3294
+1953 FLUSH
+1953 ONSET
+1953 STEP key 0  interrupted reset false target
+3462 PARTIAL Wait, don't.
+5264 PARTIAL Wait, don't save it.
+6779 HEARD Wait, don't save it. Undo that change.
+7194 STEP prime 0 gnome-text-editor observed reset false target
+8127 WINDOW_JPEG 39971 931
+9478 REVIEW key cmd + z
+13725 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+14536 WINDOW_JPEG 39755 811
+16429 REVIEW key cmd + z
+22507 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+23181 WINDOW_JPEG 39263 674
+25478 The butter line is back to just "Butter," but the document still shows unsaved changes. The original saved file may still contain the 100 grams, so I can't confirm the save was undone.AUDIO
+25556 SIGNAL_MS 271
+25557 OVERLAP_READY
+25864 GENERATED
+30319 PLAYOUT samples=116160 stalls=0 dry_ms=0 span_ms=4839
+30319  DONE false
+PROMPT voice Restore the butter to one hundred ten grams with Undo. Do not save.
+1711 CLIP_MS 3932
+2096 ONSET
+3614 PARTIAL Restore the butter.
+4805 PARTIAL Restore the butter to 110 grams.
+6313 PARTIAL Restore the butter to 110 grams with undo.
+7616 HEARD Restore the butter to 110 grams with undo. Do not save.
+7618 STEP prime 0 gnome-text-editor observed reset false target
+8287 WINDOW_JPEG 39263 669
+9616 REVIEW key cmd + z
+13748 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+14376 WINDOW_JPEG 38348 627
+15856 REVIEW key cmd + z
+21207 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+21855 WINDOW_JPEG 40539 647
+24057 The editor now shows "Butter 110 g" again, and I haven't saved anything.AUDIO
+24057 SIGNAL_MS 140
+24057 OVERLAP_READY
+24514 GENERATED
+28579 PLAYOUT samples=108480 stalls=0 dry_ms=0 span_ms=4519
+28580  DONE false
+147 --- PASS: TestNativeDesktop (115.48s)
+148 PASS

@@ -1,0 +1,92 @@
+-769 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+126 READY
+PROMPT voice Add a saturation filter to the selected clip, set it to one thirty percent, and save the project.
+2193 CLIP_MS 4972
+2578 ONSET
+4029 PARTIAL Add a saturation.
+5356 PARTIAL Add a saturation filter to the selected clip.
+6474 PARTIAL Add a saturation filter to the selected clip. Set it to one.
+7748 PARTIAL Add a saturation filter to the selected clip. Set it to one thirty percent, and.
+9748 HEARD Add a saturation filter to the selected clip,set it to 130%,and save the project.
+9854 STEP prime 0 Shotcut observed reset false target
+10651 WINDOW_JPEG 111410 797
+13414 STEP observe 0 Shotcut observed reset false target
+14081 WINDOW_JPEG 111410 667
+17317 REVIEW click Icon at 1.7%, 53.3%
+24514 STEP click 42 Shotcut input_delivered: verify effect from items before continuing reset false target Icon at 1.7%, 53.3%
+25393 WINDOW_JPEG 128301 878
+27725 STEP type 7  screen_changed: observe again reset false target
+28721 STEP observe 0 Shotcut observed reset false target
+29502 WINDOW_JPEG 128301 780
+30928 STEP type 7  screen_changed: observe again reset false target
+32368 STEP observe 0 Shotcut observed reset false target
+33062 WINDOW_JPEG 126492 694
+34631 REVIEW type saturation
+55172 STEP type 7  interrupted reset false target
+58253 The automation stopped me before I could finish, so I haven't added the filter or saved the project. The filter panel is open; tell me to retry once and I'll pick it back up.AUDIO
+58253 SIGNAL_MS 240
+58293 OVERLAP_READY
+60391 GENERATED
+68494 PLAYOUT samples=245760 stalls=0 dry_ms=0 span_ms=10239
+68494  DONE false
+PROMPT voice Add saturation to this clip, set it to one hundred thirty percent and save the project.
+1865 CLIP_MS 4248
+2283 ONSET
+3737 PARTIAL Add saturation to.
+4955 PARTIAL Add saturation to this clip. Set it.
+6014 PARTIAL Add saturation to this clip. Set it to 130 percent.
+8334 HEARD Add saturation to this clip,set it to 130%,and save the project.
+8691 STEP prime 0 Shotcut observed reset false target
+9313 WINDOW_JPEG 126492 619
+10856 REVIEW click Video
+21309 STEP click 9 Shotcut input_delivered: verify effect from items before continuing reset false target Video
+22006 WINDOW_JPEG 132560 696
+23933 STEP click 49  screen_changed: observe again reset false target
+24610 STEP observe 0 Shotcut observed reset false target
+25370 WINDOW_JPEG 132560 759
+27065 STEP click 49  screen_changed: observe again reset false target
+27683 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+28501 STEP observe 0 Shotcut observed reset false target
+29247 WINDOW_JPEG 130250 744
+31189 REVIEW click AXTextArea
+48620 STEP click 49 Shotcut input_delivered: verify effect from items before continuing reset false target AXTextArea
+49466 WINDOW_JPEG 132386 843
+51121 REVIEW type saturation
+55712 STEP type 0 Shotcut edit_verified reset false target
+56348 WINDOW_JPEG 126003 635
+59877 STEP observe 0 Shotcut observed reset false target
+60545 WINDOW_JPEG 126003 667
+62372 REVIEW click Hue/Lightness/Saturation
+72541 STEP click 1 Shotcut input_delivered: verify effect from items before continuing reset false target Hue/Lightness/Saturation
+73312 WINDOW_JPEG 123947 768
+75518 STEP replace 10  invalid_step: no text entered. Focus one editable field and check the new items. reset false target
+76365 STEP observe 0 Shotcut observed reset false target
+77157 WINDOW_JPEG 123947 790
+79536 STEP replace 3  invalid_step: no text entered. Focus one editable field and check the new items. reset false target
+83255 I could not complete that step.AUDIO
+83255 SIGNAL_MS 160
+83255 OVERLAP_READY
+83426 GENERATED
+85296 PLAYOUT samples=48960 stalls=0 dry_ms=0 span_ms=2039
+85296  DONE false
+PROMPT voice Double click the saturation value and set it to one hundred thirty. Save the project.
+1776 CLIP_MS 4767
+2130 ONSET
+3737 PARTIAL Double click the such.
+4945 PARTIAL Double-click the saturation value.
+7229 PARTIAL Double-click the saturation value and set it to 130.
+8572 HEARD Double-click the saturation value and set it to 130. Save the project.
+8572 STEP prime 0 Shotcut observed reset false target
+9282 WINDOW_JPEG 123947 710
+11366 REVIEW double_click spin button
+17569 STEP double_click 10 Shotcut input_delivered: verify effect from items before continuing reset false target spin button
+18359 WINDOW_JPEG 124014 787
+23305 I can't verify the saturation field right now, so the value may not have changed. Open Shotcut's Filters panel with the saturation filter selected and tell me when it's showing, and I'll set it to 130 and save.AUDIO
+23305 SIGNAL_MS 240
+23345 OVERLAP_READY
+23735 GENERATED
+28065 PLAYOUT samples=114240 stalls=0 dry_ms=0 span_ms=4759
+28066  DONE false
+32 --- PASS: TestNativeDesktop (224.88s)
+32 PASS

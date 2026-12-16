@@ -1,0 +1,61 @@
+18 === RUN   TestNativeDesktop
+6483 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6873 READY
+8971 CLIP READY
+9580 PROMPT voice 把西厅的名额调整到三十六人，存一下文件。
+11224 CLIP_MS 3577
+11610 ONSET
+13139 PARTIAL 把西亭的名。
+16814 HEARD 把西亭的名额调整到36人，存下文件。
+16814 STEP_BEGIN prime
+16814 DIALOG false
+16814 STEP prime 0 mousepad observed reset false target
+17105 WINDOW_JPEG 31965 290
+18443 STEP_BEGIN replace
+18642 REVIEW replace 西厅 24 人 → 西厅 36 人
+23673 REVIEW_END true
+23850 INPUT_BEGIN replace
+23850 RANGE_BYTES 2 2
+24486 INPUT_END replace
+24861 DIALOG false
+24861 STEP replace 0 mousepad edit_verified reset false target
+25111 WINDOW_JPEG 32034 247
+27369 STEP_BEGIN key
+27512 REVIEW key cmd + s
+30184 PROMPT voice 等等，还是改为四十二人吧，改完保存。
+30186 CLIP_MS 3139
+30542 FLUSH
+30542 ONSET
+30542 REVIEW_END cancelled
+30543 STEP key 0  interrupted reset false target
+33347 PARTIAL 等等，还是改为42人。
+35247 HEARD 等等，还是改为42人吧。改完保存。
+35247 STEP_BEGIN prime
+35247 DIALOG false
+35247 STEP prime 0 mousepad observed reset false target
+35526 WINDOW_JPEG 31902 278
+37052 STEP_BEGIN replace
+37284 REVIEW replace 西厅 36 人 → 西厅 42 人
+41650 REVIEW_END true
+41875 INPUT_BEGIN replace
+41875 RANGE_BYTES 9 9
+42648 INPUT_END replace
+43053 DIALOG false
+43053 STEP replace 1 mousepad edit_verified reset false target AXTextArea
+43327 WINDOW_JPEG 31975 274
+44373 STEP_BEGIN key
+44756 REVIEW key cmd + s
+49391 REVIEW_END true
+49613 INPUT_BEGIN key
+49969 INPUT_END key
+50306 DIALOG false
+50307 STEP key 0 mousepad input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+50575 WINDOW_JPEG 31975 267
+53186 已输入文字，最终结果未确认。AUDIO
+53186 SIGNAL_MS 248
+53235 OVERLAP_READY
+53463 GENERATED
+56347 PLAYOUT samples=75840 stalls=0 dry_ms=0 span_ms=3159
+56347  DONE false
+66590 --- PASS: TestNativeDesktop (66.57s)
+66590 PASS

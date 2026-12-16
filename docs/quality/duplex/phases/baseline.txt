@@ -1,0 +1,68 @@
+70 === RUN   TestNativeDesktop
+4699 PROMPT voice 把图表的图例移到最上面，然后保存。
+4712 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4967 READY
+6594 CLIP_MS 3089
+6980 ONSET
+8533 PARTIAL 把图表都涂。
+9654 PARTIAL 把图表的图例移到最上面。
+11650 HEARD 把图表的图例移到最上面，然后保存。
+11651 STEP_BEGIN prime
+11651 DIALOG false
+11651 STEP prime 0 soffice observed reset false target
+12250 WINDOW_JPEG 146286 598
+13504 STEP_BEGIN double_click
+14247 REVIEW double_click Chart 1
+18805 REVIEW_END true
+19214 INPUT_BEGIN double_click
+19722 INPUT_END double_click
+20241 DIALOG false
+20241 STEP double_click 11 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+20851 WINDOW_JPEG 146248 605
+22295 STEP_BEGIN double_click
+22632 REVIEW double_click Chart 1
+26002 REVIEW_END true
+26500 INPUT_BEGIN double_click
+27008 INPUT_END double_click
+27493 DIALOG false
+27493 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+28070 WINDOW_JPEG 126001 577
+29527 STEP_BEGIN click
+29799 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+35331 REVIEW_END true
+35713 INPUT_BEGIN click
+36120 INPUT_END click
+36486 DIALOG true
+36487 STEP click 62 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+36844 WINDOW_JPEG 102778 355
+38537 STEP_BEGIN click
+38698 REVIEW click Top
+41920 REVIEW_END true
+42133 INPUT_BEGIN click
+42544 INPUT_END click
+43167 DIALOG false
+43168 STEP click 2 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Top
+43721 WINDOW_JPEG 127201 554
+45184 STEP_BEGIN click
+45610 REVIEW click Save · Bar …
+48949 REVIEW_END true
+49293 INPUT_BEGIN click
+49700 INPUT_END click
+50030 DIALOG true
+50030 STEP click 50 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Save
+51178 WINDOW_JPEG 64325 1147
+52309 STEP_BEGIN click
+52460 REVIEW click Use PowerPoint 2007–365 Format
+57512 REVIEW_END true
+57715 INPUT_BEGIN click
+58124 INPUT_END click
+58609 DIALOG false
+58610 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Use PowerPoint 2007–365 Format
+59809 已请求保存，结果未确认。AUDIO
+59878 SIGNAL_MS 275
+59879 OVERLAP_READY
+60532 GENERATED
+62409 PLAYOUT samples=62400 stalls=0 dry_ms=0 span_ms=2599
+62409  DONE false
+71236 --- PASS: TestNativeDesktop (71.17s)
+71237 PASS

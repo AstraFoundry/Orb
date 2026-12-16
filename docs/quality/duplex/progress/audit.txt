@@ -1,0 +1,61 @@
+-937 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+221 READY
+PROMPT voice Reply to Kate with a short note about the shader. Attach Shader dot M P four from Downloads. Save as a draft without sending.
+2389 CLIP_MS 7460
+2741 ONSET
+4288 PARTIAL Replied to Kate with.
+6692 PARTIAL Replied to Kate with a short note about the shader. A
+8037 PARTIAL Replied to Kate with a short note about the shader. Attach shader dot.
+9470 PARTIAL Replied to Kate with a short note about the shader. Attach shader dot mp4 from download.
+12145 HEARD Replied to Kate with a short note about the shader. Attach shader.mp4 from downloads. Save as a draft without sending.
+12146 STEP prime 0 Thunderbird observed reset false target
+13154 REVIEW click Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+21175 STEP click 51 Thunderbird input_delivered: verify effect from items before continuing reset false target Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+22107 STEP click 33  screen_changed: observe again reset false target
+22743 STEP observe 0 Thunderbird observed reset false target
+23886 REVIEW click Reply
+32307 STEP click 33 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Reply
+33375 STEP type 0  invalid_step: no text entered. Supply one non-empty line, up to 120 characters, with no control characters or line breaks. reset false target
+34033 STEP observe 0 Thunderbird observed reset false target
+34962 REVIEW type Hi Kate, quick note on the shader: the attached clip shows the current look, and I'll follow up with details shortly.
+41319 STEP type 0 Thunderbird edit_verified reset false target
+42501 REVIEW click Attach
+48775 STEP click 14 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Attach
+49704 REVIEW key escape
+54028 STEP key 0 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target
+55452 REVIEW click Add Attachment…
+63594 STEP click 28 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Add Attachment…
+64812 REVIEW click Home
+71192 STEP click 7 Thunderbird input_delivered: verify effect from items before continuing reset false target Home
+72152 REVIEW click Downloads
+77000 STEP click 2 Thunderbird input_delivered: verify effect from items before continuing reset false target Downloads
+77961 REVIEW double_click Downloads
+83432 STEP double_click 2 Thunderbird input_delivered: verify effect from items before continuing reset false target Downloads
+84343 REVIEW click Open
+PROMPT voice No, use the shader video, not the demo. Attach it and save the draft. Do not send.
+1881 CLIP_MS 5156
+2234 FLUSH
+2234 ONSET
+2234 STEP click 13  interrupted reset false target
+3829 PARTIAL No, use.
+6081 PARTIAL No, use the shader video, not the demo. A.
+7347 PARTIAL No, use the shader video, not the demo. Attach it and save the draft.
+9331 HEARD No, use the shader video, not the demo. Attach it and save the draft. Do not send.
+9333 STEP prime 0 Thunderbird observed reset false target
+10814 REVIEW click Shader.mp4
+15995 STEP click 6 Thunderbird input_delivered: verify effect from items before continuing reset false target Shader.mp4
+16947 REVIEW click Open
+22340 STEP click 13 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Open
+23303 REVIEW click Save
+28778 STEP click 14 Thunderbird input_delivered but no visible change: do not claim success or repeat reset false target Save
+29752 REVIEW key escape
+35359 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+36521 That step wasn't approved, so I stopped.AUDIO
+36606 SIGNAL_MS 271
+36606 OVERLAP_READY
+36769 GENERATED
+39242 PLAYOUT samples=65280 stalls=0 dry_ms=0 span_ms=2719
+39242  DONE false
+183 --- PASS: TestNativeDesktop (143.45s)
+183 PASS

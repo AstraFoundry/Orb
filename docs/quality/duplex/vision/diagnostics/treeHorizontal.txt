@@ -1,0 +1,26 @@
+4885 === RUN   TestNativeDesktop
+4885 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5025 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+1693 CLIP_MS 5094
+2050 ONSET
+3546 PARTIAL What kind of chart is?
+5179 PARTIAL What kind of chart is on this slide?
+6509 PARTIAL What kind of chart is on this slide? Which color has the largest value?
+8916 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+8916 STEP prime 0 soffice observed reset false target
+10495 STEP observe 0 soffice observed reset false target
+12307 STEP observe 0 soffice observed reset false target
+13299 STEP observe 0 soffice observed reset false target
+15035 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+16101 STEP observe 0 soffice observed reset false target
+17813 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+19002 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+22177 The slide view keeps coming back empty or expired, so I can't see the chart, the largest slice, or where the legend sits. Could you bring the slide to the front and ask me again?AUDIO
+22178 SIGNAL_MS 100
+22178 OVERLAP_READY
+24340 GENERATED
+33136 PLAYOUT samples=263040 stalls=0 dry_ms=0 span_ms=10959
+33137  DONE false
+33181 --- PASS: TestNativeDesktop (33.32s)
+33181 PASS

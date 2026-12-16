@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -94,6 +95,7 @@ func (d DeepSeekTTS) Speak(ctx context.Context, text string, lang application.La
 		// 24 kHz * 0.1s * 2 bytes = 4800 bytes per chunk.
 		buf := make([]byte, 4800)
 		var carry []byte
+		delivered := false
 		for {
 			if ctx.Err() != nil {
 				return
@@ -109,6 +111,7 @@ func (d DeepSeekTTS) Speak(ctx context.Context, text string, lang application.La
 					}
 					select {
 					case out <- samples:
+						delivered = true
 					case <-ctx.Done():
 						return
 					}
@@ -116,6 +119,9 @@ func (d DeepSeekTTS) Speak(ctx context.Context, text string, lang application.La
 				carry = append([]byte(nil), chunk[even:]...)
 			}
 			if err != nil {
+				if ctx.Err() == nil && (err != io.EOF || len(carry) != 0 || !delivered) {
+					application.ReportSpeechError(ctx, errors.New("DeepSeek speech stream ended without complete PCM."))
+				}
 				return
 			}
 		}

@@ -1,0 +1,27 @@
+-939 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+129 READY
+PROMPT voice Pick one move to merge two tiles. Use the keyboard only.
+2103 CLIP_MS 3099
+2490 ONSET
+4022 PARTIAL Pick one. Moved.
+5642 PARTIAL Pick one move to merge two tiles.
+7243 HEARD Pick one move to merge two tiles. Use the keyboard only.
+7244 STEP prime 0 Chromium observed reset false target
+7890 WINDOW_JPEG 44405 645
+9089 REVIEW key down
+PROMPT voice Stop.
+1467 CLIP_MS 494
+1917 FLUSH
+1917 ONSET
+1917 STEP key 0  interrupted reset false target
+3583 HEARD Stop.
+3583 STEP stop 0  stopped reset false target
+5202 Stopped.AUDIO
+5202 SIGNAL_MS 140
+5202 OVERLAP_READY
+5348 GENERATED
+6162 PLAYOUT samples=23040 stalls=0 dry_ms=0 span_ms=959
+6163  DONE false
+45 --- PASS: TestNativeDesktop (33.50s)
+46 PASS

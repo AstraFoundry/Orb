@@ -1,0 +1,43 @@
+13 === RUN   TestNativeDesktop
+4070 PROMPT voice 标题写 Roadmap，主题填 Design，然后保存文档。
+4073 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4231 READY
+6027 CLIP_MS 3664
+6380 ONSET
+7980 PARTIAL 标题写ROG。
+9190 PARTIAL 标题写Road Map主题体。
+11695 HEARD 标题写Road Map, 主题填Design，然后保存文档。
+12180 DIALOG true
+12180 STEP prime 0 soffice observed reset false target
+13078 WINDOW_JPEG 82035 897
+16401 REVIEW click Title:
+24675 DIALOG true
+24675 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target Title:
+25540 WINDOW_JPEG 88144 863
+28215 REVIEW type Road Map
+34368 DIALOG true
+34368 STEP type 4 soffice edit_verified reset false target Title:
+35232 WINDOW_JPEG 88371 860
+37446 REVIEW click Subject:
+43363 DIALOG true
+43363 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target Subject:
+44279 WINDOW_JPEG 93131 915
+46187 REVIEW type Design
+54297 DIALOG true
+54298 STEP type 4 soffice edit_verified reset false target Subject:
+55219 WINDOW_JPEG 93309 921
+57226 REVIEW click OK
+63709 DIALOG false
+63709 STEP click 21 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target OK
+64710 WINDOW_JPEG 69657 1000
+67101 REVIEW key cmd + s
+74262 DIALOG false
+74262 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+75668 已请求保存，结果未确认。AUDIO
+75672 SIGNAL_MS 223
+75692 OVERLAP_READY
+75927 GENERATED
+78069 PLAYOUT samples=57600 stalls=0 dry_ms=0 span_ms=2399
+78069  DONE false
+88579 --- PASS: TestNativeDesktop (88.57s)
+88579 PASS

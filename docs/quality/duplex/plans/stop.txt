@@ -1,0 +1,43 @@
+15 === RUN   TestNativeDesktop
+5328 PROMPT voice Update the first three tickets to closed, keep the others open and save the document.
+5333 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5514 READY
+7593 CLIP_MS 4847
+7947 ONSET
+9407 PARTIAL Update the first.
+10802 PARTIAL Update the first three tickets to close.
+12095 PARTIAL Update the first three tickets to closed. Keep the other.
+14490 HEARD Update the first three tickets to closed, keep the others open, and save the document.
+14490 STEP_BEGIN prime
+14490 DIALOG false
+14490 STEP prime 0 gnome-text-editor observed reset false target
+14491 PLANNER multiline
+14980 WINDOW_JPEG 74758 488
+18631 STEP_BEGIN replace
+19101 REVIEW replace 101  Replace lamp     open → 101  Replace lamp     closed
+25520 REVIEW_END true
+25998 INPUT_BEGIN replace
+25998 RANGE_BYTES 10 12
+27055 INPUT_END replace
+27599 DIALOG false
+27599 STEP replace 0 gnome-text-editor edit_verified reset false target
+27600 STEP_BEGIN replace
+27976 REVIEW replace 102  Return keys      open → 102  Return keys      closed
+30845 PROMPT voice Stop.
+32328 CLIP_MS 519
+32777 FLUSH
+32778 ONSET
+32778 REVIEW_END cancelled
+32778 STEP replace 0  interrupted reset false target
+32778 PROPOSAL_ISSUE replace other
+34528 HEARD Stop.
+34528 STEP_BEGIN stop
+34528 STEP stop 0  stopped reset false target
+35967 Stopped.AUDIO
+35967 SIGNAL_MS 120
+35967 OVERLAP_READY
+36126 GENERATED
+36888 PLAYOUT samples=22080 stalls=0 dry_ms=0 span_ms=919
+36888  DONE false
+51505 --- PASS: TestNativeDesktop (51.49s)
+51508 PASS

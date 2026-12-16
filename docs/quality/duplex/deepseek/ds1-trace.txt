@@ -1,0 +1,19 @@
+
+1412 === RUN   TestNativeDesktop
+1414 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+1649 READY
+PROMPT prepare No, just point to the new tab button.
+1354 CLIP READY
+PROMPT Describe the current window and its controls in two sentences.
+0 STEP prime 0 gnome-text-editor observed reset false target
+2116 The front window is the text editor with an untitled, empty document open and the cursor sitting in the writing area. Across the top are buttons for Open, New Tab, Document Properties, the main menu, and the window controls for minimize, maximize and close.AUDIO
+2201 SIGNAL_MS 255
+2201 OVERLAP_READY
+INTERRUPT on-overlap voice No, just point to the new tab button.
+2201 CLIP_MS 1925
+2555 DUCK
+2555 ONSET
+2809 PLAYOUT samples=176640 stalls=0 dry_ms=0 span_ms=7359
+2810  DONE false
+3206 --- PASS: TestNativeDesktop (4.80s)
+3207 PASS

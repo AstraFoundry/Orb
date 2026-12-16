@@ -1,0 +1,407 @@
+{
+  "browser": {
+    "seed": 314159,
+    "all": {
+      "attempts": 130,
+      "most_common_reply": {
+        "text": "Click sent. I can't see the result.",
+        "attempts": 95,
+        "completed": 78
+      },
+      "missed": [
+        "ascending-numbers",
+        "bisect-angle",
+        "button-delay",
+        "chase-circle",
+        "choose-date",
+        "choose-list",
+        "circle-center",
+        "click-button-sequence",
+        "click-color",
+        "click-shades",
+        "click-test-2",
+        "daily-calendar",
+        "drag-circle",
+        "drag-cube",
+        "drag-items",
+        "drag-items-grid",
+        "drag-shapes-2",
+        "drag-single-shape",
+        "drag-sort-numbers",
+        "draw-circle",
+        "draw-line",
+        "email-inbox-forward",
+        "email-inbox-forward-nl-turk",
+        "enter-date",
+        "enter-password",
+        "enter-time",
+        "find-greatest",
+        "find-midpoint",
+        "form-sequence",
+        "highlight-text",
+        "highlight-text-2",
+        "hot-cold",
+        "hover-shape",
+        "login-user",
+        "login-user-popup",
+        "moving-items",
+        "number-checkboxes",
+        "order-food",
+        "phone-book",
+        "resize-textarea",
+        "right-angle",
+        "simon-says",
+        "social-media",
+        "social-media-all",
+        "social-media-some",
+        "stock-market",
+        "terminal",
+        "tic-tac-toe",
+        "use-colorwheel",
+        "use-colorwheel-2",
+        "use-slider",
+        "use-slider-2"
+      ],
+      "full": 78,
+      "within_default": 64,
+      "errors": {},
+      "audio_missing": 0,
+      "stale": 0,
+      "first_pcm_ms": {
+        "n": 130,
+        "median": 8979.5,
+        "p95": 26590
+      },
+      "first_input_ms": {
+        "n": 121,
+        "median": 2985,
+        "p95": 5083
+      },
+      "credit_ms": {
+        "n": 78,
+        "median": 5789.5,
+        "p95": 25004
+      },
+      "response_done_ms": {
+        "n": 130,
+        "median": 9310.0,
+        "p95": 26857
+      },
+      "flush_ms": {
+        "n": 130,
+        "median": 665.0,
+        "p95": 666
+      },
+      "final_missing": [],
+      "full_with_final": 78,
+      "final_pcm_ms": {
+        "n": 130,
+        "median": 8979.5,
+        "p95": 26590
+      },
+      "final_after_action_ms": {
+        "n": 130,
+        "median": 1322.0,
+        "p95": 3731
+      },
+      "audio_ms": {
+        "n": 130,
+        "median": 2840.0,
+        "p95": 3520
+      },
+      "review_requests": 412
+    },
+    "workflows": {
+      "attempts": 39,
+      "most_common_reply": {
+        "text": "Click sent. I can't see the result.",
+        "attempts": 29,
+        "completed": 26
+      },
+      "missed": [
+        "choose-date",
+        "daily-calendar",
+        "email-inbox-forward",
+        "email-inbox-forward-nl-turk",
+        "form-sequence",
+        "login-user",
+        "login-user-popup",
+        "order-food",
+        "phone-book",
+        "social-media",
+        "social-media-all",
+        "social-media-some",
+        "stock-market"
+      ],
+      "full": 26,
+      "within_default": 22,
+      "errors": {},
+      "audio_missing": 0,
+      "stale": 0,
+      "first_pcm_ms": {
+        "n": 39,
+        "median": 11374,
+        "p95": 27860
+      },
+      "first_input_ms": {
+        "n": 37,
+        "median": 2985,
+        "p95": 4603
+      },
+      "credit_ms": {
+        "n": 26,
+        "median": 7839.5,
+        "p95": 25114
+      },
+      "response_done_ms": {
+        "n": 39,
+        "median": 11654,
+        "p95": 28730
+      },
+      "flush_ms": {
+        "n": 39,
+        "median": 665,
+        "p95": 667
+      },
+      "final_missing": [],
+      "full_with_final": 26,
+      "final_pcm_ms": {
+        "n": 39,
+        "median": 11374,
+        "p95": 27860
+      },
+      "final_after_action_ms": {
+        "n": 39,
+        "median": 1318,
+        "p95": 4519
+      },
+      "audio_ms": {
+        "n": 39,
+        "median": 2880,
+        "p95": 3520
+      },
+      "review_requests": 186
+    },
+    "other": {
+      "attempts": 91,
+      "most_common_reply": {
+        "text": "Click sent. I can't see the result.",
+        "attempts": 66,
+        "completed": 52
+      },
+      "missed": [
+        "ascending-numbers",
+        "bisect-angle",
+        "button-delay",
+        "chase-circle",
+        "choose-list",
+        "circle-center",
+        "click-button-sequence",
+        "click-color",
+        "click-shades",
+        "click-test-2",
+        "drag-circle",
+        "drag-cube",
+        "drag-items",
+        "drag-items-grid",
+        "drag-shapes-2",
+        "drag-single-shape",
+        "drag-sort-numbers",
+        "draw-circle",
+        "draw-line",
+        "enter-date",
+        "enter-password",
+        "enter-time",
+        "find-greatest",
+        "find-midpoint",
+        "highlight-text",
+        "highlight-text-2",
+        "hot-cold",
+        "hover-shape",
+        "moving-items",
+        "number-checkboxes",
+        "resize-textarea",
+        "right-angle",
+        "simon-says",
+        "terminal",
+        "tic-tac-toe",
+        "use-colorwheel",
+        "use-colorwheel-2",
+        "use-slider",
+        "use-slider-2"
+      ],
+      "full": 52,
+      "within_default": 42,
+      "errors": {},
+      "audio_missing": 0,
+      "stale": 0,
+      "first_pcm_ms": {
+        "n": 91,
+        "median": 8240,
+        "p95": 23050
+      },
+      "first_input_ms": {
+        "n": 84,
+        "median": 2980.0,
+        "p95": 5576
+      },
+      "credit_ms": {
+        "n": 52,
+        "median": 5024.0,
+        "p95": 16794
+      },
+      "response_done_ms": {
+        "n": 91,
+        "median": 8417,
+        "p95": 23464
+      },
+      "flush_ms": {
+        "n": 91,
+        "median": 665,
+        "p95": 666
+      },
+      "final_missing": [],
+      "full_with_final": 52,
+      "final_pcm_ms": {
+        "n": 91,
+        "median": 8240,
+        "p95": 23050
+      },
+      "final_after_action_ms": {
+        "n": 91,
+        "median": 1323,
+        "p95": 3356
+      },
+      "audio_ms": {
+        "n": 91,
+        "median": 2800,
+        "p95": 3640
+      },
+      "review_requests": 226
+    }
+  },
+  "wins_across_builds_and_seeds": {
+    "0": [
+      "daily-calendar",
+      "email-inbox-forward",
+      "form-sequence",
+      "login-user",
+      "login-user-popup",
+      "order-food",
+      "social-media-some",
+      "stock-market"
+    ],
+    "1": [
+      "book-flight",
+      "email-inbox-forward-nl-turk",
+      "search-engine",
+      "social-media-all"
+    ],
+    "2": [
+      "book-flight-nodelay",
+      "choose-date",
+      "email-inbox-forward-nl",
+      "navigate-tree",
+      "phone-book",
+      "social-media",
+      "text-editor"
+    ],
+    "3": [
+      "buy-ticket",
+      "choose-date-easy",
+      "choose-date-medium",
+      "choose-date-nodelay",
+      "email-inbox",
+      "email-inbox-delete",
+      "email-inbox-important",
+      "email-inbox-nl-turk",
+      "email-inbox-noscroll",
+      "email-inbox-reply",
+      "email-inbox-star-reply",
+      "form-sequence-2",
+      "form-sequence-3",
+      "multi-layouts",
+      "multi-orderings",
+      "read-table",
+      "read-table-2",
+      "sign-agreement",
+      "use-autocomplete",
+      "use-autocomplete-nodelay"
+    ]
+  },
+  "tasks": {
+    "rail": {
+      "outcome": "completed",
+      "reviews": 2,
+      "refusals": 0,
+      "cancelled": [],
+      "last_request_to_pcm_ms": 25140
+    },
+    "coast": {
+      "outcome": "failed",
+      "reviews": 3,
+      "refusals": 1,
+      "cancelled": [],
+      "last_request_to_pcm_ms": 23954
+    },
+    "room": {
+      "outcome": "completed",
+      "reviews": 4,
+      "refusals": 0,
+      "cancelled": [
+        {
+          "op": "key",
+          "ms": 186
+        }
+      ],
+      "last_request_to_pcm_ms": 19307
+    },
+    "hall": {
+      "outcome": "completed",
+      "reviews": 6,
+      "refusals": 1,
+      "cancelled": [
+        {
+          "op": "key",
+          "ms": 186
+        }
+      ],
+      "last_request_to_pcm_ms": 32561
+    },
+    "unsure": {
+      "outcome": "completed",
+      "reviews": 0,
+      "refusals": 0,
+      "cancelled": [],
+      "last_request_to_pcm_ms": 5492
+    }
+  },
+  "rechecks": {
+    "retry": {
+      "outcome": "completed",
+      "reviews": 2,
+      "refusals": 0,
+      "cancelled": [],
+      "last_request_to_pcm_ms": 16544
+    },
+    "route": {
+      "outcome": "completed",
+      "reviews": 2,
+      "refusals": 0,
+      "cancelled": [],
+      "last_request_to_pcm_ms": 23712
+    },
+    "county": {
+      "outcome": "completed",
+      "reviews": 4,
+      "refusals": 0,
+      "cancelled": [
+        {
+          "op": "key",
+          "ms": 157
+        }
+      ],
+      "last_request_to_pcm_ms": 19661
+    }
+  }
+}

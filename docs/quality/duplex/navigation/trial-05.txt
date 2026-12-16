@@ -1,0 +1,38 @@
+-898 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+123 READY
+PROMPT voice Use Control Right three times to advance three months. What month and year is displayed now?
+1842 CLIP_MS 4550
+2195 ONSET
+3683 PARTIAL Use Control Right.
+4926 PARTIAL Use Control Right three times to advance.
+6286 PARTIAL Use Control Right three times to advance three months.
+8388 HEARD Use control right three times to advance three months. What month and year is displayed now?
+8388 STEP prime 0 orage observed reset false target
+9024 WINDOW_JPEG 47585 635
+11102 REVIEW key ctrl + right
+15769 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+16371 WINDOW_JPEG 47368 601
+17378 STEP observe 0 orage observed reset false target
+17942 WINDOW_JPEG 47368 563
+18852 REVIEW key ctrl + right
+26509 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+27065 WINDOW_JPEG 45954 554
+28305 STEP observe 0 orage observed reset false target
+28860 WINDOW_JPEG 45954 554
+29742 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+30755 STEP observe 0 orage observed reset false target
+31340 WINDOW_JPEG 45954 584
+32360 REVIEW key ctrl + right
+39397 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+40007 WINDOW_JPEG 46965 609
+40988 STEP observe 0 orage observed reset false target
+41535 WINDOW_JPEG 46965 544
+44020 I cannot verify the result.AUDIO
+44020 SIGNAL_MS 180
+44020 OVERLAP_READY
+44200 GENERATED
+46063 PLAYOUT samples=48960 stalls=0 dry_ms=0 span_ms=2039
+46067  DONE false
+16 --- PASS: TestNativeDesktop (60.54s)
+17 PASS

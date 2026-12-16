@@ -1,0 +1,20 @@
+4017 === RUN   TestNativeDesktop
+4018 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4138 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1767 CLIP_MS 3678
+2121 ONSET
+3714 PARTIAL 哪一行让严？
+4837 PARTIAL 哪一行让颜色随时间变化？
+6019 PARTIAL 哪一行让颜色随时间变化？影响的是哪？
+7446 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7446 STEP prime 0 Chromium observed reset false target
+8515 WINDOW_JPEG 85719 1068
+12131 我这边看不到代码内容，屏幕观察没读到任何文字，只有过期提示。把那段代码贴给我，我马上指出是哪一行、改的是哪个通道。AUDIO
+12215 SIGNAL_MS 271
+12216 OVERLAP_READY
+14242 GENERATED
+22492 PLAYOUT samples=248640 stalls=0 dry_ms=0 span_ms=10359
+22492  DONE false
+22533 --- PASS: TestNativeDesktop (22.65s)
+22534 PASS

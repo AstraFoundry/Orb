@@ -1,0 +1,69 @@
+27 === RUN   TestNativeDesktop
+726 PROMPT voice 把面粉改成一百二十五克，糖改成九十克，然后保存。
+727 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+1042 READY
+3089 CLIP READY
+5168 CLIP_MS 4674
+5511 ONSET
+7097 PARTIAL 把面粉改。
+9394 PARTIAL 把面粉改成125g，糖改成。
+11958 HEARD 把面粉改成125g，糖改成90g，然后保存。
+11958 STEP_BEGIN prime
+11958 DIALOG false
+11958 STEP prime 0 gnome-text-editor observed reset false target
+12648 WINDOW_JPEG 37736 688
+13761 STEP_BEGIN replace
+14362 REVIEW replace Flour 100 g → Flour 125 g
+17486 REVIEW_END true
+17818 INPUT_BEGIN replace
+18739 INPUT_END replace
+19180 DIALOG false
+19180 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+19971 WINDOW_JPEG 39982 789
+21491 STEP_BEGIN replace
+21744 REVIEW replace Sugar 150 g → Sugar 90 g
+26551 REVIEW_END true
+26819 INPUT_BEGIN replace
+27697 INPUT_END replace
+28148 DIALOG false
+28148 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+28884 WINDOW_JPEG 39833 734
+30117 STEP_BEGIN key
+30454 REVIEW key cmd + s
+35169 PROMPT voice 等一下，糖改成八十克，面粉保持一百二十五克，保存。
+35172 CLIP_MS 5004
+35559 FLUSH
+35559 ONSET
+35559 REVIEW_END cancelled
+35559 STEP key 0  interrupted reset false target
+38288 PARTIAL 等一下，唐改成80。
+39421 PARTIAL 等一下，糖改成80g，面粉。
+40867 PARTIAL 等一下，糖改成80g，面粉保持125g。
+42171 HEARD 等一下，糖改成80g，面粉保持125g，保存。
+42172 STEP_BEGIN prime
+42172 DIALOG false
+42172 STEP prime 0 gnome-text-editor observed reset false target
+42874 WINDOW_JPEG 39833 702
+43752 STEP_BEGIN replace
+44049 REVIEW replace Sugar 90 g → Sugar 80 g
+48085 REVIEW_END true
+48354 INPUT_BEGIN replace
+49207 INPUT_END replace
+49636 DIALOG false
+49636 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+50286 WINDOW_JPEG 39827 650
+51448 STEP_BEGIN key
+51894 REVIEW key cmd + s
+56989 REVIEW_END true
+57323 INPUT_BEGIN key
+57655 INPUT_END key
+58136 DIALOG false
+58136 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+59509 已修改，已请求保存。AUDIO
+59509 SIGNAL_MS 220
+59531 OVERLAP_READY
+59752 GENERATED
+61910 PLAYOUT samples=57600 stalls=0 dry_ms=0 span_ms=2399
+61910  DONE false
+69568 --- PASS: TestNativeDesktop (69.54s)
+69569 PASS

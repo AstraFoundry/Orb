@@ -1,0 +1,61 @@
+24 === RUN   TestNativeDesktop
+6988 PROMPT voice 标题写 Roadmap，主题填 Design，然后保存文档。
+6995 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+7242 READY
+9220 CLIP_MS 3717
+9576 ONSET
+11155 PARTIAL 标题写入。
+12577 PARTIAL 标题写roadmap主题。
+14962 HEARD 标题写roadmap，主题填design，然后保存文档。
+15302 DIALOG true
+15304 STEP prime 0 soffice observed reset false target
+16164 WINDOW_JPEG 82035 858
+21677 没能确认目标控件，我已停下。AUDIO
+21678 SIGNAL_MS 245
+21721 OVERLAP_READY
+21932 GENERATED
+24356 PLAYOUT samples=64320 stalls=0 dry_ms=0 span_ms=2679
+24356  DONE false
+43695 PROMPT voice 在当前对话框里，Title 填 Roadmap，Subject 填 Design，点确定后保存文档。
+45641 CLIP_MS 6409
+46059 ONSET
+47694 PARTIAL 在当前对话框。
+48815 PARTIAL 在当前对话框里，抬头。
+50384 PARTIAL 在当前对话框里，title填roadmap。
+51701 PARTIAL 在当前对话框里，title填roadmap，subject填design。
+54423 HEARD 在当前对话框里，title填roadmap，subject填design，点确定后保存文档。
+54476 DIALOG true
+54477 STEP prime 0 soffice observed reset false target
+55248 WINDOW_JPEG 82035 770
+57188 REVIEW click AXTextArea
+64531 DIALOG true
+64532 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+65329 WINDOW_JPEG 88144 796
+66752 REVIEW type roadmap
+74640 DIALOG true
+74640 STEP type 4 soffice edit_verified reset false target AXTextArea
+75511 WINDOW_JPEG 88317 868
+78182 REVIEW click AXTextArea
+83142 DIALOG true
+83142 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+83894 WINDOW_JPEG 92953 751
+86106 REVIEW type design
+93034 DIALOG true
+93034 STEP type 4 soffice edit_verified reset false target AXTextArea
+93901 WINDOW_JPEG 93176 866
+95638 REVIEW click OK
+103027 DIALOG false
+103027 STEP click 21 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. If back at the intended document and a requested Save is still pending, use key save. Never repeat Save or reopen a dialog to check. reset false target OK
+103923 WINDOW_JPEG 69657 894
+105788 REVIEW key cmd + s
+113907 DIALOG false
+113907 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+114845 WINDOW_JPEG 69255 936
+117455 已输入文字，最终结果未确认。AUDIO
+117456 SIGNAL_MS 238
+117496 OVERLAP_READY
+117716 GENERATED
+120575 PLAYOUT samples=74880 stalls=0 dry_ms=0 span_ms=3119
+120575  DONE false
+125245 --- PASS: TestNativeDesktop (125.22s)
+125245 PASS

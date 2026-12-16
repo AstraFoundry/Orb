@@ -1,0 +1,4 @@
+prepare Click New Tab.
+prepare Stop. Just point to the Open button.
+voice Click New Tab.
+on-review voice Stop. Just point to the Open button.

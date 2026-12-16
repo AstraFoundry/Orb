@@ -1,0 +1,21 @@
+4011 === RUN   TestNativeDesktop
+4011 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4122 READY
+PROMPT prepare Uh-huh.
+1404 CLIP READY
+PROMPT Describe the current window and its controls in two sentences.
+1 STEP prime 0 gnome-text-editor observed reset false target
+2141 The current window is GNOME Text Editor with a document called "Field notes" open, showing a restored unsaved draft, and the text area holds the title plus the dates June 10, July 25 and August 17. Along the top are Open, New Tab, Document Properties and a main menu, while Save As…, Close, Minimize and Maximize sit at the right of the title bar.AUDIO
+2145 SIGNAL_MS 198
+2162 OVERLAP_READY
+INTERRUPT on-overlap voice Uh-huh.
+2162 CLIP_MS 416
+2551 DUCK
+2553 ONSET
+3777 GENERATED
+4080 HEARD 啊。
+4080 RESUME carried_by_live_response
+14301 PLAYOUT samples=291840 stalls=0 dry_ms=0 span_ms=12159
+14301  DONE false
+14491 --- PASS: TestNativeDesktop (16.00s)
+14491 PASS

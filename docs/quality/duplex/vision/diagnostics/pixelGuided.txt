@@ -1,0 +1,23 @@
+4303 === RUN   TestNativeDesktop
+4303 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4445 READY
+PROMPT voice 只高亮让颜色随时间变化的那一行代码。
+1872 CLIP_MS 3148
+2290 ONSET
+3776 PARTIAL 纸高亮。
+5014 PARTIAL 纸高亮，让颜色随时。
+6920 HEARD 指高亮，让颜色随时间变化的那一行代码。
+7779 STEP prime 0 Chromium observed reset false target
+9183 WINDOW_JPEG 0 1404
+11152 STEP observe 0 Chromium observed reset false target
+12423 WINDOW_JPEG 85357 1270
+15662 STEP highlight 3 Chromium highlighted reset false target color = vec3(st.x,st.y,abs(sin(u_time)));
+15662 INK color="" background="" text="" to=0
+17635 已经高亮了 `color = vec3(st.x,st.y,abs(sin(u_time)));` 这一行，蓝色通道随时间变化。AUDIO
+17719 SIGNAL_MS 298
+17740 OVERLAP_READY
+18107 GENERATED
+21675 PLAYOUT samples=96960 stalls=0 dry_ms=0 span_ms=4039
+21676  DONE false
+22759 --- PASS: TestNativeDesktop (22.90s)
+22759 PASS

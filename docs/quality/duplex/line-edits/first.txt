@@ -1,0 +1,24 @@
+24 === RUN   TestNativeDesktop
+4075 PROMPT voice Can we make this shader a lot more dynamic? Add some colors, like reds and blues. Edit the code and save it.
+4080 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4404 READY
+6763 CLIP_MS 6193
+7149 ONSET
+8933 PARTIAL Can we make this shit?
+11269 PARTIAL Can we make this shader a lot more dynamic? Add some color.
+15229 HEARD Can we make this shader a lot more dynamic? Add some colors like reds and blues. Edit the code and save it.
+15230 STEP_BEGIN prime
+15230 DIALOG false
+15230 STEP prime 0 gnome-text-editor observed reset false target
+15744 WINDOW_JPEG 82760 512
+18343 PROPOSAL_ISSUE replace multiline
+20164 PROPOSAL_ISSUE replace label_mismatch
+21468 PROPOSAL_ISSUE replace invalid_limit
+22705 I could not complete that step.AUDIO
+22705 SIGNAL_MS 180
+22705 OVERLAP_READY
+22877 GENERATED
+24468 PLAYOUT samples=42240 stalls=0 dry_ms=0 span_ms=1759
+24469  DONE false
+47176 --- PASS: TestNativeDesktop (47.15s)
+47176 PASS

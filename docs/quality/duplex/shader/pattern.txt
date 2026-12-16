@@ -1,0 +1,38 @@
+26 === RUN   TestNativeDesktop
+5873 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6150 READY
+6567 PROMPT voice Use the tile index to increase stripe frequency on the color line. Use a compact expression and save the file.
+8920 CLIP_MS 5993
+9273 ONSET
+11070 PARTIAL Use the tile in.
+12272 PARTIAL Use the tile index to increase stripe.
+14518 PARTIAL Use the tile index to increase stripe frequency on the color line. Use a.
+17206 HEARD Use the Tile Index to increase stripe frequency on the color line. Use a compact expression and save the file.
+17206 STEP_BEGIN prime
+17546 DIALOG false
+17546 STEP prime 0 gnome-text-editor observed reset false target
+18149 WINDOW_JPEG 116599 603
+21131 STEP_BEGIN replace
+21497 REVIEW replace     vec3 color = mix(vec3(0.9,0.1,0.1), vec3(0.1,0.3,0.95), 0.5 + 0.5 * sin(6.0 * r.x + 4.0 * r.y + 3.0 * r.z)); →     vec3 color = mix(vec3(0.9,0.1,0.1), vec3(0.1,0.3,0.95), 0.5 + 0.5 * sin((6.*r.x+4.*r.y+3.*r.z)*(1.+ti)));
+28823 REVIEW_END true
+29293 INPUT_BEGIN replace
+29293 RANGE_BYTES 33 30
+31191 INPUT_END replace
+31953 DIALOG false
+31953 STEP replace 0 gnome-text-editor edit_verified reset false target
+32744 WINDOW_JPEG 117054 788
+34135 STEP_BEGIN key
+34992 REVIEW key cmd + s
+40607 REVIEW_END true
+41127 INPUT_BEGIN key
+41485 INPUT_END key
+42335 DIALOG false
+42335 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+43624 Change applied. Save requested.AUDIO
+43633 SIGNAL_MS 22
+43647 OVERLAP_READY
+43972 GENERATED
+46344 PLAYOUT samples=65280 stalls=0 dry_ms=0 span_ms=2719
+46344  DONE false
+47538 --- PASS: TestNativeDesktop (47.51s)
+47538 PASS

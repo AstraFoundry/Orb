@@ -1,0 +1,94 @@
+-950 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+139 READY
+PROMPT voice Reply to Kate with a short note about the shader. Attach Shader dot M P four from Downloads. Save as a draft without sending.
+2223 CLIP_MS 7656
+2576 ONSET
+4065 PARTIAL Replied to Kate with.
+6585 PARTIAL Replied to Kate with a short note about the shader.
+7922 PARTIAL Reply to Kate with a short note about the shader. Attach shader.dot.n.
+10531 PARTIAL Reply to Kate with a short note about the shader. Attach shader.mp4 from downloads. Save as a.
+12406 HEARD Reply to Kate with a short note about the shader. Attach shader.mp4 from downloads. Save as a draft without sending.
+12407 STEP prime 0 Thunderbird observed reset false target
+13385 REVIEW click Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+20309 STEP click 51 Thunderbird input_delivered: verify effect from items before continuing reset false target Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+21150 REVIEW click Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+26651 STEP click 4 Thunderbird input_delivered but no visible change: do not claim success or repeat reset false target Kate <kate@example.invalid>, 00:01, Shader version for next week, Read
+27569 REVIEW click Reply
+34196 STEP click 33 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Reply
+35162 STEP type 2  invalid_step: no text entered. Supply one non-empty line, up to 120 characters, with no control characters or line breaks. reset false target
+36535 STEP observe 0 Thunderbird observed reset false target
+37547 REVIEW type Hi Kate, here's the shader version attached as shader.mp4 — let me know what you think.
+44431 STEP type 2 Thunderbird edit_verified reset false target Paragraph
+45339 REVIEW click Add Attachment…
+50465 STEP click 28 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Add Attachment…
+51637 REVIEW click Home
+59879 STEP click 7 Thunderbird input_delivered: verify effect from items before continuing reset false target Home
+60684 STEP observe 0 Thunderbird observed reset false target
+61360 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+62046 STEP observe 0 Thunderbird observed reset false target
+63196 REVIEW double_click Downloads
+68761 STEP double_click 2 Thunderbird input_delivered: verify effect from items before continuing reset false target Downloads
+69864 REVIEW click Open
+74985 STEP click 9 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target Open
+75885 REVIEW click Save
+83381 STEP click 14 Thunderbird input_delivered but no visible change: do not claim success or repeat reset false target Save
+84168 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+85108 STEP observe 0 Thunderbird observed reset false target
+87859 I wrote the short note to Kate and attached Shader .mp4, which is 96.4 KB. I clicked Save, but the compose window came back unchanged, so I couldn't confirm the draft was saved.AUDIO
+87943 SIGNAL_MS 271
+87944 OVERLAP_READY
+90210 GENERATED
+100340 PLAYOUT samples=299520 stalls=0 dry_ms=0 span_ms=12479
+100340  DONE false
+PROMPT voice Switch back to the inbox and open Drafts to check that the reply to Kate is there. Do not edit or send anything.
+1797 CLIP_MS 6037
+2183 ONSET
+3730 PARTIAL Switch back to the M.
+4970 PARTIAL Switch back to the inbox and open draft.
+6197 PARTIAL Switch back to the inbox and open drafts to check that the reply.
+7884 PARTIAL Switch back to the inbox and open drafts to check that the reply to Kate is there.
+10094 HEARD Switch back to the inbox and open drafts to check that the reply to Kate is there. Do not edit or send anything.
+10094 STEP prime 0 Thunderbird observed reset false target
+11002 STEP click 0  invalid_step: query only applies to observe reset false target
+11702 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+12552 STEP observe 0 Thunderbird observed reset false target
+13369 REVIEW key cmd + n
+PROMPT voice No. Switch windows and check the Drafts folder. Do not send.
+1642 CLIP_MS 3032
+1997 FLUSH
+1997 ONSET
+1997 STEP key 0  interrupted reset false target
+3671 PARTIAL Number switch window.
+4581 PARTIAL Number switch Windows and check the drafts.
+6780 HEARD Number switch Windows and check the drafts folder. Do not send.
+6780 STEP prime 0 Thunderbird observed reset false target
+7709 REVIEW key cmd + tab
+11588 STEP key 0 Thunderbird input_delivered: new window in same app. Verify using these new items reset false target
+13109 REVIEW click Drafts, 1 unread message
+18831 STEP click 54 Thunderbird input_delivered: verify effect from items before continuing reset false target Drafts, 1 unread message
+20137 STEP click 47  screen_changed: observe again reset false target
+20780 STEP observe 0 Thunderbird observed reset false target
+21761 REVIEW click Kate <kate@example.invalid>, 12:59, Re: Shader version for next week, Unread
+29549 STEP click 47 Thunderbird input_delivered: verify effect from items before continuing reset false target Kate <kate@example.invalid>, 12:59, Re: Shader version for next week, Unread
+31799 I found the reply to Kate in Drafts, with the subject “Re: Shader version for next week.” Drafts is the only folder showing a message. I didn’t edit or send anything, and I can’t confirm the attachment from the draft list.AUDIO
+31802 SIGNAL_MS 238
+31822 OVERLAP_READY
+32501 GENERATED
+39560 PLAYOUT samples=186240 stalls=0 dry_ms=0 span_ms=7759
+39560  DONE false
+PROMPT voice What file is attached to this draft? Don't open it.
+1434 CLIP_MS 2727
+1790 ONSET
+3276 PARTIAL What file is it?
+4816 PARTIAL What file is attached to this draft?
+6003 HEARD What file is attached to this draft? Don't open it.
+6005 STEP prime 0 Thunderbird observed reset false target
+8125 The draft has one attachment, labeled Shader.mp4. I didn't open it, so I can't confirm its actual filename or contents.AUDIO
+8206 SIGNAL_MS 280
+8206 OVERLAP_READY
+10401 GENERATED
+17206 PLAYOUT samples=217920 stalls=0 dry_ms=0 span_ms=9079
+17206  DONE false
+20 --- PASS: TestNativeDesktop (200.88s)
+20 PASS

@@ -1,0 +1,47 @@
+94 === RUN   TestNativeDesktop
+770 PROMPT voice 把图表的图例移到最上面，然后保存。
+772 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+944 READY
+2575 CLIP_MS 3077
+2929 ONSET
+4539 PARTIAL 把图表的图。
+5722 PARTIAL 把图表的图例移到最上。
+7622 HEARD 把图表的图例移到最上面，然后保存。
+7941 DIALOG false
+7942 STEP prime 0 soffice observed reset false target
+8589 WINDOW_JPEG 146286 644
+10538 REVIEW double_click Chart 1
+17931 DIALOG false
+17931 STEP double_click 11 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+18535 WINDOW_JPEG 146248 601
+20298 REVIEW right_click Chart 1
+27999 DIALOG true
+27999 STEP right_click 12 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Chart 1
+28404 WINDOW_JPEG 114990 404
+30261 REVIEW click Edit
+36057 DIALOG false
+36057 STEP click 15 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Edit
+36790 WINDOW_JPEG 125292 731
+38720 REVIEW click Dropdown at 89.3%, 63.6% · Show legend
+44658 DIALOG true
+44659 STEP click 62 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Dropdown at 89.3%, 63.6%
+45085 WINDOW_JPEG 102778 425
+46510 REVIEW click Top
+51771 DIALOG false
+51772 STEP click 2 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Top
+52387 WINDOW_JPEG 127201 613
+54188 REVIEW click Save · Bar …
+58529 DIALOG true
+58529 STEP click 50 soffice input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target Save
+59674 WINDOW_JPEG 64325 1144
+61495 REVIEW click Use PowerPoint 2007–365 Format
+66738 DIALOG false
+66738 STEP click 3 soffice input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target Use PowerPoint 2007–365 Format
+68159 Save requested. I can't confirm it.AUDIO
+68160 SIGNAL_MS 160
+68160 OVERLAP_READY
+68554 GENERATED
+71960 PLAYOUT samples=91200 stalls=0 dry_ms=0 span_ms=3799
+71960  DONE false
+77892 --- PASS: TestNativeDesktop (77.80s)
+77892 PASS

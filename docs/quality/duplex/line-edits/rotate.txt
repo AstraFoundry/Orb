@@ -1,0 +1,203 @@
+127 === RUN   TestNativeDesktop
+4616 PROMPT voice Now have it rotate across different axes. Keep those colors, and save the shader.
+4632 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4875 READY
+6758 CLIP_MS 4739
+7111 ONSET
+8685 PARTIAL Now have it.
+11171 PARTIAL Now have it rotate across different axes.
+13577 HEARD Now have it rotate across different axes. Keep those colors and save the shader.
+13577 STEP_BEGIN prime
+13810 DIALOG false
+13810 STEP prime 0 gnome-text-editor observed reset false target
+14424 WINDOW_JPEG 99471 612
+16129 PROPOSAL_ISSUE replace multiline
+17688 PROPOSAL_ISSUE replace label_mismatch
+18922 PROPOSAL_ISSUE replace invalid_limit
+20094 I could not complete that step.AUDIO
+20094 SIGNAL_MS 180
+20094 OVERLAP_READY
+20334 GENERATED
+22135 PLAYOUT samples=48960 stalls=0 dry_ms=0 span_ms=2039
+22136  DONE false
+25875 PROMPT voice Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+27618 CLIP_MS 4669
+28004 ONSET
+29529 PARTIAL Now I need a two by.
+30785 PARTIAL Now I need a two by two grid with four.
+32371 PARTIAL Now I need a two by two grid with four different spheres.
+34354 HEARD Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+34354 STEP_BEGIN prime
+34479 DIALOG false
+34479 STEP prime 0 gnome-text-editor observed reset false target
+34977 WINDOW_JPEG 99471 497
+37078 PROPOSAL_ISSUE replace line_length
+37944 STEP_BEGIN replace
+38474 REVIEW replace     vec2 p = (2.0 * gl_FragCoord.xy - u_resolution) / u_resolution.y; →     vec2 cell = 0.5 * u_resolution; vec2 local = mod(gl_FragCoord.xy, cell); vec2 p = (2.0 * local - cell) / cell.y;
+43632 REVIEW_END true
+44072 INPUT_BEGIN replace
+44072 RANGE_BYTES 57 104
+46649 INPUT_END replace
+47311 DIALOG false
+47311 STEP replace 0 gnome-text-editor edit_verified reset false target
+47822 WINDOW_JPEG 105996 510
+50502 PROPOSAL_ISSUE replace line_length
+51440 STEP_BEGIN replace
+51942 REVIEW replace     float d = dot(p,p); →     vec2 tile = floor(gl_FragCoord.xy * 2.0 / u_resolution);
+58867 REVIEW_END true
+59239 INPUT_BEGIN replace
+59239 RANGE_BYTES 17 54
+60821 INPUT_END replace
+61478 DIALOG false
+61478 STEP replace 0 gnome-text-editor edit_verified reset false target
+62017 WINDOW_JPEG 111801 538
+63356 STEP_BEGIN replace
+64132 REVIEW replace     if (d > 0.64) { gl_FragColor = vec4(0.03,0.03,0.05,1.0); return; } →     vec2 q = p; float rot = u_time * (0.6 + 0.4 * tile.x);
+69078 REVIEW_END true
+69617 INPUT_BEGIN replace
+69617 RANGE_BYTES 66 54
+71864 INPUT_END replace
+72483 DIALOG false
+72483 STEP replace 0 gnome-text-editor edit_verified reset false target
+72984 WINDOW_JPEG 108877 500
+74376 STEP_BEGIN replace
+74850 REVIEW replace     vec2 q = p; float rot = u_time * (0.6 + 0.4 * tile.x); →     vec2 q = p; float rot = u_time * (0.6 + 0.4 * tile.x); q *= 1.0 + 0.08 * tile.y;
+80795 REVIEW_END true
+81311 INPUT_BEGIN replace
+81311 RANGE_BYTES 3 29
+83027 INPUT_END replace
+83683 DIALOG false
+83683 STEP replace 0 gnome-text-editor edit_verified reset false target
+84204 WINDOW_JPEG 111964 520
+85678 STEP_BEGIN replace
+86315 REVIEW replace     vec3 n = vec3(p, sqrt(0.64 - d)) / 0.8; →     float d = dot(q, q); if (d > 0.64) { gl_FragColor = vec4(0.03, 0.03, 0.05, 1.0); return; }
+95481 REVIEW_END true
+95942 INPUT_BEGIN replace
+95942 RANGE_BYTES 39 90
+98438 INPUT_END replace
+99063 DIALOG false
+99063 STEP replace 0 gnome-text-editor edit_verified reset false target
+99580 WINDOW_JPEG 115668 517
+100955 STEP_BEGIN replace
+101717 REVIEW replace     float light = 0.4 + 0.6 * max(0.0, dot(n, normalize(vec3(-0.4,0.7,1.0)))); →     vec3 n = vec3(q, sqrt(0.64 - d)) / 0.8;
+109271 REVIEW_END true
+109715 INPUT_BEGIN replace
+109715 RANGE_BYTES 73 38
+112057 INPUT_END replace
+112655 DIALOG false
+112656 STEP replace 0 gnome-text-editor edit_verified reset false target
+113185 WINDOW_JPEG 112000 528
+114721 STEP_BEGIN replace
+115202 REVIEW replace     vec2 q = p; float rot = u_time * (0.6 + 0.4 * tile.x); q *= 1.0 + 0.08 * tile.y; →     vec2 q = p * (1.0 + 0.1 * tile.x); float rot = u_time * (0.5 + 0.3 * tile.x);
+119321 REVIEW_END true
+119780 INPUT_BEGIN replace
+119780 RANGE_BYTES 69 66
+122202 INPUT_END replace
+122820 DIALOG false
+122820 STEP replace 0 gnome-text-editor edit_verified reset false target
+123317 WINDOW_JPEG 111477 496
+124642 STEP_BEGIN replace
+125336 REVIEW replace     vec2 q = p * (1.0 + 0.1 * tile.x); float rot = u_time * (0.5 + 0.3 * tile.x); →     vec2 q = p * (1.0 - 0.18 * tile.y + 0.08 * tile.x); float ang = u_time * (0.5 + 0.3 * tile.x);
+130610 REVIEW_END true
+130990 INPUT_BEGIN replace
+130990 RANGE_BYTES 26 43
+132836 INPUT_END replace
+133408 DIALOG false
+133408 STEP replace 0 gnome-text-editor edit_verified reset false target
+133925 WINDOW_JPEG 112620 515
+135437 STEP_BEGIN replace
+135878 REVIEW replace     vec2 q = p * (1.0 - 0.18 * tile.y + 0.08 * tile.x); float ang = u_time * (0.5 + 0.3 * tile.x); →     float tx = (p.x * cos(ang) - p.y * sin(ang)) * (1.0 - 0.16 * tile.y + 0.08 * tile.x);
+139359 REVIEW_END true
+139937 INPUT_BEGIN replace
+139937 RANGE_BYTES 83 74
+142528 INPUT_END replace
+143152 DIALOG false
+143152 STEP replace 0 gnome-text-editor edit_verified reset false target
+143675 WINDOW_JPEG 112212 523
+145048 STEP_BEGIN replace
+145630 REVIEW replace     float tx = (p.x * cos(ang) - p.y * sin(ang)) * (1.0 - 0.16 * tile.y + 0.08 * tile.x); →     vec2 q = vec2(cos(u_time), -sin(u_time)) * p * (1.0 - 0.15 * tile.y);
+152000 REVIEW_END true
+152463 INPUT_BEGIN replace
+152463 RANGE_BYTES 83 67
+155030 INPUT_END replace
+155690 DIALOG false
+155690 STEP replace 0 gnome-text-editor edit_verified reset false target
+156243 WINDOW_JPEG 111505 552
+158509 PROPOSAL_ISSUE replace line_length
+159533 STEP_BEGIN replace
+159962 REVIEW replace     vec2 tile = floor(gl_FragCoord.xy * 2.0 / u_resolution); →     vec2 s = tile * 2.0 - 0.4 * tile.y - 0.3 * tile.x + 0.5;
+165707 REVIEW_END true
+166134 INPUT_BEGIN replace
+166134 RANGE_BYTES 50 50
+168004 INPUT_END replace
+168968 DIALOG false
+168969 STEP replace 0 gnome-text-editor edit_verified reset false target
+169590 WINDOW_JPEG 109903 621
+171279 STEP_BEGIN replace
+171732 REVIEW replace     vec2 s = tile * 2.0 - 0.4 * tile.y - 0.3 * tile.x + 0.5; →     vec2 tile = floor(gl_FragCoord.xy * 2.0 / u_resolution);
+176867 REVIEW_END true
+177499 INPUT_BEGIN replace
+177499 RANGE_BYTES 50 50
+179539 INPUT_END replace
+180197 DIALOG false
+180197 STEP replace 0 gnome-text-editor edit_verified reset false target
+180830 WINDOW_JPEG 111364 633
+182162 STEP_BEGIN replace
+182981 REVIEW replace     vec2 q = vec2(cos(u_time), -sin(u_time)) * p * (1.0 - 0.15 * tile.y); →     vec2 q = p * (1.0 - 0.12 * tile.x - 0.18 * tile.y); float ts = u_time * (1.0 + 0.5 * tile.x);
+189360 REVIEW_END true
+189860 INPUT_BEGIN replace
+189860 RANGE_BYTES 58 82
+192442 INPUT_END replace
+193166 DIALOG false
+193166 STEP replace 0 gnome-text-editor edit_verified reset false target
+193931 WINDOW_JPEG 112378 766
+195776 PROPOSAL_ISSUE replace line_length
+197201 STEP_BEGIN replace
+197659 REVIEW replace     vec2 q = p * (1.0 - 0.12 * tile.x - 0.18 * tile.y); float ts = u_time * (1.0 + 0.5 * tile.x); →     vec2 q = p * (1.0 - 0.1 * tile.x) * (1.0 - 0.15 * tile.y); vec3 qp = vec3(q, 0.0);
+202294 REVIEW_END true
+202691 INPUT_BEGIN replace
+202691 RANGE_BYTES 68 57
+205086 INPUT_END replace
+205693 DIALOG false
+205693 STEP replace 0 gnome-text-editor edit_verified reset false target
+206367 WINDOW_JPEG 112566 674
+207939 STEP_BEGIN replace
+208496 REVIEW replace     vec2 q = p * (1.0 - 0.1 * tile.x) * (1.0 - 0.15 * tile.y); vec3 qp = vec3(q, 0.0); →     vec2 q = p * (0.78 + 0.22 * tile.x - 0.12 * tile.y);
+219404 REVIEW_END true
+219924 INPUT_BEGIN replace
+219924 RANGE_BYTES 66 36
+222292 INPUT_END replace
+222923 DIALOG false
+222923 STEP replace 0 gnome-text-editor edit_verified reset false target
+223436 WINDOW_JPEG 109238 512
+224824 STEP_BEGIN replace
+225681 REVIEW replace     vec2 q = p * (0.78 + 0.22 * tile.x - 0.12 * tile.y); →     vec2 q = p * (0.78 + 0.22 * tile.x) * (1.0 - 0.12 * tile.y);
+232950 REVIEW_END true
+233483 INPUT_BEGIN replace
+233483 RANGE_BYTES 2 10
+234956 INPUT_END replace
+235744 DIALOG false
+235745 STEP replace 0 gnome-text-editor edit_verified reset false target
+236370 WINDOW_JPEG 109849 625
+238055 PROPOSAL_ISSUE replace line_length
+238929 STEP_BEGIN replace
+239603 REVIEW replace     vec2 q = p * (0.78 + 0.22 * tile.x) * (1.0 - 0.12 * tile.y); →     float ang = u_time * (0.7 + 0.4 * tile.x + 0.25 * tile.y);
+245918 REVIEW_END true
+246641 INPUT_BEGIN replace
+246641 RANGE_BYTES 49 47
+249272 INPUT_END replace
+249985 DIALOG false
+249986 STEP replace 0 gnome-text-editor edit_verified reset false target
+250780 WINDOW_JPEG 110270 793
+252150 STEP_BEGIN replace
+252753 STEP replace 0  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+252753 PROPOSAL_ISSUE replace invalid
+254050 PROPOSAL_ISSUE replace missing_frame
+256642 I reached the step limit. Please check the result.AUDIO
+256652 SIGNAL_MS 150
+256653 OVERLAP_READY
+256919 GENERATED
+259763 PLAYOUT samples=74880 stalls=0 dry_ms=0 span_ms=3119
+259763  DONE false
+279485 --- PASS: TestNativeDesktop (279.36s)
+279486 PASS

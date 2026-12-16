@@ -1,0 +1,25 @@
+24 === RUN   TestNativeDesktop
+662 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+847 READY
+1699 PROMPT voice Scroll to the bottom of this schedule and tell me the time, activity and room for the last appointment. Leave the text unchanged.
+3947 CLIP_MS 7360
+4365 ONSET
+6039 PARTIAL Scroll to the bottom.
+7164 PARTIAL Scroll to the bottom of this schedule and.
+8366 PARTIAL Scroll to the bottom of this schedule and tell me the time.
+9806 PARTIAL Scroll to the bottom of this schedule and tell me the time, activity, and room.
+11405 PARTIAL Scroll to the bottom of this schedule and tell me the time, activity, and room for the last appointment.
+13622 HEARD Scroll to the bottom of this schedule and tell me the time, activity and room for the last appointment. Leave the text unchanged.
+13733 STEP prime 0 gnome-text-editor observed reset false target
+14528 WINDOW_JPEG 97336 795
+16085 REVIEW key cmd + down
+22291 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+23013 WINDOW_JPEG 111305 720
+25101 The last appointment is at 16:30: Editing workshop, Aspen room.AUDIO
+25101 SIGNAL_MS 140
+25105 OVERLAP_READY
+25504 GENERATED
+29822 PLAYOUT samples=113280 stalls=0 dry_ms=0 span_ms=4719
+29822  DONE false
+41450 --- PASS: TestNativeDesktop (41.43s)
+41452 PASS

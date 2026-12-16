@@ -23,12 +23,13 @@ type localSpeaker interface {
 // Target describes the currently active TTS route resolved from settings and
 // configured sources.
 type Target struct {
-	SourceID  string // e.g. "local:qwen3-tts-0.6b", "local:kokoro", "local:macos-say", "orb:dashscope"
-	Provider  string // "local", "dashscope", "openai", "openai-compatible"
-	Model     string // "qwen3-tts-0.6b", "qwen3-tts-flash", ...
-	ModelFile string // verified GGUF path when running local Qwen3-TTS
-	BaseURL   string
-	APIKey    string
+	DeepSeekOnly bool   // A paired DeepSeek session cannot use a local fallback.
+	SourceID     string // e.g. "local:qwen3-tts-0.6b", "local:kokoro", "local:macos-say", "orb:dashscope"
+	Provider     string // "local", "dashscope", "openai", "openai-compatible"
+	Model        string // "qwen3-tts-0.6b", "qwen3-tts-flash", ...
+	ModelFile    string // verified GGUF path when running local Qwen3-TTS
+	BaseURL      string
+	APIKey       string
 }
 
 // Router implements application.Speech by routing to the active local or cloud
@@ -63,14 +64,14 @@ func (r *Router) Speak(ctx context.Context, text string, lang application.Langua
 		target = r.Resolve(ctx)
 	}
 	switch {
-	case target.Provider == "deepseek" && target.APIKey != "":
+	case target.Provider == "deepseek" && (target.APIKey != "" || target.DeepSeekOnly):
 		ch, err := DeepSeekTTS{
 			BaseURL: target.BaseURL, APIKey: target.APIKey, Client: r.Client,
 		}.Speak(ctx, text, lang, voice)
 		if err == nil {
 			return ch, nil
 		}
-		if !providerFailure(err) {
+		if target.DeepSeekOnly || !providerFailure(err) {
 			return nil, err
 		}
 		if r.Log != nil {

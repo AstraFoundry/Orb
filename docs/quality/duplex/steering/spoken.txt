@@ -1,0 +1,10 @@
+prepare Please show me the main menu.
+prepare Circle the open button.
+prepare Draw an arrow to the main menu.
+prepare Show me where to open a file.
+prepare Highlight the new tab button.
+voice Please show me the main menu.
+voice Circle the open button.
+voice Draw an arrow to the main menu.
+voice Show me where to open a file.
+voice Highlight the new tab button.

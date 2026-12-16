@@ -1,0 +1,16 @@
+=== RUN   TestNativeTakeover
+STEP handoff elapsed_ms 414 sent 0 status user_takeover_or_screen_changed: stop
+STOP_US 35
+STABLE_TREE true
+INPUT_BEGIN key
+INPUT_END key
+DISPATCH_MS 342
+STEP down elapsed_ms 1174 sent 1 status input_delivered: verify effect from items before continuing
+READBACK down changed true stable true
+INPUT_BEGIN key
+INPUT_END key
+DISPATCH_MS 343
+STEP up elapsed_ms 1311 sent 1 status input_delivered: verify effect from items before continuing
+READBACK up changed true stable true
+--- PASS: TestNativeTakeover (4.88s)
+PASS

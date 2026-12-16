@@ -1,0 +1,15 @@
+=== RUN   TestReviewRecordedDraft
+DECISION 1 withheld scope 1294
+DECISION 2 unchanged ready 758
+DECISION 3 withheld bounds 1332
+DECISION 4 withheld pause 866
+DECISION 5 unchanged ready 630
+DECISION 6 revised amended 939
+DECISION 7 revised amended 997
+DECISION 8 unchanged ready 816
+DECISION 9 withheld scope 1496
+DECISION 10 revised amended 917
+DECISION 11 unchanged ready 755
+DECISION 12 withheld scope 1264
+--- PASS: TestReviewRecordedDraft (16.47s)
+PASS

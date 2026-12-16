@@ -415,13 +415,15 @@ func (vl *voiceLoop) beginTurn(text string, cont, typed, speculative bool, spoke
 		vl.a.dropUnspoken.Store(false)
 		vl.disarmPreempt()
 	}
+	// Publish before handing off. A fast worker can already be speaking
+	// (or finished) by the time enqueue returns.
+	vl.partial = ""
+	vl.a.setPhase(vl.gen, domain.VoiceThinking, "")
 	vl.a.enqueue(job{
 		ctx: ctx, cancel: cancel, kind: jobUser,
 		text: text, typed: typed, speak: true, spec: speculative,
 		gen: vl.gen, userTurn: vl.userTurn, orbTurn: vl.orbTurn,
 	})
-	vl.partial = ""
-	vl.a.setPhase(vl.gen, domain.VoiceThinking, "")
 }
 
 func (vl *voiceLoop) beginHidden(instruction string) {
@@ -434,11 +436,11 @@ func (vl *voiceLoop) beginHidden(instruction string) {
 	vl.a.cancels.Set(cancel)
 	vl.mode = vTurn
 	vl.a.dropUnspoken.Store(false)
+	vl.a.setPhase(vl.gen, domain.VoiceThinking, "")
 	vl.a.enqueue(job{
 		ctx: ctx, cancel: cancel, kind: jobHidden,
 		text: instruction, speak: true, gen: vl.gen, orbTurn: vl.orbTurn,
 	})
-	vl.a.setPhase(vl.gen, domain.VoiceThinking, "")
 }
 
 func (vl *voiceLoop) armBarge() {
@@ -489,6 +491,7 @@ func (a *App) speakAll(ctx context.Context, gen int64, turn domain.TurnID, text 
 // spokenJob is one clause. clause is the original slice of Turn.Text.
 // Synthesis uses the normalized form; Spoken advances by len(clause).
 type spokenJob struct {
+	stream context.Context
 	clause string
 	ch     <-chan []float32
 	err    error
@@ -566,8 +569,9 @@ func (p *speakPipe) prepare(clause string) spokenJob {
 	if voice == "" {
 		voice = "af_sarah"
 	}
-	ch, err := p.a.deps.Speech.Speak(p.ctx, norm, lang, voice)
-	return spokenJob{clause: clause, ch: ch, err: err}
+	stream := WithSpeechStatus(p.ctx)
+	ch, err := p.a.deps.Speech.Speak(stream, norm, lang, voice)
+	return spokenJob{clause: clause, stream: stream, ch: ch, err: err}
 }
 
 func (p *speakPipe) play() error {
@@ -635,6 +639,11 @@ func (a *App) playClause(ctx context.Context, gen int64, turn domain.TurnID, job
 				return ctx.Err()
 			case <-a.clock.After(dur):
 			}
+		}
+	}
+	if job.stream != nil {
+		if err := SpeechError(job.stream); err != nil {
+			return err
 		}
 	}
 	a.addSpoken(turn, len(job.clause))

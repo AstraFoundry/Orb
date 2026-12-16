@@ -1,0 +1,21 @@
+5 === RUN   TestNativeDesktop
+954 TTS Qwen3-TTS 0.6B
+1656 ASR Qwen3-ASR 0.6B
+4744 READY
+PROMPT prepare Clear the mark. Point to light mode and then switch to it.
+4418 CLIP READY
+PROMPT voice Clear the mark. Point to light mode and then switch to it.
+4 CLIP_MS 2408
+422 ONSET
+2000 PARTIAL Clear the mark. Point.
+4554 HEARD Clear the mark. Point to light mode, and then switch to it.
+4772 STEP prime 0 gnome-text-editor observed reset false target
+5983 STEP clear 0 gnome-text-editor cleared reset false target
+6962 STEP highlight 2 gnome-text-editor highlighted reset false target Light style
+6962 INK color="" background="" text="" to=0
+7904 REVIEW click Light style
+20385 STEP click 2 gnome-text-editor input_delivered: verify effect from items before continuing reset false target Light style
+26659 I cleared the mark, pointed to light mode, and the app now shows light style checked.AUDIO
+41683  DONE false
+1106 --- PASS: TestNativeDesktop (65.28s)
+1106 PASS

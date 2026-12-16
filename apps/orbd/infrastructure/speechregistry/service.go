@@ -63,12 +63,15 @@ var _ SecretStore = (*keychain.Store)(nil)
 
 // Service implements application.SpeechSources.
 type Service struct {
-	Dir        string
-	Keys       SecretStore
-	Log        *slog.Logger
-	Client     *http.Client
-	ASRPrimary *speechmodel.Store // shared qwen3-asr-1.7b store with onboarding/hearing
-	Probe      func(ctx context.Context, kind domain.ModelKind, provider, baseURL, key string) error
+	// DeepSeekOnly pins both speech directions for this daemon process.
+	// It never changes stored preferences or copies a credential.
+	DeepSeekOnly bool
+	Dir          string
+	Keys         SecretStore
+	Log          *slog.Logger
+	Client       *http.Client
+	ASRPrimary   *speechmodel.Store // shared qwen3-asr-1.7b store with onboarding/hearing
+	Probe        func(ctx context.Context, kind domain.ModelKind, provider, baseURL, key string) error
 
 	Settings func() application.Settings
 	Apply    func(func(*application.Settings)) error
@@ -276,6 +279,9 @@ func (s *Service) SetModel(ctx context.Context, kind domain.ModelKind, sourceID,
 		if err := s.activate(ctx, kind, sourceID, provider, model); err != nil {
 			return err
 		}
+		if provider == "deepseek" && kind != domain.ModelKindRealtime {
+			s.publishKind(ctx, domain.ModelKindRealtime)
+		}
 	}
 	s.publishKind(ctx, kind)
 	return nil
@@ -356,6 +362,11 @@ func (s *Service) activate(ctx context.Context, kind domain.ModelKind, sourceID,
 				st.RealtimeModel = model
 			}
 		}
+		// Selecting the second DeepSeek adapter also selects the pipeline
+		// that uses it. A subsequent explicit realtime choice still wins.
+		if (kind == domain.ModelKindASR || kind == domain.ModelKindTTS) && st.ASRSource == "orb:deepseek" && st.TTSSource == "orb:deepseek" {
+			st.Realtime, st.RealtimeModel = "cascade", ""
+		}
 	})
 	if err != nil {
 		return err
@@ -389,6 +400,13 @@ func (s *Service) ResolveTTS(ctx context.Context) speech.Target {
 	s.mu.Lock()
 	p, ok := findProfile(s.profiles, domain.ModelKindTTS, provider)
 	s.mu.Unlock()
+	if !ok && provider == "deepseek" {
+		key := ""
+		if s.DeepSeekOnly {
+			key, _, _ = s.findSharedCredential(ctx, domain.ModelKindTTS, provider)
+		}
+		return speech.Target{DeepSeekOnly: true, SourceID: sourceID, Provider: provider, BaseURL: speech.DeepSeekBaseURL, Model: speech.DefaultDeepSeekTTSModel, APIKey: key}
+	}
 	if !ok {
 		return speech.Target{SourceID: SourceLocalTTS06B, Provider: "local", Model: "qwen3-tts-0.6b"}
 	}
@@ -397,11 +415,12 @@ func (s *Service) ResolveTTS(ctx context.Context) speech.Target {
 		key, _ = s.Keys.Lookup(ctx, p.KeyRef)
 	}
 	return speech.Target{
-		SourceID: sourceID,
-		Provider: p.Provider,
-		Model:    p.Model,
-		BaseURL:  p.BaseURL,
-		APIKey:   strings.TrimSpace(key),
+		DeepSeekOnly: provider == "deepseek" && st.ASRSource == "orb:deepseek",
+		SourceID:     sourceID,
+		Provider:     p.Provider,
+		Model:        p.Model,
+		BaseURL:      p.BaseURL,
+		APIKey:       strings.TrimSpace(key),
 	}
 }
 
@@ -434,6 +453,19 @@ func (s *Service) ResolveCloudASR(ctx context.Context) (hearing.CloudTarget, boo
 	s.mu.Lock()
 	p, found := findProfile(s.profiles, domain.ModelKindASR, provider)
 	s.mu.Unlock()
+	if provider == "deepseek" {
+		target := hearing.CloudTarget{Provider: provider, Model: hearing.DefaultDeepSeekASRModel, BaseURL: speech.DeepSeekBaseURL}
+		if found && s.Keys != nil {
+			key, err := s.Keys.Lookup(ctx, p.KeyRef)
+			if err == nil {
+				target.APIKey = strings.TrimSpace(key)
+			}
+		} else if !found && s.DeepSeekOnly {
+			target.APIKey, _, _ = s.findSharedCredential(ctx, domain.ModelKindASR, provider)
+		}
+		// Selected but unavailable must stay distinguishable from local.
+		return target, true
+	}
 	if !found || s.Keys == nil {
 		return hearing.CloudTarget{}, false
 	}
@@ -465,6 +497,8 @@ func (s *Service) RealtimeEndpoint(provider string) string {
 func (s *Service) CheckTTS(ctx context.Context, st application.Settings) application.Dependency {
 	target := s.ResolveTTS(ctx)
 	switch {
+	case target.Provider == "deepseek" && target.APIKey == "":
+		return application.Dependency{State: application.NotReady, Progress: -1}
 	case target.Provider == "deepseek" && target.APIKey != "":
 		return application.Dependency{State: application.Ready, Detail: "DeepSeek · " + target.Model, Progress: -1}
 	case target.Provider == "dashscope" && target.APIKey != "":
@@ -586,6 +620,7 @@ func (s *Service) Sources(ctx context.Context, kind domain.ModelKind) []domain.S
 		id := "shared:" + provider
 		src := domain.SpeechSource{
 			ID: id, Kind: kind, Provider: provider, Model: defaultModelFor(kind, provider),
+			InUse:   active == "orb:"+provider && s.DeepSeekOnly,
 			BaseURL: baseURL, Region: region, From: "shared",
 			Models: modelsFor(kind, provider, ""), State: domain.SpeechModelReady,
 		}
@@ -714,10 +749,29 @@ func probeGeminiKey(ctx context.Context, key string, client *http.Client) error 
 }
 
 func (s *Service) settings() application.Settings {
+	var st application.Settings
 	if s.Settings != nil {
-		return s.Settings()
+		st = s.Settings()
 	}
-	return application.Settings{}
+	return s.VoiceSettings(st)
+}
+
+// VoiceSettings applies a process-scoped speech selection to a copy.
+// Selecting both adapters explicitly must also bypass native realtime
+// providers which perform their own recognition and synthesis.
+func (s *Service) VoiceSettings(st application.Settings) application.Settings {
+	if s.DeepSeekOnly {
+		st.ASRSource, st.ASRModel = "orb:deepseek", hearing.DefaultDeepSeekASRModel
+		st.TTSSource, st.TTSModel = "orb:deepseek", speech.DefaultDeepSeekTTSModel
+	}
+	if st.ASRSource == "orb:deepseek" && st.TTSSource == "orb:deepseek" && (s.DeepSeekOnly || st.Realtime == "") {
+		st.Realtime = "cascade"
+		st.RealtimeModel = ""
+	}
+	if st.TTSSource == "orb:deepseek" && !hasVoice(speech.DeepSeekVoices(), st.Voice) {
+		st.Voice = defaultVoiceForLang(speech.DeepSeekVoices(), st.Language)
+	}
+	return st
 }
 
 func (s *Service) hasKokoro() bool {

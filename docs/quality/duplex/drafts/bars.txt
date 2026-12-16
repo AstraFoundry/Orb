@@ -1,0 +1,63 @@
+16 === RUN   TestNativeDesktop
+5274 PROMPT voice Change this bar chart so the heights from left to right are eighty, one hundred and sixty, and one hundred and twenty pixels. Make the tallest bar orange. Keep all the bars on the baseline and save the file.
+5280 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5490 READY
+8159 CLIP_MS 11430
+8577 ONSET
+10154 PARTIAL Change this bar chart.
+11404 PARTIAL Change this bar chart so the heights from left.
+12752 PARTIAL Change this bar chart so the heights from left to right are eight.
+14049 PARTIAL Change this bar chart so the heights from left to right are 80, 100 and sixty.
+15488 PARTIAL Change this bar chart so the heights from left to right are 80, 160, and one hundred.
+16778 PARTIAL Change this bar chart so the heights from left to right are 80, 160, and 120 pixels.
+18395 PARTIAL Change this bar chart so the heights from left to right are 80, 160, and 120 pixels. Make the tallest bar orange.
+19895 PARTIAL Change this bar chart so the heights from left to right are 80, 160, and 120 pixels. Make the tallest bar orange. Keep all the bars on the base.
+22262 HEARD Change this bar chart so the heights from left to right are 80, 160, and 120 pixels. Make the tallest bar orange. Keep all the bars on the baseline, and save the file.
+22263 STEP_BEGIN prime
+22370 DIALOG false
+22370 STEP prime 0 gnome-text-editor observed reset false target
+22371 PLANNER multiline
+22821 WINDOW_JPEG 113093 449
+24816 PLANNER check_draft
+25635 PLAN_LENGTH 3
+25635 STEP_BEGIN replace
+26095 REVIEW replace   <rect x="60" y="120" width="60" height="100" fill="#168471"/> →   <rect x="60" y="140" width="60" height="80" fill="#168471"/>
+29633 REVIEW_END true
+29937 INPUT_BEGIN replace
+29937 RANGE_BYTES 33 32
+31678 INPUT_END replace
+32207 DIALOG false
+32207 STEP replace 0 gnome-text-editor edit_verified reset false target
+32208 STEP_BEGIN replace
+32567 REVIEW replace   <rect x="170" y="120" width="60" height="100" fill="#168471"/> →   <rect x="170" y="60" width="60" height="160" fill="#ff8c00"/>
+38950 REVIEW_END true
+39271 INPUT_BEGIN replace
+39271 RANGE_BYTES 49 48
+41204 INPUT_END replace
+41754 DIALOG false
+41754 STEP replace 0 gnome-text-editor edit_verified reset false target
+41754 STEP_BEGIN replace
+42058 REVIEW replace   <rect x="280" y="120" width="60" height="100" fill="#168471"/> →   <rect x="280" y="100" width="60" height="120" fill="#168471"/>
+46042 REVIEW_END true
+46389 INPUT_BEGIN replace
+46389 RANGE_BYTES 25 25
+48035 INPUT_END replace
+48606 DIALOG false
+48606 STEP replace 0 gnome-text-editor edit_verified reset false target
+48607 PLANNER multiline
+49052 WINDOW_JPEG 112762 445
+50337 STEP_BEGIN key
+50796 REVIEW key cmd + s
+53678 REVIEW_END true
+54024 INPUT_BEGIN key
+54383 INPUT_END key
+54954 DIALOG false
+54954 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+56263 The editor cleared its change indicator.AUDIO
+56263 SIGNAL_MS 160
+56263 OVERLAP_READY
+56503 GENERATED
+59023 PLAYOUT samples=66240 stalls=0 dry_ms=0 span_ms=2759
+59024  DONE false
+62030 --- PASS: TestNativeDesktop (62.01s)
+62030 PASS

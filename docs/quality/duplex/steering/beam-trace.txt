@@ -1,0 +1,31 @@
+250 === RUN   TestNativeDesktop
+3371 READY
+PROMPT prepare Highlight the new tab button.
+2612 CLIP READY
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1261
+386 ONSET
+2147 HEARD twilight thee new talbuttons
+2147 STEP prime 0 gnome-text-editor observed reset false target
+8376 I'm not sure I caught that. Could you say it again?AUDIO
+8377  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1261
+387 ONSET
+2148 STEP prime 0 gnome-text-editor observed reset false target
+2148 HEARD twilight thee new tale button
+3193 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+3193 INK color="" background="" text="" to=0
+4948 Here.AUDIO
+4948  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1261
+386 ONSET
+2148 STEP prime 0 gnome-text-editor observed reset false target
+2148 HEARD twilight thee new tale button
+3121 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+3121 INK color="" background="" text="" to=0
+3121 Here.AUDIO
+3121  DONE false
+3811 --- PASS: TestNativeDesktop (22.87s)
+3811 PASS

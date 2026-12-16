@@ -1,0 +1,42 @@
+15 === RUN   TestNativeDesktop
+3526 PROMPT voice 把今天下午三点的创意评审会改到明天下午三点到四点，保存。
+3536 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3699 READY
+5709 CLIP_MS 4650
+6093 ONSET
+7682 PARTIAL 把今天下午三。
+8809 PARTIAL 把今天下午三点的创意评审会。
+10083 PARTIAL 把今天下午三点的创意评审会改到明天下。
+12767 HEARD 把今天下午三点的创意评审会改到明天下午三点到四点，保存。
+12768 STEP_BEGIN prime
+12768 DIALOG false
+12768 STEP prime 0 orage observed reset false target
+13115 WINDOW_JPEG 81115 347
+14462 STEP_BEGIN double_click
+14617 REVIEW double_click  15:00* Creative review
+18291 REVIEW_END true
+18456 INPUT_BEGIN double_click
+18670 INPUT_END double_click
+19031 DIALOG false
+19031 STEP double_click 7 orage input_delivered: new window in same app. Verify using these new items reset false target  15:00* Creative review
+19566 WINDOW_JPEG 84901 531
+22192 STEP_BEGIN click
+22338 REVIEW click 12/16/26 · Start
+29009 REVIEW_END true
+29238 INPUT_BEGIN click
+29345 INPUT_END click
+29672 DIALOG true
+29672 STEP click 24 orage input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target 12/16/26
+30063 WINDOW_JPEG 82131 390
+31423 STEP_BEGIN click
+32171 REVIEW click calendar · 17
+42643 REVIEW_END true
+42931 STEP click 2  user_takeover_or_screen_changed: stop reset false target
+44558 画面有变化，我已停下。AUDIO
+44634 SIGNAL_MS 378
+44737 OVERLAP_READY
+44786 GENERATED
+46999 PLAYOUT samples=58560 stalls=0 dry_ms=0 span_ms=2439
+46999  DONE false
+53343 --- PASS: TestNativeDesktop (53.33s)
+53343 PASS

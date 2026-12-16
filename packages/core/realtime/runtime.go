@@ -8,8 +8,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
+	"orb.local/core/inputgate"
 	"orb.local/core/task"
 )
 
@@ -53,6 +55,7 @@ type RuntimeOptions struct {
 // Runtime owns the foreground turn and delivery window for one host connection.
 // Consume Events until Close. Provider commands and host receipts are serialized.
 type Runtime struct {
+	audioMu  sync.Mutex // preserve frame order outside the conversation loop
 	cancel   context.CancelFunc
 	done     chan struct{}
 	commands chan command
@@ -124,6 +127,13 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 		cfg.Tools = append(cfg.Tools, h.Tool)
 	}
 	options.OptionalTools = handlers
+	_, computerEnabled := handlers["computer_step"]
+	cfg.PrimeDesktop = computerEnabled && profile.Screen == "live"
+	cfg.WindowPreview = nil
+	if cfg.PrimeDesktop && !cfg.TextOnly && provider.ID() == "cascade" {
+		cfg.WindowPreview = handlers["computer_step"].WindowPreview
+	}
+	cfg.RuntimeArbitration = options.Arbitration.BackchannelGuard
 	ctx, cancel := context.WithCancel(ctx)
 	s, err := provider.Open(ctx, cfg)
 	if err != nil {
@@ -162,15 +172,29 @@ func (r *Runtime) SendAudio(pcm []byte) error {
 	if len(pcm)%2 != 0 {
 		return errors.New("unaligned PCM16 audio")
 	}
-	return r.invoke(func(c *conversation) error {
+	r.audioMu.Lock()
+	defer r.audioMu.Unlock()
+	var feed func([]byte) error
+	err := r.invoke(func(c *conversation) error {
 		if c.inputSuspended(time.Now()) {
 			return nil
 		}
 		if r.caps.InputSampleRate == 24000 {
 			pcm = c.resampler.convert(pcm)
 		}
+		if mic, ok := r.session.(interface{ BindAudio() func([]byte) error }); ok {
+			// Bind to this microphone generation before releasing the
+			// conversation loop. A blocked recognizer must not prevent
+			// stop, suspension, or resolution of its own pending final.
+			feed = mic.BindAudio()
+			return nil
+		}
 		return r.session.SendAudio(pcm)
 	})
+	if err != nil || feed == nil {
+		return err
+	}
+	return feed(pcm)
 }
 
 func (r *Runtime) SendImage(jpeg []byte) error {
@@ -224,6 +248,7 @@ func (r *Runtime) Interrupt() error {
 		// The stop control holds every non-urgent result. Clearing the
 		// current utterance alone let the queue speak the next one at once.
 		c.deferAnnouncements = true
+		c.speaking = false
 		return c.interrupt(true)
 	})
 }
@@ -297,24 +322,31 @@ type toolResult struct {
 
 type conversation struct {
 	*Runtime
-	ctx          context.Context
-	holds        map[string]time.Time
-	speaking     bool
-	pendingUntil time.Time
-	turn         uint64
-	origin       task.Origin
-	userInput    bool
-	permissions  map[string]bool
-	consent      *permissionReceipt
-	dialogue     string
-	current      *utterance
-	ignored      map[string]bool
-	calls        map[string]bool
-	waiting      []toolRequest
-	toolResults  chan toolResult
-	toolRunning  bool
-	cancelTool   context.CancelFunc
-	quietUntil   time.Time
+	ctx            context.Context
+	holds          map[string]time.Time
+	speaking       bool
+	pendingUntil   time.Time
+	turn           uint64
+	origin         task.Origin
+	userInput      bool
+	guidanceOnly   bool
+	inspectionOnly bool
+	keyboardOnly   bool
+	capture        CaptureRequest
+	saveRequested  bool
+	multiStep      bool
+	permissions    map[string]bool
+	consent        *permissionReceipt
+	dialogue       string
+	current        *utterance
+	ignored        map[string]bool
+	calls          map[string]bool
+	waiting        []toolRequest
+	toolResults    chan toolResult
+	toolRunning    bool
+	cancelTool     context.CancelFunc
+	resumeInput    chan struct{}
+	quietUntil     time.Time
 	// deferAnnouncements holds non-urgent deliveries. A text-only session
 	// starts held so opening it cannot speak a backlog before the typed
 	// turn. Interrupt holds again until the next user turn.
@@ -437,6 +469,12 @@ func (c *conversation) beginInput(origin task.Origin) {
 	c.turn++
 	c.origin = origin
 	c.userInput = false
+	c.guidanceOnly = false
+	c.inspectionOnly = false
+	c.keyboardOnly = false
+	c.capture = CaptureRequest{}
+	c.saveRequested = false
+	c.multiStep = false
 	c.deferAnnouncements = false
 	c.pendingUntil = time.Now().Add(turnTimeout)
 	c.spoke = false
@@ -454,6 +492,12 @@ func (c *conversation) beginInput(origin task.Origin) {
 func (c *conversation) addUserText(text string) {
 	if strings.TrimSpace(text) != "" {
 		c.userInput = true
+		c.guidanceOnly = c.guidanceOnly || GuidanceOnly(text)
+		c.inspectionOnly = InspectionOnly(text)
+		c.keyboardOnly = c.keyboardOnly || KeyboardOnly(text)
+		c.capture = RequestedCapture(text)
+		c.saveRequested = requestedSave(text)
+		c.multiStep = c.multiStep || MultipleDesktopSteps(text)
 		c.appendDialogue("User", text)
 	}
 }
@@ -472,20 +516,41 @@ func (c *conversation) onEvent(ev Event) {
 		// A configured hold ducks in-flight playback instead of flushing on
 		// the speech onset. The zero policy still interrupts immediately.
 		if c.guardedPlayback() {
-			c.armBargeHold()
+			c.armBargeHold(ev.TracksSustain)
 		} else {
-			c.interrupt(!c.caps.InterruptionPlaysOut)
+			c.interruptSpeech(ev.ResponseID)
 			c.beginInput(task.FromVoice)
 		}
 		c.speaking = true
+	case SpeechSustained:
+		h := c.arbitrator.hold
+		if h != nil && h.tracksSustain && (ev.ResponseID == "" || ev.ResponseID == h.responseID) {
+			// Respect a longer configured minimum, including queued audio
+			// arriving faster than wall time. A short partial can still
+			// turn into a correction, so keep its finite decision deadline.
+			if !h.backchannel {
+				h.grace = 0
+				now := time.Now()
+				c.expireBarge(now)
+				if c.arbitrator.holding() {
+					c.resetBargeTimer(c.arbitrator.Policy.Window() - now.Sub(h.at))
+				}
+			}
+		}
+		return
 	case SpeechStopped:
 		if c.inputSuspended(time.Now()) {
 			return
+		}
+		if h := c.arbitrator.hold; h != nil && h.tracksSustain && ev.Abandoned {
+			// A failed final cannot validate a partial acknowledgement.
+			c.applyBarge(c.arbitrator.commit(time.Now()), true)
 		}
 		if effect, commit, ok := c.arbitrator.observeStop(time.Now()); ok {
 			c.applyBarge(effect, commit)
 			if !commit {
 				c.quietUntil = time.Now().Add(c.quietFor())
+				ev.Outcome = effect.metric.Outcome
 				c.emit(ev)
 				return
 			}
@@ -499,22 +564,42 @@ func (c *conversation) onEvent(ev Event) {
 			c.pendingUntil = time.Now().Add(turnTimeout)
 		}
 	case TranscriptPartial, TranscriptFinal:
+		if ev.accept != nil {
+			accept := ev.accept
+			ev.accept = nil
+			if c.inputSuspended(time.Now()) || !c.speaking {
+				accept <- false
+				return
+			}
+			// Decide before any new generation can race the final transcript.
+			c.onEvent(ev)
+			reply := c.origin == task.FromVoice && !c.arbitrator.holding() && strings.TrimSpace(ev.Text) != ""
+			c.onEvent(Event{Kind: SpeechStopped, At: ev.At, Abandoned: !reply && !c.arbitrator.holding()})
+			accept <- reply
+			return
+		}
 		c.opening = nil
 		if c.inputSuspended(time.Now()) {
+			return
+		}
+		if ev.Kind == TranscriptPartial && c.arbitrator.Policy.BackchannelGuard && c.arbitrator.holding() && IsBackchannelPartial(ev.Text) {
+			c.arbitrator.hold.backchannel = true
+			c.emit(ev)
 			return
 		}
 		if effect, ok := c.arbitrator.observeTranscript(ev.Text, time.Now()); ok {
 			c.applyBarge(effect, true)
 		}
-		if ev.Kind == TranscriptFinal && c.origin == task.FromVoice {
-			// A backchannel inside an open hold is not a new user turn.
-			if !(c.arbitrator.holding() && IsBackchannel(ev.Text)) {
+		if ev.Kind == TranscriptFinal {
+			if c.arbitrator.holding() && IsBackchannel(ev.Text) {
+				ev.Outcome = OutcomeCarriedLive
+			} else if c.origin == task.FromVoice {
 				c.speaking = false
 				c.addUserText(ev.Text)
 				c.nextTool()
 			}
 		}
-	case ResponseStarted, ResponseAudio, ResponseText, ResponseDone, ToolCall:
+	case ResponseStarted, ResponseAudio, ResponseProgress, ResponseText, ResponseDone, ToolCall:
 		c.onResponse(ev)
 		return
 	case Error:
@@ -528,6 +613,18 @@ func (c *conversation) onEvent(ev Event) {
 	c.emit(ev)
 }
 
+// A local recognizer may already have started the next reply by the time
+// we process speech onset. Cancel only the response that was live then.
+// Always clear pending tools and playback, including for a late transcript.
+func (c *conversation) interruptSpeech(id string) {
+	notify := !c.caps.InterruptionPlaysOut
+	if scoped, ok := c.session.(interface{ InterruptResponse(string) }); ok && notify {
+		scoped.InterruptResponse(id)
+		notify = false
+	}
+	_ = c.interrupt(notify)
+}
+
 func (c *conversation) interrupt(notifyProvider bool) error {
 	c.opening = nil
 	c.arbitrator.disarm()
@@ -535,10 +632,17 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 	c.turn++
 	c.origin = ""
 	c.userInput = false
+	c.guidanceOnly = false
+	c.inspectionOnly = false
+	c.keyboardOnly = false
+	c.capture = CaptureRequest{}
+	c.saveRequested = false
+	c.multiStep = false
 	c.waiting = nil
 	if c.cancelTool != nil {
 		c.cancelTool()
 	}
+	c.releaseInput()
 	c.pendingUntil = time.Time{}
 	if u := c.current; u != nil {
 		c.ignore(u.id)
@@ -567,12 +671,23 @@ func (c *conversation) guardedPlayback() bool {
 	return c.arbitrator.Policy.Enabled() && u != nil && u.audio && u.started && (u.delivery == nil || !u.delivery.opening)
 }
 
-func (c *conversation) armBargeHold() {
+func (c *conversation) armBargeHold(tracksSustain bool) {
 	if c.current == nil || !c.arbitrator.begin(time.Now(), c.current.id, deliveryID(c.current)) {
 		return
 	}
+	c.resumeInput = make(chan struct{})
 	c.emit(Event{Kind: PlaybackDuck, ResponseID: c.current.id, DeliveryID: deliveryID(c.current)})
-	c.resetBargeTimer(c.arbitrator.Policy.Window())
+	h := c.arbitrator.hold
+	if c.arbitrator.Policy.BackchannelGuard {
+		h.grace = c.caps.PartialGrace
+		if tracksSustain {
+			// Short, unresolved audio gets time for endpointing and cloud
+			// recognition. Sustained speech bypasses this grace period.
+			h.tracksSustain = true
+			h.grace = 3 * time.Second
+		}
+	}
+	c.resetBargeTimer(max(c.arbitrator.Policy.Window(), h.grace))
 }
 
 func deliveryID(u *utterance) string {
@@ -586,7 +701,9 @@ func (c *conversation) applyBarge(effect bargeEffect, commit bool) {
 	c.stopBargeTimer()
 	c.reportBarge(effect.metric)
 	if !commit {
+		c.releaseInput()
 		c.speaking = false
+		c.nextTool()
 		c.emit(Event{
 			Kind: PlaybackUnduck, ResponseID: effect.responseID, DeliveryID: effect.deliveryID,
 			Outcome: effect.metric.Outcome,
@@ -594,7 +711,7 @@ func (c *conversation) applyBarge(effect bargeEffect, commit bool) {
 		return
 	}
 	c.pendingOutcome = effect.metric.Outcome
-	_ = c.interrupt(!c.caps.InterruptionPlaysOut)
+	c.interruptSpeech(effect.responseID)
 	c.beginInput(task.FromVoice)
 	c.speaking = true
 }
@@ -606,6 +723,15 @@ func (c *conversation) reportBarge(metric BargeInMetric) {
 }
 
 func (c *conversation) expireBarge(now time.Time) {
+	h := c.arbitrator.hold
+	if h == nil || now.Sub(h.at) < max(h.grace, c.arbitrator.Policy.Window()) {
+		return
+	}
+	if h.tracksSustain {
+		// Never release a pending input based on silence or a draft alone.
+		c.applyBarge(c.arbitrator.commit(now), true)
+		return
+	}
 	if effect, ok := c.arbitrator.observeDeadline(now); ok {
 		c.applyBarge(effect, true)
 	}
@@ -654,8 +780,41 @@ func (c *conversation) startTool(ev Event) {
 	c.nextTool()
 }
 
+func (c *conversation) releaseInput() {
+	if c.resumeInput != nil {
+		close(c.resumeInput)
+		c.resumeInput = nil
+	}
+}
+
+// A queued tool is already held at speech onset. A review that was open
+// before onset needs a second check at the point of physical input.
+func (r *Runtime) dispatchCheck(turn uint64) inputgate.Check {
+	return func(ctx context.Context) (bool, error) {
+		var hold <-chan struct{}
+		if err := r.invoke(func(c *conversation) error {
+			if turn != c.turn {
+				return context.Canceled
+			}
+			hold = c.resumeInput
+			return ctx.Err()
+		}); err != nil {
+			return false, err
+		}
+		if hold == nil {
+			return false, ctx.Err()
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-hold:
+			return true, ctx.Err()
+		}
+	}
+}
+
 func (c *conversation) nextTool() {
-	if c.toolRunning || len(c.waiting) == 0 {
+	if c.toolRunning || len(c.waiting) == 0 || c.arbitrator.holding() {
 		return
 	}
 	req := c.waiting[0]
@@ -663,12 +822,21 @@ func (c *conversation) nextTool() {
 		return // Native transcription can arrive after the function call.
 	}
 	req.haveUserInput = c.userInput
+	req.guidanceOnly = c.guidanceOnly
+	req.inspectionOnly = c.inspectionOnly
+	req.keyboardOnly = c.keyboardOnly
+	req.capture = c.capture
+	req.saveRequested = c.saveRequested
+	req.multiStep = c.multiStep
 	req.dialogue = strings.TrimSpace(c.dialogue)
 	c.waiting = c.waiting[1:]
 	turn := c.turn
 	c.toolRunning = true
 	ctx, cancel := context.WithTimeout(c.ctx, turnTimeout)
 	c.cancelTool = cancel
+	if req.Tool == "computer_step" {
+		ctx = inputgate.With(ctx, c.Runtime.dispatchCheck(turn))
+	}
 	go func() {
 		defer cancel()
 		output := c.runTool(ctx, req)

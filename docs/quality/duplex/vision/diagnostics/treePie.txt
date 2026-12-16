@@ -1,0 +1,24 @@
+294 === RUN   TestNativeDesktop
+297 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+498 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+1859 CLIP_MS 4806
+2244 ONSET
+3857 PARTIAL What kind of chart is on?
+5015 PARTIAL What kind of chart is on this slide?
+6235 PARTIAL What kind of chart is on this slide? Which color has the largest?
+8741 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+9948 STEP prime 0 soffice observed reset false target
+11314 STEP observe 0 soffice observed reset false target
+13562 STEP observe 0 soffice observed reset false target
+14634 STEP observe 0 soffice observed reset false target
+17585 REVIEW double_click Chart 1
+17585 STEP double_click 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+19024 That step wasn't approved, so I stopped.AUDIO
+19102 SIGNAL_MS 260
+19102 OVERLAP_READY
+19270 GENERATED
+21625 PLAYOUT samples=62400 stalls=0 dry_ms=0 span_ms=2599
+21625  DONE false
+21656 --- PASS: TestNativeDesktop (21.86s)
+21656 PASS

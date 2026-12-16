@@ -1,0 +1,81 @@
+18 === RUN   TestNativeDesktop
+3925 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4046 READY
+6140 CLIP READY
+9684 PROMPT voice 把可可改成五十克，然后保存。
+11156 CLIP_MS 2463
+11542 ONSET
+13144 PARTIAL 把可可改成。
+14266 PARTIAL 把可可改成50g。
+15511 HEARD 把可可改成50g，然后保存。
+15511 STEP_BEGIN prime
+15511 DIALOG false
+15511 STEP prime 0 gnome-text-editor observed reset false target
+15864 WINDOW_JPEG 39719 352
+18155 STEP_BEGIN select_text
+18502 REVIEW select_text Cocoa 45 g
+25831 REVIEW_END true
+26186 INPUT_BEGIN select_text
+26869 INPUT_END select_text
+27334 DIALOG false
+27334 STEP select_text 1 gnome-text-editor input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target AXTextArea
+27707 WINDOW_JPEG 40226 373
+29144 STEP_BEGIN type
+29499 STEP type 1  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+32193 STEP_BEGIN observe
+32331 DIALOG false
+32331 STEP observe 1 gnome-text-editor observed reset false target
+32716 WINDOW_JPEG 40226 383
+34080 STEP_BEGIN replace
+34437 REVIEW replace Cocoa 45 g → Cocoa 50 g
+38663 REVIEW_END true
+38947 INPUT_BEGIN replace
+39929 INPUT_END replace
+40340 DIALOG false
+40340 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+40693 WINDOW_JPEG 39859 351
+42380 STEP_BEGIN key
+42900 REVIEW key cmd + s
+46344 PROMPT voice 等一下，撤销刚才的修改，不要保存。
+46344 CLIP_MS 3126
+46731 FLUSH
+46731 ONSET
+46731 REVIEW_END cancelled
+46731 STEP key 0  interrupted reset false target
+51329 HEARD 等一下，撤销刚才的修改，不要保存。
+51329 STEP_BEGIN prime
+51329 DIALOG false
+51329 STEP prime 0 gnome-text-editor observed reset false target
+51706 WINDOW_JPEG 39859 376
+52674 STEP_BEGIN key
+53237 REVIEW key cmd + z
+56406 REVIEW_END true
+56719 INPUT_BEGIN key
+57074 INPUT_END key
+57567 DIALOG false
+57567 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+57935 WINDOW_JPEG 39628 367
+59361 STEP_BEGIN key
+59680 REVIEW key cmd + z
+62921 REVIEW_END true
+63339 INPUT_BEGIN key
+63706 INPUT_END key
+64194 DIALOG false
+64194 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+64561 WINDOW_JPEG 39334 366
+65819 STEP_BEGIN key
+66049 REVIEW key cmd + z
+69451 REVIEW_END true
+69752 INPUT_BEGIN key
+70107 INPUT_END key
+70554 DIALOG false
+70554 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+71011 WINDOW_JPEG 38573 454
+73548 已经把可可那一行撤掉了，文档里又只剩面粉、糖、黄油和鸡蛋，没有保存。标题旁还有个未保存的小点；要我再撤销回原本的可可行吗？AUDIO
+73548 SIGNAL_MS 242
+73589 OVERLAP_READY
+76253 GENERATED
+85909 PLAYOUT samples=296640 stalls=0 dry_ms=0 span_ms=12359
+85910  DONE false
+96483 --- PASS: TestNativeDesktop (96.46s)
+96485 PASS

@@ -1,0 +1,27 @@
+3037 === RUN   TestNativeDesktop
+3834 ASR Qwen3-ASR 0.6B
+6788 READY
+PROMPT prepare Click New Tab.
+2077 CLIP READY
+PROMPT prepare Stop. Just point to the Open button.
+3128 CLIP READY
+PROMPT voice Click New Tab.
+0 CLIP_MS 724
+418 ONSET
+1651 HEARD Click new tab.
+1818 STEP prime 0 gnome-text-editor observed reset false target
+2789 REVIEW click New Tab
+INTERRUPT on-review voice Stop. Just point to the Open button.
+2789 CLIP_MS 1857
+3206 FLUSH
+3206 ONSET
+3206 STEP click 3  interrupted reset false target
+4590 PARTIAL Stop. Just point.
+5998 STEP prime 0 gnome-text-editor observed reset false target
+5999 HEARD Stop. Just point to the open button.
+6874 STEP highlight 2 gnome-text-editor highlighted reset false target Open
+6874 INK color="" background="" text="" to=0
+8417 Here.AUDIO
+8417  DONE false
+8917 --- PASS: TestNativeDesktop (17.87s)
+8917 PASS

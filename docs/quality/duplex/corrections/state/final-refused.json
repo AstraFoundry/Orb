@@ -1,0 +1,28 @@
+{
+  "window": {
+    "ID": 4194308,
+    "App": "gnome-text-editor",
+    "Name": "Ingredients.txt (~/) - Text Editor",
+    "NoPreview": false,
+    "X": 0,
+    "Y": 0,
+    "W": 700,
+    "H": 520
+  },
+  "focused": {
+    "role": "AXTextArea",
+    "label": "AXTextArea",
+    "focused": true,
+    "visual_only": false,
+    "range_editable": true,
+    "insert_only": false,
+    "selected": false,
+    "value": "Brownies\nFlour 95 g\nSugar 100 g\nButter 110 g\nCocoa 40 g\nTwo eggs",
+    "truncated": false,
+    "X": 5,
+    "Y": 52,
+    "W": 690,
+    "H": 463,
+    "id": 1
+  }
+}

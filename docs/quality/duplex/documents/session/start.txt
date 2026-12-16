@@ -1,0 +1,24 @@
+18 === RUN   TestNativeDesktop
+682 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+855 READY
+1719 PROMPT voice 请回到日程表开头，告诉我第一天上午九点半的活动和房间。不要修改文件。
+4332 CLIP_MS 6122
+4718 ONSET
+6296 PARTIAL 请回到日程。
+7475 PARTIAL 请回到日程表开头。高。
+8747 PARTIAL 请回到日程表开头，告诉我第一天上午。
+11056 PARTIAL 请回到日程表开头，告诉我第一天上午九点半的活动和房间。不。
+12657 HEARD 请回到日程表开头，告诉我第一天上午九点半的活动和房间。不要修改文件。
+12901 STEP prime 0 gnome-text-editor observed reset false target
+13553 WINDOW_JPEG 111245 651
+14861 REVIEW key cmd + up
+21973 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+22659 WINDOW_JPEG 97423 684
+25003 第一天上午九点半是 Studio tour，在 Linden 房间。文件没有改动。AUDIO
+25087 SIGNAL_MS 271
+25088 OVERLAP_READY
+26898 GENERATED
+30643 PLAYOUT samples=135360 stalls=0 dry_ms=0 span_ms=5639
+30643  DONE false
+36544 --- PASS: TestNativeDesktop (36.53s)
+36544 PASS

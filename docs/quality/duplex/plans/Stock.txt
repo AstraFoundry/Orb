@@ -1,0 +1,7 @@
+Autumn inventory
+Red hats        11 units  available
+Blue gloves      8 units  available
+Red gloves      11 units  available
+Green scarves   22 units  available
+Green hats      22 units  available
+Next count on Tuesday.

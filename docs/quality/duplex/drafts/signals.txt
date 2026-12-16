@@ -1,0 +1,59 @@
+36 === RUN   TestNativeDesktop
+5496 PROMPT voice Turn the three circles into a traffic light. Top red, middle yellow, bottom green. Make all three the same size. Keep the background, then save the file.
+5509 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5774 READY
+8580 CLIP_MS 9970
+8965 ONSET
+10620 PARTIAL Turn the three circles.
+12839 PARTIAL Turn the three circles into a traffic light. Top right.
+16259 PARTIAL Turn the three circles into a traffic light: top red, middle yellow, bottom green. Make.
+18402 PARTIAL Turn the three circles into a traffic light: top red, middle yellow, bottom green. Make all three the same size.
+20833 HEARD Turn the three circles into a traffic light: top red, middle yellow, bottom green. Make all three the same size. Keep the background, then save the file.
+20834 STEP_BEGIN prime
+20834 DIALOG false
+20834 STEP prime 0 gnome-text-editor observed reset false target
+20834 PLANNER multiline
+21339 WINDOW_JPEG 90395 503
+23146 PLANNER check_draft
+24050 PLAN_LENGTH 3
+24050 STEP_BEGIN replace
+24335 REVIEW replace   <circle cx="56" cy="64" r="18" fill="white"/> →   <circle cx="105" cy="85" r="50" fill="red"/>
+27889 REVIEW_END true
+28384 INPUT_BEGIN replace
+28385 RANGE_BYTES 30 29
+30058 INPUT_END replace
+30607 DIALOG false
+30607 STEP replace 0 gnome-text-editor edit_verified reset false target
+30607 STEP_BEGIN replace
+30992 REVIEW replace   <circle cx="140" cy="220" r="31" fill="white"/> →   <circle cx="105" cy="210" r="50" fill="yellow"/>
+34474 REVIEW_END true
+34842 INPUT_BEGIN replace
+34842 RANGE_BYTES 31 32
+36497 INPUT_END replace
+37032 DIALOG false
+37032 STEP replace 0 gnome-text-editor edit_verified reset false target
+37033 STEP_BEGIN replace
+37377 REVIEW replace   <circle cx="75" cy="335" r="46" fill="white"/> →   <circle cx="105" cy="335" r="50" fill="green"/>
+41807 REVIEW_END true
+42178 INPUT_BEGIN replace
+42178 RANGE_BYTES 31 32
+43731 INPUT_END replace
+44227 DIALOG false
+44227 STEP replace 0 gnome-text-editor edit_verified reset false target
+44228 PLANNER multiline
+44649 WINDOW_JPEG 90239 421
+45895 STEP_BEGIN key
+46493 REVIEW key cmd + s
+49779 REVIEW_END true
+50102 INPUT_BEGIN key
+50455 INPUT_END key
+50975 DIALOG false
+50975 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+52249 The editor cleared its change indicator.AUDIO
+52249 SIGNAL_MS 160
+52251 OVERLAP_READY
+52481 GENERATED
+54531 PLAYOUT samples=54720 stalls=0 dry_ms=0 span_ms=2279
+54531  DONE false
+58308 --- PASS: TestNativeDesktop (58.27s)
+58310 PASS

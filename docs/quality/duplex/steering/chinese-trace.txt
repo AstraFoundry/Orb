@@ -1,0 +1,61 @@
+3105 === RUN   TestNativeDesktop
+3808 ASR Qwen3-ASR 0.6B
+5060 READY
+PROMPT prepare 主菜单在哪儿？
+2925 CLIP READY
+PROMPT prepare 圈出打开按钮。
+2795 CLIP READY
+PROMPT prepare 用箭头指一下主菜单。
+3218 CLIP READY
+PROMPT prepare 在哪里打开文件？
+2807 CLIP READY
+PROMPT prepare 标一下新建标签页的按钮。
+3812 CLIP READY
+PROMPT voice 主菜单在哪儿？
+0 CLIP_MS 1358
+386 ONSET
+1811 PARTIAL 主菜单在。
+2574 HEARD 主菜单在哪儿？
+2691 STEP prime 0 gnome-text-editor observed reset false target
+3833 STEP highlight 4 gnome-text-editor highlighted reset false target Main Menu
+3833 INK color="" background="" text="" to=0
+5071 这里。AUDIO
+5071  DONE false
+PROMPT voice 圈出打开按钮。
+0 CLIP_MS 1444
+386 ONSET
+1763 PARTIAL 先出打开。
+2837 STEP prime 0 gnome-text-editor observed reset false target
+2837 HEARD 圈出打开按钮。
+3588 STEP circle 2  no_accessible_window: focus the target app or check permissions reset false target
+3588 INK color="" background="" text="" to=0
+19527 我没能圈出打开按钮：当前窗口的焦点或辅助功能权限有问题，需要先把要操作的窗口切到前台，我再圈一次。AUDIO
+19528  DONE false
+PROMPT voice 用箭头指一下主菜单。
+0 CLIP_MS 1903
+354 ONSET
+1655 PARTIAL 用箭头指。
+3987 HEARD 用箭头指一下主菜单。
+4141 STEP prime 0  no_accessible_window: focus the target app or check permissions reset false target
+4812 我先看一下当前屏幕。STEP observe 0  no_accessible_window: focus the target app or check permissions reset false target
+7951 还是读不到任何窗口，所以没法指主菜单。把要操作的应用切到前台，或者检查一下辅助功能权限，我再试一次。AUDIO
+14307  DONE false
+PROMPT voice 在哪里打开文件？
+0 CLIP_MS 1613
+386 ONSET
+1814 PARTIAL 在哪里打？
+2655 HEARD 在哪里打开文件？
+2781 STEP prime 0  no_accessible_window: focus the target app or check permissions reset false target
+23309 我这边仍然看不到任何窗口，没法指出打开文件的位置。请先确认要操作的应用在前台、并且辅助功能权限已开启；然后我用箭头指给你。AUDIO
+23311  DONE false
+PROMPT voice 标一下新建标签页的按钮。
+0 CLIP_MS 2345
+353 ONSET
+1758 PARTIAL 标一下星球。
+2958 PARTIAL 标一下新建标签页的。
+3823 HEARD 标一下新建标签页的按钮。
+3993 STEP prime 0  no_accessible_window: focus the target app or check permissions reset false target
+23681 我这边还是看不到任何窗口，没法标出新建标签页的按钮。请把你要操作的窗口切到前台，并确认辅助功能权限已开启，再让我试一次。AUDIO
+23682  DONE false
+24294 --- PASS: TestNativeDesktop (104.03s)
+24294 PASS

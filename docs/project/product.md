@@ -215,6 +215,20 @@ Open **Settings › Computer use** in Orb.app to check Screen Recording and Acce
 
 For screen viewing alone, use the arrow beside **Screen Recording** when both permissions are missing. Accessibility allows control of other apps and is optional for viewing. Granting either permission leaves the screen viewing preference and agent approval policy unchanged. The guide does not add an automation tool.
 
+### Front-window control
+
+Install [AUV](https://github.com/moeru-ai/auv) with `brew install moeru-ai/tap/auv`. Select **When asked** or **Always** under **Seeing the screen**. Start in **Computer use** or press **Option Shift Space** with the target app in front. Type or turn on the microphone. The active session shares accessible window text with the configured model when it observes a window. Keep sensitive information out of the window.
+
+Ask Orb to point to a control, circle it, add a colored note or clear the marks. With live window sharing, Orb can also mark a short, unique caption in the picture. A caption alone cannot be clicked. If the words are hard to distinguish, describe the location.
+
+You can edit short plain fields up to 120 characters. With live sharing on, Orb can also share a fully visible multiline editor with the model and replace part of one line at a time. The editor must support text selection. The limit is 120 characters per line and 1,024 UTF-16 units in total. Orb can plan changes across several distinct lines. For a rewrite, the same provider can check the proposed document before you review each individual change. Stopping leaves earlier edits in place.
+
+Review inputs locally. Moving the pointer or pressing a key after approval can stop a pending input. Marks are cleared when you switch windows. Ask explicitly to save edits. You can allow scrolling without review and adjust the delay before each input. A requested window screenshot or three-second silent recording needs approval and stays in Downloads.
+
+In live mode, you can also opt in to sharing changed main-screen images with a live voice provider that accepts images. Other apps on that screen may be visible. The eye shows when sharing is enabled. Sharing resets when control ends.
+
+Use the square to interrupt a working step. Use the launch shortcut or press Escape twice within one second to end control. Three minutes without a successful step also ends it. The microphone is independent. Press Command D with the panel focused to toggle it. See [scope and test evidence](../research/skydive.md).
+
 ## Permissions policy
 
 **How does a permission answer reach its owner?** · [Runtime · `61b87c8`](../README.md#reading-and-refreshing-diagrams)

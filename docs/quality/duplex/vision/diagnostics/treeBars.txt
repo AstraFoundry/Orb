@@ -1,0 +1,20 @@
+225 === RUN   TestNativeDesktop
+226 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+345 READY
+PROMPT voice What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+3690 CLIP_MS 4942
+4171 ONSET
+5789 PARTIAL What kind of chart is on the?
+7078 PARTIAL What kind of chart is on this slide? Which
+8353 PARTIAL What kind of chart is on this slide? Which color has the largest value?
+10792 HEARD What kind of chart is on this slide? Which color has the largest value, and where is the legend?
+10792 STEP prime 0 soffice observed reset false target
+13294 STEP observe 0 soffice observed reset false target
+15530 I can't make out the chart's contents from here, so I can't tell you the type, the largest color, or where the legend is. Could you open the slide so it's on screen, or tell me what it shows?AUDIO
+15530 SIGNAL_MS 193
+15532 OVERLAP_READY
+16075 GENERATED
+23011 PLAYOUT samples=179520 stalls=0 dry_ms=0 span_ms=7479
+23011  DONE false
+24215 --- PASS: TestNativeDesktop (24.34s)
+24215 PASS

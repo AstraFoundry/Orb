@@ -1,0 +1,25 @@
+-953 === RUN   TestNativeDesktop
+5 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+233 READY
+PROMPT voice Use Control Left twice to go back two months. Tell me what month and year you see.
+1751 CLIP_MS 4387
+2105 ONSET
+3732 PARTIAL Use Control Left.
+6050 PARTIAL Use Control Left twice to go back two months.
+8339 HEARD Use Control Left twice to go back two months. Tell me what month and year you see.
+8339 STEP prime 0 orage observed reset false target
+8909 WINDOW_JPEG 46965 569
+11210 REVIEW key ctrl + left
+14781 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+15398 WINDOW_JPEG 45954 617
+17291 REVIEW key ctrl + left
+25682 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+26278 WINDOW_JPEG 47368 595
+28804 I cannot verify the result.AUDIO
+28804 SIGNAL_MS 160
+28804 OVERLAP_READY
+29295 GENERATED
+30564 PLAYOUT samples=42240 stalls=0 dry_ms=0 span_ms=1759
+30564  DONE false
+21 --- PASS: TestNativeDesktop (44.21s)
+21 PASS

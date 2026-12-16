@@ -1,0 +1,41 @@
+-943 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+136 READY
+PROMPT voice Only press Control Left twice. No clicking. What month and year are visible afterward?
+1905 CLIP_MS 4706
+2259 ONSET
+3799 PARTIAL Only press Control.
+6431 PARTIAL Only press Control Left twice, no clicking.
+8690 HEARD Only press Control Left twice, no clicking. What month and year are visible afterward?
+8818 STEP prime 0 orage observed reset false target
+9399 WINDOW_JPEG 46965 579
+10534 REVIEW key ctrl + left
+15764 STEP key 0 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+16490 WINDOW_JPEG 45954 724
+17597 REVIEW key ctrl + left
+23847 STEP key 0 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+24464 WINDOW_JPEG 47368 616
+26714 I see January 2027.AUDIO
+26714 SIGNAL_MS 180
+26715 OVERLAP_READY
+27081 GENERATED
+29795 PLAYOUT samples=73920 stalls=0 dry_ms=0 span_ms=3079
+29795  DONE false
+PROMPT voice Now click the View menu. Tell me one option you see.
+1440 CLIP_MS 2668
+1795 ONSET
+4535 PARTIAL Now click the View menu. Tummy.
+6068 HEARD Now click the View menu. Tell me one option you see.
+6068 STEP prime 0 orage observed reset false target
+6724 WINDOW_JPEG 47368 655
+7912 REVIEW click View
+11988 STEP click 4 orage input_delivered: verify effect from items before continuing reset false target View
+12609 WINDOW_JPEG 47521 621
+14991 One option is Select Today.AUDIO
+14992 SIGNAL_MS 160
+14992 OVERLAP_READY
+15150 GENERATED
+16904 PLAYOUT samples=46080 stalls=0 dry_ms=0 span_ms=1919
+16904  DONE false
+18 --- PASS: TestNativeDesktop (62.62s)
+19 PASS

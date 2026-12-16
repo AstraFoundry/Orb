@@ -1,0 +1,41 @@
+26 === RUN   TestNativeDesktop
+10988 PROMPT voice Move the return to platform five. Make the outbound train leave half an hour earlier. Keep both arrivals as they are. Leave this as an unsaved draft.
+10989 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+11160 READY
+13661 CLIP_MS 8658
+14015 ONSET
+15532 PARTIAL Move the return to.
+17219 PARTIAL Move the return to platform five.
+18612 PARTIAL Move the return to platform five. Make the outbound train leave.
+20210 PARTIAL Move the return to platform five. Make the outbound train leave half an hour earlier.
+22861 PARTIAL Move the return to platform five. Make the outbound train leave half an hour earlier. Keep both arrivals as they are. Leave this.
+24731 HEARD Move the return to platform five. Make the outbound train leave half an hour earlier. Keep both arrivals as they are. Leave this as an unsaved draft.
+24731 STEP_BEGIN prime
+24731 DIALOG false
+24731 STEP prime 0 mousepad observed reset false target
+24731 PLANNER multiline
+25137 WINDOW_JPEG 48385 405
+26813 STEP_BEGIN replace
+27145 REVIEW replace Return    17:15   Platform 3   Arrival 18:22 → Return    17:15   Platform 5   Arrival 18:22
+32496 REVIEW_END true
+32683 INPUT_BEGIN replace
+32683 RANGE_BYTES 13 13
+33726 INPUT_END replace
+34068 DIALOG false
+34068 STEP replace 0 mousepad edit_verified reset false target
+34068 STEP_BEGIN replace
+34237 REVIEW replace Outbound  08:10   Platform 3   Arrival 09:17 → Outbound  07:40   Platform 3   Arrival 09:17
+40328 REVIEW_END true
+40521 INPUT_BEGIN replace
+40521 RANGE_BYTES 3 3
+41584 INPUT_END replace
+41918 DIALOG false
+41918 STEP replace 0 mousepad edit_verified reset false target
+41918 PLANNER multiline
+42176 WINDOW_JPEG 48337 258
+44486 The return is now on platform five and the outbound leaves at 07:40, with both arrivals unchanged at 18:22 and 09:17. It's still an unsaved draft.AUDIO
+44491 SIGNAL_MS 237
+44525 OVERLAP_READY
+47668 GENERATED
+55147 --- PASS: TestNativeDesktop (55.12s)
+55147 PASS

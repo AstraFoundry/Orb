@@ -1,0 +1,64 @@
+13 === RUN   TestNativeDesktop
+6534 PROMPT voice Set the title to Spring Review and the subject to Budget. Save the document.
+6543 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6683 READY
+8863 CLIP_MS 4236
+9255 ONSET
+10952 PARTIAL Set the title. This.
+12052 PARTIAL Set the title to Spring Review and.
+13823 PARTIAL Set the title to Spring Review and the subject to Budget.
+15251 HEARD Set the title to Spring Review and the subject to Budget. Save the document.
+15429 STEP prime 0 soffice observed reset false target
+16390 WINDOW_JPEG 82035 959
+20515 REVIEW click AXTextArea
+31824 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+32989 WINDOW_JPEG 88193 1166
+35258 REVIEW type Spring Review
+43266 STEP type 4 soffice edit_verified reset false target AXTextArea
+44183 WINDOW_JPEG 88882 917
+45867 REVIEW click AXTextArea
+53077 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+54049 WINDOW_JPEG 93560 970
+55633 REVIEW type Budget
+62156 STEP type 4 soffice edit_verified reset false target AXTextArea
+63081 WINDOW_JPEG 93832 923
+64887 REVIEW click OK
+73615 STEP click 21 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+74693 WINDOW_JPEG 69657 1077
+77149 REVIEW click File
+87966 STEP click 1 soffice input_delivered: verify effect from items before continuing reset false target File
+89156 WINDOW_JPEG 64273 1190
+91430 REVIEW click Properties...
+98319 STEP click 23 soffice input_delivered: new window in same app. Verify using these new items reset false target Properties...
+100526 WINDOW_JPEG 0 2206
+102318 REVIEW key cmd + s
+110416 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+112224 Save requested. I can't confirm it.AUDIO
+112306 SIGNAL_MS 285
+112306 OVERLAP_READY
+112611 GENERATED
+116225 PLAYOUT samples=96000 stalls=0 dry_ms=0 span_ms=3999
+116225  DONE false
+117760 PROMPT voice Click OK to close the dialog, then click the Save button on the toolbar.
+119370 CLIP_MS 3967
+119822 ONSET
+121454 PARTIAL Click OK to close.
+122758 PARTIAL Click OK to close the dialog.
+123949 PARTIAL Click OK to close the dialog. Then click the Save button.
+125391 HEARD Click OK to close the dialog. Then click the Save button on the toolbar.
+125391 STEP prime 0 soffice observed reset false target
+126465 WINDOW_JPEG 84701 1071
+128619 REVIEW click OK
+136840 STEP click 21 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+137922 WINDOW_JPEG 69657 1082
+140403 REVIEW click Save
+149038 STEP click 26 soffice input_delivered: verify effect from items before continuing reset false target Save
+150190 WINDOW_JPEG 68899 1151
+153533 I clicked OK to close the dialog and then the Save button, but the document still shows no confirmation that it saved.AUDIO
+153533 SIGNAL_MS 100
+153537 OVERLAP_READY
+154092 GENERATED
+160254 PLAYOUT samples=161280 stalls=0 dry_ms=0 span_ms=6719
+160255  DONE false
+163501 --- PASS: TestNativeDesktop (163.49s)
+163501 PASS

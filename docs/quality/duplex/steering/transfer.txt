@@ -1,0 +1,5 @@
+Where can I see properties for this document? Just point.
+Circle the button to maximize the window in green without clicking it.
+Show me the minimize button without activating it.
+Put a blue arrow next to New Document.
+Clear all annotations, then highlight the Close control. Do not close the window.

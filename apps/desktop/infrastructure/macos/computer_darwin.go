@@ -1,0 +1,100 @@
+package macos
+
+/*
+#include <stdlib.h>
+int orb_draw_mark(const char *raw);
+int orb_select_text(const char *raw);
+void orb_erase_marks(void);
+char *orb_front_controls(void);
+int orb_front_matches(unsigned int expected);
+void orb_watch_input(int enabled);
+int orb_voice_shortcut(void);
+int orb_escape_stop(void);
+unsigned long long orb_input_generation(void);
+*/
+import "C"
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"unsafe"
+
+	"orb.local/core/protocol"
+	"orb.local/desktop/infrastructure/computer"
+)
+
+// FrontControls reads the front window in global logical points. The user
+// must already have granted both permissions. Never prompt from a tool call.
+func FrontControls(ctx context.Context) (computer.Window, error) {
+	var w computer.Window
+	if ctx.Err() != nil || !ScreenRecordingGranted() || !AccessibilityGranted() {
+		return w, errors.New("computer access unavailable")
+	}
+	raw := C.orb_front_controls()
+	if raw == nil {
+		return w, errors.New("no accessible foreground window")
+	}
+	defer C.free(unsafe.Pointer(raw))
+	if err := json.Unmarshal([]byte(C.GoString(raw)), &w); err != nil {
+		return w, fmt.Errorf("decode controls: %w", err)
+	}
+	return w, ctx.Err()
+}
+
+func FrontMatches(ctx context.Context, w computer.Window) bool {
+	return ctx.Err() == nil && ScreenRecordingGranted() && AccessibilityGranted() && C.orb_front_matches(C.uint(w.ID)) != 0
+}
+
+func WatchInput(on bool) {
+	if on {
+		C.orb_watch_input(1)
+	} else {
+		C.orb_watch_input(0)
+	}
+}
+
+func VoiceShortcut() bool     { return C.orb_voice_shortcut() != 0 }
+func EscapeStop() bool        { return C.orb_escape_stop() != 0 }
+func InputGeneration() uint64 { return uint64(C.orb_input_generation()) }
+
+func EraseMarks() { C.orb_erase_marks() }
+func Annotate(ctx context.Context, w computer.Window, p protocol.ComputerStep) error {
+	var it computer.Item
+	if p.Target > 0 && p.Target <= len(w.Items) {
+		it = w.Items[p.Target-1]
+	} else if p.Op != "clear" {
+		return errors.New("annotation target unavailable")
+	}
+	data, err := json.Marshal(map[string]any{
+		"app": w.App, "id": w.ID, "window": []int{w.X, w.Y, w.W, w.H},
+		"op": p.Op, "x": it.X, "y": it.Y, "w": it.W, "h": it.H,
+		"color": p.Color, "background": p.Background, "text": p.Text,
+	})
+	if err != nil {
+		return err
+	}
+	raw := C.CString(string(data))
+	defer C.free(unsafe.Pointer(raw))
+	if ctx.Err() != nil || C.orb_draw_mark(raw) == 0 {
+		return errors.New("annotation cancelled")
+	}
+	return nil
+}
+
+func SelectText(ctx context.Context, w computer.Window, it computer.Item, old string) error {
+	if !FrontMatches(ctx, w) || EscapeStop() || !it.Focused || !it.RangeEditable || it.ReadOnly || it.Truncated {
+		return errors.New("text selection unavailable")
+	}
+	payload, err := json.Marshal(map[string]any{"app": w.App, "title": w.Title, "id": w.ID, "x": it.X, "y": it.Y, "w": it.W, "h": it.H, "value": it.Value, "old": old})
+	if err != nil {
+		return fmt.Errorf("encode selection: %w", err)
+	}
+	raw := C.CString(string(payload))
+	defer C.free(unsafe.Pointer(raw))
+	if ctx.Err() != nil || C.orb_select_text(raw) == 0 || !FrontMatches(ctx, w) || EscapeStop() {
+		return errors.New("cannot verify selection")
+	}
+	return nil
+}

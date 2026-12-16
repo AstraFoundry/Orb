@@ -1,0 +1,27 @@
+-913 === RUN   TestNativeDesktop
+10 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+169 READY
+PROMPT voice Use Control Right three times to advance three months. What month and year is displayed now?
+2207 CLIP_MS 4916
+2560 ONSET
+4155 PARTIAL Use Control Right.
+5355 PARTIAL Use Control Right three times to advance.
+7049 PARTIAL Use Control Right three times to advance three months.
+9237 HEARD Use Control Right three times to advance three months. What month and year is displayed now?
+9321 STEP prime 0 orage observed reset false target
+9944 WINDOW_JPEG 47585 621
+11421 REVIEW key ctrl + right
+16003 STEP key 0 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+16586 WINDOW_JPEG 47368 580
+18088 REVIEW key ctrl + right
+22871 STEP key 0 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+23516 WINDOW_JPEG 45954 644
+24607 BEFORE_GUARD "I see February 2027."
+26408 I see February 2027.AUDIO
+26408 SIGNAL_MS 160
+26408 OVERLAP_READY
+26745 GENERATED
+29289 PLAYOUT samples=69120 stalls=0 dry_ms=0 span_ms=2879
+29289  DONE false
+27 --- PASS: TestNativeDesktop (35.02s)
+27 PASS

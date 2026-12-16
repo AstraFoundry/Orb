@@ -1,0 +1,39 @@
+-667 === RUN   TestNativeDesktop
+4 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+186 READY
+PROMPT voice Change the flour to ninety grams and save the recipe.
+1890 CLIP_MS 2435
+2308 ONSET
+3984 PARTIAL Change the flower to.
+6397 HEARD Change the flour to 90 grams and save the recipe.
+6459 STEP prime 0 gnome-text-editor observed reset false target
+7183 WINDOW_JPEG 39948 723
+8697 REVIEW replace Flour 100 g → Flour 90 g
+13404 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+14125 WINDOW_JPEG 39923 718
+15766 REVIEW key cmd + s
+20898 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+22787 Text updated. I stopped before saving.AUDIO
+22787 SIGNAL_MS 140
+22788 OVERLAP_READY
+23164 GENERATED
+25828 PLAYOUT samples=72960 stalls=0 dry_ms=0 span_ms=3039
+25828  DONE false
+PROMPT voice Actually, make that ninety five grams, then save it.
+2033 CLIP_MS 3368
+2419 ONSET
+4033 PARTIAL Actually.
+5088 PARTIAL Actually, make that ninety-five.
+7395 HEARD Actually, make that 95 grams. Then save it.
+7410 STEP prime 0 gnome-text-editor observed reset false target
+8052 WINDOW_JPEG 39915 642
+9416 REVIEW key left
+14765 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+16104 That step wasn't approved, so I stopped.AUDIO
+16105 SIGNAL_MS 169
+16105 OVERLAP_READY
+16351 GENERATED
+18825 PLAYOUT samples=65280 stalls=0 dry_ms=0 span_ms=2719
+18826  DONE false
+212 --- PASS: TestNativeDesktop (81.67s)
+212 PASS

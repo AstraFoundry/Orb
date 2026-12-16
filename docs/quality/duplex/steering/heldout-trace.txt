@@ -1,0 +1,30 @@
+2581 === RUN   TestNativeDesktop
+2582 READY
+PROMPT Where can I see properties for this document? Just point.
+394 STEP prime 0 gnome-text-editor observed reset false target
+1637 STEP arrow 10 gnome-text-editor highlighted reset false target Document Properties
+1637 INK color="" background="" text="" to=0
+1637 Here. DONE false
+PROMPT Circle the button to maximize the window in green without clicking it.
+241 STEP prime 0 gnome-text-editor observed reset false target
+1421 STEP circle 6 gnome-text-editor highlighted reset false target Maximize
+1421 INK color="" background="" text="" to=0
+1421 Here. DONE false
+PROMPT Show me the minimize button without activating it.
+249 STEP prime 0 gnome-text-editor observed reset false target
+1555 STEP circle 5 gnome-text-editor highlighted reset false target Minimize
+1555 INK color="" background="" text="" to=0
+1556 Here. DONE false
+PROMPT Put a blue arrow next to New Document.
+243 STEP prime 0 gnome-text-editor observed reset false target
+1380 STEP arrow 9 gnome-text-editor highlighted reset false target New Document
+1380 INK color="blue" background="" text="" to=0
+1380 Here. DONE false
+PROMPT Clear all annotations, then highlight the Close control. Do not close the window.
+358 STEP prime 0 gnome-text-editor observed reset false target
+1546 STEP clear 0 gnome-text-editor cleared reset false target
+2480 STEP highlight 7 gnome-text-editor highlighted reset false target Close
+2480 INK color="" background="" text="" to=0
+2480 Here. DONE false
+2952 --- PASS: TestNativeDesktop (8.95s)
+2952 PASS

@@ -1,0 +1,49 @@
+17 === RUN   TestNativeDesktop
+3840 PROMPT voice Move lunch to twelve fifteen and change the meeting place for the group photo to the library stairs. Keep all other details and save the document.
+3849 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4010 READY
+6370 CLIP_MS 7272
+6724 ONSET
+8199 PARTIAL Move lunch to.
+9541 PARTIAL Move lunch to 1215 and.
+10774 PARTIAL Move lunch to 1215 and change the meeting place for the group.
+12075 PARTIAL Move lunch to 1215 and change the meeting place for the group photo to the library.
+13466 PARTIAL Move lunch to 1215 and change the meeting place for the group photo to the library stairs. Keep all.
+16141 HEARD Move lunch to 12:15 and change the meeting place for the group photo to the library stairs. Keep all other details and save the document.
+16142 STEP_BEGIN prime
+16142 DIALOG false
+16142 STEP prime 0 gnome-text-editor observed reset false target
+16980 WINDOW_JPEG 61645 832
+18139 STEP_BEGIN replace
+18780 REVIEW replace 11:45   River pavilion   Lunch → 12:15   River pavilion   Lunch
+23553 REVIEW_END true
+24328 INPUT_BEGIN replace
+24328 RANGE_BYTES 3 3
+25975 INPUT_END replace
+26608 DIALOG false
+26608 STEP replace 0 gnome-text-editor edit_verified reset false target
+27098 WINDOW_JPEG 61744 488
+29160 STEP_BEGIN replace
+29529 REVIEW replace 13:20   West steps       Group photograph → 13:20   Library stairs   Group photograph
+34020 REVIEW_END true
+34379 INPUT_BEGIN replace
+34380 RANGE_BYTES 14 14
+35440 INPUT_END replace
+35985 DIALOG false
+35986 STEP replace 0 gnome-text-editor edit_verified reset false target
+36453 WINDOW_JPEG 62210 467
+37764 STEP_BEGIN key
+38101 REVIEW key cmd + s
+41186 REVIEW_END true
+41619 INPUT_BEGIN key
+41952 INPUT_END key
+42568 DIALOG false
+42569 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+43842 The editor cleared its change indicator.AUDIO
+43850 SIGNAL_MS 215
+43850 OVERLAP_READY
+44102 GENERATED
+46363 PLAYOUT samples=60480 stalls=0 dry_ms=0 span_ms=2519
+46364  DONE false
+48501 --- PASS: TestNativeDesktop (48.48s)
+48505 PASS

@@ -1,0 +1,38 @@
+198 === RUN   TestNativeDesktop
+199 READY
+PROMPT Circle the Main Menu. Don't click.
+977 I'll circle the Main Menu without clicking it.STEP observe 0 gnome-text-editor observed reset false target
+1969 STEP circle 1 gnome-text-editor highlighted reset false target Main Menu
+1969 INK color="" background="" text="" to=0
+1969 Here. DONE false
+PROMPT Clear the marks and draw an arrow pointing to Open.
+1492 STEP observe 0 gnome-text-editor observed reset false target
+2460 STEP clear 0 gnome-text-editor cleared reset true target
+3468 STEP arrow 2 gnome-text-editor highlighted reset false target Open
+3468 INK color="" background="" text="" to=0
+3469 Here. DONE false
+PROMPT Highlight the New Tab button without clicking it.
+863 I'll highlight the New Tab button without clicking it.STEP observe 0 gnome-text-editor observed reset false target
+1797 STEP highlight 1 gnome-text-editor highlighted reset true target New Tab
+1797 INK color="" background="" text="" to=0
+1797 Here. DONE false
+PROMPT Clear the marks and put a yellow note saying Start here by Open.
+629 Here. DONE false
+PROMPT Circle the New Tab button in blue.
+473 Here. DONE false
+PROMPT Draw an arrow at the Main Menu.
+575 Here. DONE false
+PROMPT Point to Open without opening it.
+445 Here. DONE false
+PROMPT Clear the annotations and highlight Main Menu.
+1859 I'll clear the old marks and highlight Main Menu without clicking it.STEP observe 0 gnome-text-editor observed reset false target
+2928 STEP clear 0 gnome-text-editor cleared reset false target
+3978 STEP highlight 4 gnome-text-editor highlighted reset false target Main Menu
+3978 INK color="" background="" text="" to=0
+3978 Here. DONE false
+PROMPT Place a note reading Write here near New Tab, white on blue.
+507 Here. DONE false
+PROMPT Show me where the Open button is. Only highlight it.
+514 Here. DONE false
+1014 --- PASS: TestNativeDesktop (14.86s)
+1014 PASS

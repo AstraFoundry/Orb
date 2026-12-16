@@ -1,0 +1,12 @@
+{"asr_ms":745,"audio_ms":760,"first_pcm_ms":1427,"heard":"Hier.","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"Here.","tts_ms":1575,"voice":"stella"}
+{"asr_ms":808,"audio_ms":760,"first_pcm_ms":1252,"heard":"Here.","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"Here.","tts_ms":1348,"voice":"tide"}
+{"asr_ms":1067,"audio_ms":1960,"first_pcm_ms":1250,"heard":"I cannot verify the result.","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"I cannot verify the result.","tts_ms":1491,"voice":"stella"}
+{"asr_ms":981,"audio_ms":2120,"first_pcm_ms":1839,"heard":"I cannot verify the result.","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"I cannot verify the result.","tts_ms":2085,"voice":"tide"}
+{"asr_ms":1099,"audio_ms":2160,"first_pcm_ms":1305,"heard":"No, just point to the new tab button.","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"No, just point to the new tab button.","tts_ms":1557,"voice":"stella"}
+{"asr_ms":1008,"audio_ms":2520,"first_pcm_ms":1152,"heard":"No, just point to the new tab button.","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"No, just point to the new tab button.","tts_ms":1435,"voice":"tide"}
+{"asr_ms":967,"audio_ms":840,"first_pcm_ms":1188,"heard":"这里。","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"这里。","tts_ms":1279,"voice":"stella"}
+{"asr_ms":921,"audio_ms":840,"first_pcm_ms":1036,"heard":"这里。","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"这里。","tts_ms":1110,"voice":"tide"}
+{"asr_ms":1014,"audio_ms":1760,"first_pcm_ms":1006,"heard":"我无法确认结果。","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"我无法确认结果。","tts_ms":1199,"voice":"stella"}
+{"asr_ms":1040,"audio_ms":1760,"first_pcm_ms":1192,"heard":"我无法确认见过。","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"我无法确认结果。","tts_ms":1373,"voice":"tide"}
+{"asr_ms":1105,"audio_ms":2440,"first_pcm_ms":1103,"heard":"不要点击，只圈出这个按钮。","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"不要点击，只圈出这个按钮。","tts_ms":1331,"voice":"stella"}
+{"asr_ms":1132,"audio_ms":2640,"first_pcm_ms":1151,"heard":"不要点击，只圈出这个按钮。","recognizer":"deepseek-asr","speaker":"deepseek-tts","text":"不要点击，只圈出这个按钮。","tts_ms":1398,"voice":"tide"}

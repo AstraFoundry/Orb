@@ -1,0 +1,73 @@
+18 === RUN   TestNativeDesktop
+6011 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6255 READY
+8133 CLIP READY
+8734 PROMPT voice 把可可改成五十克，然后保存。
+10335 CLIP_MS 2667
+10689 ONSET
+12309 PARTIAL 把可可改。
+13597 PARTIAL 把可可改成50g。
+15150 HEARD 把可可改成50g，然后保存。
+15150 STEP_BEGIN prime
+15150 DIALOG false
+15150 STEP prime 0 gnome-text-editor observed reset false target
+15521 WINDOW_JPEG 39719 369
+17348 STEP_BEGIN select_text
+18021 REVIEW select_text 45
+21902 REVIEW_END true
+22167 INPUT_BEGIN select_text
+22789 INPUT_END select_text
+23218 DIALOG false
+23218 STEP select_text 1 gnome-text-editor input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target AXTextArea
+23564 WINDOW_JPEG 39873 345
+24705 STEP_BEGIN type
+24917 STEP type 0  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+26946 STEP_BEGIN observe
+26946 DIALOG false
+26946 STEP observe 0 gnome-text-editor observed reset false target
+27330 WINDOW_JPEG 39873 383
+28675 STEP_BEGIN replace
+29019 REVIEW replace Cocoa 45 g → Cocoa 50 g
+34191 REVIEW_END true
+34429 INPUT_BEGIN replace
+34429 RANGE_BYTES 2 2
+35346 INPUT_END replace
+35776 DIALOG false
+35776 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+36212 WINDOW_JPEG 39843 435
+37868 STEP_BEGIN key
+38116 REVIEW key cmd + s
+44012 PROMPT voice 等一下，撤销刚才的修改，不要保存。
+44012 CLIP_MS 3005
+44397 FLUSH
+44397 ONSET
+44397 REVIEW_END cancelled
+44397 STEP key 0  interrupted reset false target
+47230 PARTIAL 等一下，撤销刚才的修改。
+49076 HEARD 等一下，撤销刚才的修改，不要保存。
+49077 STEP_BEGIN prime
+49289 DIALOG false
+49289 STEP prime 0 gnome-text-editor observed reset false target
+49683 WINDOW_JPEG 39843 390
+51346 STEP_BEGIN key
+51866 REVIEW key cmd + z
+57094 REVIEW_END true
+57377 INPUT_BEGIN key
+57731 INPUT_END key
+58178 DIALOG false
+58178 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+58178 STEP_BEGIN key
+58408 REVIEW key cmd + z
+62589 REVIEW_END true
+62858 INPUT_BEGIN key
+63210 INPUT_END key
+63629 DIALOG false
+63629 STEP key 0 gnome-text-editor input_delivered: original editor text fully restored. Stop undoing. If done, say only that the original text is back. No disk state is verified. reset false target
+65167 原文已恢复。AUDIO
+65264 SIGNAL_MS 295
+65264 OVERLAP_READY
+65361 GENERATED
+66568 PLAYOUT samples=33600 stalls=0 dry_ms=0 span_ms=1399
+66568  DONE false
+67321 --- PASS: TestNativeDesktop (67.30s)
+67321 PASS

@@ -1,0 +1,22 @@
+4518 === RUN   TestNativeDesktop
+4518 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4646 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1752 CLIP_MS 3776
+2102 ONSET
+3682 PARTIAL 哪一行让严？
+4892 PARTIAL 哪一行让颜色随时间变化？
+6028 PARTIAL 哪一行让颜色随时间变化，影响的是？
+7445 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7712 STEP prime 0 Chromium observed reset false target
+8547 WINDOW_JPEG 0 833
+9985 REVIEW scroll_down GLSL Editor
+9988 STEP scroll_down 21  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+11235 这一步没有获批，我已停下。AUDIO
+11236 SIGNAL_MS 260
+11296 OVERLAP_READY
+11479 GENERATED
+13840 PLAYOUT samples=62400 stalls=0 dry_ms=0 span_ms=2599
+13843  DONE false
+13958 --- PASS: TestNativeDesktop (14.09s)
+13958 PASS

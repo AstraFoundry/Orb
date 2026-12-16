@@ -1,0 +1,74 @@
+36 === RUN   TestNativeDesktop
+4049 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4230 READY
+6107 CLIP READY
+8815 PROMPT voice 把可可改成五十克，然后保存。
+10459 CLIP_MS 2450
+10812 ONSET
+12396 PARTIAL 把可可改成。
+14867 HEARD 把可可改成50g，然后保存。
+14867 STEP_BEGIN prime
+14867 DIALOG false
+14867 STEP prime 0 gnome-text-editor observed reset false target
+15248 WINDOW_JPEG 39742 380
+16535 STEP_BEGIN replace
+17202 REVIEW replace Cocoa 45 g → Cocoa 50 g
+21255 REVIEW_END true
+21617 INPUT_BEGIN replace
+22650 INPUT_END replace
+23136 DIALOG false
+23136 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+23557 WINDOW_JPEG 39859 420
+24771 STEP_BEGIN key
+25155 REVIEW key cmd + s
+29420 PROMPT voice 等一下，撤销刚才的修改，不要保存。
+29421 CLIP_MS 2845
+29807 FLUSH
+29807 ONSET
+29807 REVIEW_END cancelled
+29807 STEP key 0  interrupted reset false target
+31455 PARTIAL 等一下。
+32566 PARTIAL 等一下，撤销刚才的修改。
+34266 HEARD 等一下，撤销刚才的修改，不要保存。
+34266 STEP_BEGIN prime
+34266 DIALOG false
+34266 STEP prime 0 gnome-text-editor observed reset false target
+34644 WINDOW_JPEG 39859 377
+36408 STEP_BEGIN key
+36717 REVIEW key cmd + z
+40158 REVIEW_END true
+40440 INPUT_BEGIN key
+40795 INPUT_END key
+41222 DIALOG false
+41222 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+41592 WINDOW_JPEG 39628 369
+43225 STEP_BEGIN key
+43492 REVIEW key cmd + z
+49059 REVIEW_END true
+49369 INPUT_BEGIN key
+49725 INPUT_END key
+50182 DIALOG false
+50183 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+50687 WINDOW_JPEG 39334 504
+52135 STEP_BEGIN key
+52562 REVIEW key cmd + z
+55230 REVIEW_END true
+55521 INPUT_BEGIN key
+55853 INPUT_END key
+56348 DIALOG false
+56348 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+56743 WINDOW_JPEG 38573 394
+58215 STEP_BEGIN key
+58610 REVIEW key cmd + z
+61334 REVIEW_END true
+61616 INPUT_BEGIN key
+61968 INPUT_END key
+62444 STEP key 0  undo_unverified: stop and check the editor reset false target
+63749 我已停下，请核对文字。AUDIO
+63827 SIGNAL_MS 278
+63827 OVERLAP_READY
+63994 GENERATED
+66229 PLAYOUT samples=59520 stalls=0 dry_ms=0 span_ms=2479
+66229  DONE false
+72455 --- PASS: TestNativeDesktop (72.42s)
+72455 PASS

@@ -1,0 +1,58 @@
+21 === RUN   TestNativeDesktop
+5650 PROMPT voice 请把绿茶的单价下调两元，红茶的库存改成三十盒，乌龙茶暂停销售，其他保持不变，保存文件。
+5655 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5831 READY
+8256 CLIP_MS 8268
+8642 ONSET
+10276 PARTIAL 请把绿茶的。
+12390 PARTIAL 请把绿茶的单价下调两元，红茶。
+13619 PARTIAL 请把绿茶的单价下调两元，红茶的库存改成四。
+15119 PARTIAL 请把绿茶的单价下调两元，红茶的库存改成30盒，乌龙茶。
+16704 PARTIAL 请把绿茶的单价下调两元，红茶的库存改成30盒，乌龙茶暂停销售。其
+18873 HEARD 请把绿茶的单价下调两元，红茶的库存改成30盒，乌龙茶暂停销售，其他保持不变。保存文件。
+18873 STEP_BEGIN prime
+18873 DIALOG false
+18873 STEP prime 0 gnome-text-editor observed reset false target
+18874 PLANNER multiline
+19742 WINDOW_JPEG 68367 867
+21215 STEP_BEGIN replace
+21543 REVIEW replace 乌龙茶  每盒三十五元  库存二十盒  正常销售 → 乌龙茶  每盒三十五元  库存二十盒  暂停销售
+24905 REVIEW_END true
+25292 INPUT_BEGIN replace
+25292 RANGE_BYTES 31 31
+26715 INPUT_END replace
+27210 DIALOG false
+27210 STEP replace 0 gnome-text-editor edit_verified reset false target
+27211 STEP_BEGIN replace
+27561 REVIEW replace 绿茶    每盒二十八元  库存二十盒  正常销售 → 绿茶    每盒二十六元  库存二十盒  正常销售
+30940 REVIEW_END true
+31303 INPUT_BEGIN replace
+31303 RANGE_BYTES 17 17
+32613 INPUT_END replace
+33143 DIALOG false
+33143 STEP replace 0 gnome-text-editor edit_verified reset false target
+33144 STEP_BEGIN replace
+33449 REVIEW replace 红茶    每盒二十八元  库存十五盒  正常销售 → 红茶    每盒二十八元  库存三十盒  正常销售
+37118 REVIEW_END true
+37469 INPUT_BEGIN replace
+37470 RANGE_BYTES 17 17
+38782 INPUT_END replace
+39235 DIALOG false
+39235 STEP replace 0 gnome-text-editor edit_verified reset false target
+39236 PLANNER multiline
+39675 WINDOW_JPEG 67370 439
+41041 STEP_BEGIN key
+41395 REVIEW key cmd + s
+45564 REVIEW_END true
+45868 INPUT_BEGIN key
+46220 INPUT_END key
+46775 DIALOG false
+46775 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+47962 编辑器的修改标记已消失。AUDIO
+47962 SIGNAL_MS 240
+48003 OVERLAP_READY
+48203 GENERATED
+50123 PLAYOUT samples=51840 stalls=0 dry_ms=0 span_ms=2159
+50123  DONE false
+55845 --- PASS: TestNativeDesktop (55.82s)
+55845 PASS

@@ -1,0 +1,30 @@
+-742 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+185 READY
+PROMPT voice Italicize only the word draft and save this document.
+1730 CLIP_MS 2948
+2275 ONSET
+5067 PARTIAL Italicize only the word draft and.
+6918 HEARD Italicize only the word draft and save this document.
+7456 STEP prime 0 soffice observed reset false target
+8257 WINDOW_JPEG 98542 800
+9779 REVIEW click Paragraph
+15706 STEP click 12 soffice input_delivered: verify effect from items before continuing reset false target Paragraph
+16437 WINDOW_JPEG 102840 729
+18624 REVIEW select_text draft
+23601 STEP select_text 12 soffice input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target Paragraph
+24278 WINDOW_JPEG 103893 676
+26078 REVIEW click Italic · draft
+30688 STEP click 63 soffice input_delivered: the switch changed and the same text remains selected. This does not prove a save. reset false target Italic
+31375 WINDOW_JPEG 104413 685
+32991 REVIEW click Save
+43690 STEP click 30 soffice input_delivered: verify effect from items before continuing reset false target Save
+44928 WINDOW_JPEG 103487 1236
+47243 Only “draft” is now italicized, and the document is saved.AUDIO
+47244 SIGNAL_MS 220
+47263 OVERLAP_READY
+47669 GENERATED
+51323 PLAYOUT samples=97920 stalls=0 dry_ms=0 span_ms=4079
+51323  DONE false
+24 --- PASS: TestNativeDesktop (67.65s)
+25 PASS

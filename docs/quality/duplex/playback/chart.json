@@ -1,0 +1,47 @@
+{
+  "source": {
+    "file": "Sales.pptx",
+    "sha256": "0e47ee42d1a3228363768cfde3c63f5862fb67aef21bb4fae26cb2621baf1bf4",
+    "kind": "pieChart",
+    "orientation": null,
+    "legend": "t",
+    "series": [
+      {
+        "points": [
+          10.0,
+          25.0,
+          17.0
+        ],
+        "categories": [
+          "June",
+          "July",
+          "August"
+        ]
+      }
+    ]
+  },
+  "saved": {
+    "file": "Playback.pptx",
+    "sha256": "237d8faeb0ff9aebf2335536d4d76bb3ccf1e17a34bd11fe3947223914e77c58",
+    "kind": "barChart",
+    "orientation": "bar",
+    "legend": "r",
+    "series": [
+      {
+        "points": [
+          10.0,
+          25.0,
+          17.0
+        ],
+        "categories": [
+          "June",
+          "July",
+          "August"
+        ]
+      }
+    ]
+  },
+  "bar": true,
+  "right": true,
+  "data_preserved": true
+}

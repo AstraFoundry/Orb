@@ -1,0 +1,46 @@
+25 === RUN   TestNativeDesktop
+4125 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4294 READY
+7643 PROMPT voice Set the title to Spring Review and the subject to Budget. Save the document.
+9384 CLIP_MS 4160
+9769 ONSET
+11429 PARTIAL Set the title to.
+12458 PARTIAL Set the title to Spring Review, and.
+14397 PARTIAL Set the title to Spring Review and the subject to Budget.
+15683 HEARD Set the title to Spring Review and the subject to Budget. Save the document.
+15683 STEP prime 0 soffice observed reset false target
+16380 WINDOW_JPEG 82035 696
+19682 REVIEW click AXTextArea
+25017 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+25683 WINDOW_JPEG 88144 663
+28482 REVIEW type Spring Review
+40836 STEP type 4 soffice edit_verified reset false target AXTextArea
+41521 WINDOW_JPEG 89023 684
+42986 REVIEW click AXTextArea
+49830 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+50466 WINDOW_JPEG 93560 633
+52069 REVIEW type Budget
+61501 STEP type 4 soffice edit_verified reset false target AXTextArea
+62159 WINDOW_JPEG 93897 657
+63702 REVIEW click OK
+71502 STEP click 21 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+72104 WINDOW_JPEG 98929 601
+75195 REVIEW key cmd + s
+80149 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+80759 WINDOW_JPEG 98569 609
+82800 REVIEW click File
+90895 STEP click 1 soffice input_delivered: verify effect from items before continuing reset false target File
+91556 WINDOW_JPEG 89297 659
+93218 REVIEW key escape
+103523 STEP key 0 soffice input_delivered: verify effect from items before continuing reset false target
+104097 WINDOW_JPEG 98490 573
+105889 REVIEW click File
+117228 STEP click 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+118607 That step wasn't approved, so I stopped.AUDIO
+118607 SIGNAL_MS 160
+118607 OVERLAP_READY
+118871 GENERATED
+121167 PLAYOUT samples=61440 stalls=0 dry_ms=0 span_ms=2559
+121167  DONE false
+126628 --- PASS: TestNativeDesktop (126.60s)
+126628 PASS

@@ -1,0 +1,59 @@
+17 === RUN   TestNativeDesktop
+6855 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6976 READY
+8731 CLIP READY
+9590 PROMPT voice 把可可改成五十克，然后保存。
+13547 CLIP_MS 2563
+13901 ONSET
+15547 PARTIAL 把可可改。
+16696 PARTIAL 把可可改成50g。
+18006 HEARD 把可可改成50g，然后保存。
+18006 STEP_BEGIN prime
+18006 DIALOG false
+18006 STEP prime 0 gnome-text-editor observed reset false target
+18494 WINDOW_JPEG 39719 486
+21402 STEP_BEGIN replace
+21862 REVIEW replace Cocoa 45 g → Cocoa 50 g
+26549 REVIEW_END true
+26994 INPUT_BEGIN replace
+26995 RANGE_BYTES 2 2
+27916 INPUT_END replace
+28435 DIALOG false
+28435 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+28850 WINDOW_JPEG 39855 415
+30231 STEP_BEGIN key
+30633 REVIEW key cmd + s
+34259 PROMPT voice 等一下，撤销刚才的修改，不要保存。
+34260 CLIP_MS 2783
+34677 FLUSH
+34677 ONSET
+34677 REVIEW_END cancelled
+34677 STEP key 0  interrupted reset false target
+36390 PARTIAL 等一下，车。
+38990 HEARD 等一下，撤销刚才的修改，不要保存。
+38990 STEP_BEGIN prime
+39013 DIALOG false
+39013 STEP prime 0 gnome-text-editor observed reset false target
+39477 WINDOW_JPEG 39843 464
+40706 STEP_BEGIN key
+40983 REVIEW key cmd + z
+44701 REVIEW_END true
+45049 INPUT_BEGIN key
+45401 INPUT_END key
+45842 DIALOG false
+45842 STEP key 0 gnome-text-editor input_delivered: only part of the last replacement was undone. Original text not yet restored. If asked to undo that edit, request another reviewed key undo. reset false target
+45843 STEP_BEGIN key
+46103 REVIEW key cmd + z
+50837 REVIEW_END true
+51151 INPUT_BEGIN key
+51503 INPUT_END key
+51971 DIALOG false
+51971 STEP key 0 gnome-text-editor input_delivered: original editor text fully restored. Stop undoing. If done, say only that the original text is back. No disk state is verified. reset false target
+53345 原文已恢复。AUDIO
+53452 SIGNAL_MS 291
+53452 OVERLAP_READY
+53536 GENERATED
+54786 PLAYOUT samples=34560 stalls=0 dry_ms=0 span_ms=1439
+54786  DONE false
+55646 --- PASS: TestNativeDesktop (55.63s)
+55646 PASS

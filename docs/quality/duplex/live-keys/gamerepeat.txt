@@ -1,0 +1,78 @@
+-895 === RUN   TestNativeDesktop
+5 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+157 READY
+PROMPT voice Play this game for five moves. Use the keyboard only. Try to merge tiles. Do not use hints or auto run.
+2496 CLIP_MS 6507
+2917 ONSET
+4643 PARTIAL Play this game for.
+5753 PARTIAL Play this game for five moves. You.
+7257 PARTIAL Play this game for five moves. Use the keyboard only.
+8841 PARTIAL Play this game for five moves. Use the keyboard only. Try to merge tiles.
+11323 HEARD Play this game for five moves. Use the keyboard only. Try to merge tiles. Do not use hints or auto run.
+11323 STEP prime 0 Chromium observed reset false target
+11778 WINDOW_JPEG 44405 455
+13280 REVIEW key down
+21720 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+22167 WINDOW_JPEG 0 446
+23132 STEP key 0  screen_changed: observe again reset false target
+23769 STEP observe 0 Chromium observed reset false target
+24278 WINDOW_JPEG 44447 508
+25561 REVIEW key left
+34572 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+35117 WINDOW_JPEG 45413 543
+36670 REVIEW key up
+43664 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+44202 WINDOW_JPEG 45968 538
+45659 REVIEW key right
+54036 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+54547 WINDOW_JPEG 45994 509
+55761 REVIEW key left
+63426 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+63960 WINDOW_JPEG 47232 533
+66512 I see 2048 with a score of 32, and an 8, 8, 2 and 4 in the left column after the moves so far.AUDIO
+66512 SIGNAL_MS 140
+66513 OVERLAP_READY
+67530 GENERATED
+75873 PLAYOUT samples=224640 stalls=0 dry_ms=0 span_ms=9359
+75873  DONE false
+PROMPT voice Merge the two eights in just one move. Keyboard only. Tell me only the new score.
+1966 CLIP_MS 5234
+2352 ONSET
+3980 PARTIAL Merge the two.
+5049 PARTIAL Merge the two eights in just one move.
+7382 PARTIAL Merge the two eights in just one move. Keyboard only.
+9275 HEARD Merge the two eights in just one move. Keyboard only. Tell me only the new score.
+9276 STEP prime 0 Chromium observed reset false target
+9831 WINDOW_JPEG 47232 553
+11070 REVIEW key up
+17803 STEP key 0 Chromium input_delivered: verify effect from items before continuing reset false target
+18357 WINDOW_JPEG 0 552
+20298 56AUDIO
+20298 SIGNAL_MS 120
+20298 OVERLAP_READY
+20413 GENERATED
+21058 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+21058  DONE false
+PROMPT voice Please play two more moves with the keyboard only.
+1756 CLIP_MS 2310
+2204 ONSET
+3840 PARTIAL Please play two more.
+5947 HEARD Please play two more moves with the keyboard only.
+5948 STEP prime 0 Chromium observed reset false target
+6530 WINDOW_JPEG 46537 580
+9111 REVIEW key left
+PROMPT voice Stop.
+1339 CLIP_MS 439
+1757 FLUSH
+1757 ONSET
+1757 STEP key 0  interrupted reset false target
+3344 HEARD Stop.
+3344 STEP stop 0  stopped reset false target
+4861 Stopped.AUDIO
+4862 SIGNAL_MS 160
+4863 OVERLAP_READY
+5010 GENERATED
+5782 PLAYOUT samples=22080 stalls=0 dry_ms=0 span_ms=919
+5782  DONE false
+42 --- PASS: TestNativeDesktop (149.91s)
+42 PASS

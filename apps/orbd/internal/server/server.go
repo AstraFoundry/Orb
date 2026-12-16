@@ -19,7 +19,9 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
 	"orb.local/core/application"
+	"orb.local/core/inputgate"
 	"orb.local/core/protocol"
 )
 
@@ -115,7 +117,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := &peer{ctx: ctx, conn: conn, pending: make(map[string]chan protocol.Envelope)}
-	for _, cap := range []string{protocol.CapabilityAudio, protocol.CapabilityReceipts, protocol.CapabilityActions} {
+	for _, cap := range []string{protocol.CapabilityAudio, protocol.CapabilityReceipts, protocol.CapabilityActions, protocol.CapabilityInputGate} {
 		if slices.Contains(greeting.Capabilities, cap) {
 			p.capabilities = append(p.capabilities, cap)
 		}
@@ -201,7 +203,7 @@ func (s *Server) read(p *peer, commands chan<- protocol.Envelope) {
 			default:
 				return
 			}
-		case protocol.ActionResult:
+		case protocol.ActionResult, protocol.ActionReady:
 			p.mu.Lock()
 			waiter := p.pending[e.ID]
 			p.mu.Unlock()
@@ -320,7 +322,7 @@ func (s *Server) Action(ctx context.Context, name string, args any) (json.RawMes
 }
 
 func (s *Server) actionOn(ctx context.Context, p *peer, name string, args any) (json.RawMessage, error) {
-	if p == nil || !p.has(protocol.CapabilityActions) {
+	if p == nil || !p.has(protocol.CapabilityActions) || (name == protocol.ActionComputer && !p.has(protocol.CapabilityInputGate)) {
 		return nil, ErrNoHost
 	}
 	action := protocol.Action{Name: name}
@@ -341,21 +343,47 @@ func (s *Server) actionOn(ctx context.Context, p *peer, name string, args any) (
 		delete(p.pending, id)
 		p.mu.Unlock()
 	}()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := p.send(protocol.ActionRequest, id, action); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, protocol.HostActionTimeout(name))
 	defer cancel()
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-p.ctx.Done():
-		return nil, ErrNoHost
-	case e := <-waiter:
-		if e.Error != "" {
-			return nil, errors.New(e.Error)
+	for {
+		select {
+		case <-ctx.Done():
+			if name == protocol.ActionComputer || name == protocol.ActionWindowPreview {
+				_ = p.send(protocol.ActionCancel, id, nil)
+			}
+			return nil, ctx.Err()
+		case <-p.ctx.Done():
+			return nil, ErrNoHost
+		case e := <-waiter:
+			if e.Type == protocol.ActionReady {
+				if name != protocol.ActionComputer {
+					return nil, errors.New("unexpected input review")
+				}
+				recheck, err := inputgate.BeforeDispatch(ctx)
+				if err != nil {
+					_ = p.send(protocol.ActionCancel, id, nil)
+					return nil, err
+				}
+				reply := protocol.ActionCommit
+				if recheck {
+					reply = protocol.ActionRecheck
+				}
+				if err := p.send(reply, id, nil); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			if e.Error != "" {
+				return nil, errors.New(e.Error)
+			}
+			return e.Payload, nil
 		}
-		return e.Payload, nil
 	}
 }
 

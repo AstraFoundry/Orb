@@ -1,0 +1,37 @@
+30 === RUN   TestNativeDesktop
+5958 PROMPT voice Turn on Display Line Numbers.
+5961 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6229 READY
+7881 CLIP_MS 1402
+8298 ONSET
+9922 PARTIAL Turn on display light.
+11114 HEARD Turn on display line numbers.
+11555 STEP prime 0 gnome-text-editor observed reset false target
+12426 WINDOW_JPEG 80279 870
+14509 REVIEW click Display Line Numbers
+23062 STEP click 12 gnome-text-editor input_delivered: verify effect from items before continuing reset false target Display Line Numbers
+23918 WINDOW_JPEG 81496 855
+26891 Display line numbers is already on, so I left it unchanged.AUDIO
+26974 SIGNAL_MS 305
+26994 OVERLAP_READY
+27268 GENERATED
+30611 PLAYOUT samples=89280 stalls=0 dry_ms=0 span_ms=3719
+30611  DONE false
+39265 PROMPT voice Turn off Display Line Numbers.
+40833 CLIP_MS 1400
+41251 ONSET
+42864 PARTIAL Turn off display light.
+43886 HEARD Turn off display line numbers.
+43886 STEP prime 0 gnome-text-editor observed reset false target
+44816 WINDOW_JPEG 81211 928
+46580 REVIEW click Display Line Numbers (checked)
+56638 STEP click 12 gnome-text-editor input_delivered: verify effect from items before continuing reset false target Display Line Numbers (checked)
+57649 WINDOW_JPEG 80370 1010
+60031 Line numbers are now turned off in the editor's preferences.AUDIO
+60034 SIGNAL_MS 182
+60054 OVERLAP_READY
+60345 GENERATED
+63591 PLAYOUT samples=85440 stalls=0 dry_ms=0 span_ms=3559
+63591  DONE false
+68864 --- PASS: TestNativeDesktop (68.83s)
+68864 PASS

@@ -1,0 +1,84 @@
+-753 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+154 READY
+PROMPT voice Set the gain level to two decibels and save the project.
+1833 CLIP_MS 2936
+2218 ONSET
+3857 PARTIAL Set the gain level.
+4981 PARTIAL Set the gain level to two decibels.
+6705 HEARD Set the gain level to two decibels and save the project.
+6982 STEP prime 0 Shotcut observed reset false target
+7831 WINDOW_JPEG 147203 848
+9967 REVIEW double_click spin button
+15790 STEP double_click 23 Shotcut input_delivered but no visible change: do not claim success or repeat reset false target spin button
+16809 WINDOW_JPEG 147025 1017
+20403 REVIEW replace 2.0
+26337 STEP replace 23  edit_not_verified: stop and ask the user to check the field; do not retry reset false target spin button
+27707 I could not verify the edit. Please check the field.AUDIO
+27779 SIGNAL_MS 288
+27796 OVERLAP_READY
+28084 GENERATED
+31308 PLAYOUT samples=86400 stalls=0 dry_ms=0 span_ms=3599
+31308  DONE false
+PROMPT voice Save the project. I checked the gain.
+1621 CLIP_MS 2035
+2006 ONSET
+5513 HEARD Save the project. I check the game.
+6054 STEP prime 0 Shotcut observed reset false target
+7044 WINDOW_JPEG 147301 987
+9268 REVIEW click Save
+14976 STEP click 33 Shotcut input_delivered: verify effect from items before continuing reset false target Save
+15928 WINDOW_JPEG 151361 952
+18362 Saved the project now. The gain reads 2.0 dB and the window shows “Saved.”AUDIO
+18366 SIGNAL_MS 157
+18366 OVERLAP_READY
+20296 GENERATED
+23520 PLAYOUT samples=118080 stalls=1 dry_ms=237 span_ms=5157
+23521  DONE false
+PROMPT voice Export only the last eleven seconds of the timeline as I Love Me dot M P four in the project folder.
+2101 CLIP_MS 5711
+2486 ONSET
+4002 PARTIAL Export only the.
+5212 PARTIAL Export only the last 11 seconds.
+6516 PARTIAL Export only the last 11 seconds of the timeline.
+7708 PARTIAL Export only the last 11 seconds of the timeline as I love me dot m.
+9958 HEARD Export only the last 11 seconds of the timeline as I love me.mp4 in the project folder.
+10252 STEP prime 0 Shotcut observed reset false target
+11776 WINDOW_JPEG 147480 1523
+14070 REVIEW click Export
+21161 STEP click 44 Shotcut input_delivered: verify effect from items before continuing reset false target Export
+22343 WINDOW_JPEG 158109 1180
+24869 REVIEW scroll_up AXTextArea
+34111 STEP scroll_up 37 Shotcut input_delivered: verify effect from items before continuing reset false target AXTextArea
+35020 WINDOW_JPEG 158382 905
+36923 REVIEW click Advanced
+44090 STEP click 36 Shotcut input_delivered: verify effect from items before continuing reset false target Advanced
+46019 WINDOW_JPEG 0 1926
+47614 STEP observe 0 Shotcut observed reset false target
+49099 WINDOW_JPEG 159167 1484
+51478 REVIEW scroll_down Use preview scaling
+56570 STEP scroll_down 37  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+58010 That step wasn't approved, so I stopped.AUDIO
+58010 SIGNAL_MS 200
+58011 OVERLAP_READY
+58264 GENERATED
+60650 PLAYOUT samples=63360 stalls=0 dry_ms=0 span_ms=2639
+60650  DONE false
+PROMPT voice Open the From dropdown that says Timeline. What choices do we have?
+1639 CLIP_MS 3389
+2024 ONSET
+3474 PARTIAL Open the from drop.
+5199 PARTIAL Open the From drop-down that says Timeline.
+7100 HEARD Open the From dropdown that says Timeline. What choices do we have?
+7861 STEP prime 0 Shotcut observed reset false target
+8987 WINDOW_JPEG 159167 1125
+11072 REVIEW click AXTextArea
+13935 STEP click 43  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+15248 That step wasn't approved, so I stopped.AUDIO
+15248 SIGNAL_MS 140
+15252 OVERLAP_READY
+15510 GENERATED
+17889 PLAYOUT samples=63360 stalls=0 dry_ms=0 span_ms=2639
+17889  DONE false
+655 --- PASS: TestNativeDesktop (307.82s)
+656 PASS

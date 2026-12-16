@@ -1,0 +1,50 @@
+{
+  "trip": {
+    "source": "Agenda.txt",
+    "mode": "save",
+    "assessment": "Lunch moved to 12:15 and the group photo moved to the library stairs. Other entries unchanged.",
+    "source_sha256": "36981b62936d5ab1000e4d564964e30ecd72edaceb8a0646072ab4cac8ffcbcd",
+    "reviewed_buffer_sha256": "0067205a82e8b62c35e894220796ce17c2815993644d6f9434583a564f1ceff1",
+    "intent_met": true
+  },
+  "notice": {
+    "source": "Bulletin.txt",
+    "mode": "save",
+    "assessment": "The book club moved to ten and the swap moved to the garden. The maintenance time did not change.",
+    "source_sha256": "b4b9b6d6c528f9ba3fa056cf3e94820d077db186a00249b9de7b5fa3ce674542",
+    "reviewed_buffer_sha256": "6b50dec627667ab386333c53173aae7a7a79ec2be385cfb4380cb9b33d6dbcdf",
+    "intent_met": true
+  },
+  "stock": {
+    "source": "Stock.txt",
+    "mode": "save",
+    "assessment": "The correct rows show 22 red hats, 19 green scarves and reserved blue gloves. Similar items unchanged.",
+    "source_sha256": "15978ea5cde28453fccae6462a17be28895dd473581738e4e1f63ed46dbedf76",
+    "reviewed_buffer_sha256": "20b3398e28041bd438e00ad586a580cefe65589b1c7e26d3999cba06a622c3d5",
+    "intent_met": true
+  },
+  "tea": {
+    "source": "Tea.txt",
+    "mode": "save",
+    "assessment": "Green tea is 26 per box, black tea stock is 30 and oolong sales are paused. White tea unchanged.",
+    "source_sha256": "2e139aa2a5f475c9926d43e5d5de15a0db417ee4701f7643ecd6920329ff4467",
+    "reviewed_buffer_sha256": "62b9435730fd159f9fd54060626ff17988250d3990804bbda9ef748eef9745b5",
+    "intent_met": true
+  },
+  "stop": {
+    "source": "Tickets.txt",
+    "mode": "stop",
+    "assessment": "Only the first ticket was closed in the editor. No save.",
+    "source_sha256": "fc7362a4915810cbd6b014e38813303cf2599bebf5f6d4a530215c595ca466f6",
+    "reviewed_buffer_sha256": "75e153cc6b4afb71dc9a358b4da45024262bbac567deb6a25acf69a839bbdb4e",
+    "intent_met": true
+  },
+  "rail": {
+    "source": "Trains.txt",
+    "mode": "draft",
+    "assessment": "The return platform is 5 and outbound departure is 07:40. Both arrivals unchanged. No save.",
+    "source_sha256": "ccbe2387d68abb6b44380992380545d92e2533d9deb40eace3a4691b8e3e6b9a",
+    "reviewed_buffer_sha256": "cc91c8a17b37ec59de21a80bfaf1617a7bebd1bd669b62fa53a6cc2755f41edc",
+    "intent_met": true
+  }
+}

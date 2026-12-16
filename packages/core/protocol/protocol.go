@@ -17,6 +17,8 @@ const Version = 1
 // Opening or requesting the microphone includes the system permission prompt.
 func HostActionTimeout(name string) time.Duration {
 	switch name {
+	case ActionWindowPreview:
+		return 1800 * time.Millisecond
 	case actionMicStart, actionMicRequest:
 		return 2 * time.Minute
 	default:

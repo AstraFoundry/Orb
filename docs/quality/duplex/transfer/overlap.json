@@ -1,0 +1,135 @@
+{
+  "caption_matches": {
+    "Delivery window": [
+      "packages/core/realtime/runtime.go:55"
+    ]
+  },
+  "captions": 8,
+  "overlap": {
+    "and check the": [
+      "apps/desktop/infrastructure/computer/session.go:693",
+      "apps/desktop/infrastructure/computer/session.go:750",
+      "apps/desktop/infrastructure/computer/session.go:926",
+      "apps/desktop/infrastructure/computer/session.go:974",
+      "apps/desktop/infrastructure/computer/session.go:1017",
+      "apps/desktop/infrastructure/computer/session.go:1034",
+      "apps/orbd/infrastructure/realtime/cascade/cascade.go:521",
+      "apps/orbd/internal/runtime/computer.go:156"
+    ],
+    "at a time": [
+      "apps/desktop/infrastructure/computer/span.go:144"
+    ],
+    "at the bottom": [
+      "apps/orbd/infrastructure/llm/preview.go:63"
+    ],
+    "back to the": [
+      "packages/core/protocol/protocol.go:4"
+    ],
+    "controls for the": [
+      "apps/orbd/internal/runtime/computer.go:156"
+    ],
+    "do not save": [
+      "apps/orbd/infrastructure/realtime/cascade/cascade.go:524"
+    ],
+    "do not send": [
+      "apps/orbd/internal/runtime/computer.go:416"
+    ],
+    "double click the": [
+      "apps/orbd/internal/runtime/computer.go:62"
+    ],
+    "draft with the": [
+      "apps/orbd/internal/runtime/editor_lines.go:59"
+    ],
+    "draw an arrow": [
+      "packages/core/realtime/guidance.go:29"
+    ],
+    "in the current": [
+      "apps/orbd/internal/runtime/computer.go:430",
+      "apps/orbd/internal/runtime/computer_progress.go:140"
+    ],
+    "is the new": [
+      "apps/desktop/infrastructure/computer/session.go:1014"
+    ],
+    "it on the": [
+      "packages/core/realtime/tools.go:63"
+    ],
+    "of the pending": [
+      "apps/orbd/infrastructure/realtime/cascade/response.go:505"
+    ],
+    "on the same": [
+      "apps/desktop/infrastructure/computer/session.go:809",
+      "apps/desktop/infrastructure/computer/span.go:211",
+      "apps/orbd/infrastructure/realtime/cascade/navigation.go:64",
+      "apps/orbd/internal/runtime/editor_lines.go:22"
+    ],
+    "one of the": [
+      "apps/orbd/internal/runtime/decision.go:177"
+    ],
+    "only the last": [
+      "apps/orbd/internal/runtime/computer_progress.go:52"
+    ],
+    "only the new": [
+      "apps/orbd/infrastructure/realtime/cascade/desktop.go:31",
+      "apps/orbd/internal/runtime/computer.go:493"
+    ],
+    "rest of the": [
+      "apps/desktop/infrastructure/computer/span.go:14"
+    ],
+    "stop just point": [
+      "apps/orbd/infrastructure/realtime/cascade/desktop.go:81"
+    ],
+    "the current selection": [
+      "apps/desktop/infrastructure/computer/span.go:180"
+    ],
+    "the current window": [
+      "packages/core/protocol/computer.go:61"
+    ],
+    "the keyboard only": [
+      "packages/core/realtime/guidance.go:132"
+    ],
+    "the rest of": [
+      "apps/desktop/infrastructure/computer/span.go:14"
+    ],
+    "the same line": [
+      "apps/orbd/internal/runtime/editor_lines.go:22"
+    ],
+    "to the main": [
+      "packages/core/realtime/instructions.go:23",
+      "packages/core/realtime/instructions.go:38",
+      "packages/core/realtime/instructions.go:169",
+      "packages/core/realtime/realtime.go:29"
+    ],
+    "to the new": [
+      "apps/orbd/infrastructure/llm/preview.go:50"
+    ],
+    "use only the": [
+      "apps/orbd/infrastructure/llm/preview.go:52",
+      "apps/orbd/internal/runtime/computer.go:60",
+      "apps/orbd/internal/runtime/computer.go:62",
+      "packages/core/realtime/instructions.go:68"
+    ],
+    "use the keyboard": [
+      "packages/core/realtime/guidance.go:132"
+    ]
+  },
+  "overlapping_spans": 29,
+  "quoted_task_ids": {},
+  "source_files": 81,
+  "speech_variants": 371,
+  "task_ids": 130,
+  "too_short_for_span": [
+    "O K.",
+    "Okay.",
+    "Stop.",
+    "停下。",
+    "啊。",
+    "啊哈。",
+    "啊哼。",
+    "嗯哼。",
+    "好的。",
+    "横地的情。",
+    "请关闭网咖。",
+    "请关闭行号。"
+  ],
+  "unique_spans": 2287
+}

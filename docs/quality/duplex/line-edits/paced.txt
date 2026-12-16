@@ -1,0 +1,49 @@
+17 === RUN   TestNativeDesktop
+8310 PROMPT voice 把读书会改到上午十点，旧物交换的地点改成小花园。其他内容都保留，最后保存文件。
+8327 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+8594 READY
+10765 CLIP_MS 7044
+11120 ONSET
+12690 PARTIAL 把读书会改。
+13824 PARTIAL 把读书会改到上午十点。
+14980 PARTIAL 把读书会改到上午十点，旧物交换的。
+17419 PARTIAL 把读书会改到上午十点，旧物交换的地点改成小花园，其他。
+20099 HEARD 把读书会改到上午十点，旧物交换的地点改成小花园，其他内容都保留。最后保存文件。
+20099 STEP_BEGIN prime
+20099 DIALOG false
+20099 STEP prime 0 gnome-text-editor observed reset false target
+20561 WINDOW_JPEG 60526 459
+22427 STEP_BEGIN replace
+22851 REVIEW replace 周一  上午九点  会议室  读书会 → 周一  上午十点  会议室  读书会
+28270 REVIEW_END true
+28789 INPUT_BEGIN replace
+28790 RANGE_BYTES 14 14
+29748 INPUT_END replace
+30194 DIALOG false
+30195 STEP replace 0 gnome-text-editor edit_verified reset false target
+30621 WINDOW_JPEG 60409 425
+32073 STEP_BEGIN replace
+32464 REVIEW replace 周五  下午两点  多功能厅  旧物交换 → 周五  下午两点  小花园  旧物交换
+35944 REVIEW_END true
+36274 INPUT_BEGIN replace
+36274 RANGE_BYTES 12 9
+38266 INPUT_END replace
+39143 DIALOG false
+39144 STEP replace 0 gnome-text-editor edit_verified reset false target
+39790 WINDOW_JPEG 59626 645
+40946 STEP_BEGIN key
+41404 REVIEW key cmd + s
+46201 REVIEW_END true
+46567 INPUT_BEGIN key
+46924 INPUT_END key
+47476 DIALOG false
+47476 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+47910 WINDOW_JPEG 59574 432
+50537 读书会已改到周一上午十点，旧物交换的地点已改为小花园，其余内容都保留了。文件已保存，但磁盘上的内容未能直接核对。AUDIO
+50617 SIGNAL_MS 271
+50618 OVERLAP_READY
+52970 GENERATED
+61418 PLAYOUT samples=261120 stalls=0 dry_ms=0 span_ms=10879
+61419  DONE false
+65492 --- PASS: TestNativeDesktop (65.47s)
+65493 PASS

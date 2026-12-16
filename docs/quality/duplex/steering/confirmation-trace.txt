@@ -1,0 +1,33 @@
+3257 === RUN   TestNativeDesktop
+7140 READY
+PROMPT prepare Highlight the new tab button.
+2817 CLIP READY
+PROMPT voice Highlight the new tab button.
+1 CLIP_MS 1261
+386 ONSET
+2147 HEARD twilight thee new talbuttons
+2245 STEP prime 0 gnome-text-editor observed reset false target
+3478 REVIEW click New Tab
+3478 STEP click 3  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+6939 That step wasn't approved, so I stopped.AUDIO
+6939  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1261
+386 ONSET
+2146 HEARD violate thee new tale button
+2226 STEP prime 0 gnome-text-editor observed reset false target
+3295 REVIEW click New Tab
+3296 STEP click 3  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+6700 That step wasn't approved, so I stopped.AUDIO
+6700  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1261
+386 ONSET
+2147 HEARD violate thee new tale button
+2147 STEP prime 0 gnome-text-editor observed reset false target
+3068 REVIEW click New Tab
+3069 STEP click 3  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+6581 That step wasn't approved, so I stopped.AUDIO
+6582  DONE false
+7174 --- PASS: TestNativeDesktop (27.51s)
+7176 PASS

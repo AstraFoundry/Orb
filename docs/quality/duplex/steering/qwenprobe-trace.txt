@@ -1,0 +1,37 @@
+205 === RUN   TestNativeDesktop
+912 ASR Qwen3-ASR 0.6B
+4286 READY
+PROMPT prepare Highlight the new tab button.
+2706 CLIP READY
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1256
+386 ONSET
+1762 PARTIAL Highlight the new tab.
+2651 HEARD Highlight the new tab button.
+2651 STEP prime 0 gnome-text-editor observed reset false target
+4017 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+4017 INK color="" background="" text="" to=0
+5557 Here.AUDIO
+5557  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1256
+385 ONSET
+1616 PARTIAL Highlight the new tab.
+2701 HEARD Highlight the new tab button.
+2701 STEP prime 0 gnome-text-editor observed reset false target
+3621 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+3621 INK color="" background="" text="" to=0
+3621 Here.AUDIO
+3621  DONE false
+PROMPT voice Highlight the new tab button.
+0 CLIP_MS 1256
+386 ONSET
+1806 PARTIAL Highlight the new tab.
+2883 HEARD Highlight the new tab button.
+2888 STEP prime 0 gnome-text-editor observed reset false target
+3939 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+3939 INK color="" background="" text="" to=0
+3939 Here.AUDIO
+3939  DONE false
+4491 --- PASS: TestNativeDesktop (20.46s)
+4491 PASS

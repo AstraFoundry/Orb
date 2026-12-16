@@ -1,0 +1,28 @@
+18 === RUN   TestNativeDesktop
+4531 PROMPT voice 把读书会改到上午十点，旧物交换的地点改成小花园。其他内容都保留，最后保存文件。
+4537 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4676 READY
+7101 CLIP_MS 7281
+7455 ONSET
+8939 PARTIAL 把读书会改。
+10361 PARTIAL 把读书会改到上午十点。
+11754 PARTIAL 把读书会改到上午十点，旧物交换的地。
+13601 PARTIAL 把读书会改到上午十点，旧物交换的地点改成小花园。
+15050 PARTIAL 把读书会改到上午十点，旧物交换的地点改成小花园，其他内容都保留。最
+16724 HEARD 把读书会改到上午十点，旧物交换的地点改成小花园，其他内容都保留。最后保存文件。
+16725 STEP_BEGIN prime
+16725 DIALOG false
+16725 STEP prime 0 gnome-text-editor observed reset false target
+17165 WINDOW_JPEG 65035 439
+18963 LINE_PROPOSAL string target true old false multiline false
+18963 PROPOSAL_ISSUE replace line_request
+20634 LINE_PROPOSAL string target false old false multiline false
+20634 PROPOSAL_ISSUE replace invalid_limit
+21820 这一步我没能完成。AUDIO
+21820 SIGNAL_MS 240
+21861 OVERLAP_READY
+22002 GENERATED
+23501 PLAYOUT samples=40320 stalls=0 dry_ms=0 span_ms=1679
+23501  DONE false
+39190 --- PASS: TestNativeDesktop (39.17s)
+39190 PASS

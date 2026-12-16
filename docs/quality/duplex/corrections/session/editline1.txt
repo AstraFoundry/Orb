@@ -1,0 +1,43 @@
+-710 === RUN   TestNativeDesktop
+5 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+229 READY
+PROMPT voice Change the flour to eighty grams and save the recipe.
+1894 CLIP_MS 2485
+2309 ONSET
+3862 PARTIAL Change the flower to.
+6472 HEARD Change the flour to 80 grams and save the recipe.
+7022 STEP prime 0 gnome-text-editor observed reset false target
+8261 WINDOW_JPEG 39915 1238
+10202 REVIEW replace Flour 90 g → Flour 80 g
+14737 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+16457 WINDOW_JPEG 0 1724
+18313 REVIEW key cmd + s
+21122 STEP key 0  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+22349 Text updated. I stopped before saving.AUDIO
+22434 SIGNAL_MS 288
+22439 OVERLAP_READY
+22601 GENERATED
+25350 PLAYOUT samples=72000 stalls=0 dry_ms=0 span_ms=2999
+25350  DONE false
+PROMPT voice Actually, make that ninety five grams, then save it.
+1855 CLIP_MS 3086
+2240 ONSET
+3819 PARTIAL Actually.
+5015 PARTIAL Actually, make that 95 grand.
+6886 HEARD Actually, make that 95 grams, then save it.
+6887 STEP prime 0 gnome-text-editor observed reset false target
+7601 WINDOW_JPEG 39943 713
+9385 REVIEW replace Flour 80 g → Flour 95 g
+14840 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+15597 WINDOW_JPEG 39908 756
+17029 REVIEW key cmd + s
+22078 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+22737 WINDOW_JPEG 39807 657
+26173 Flour is now 95 grams, and I saved the recipe.AUDIO
+26251 SIGNAL_MS 271
+26251 OVERLAP_READY
+26461 GENERATED
+29895 PLAYOUT samples=89280 stalls=0 dry_ms=0 span_ms=3719
+29895  DONE false
+52 --- PASS: TestNativeDesktop (64.80s)
+52 PASS

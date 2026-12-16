@@ -1,0 +1,104 @@
+{
+  "files": {
+    "initial_save_left_file_unchanged": true,
+    "initial_buffer_modified": true,
+    "new_edit_changed_buffer": true,
+    "unsaved_file_unchanged": true,
+    "saved_file_matches_prior_buffer": true,
+    "grid_matches_visible_editor": true
+  },
+  "render": {
+    "quadrant_pairs": {
+      "grid1": [
+        13.159,
+        10.904,
+        11.942,
+        13.853,
+        11.27,
+        12.495
+      ],
+      "grid2": [
+        13.004,
+        11.099,
+        11.848,
+        13.347,
+        11.599,
+        12.325
+      ],
+      "tiled1": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "between_stills": {
+      "color": [
+        21.55,
+        17.737,
+        15.182,
+        12.197
+      ],
+      "axes": [
+        7.897,
+        14.4,
+        13.143,
+        20.014
+      ],
+      "grid": [
+        13.076,
+        13.046,
+        7.988,
+        14.994
+      ],
+      "alternate": [
+        17.5,
+        14.413,
+        13.335,
+        10.708
+      ]
+    },
+    "operator_clip": {
+      "codec_type": "video",
+      "width": 480,
+      "height": 480,
+      "duration": "3.000000",
+      "nb_frames": "72",
+      "unique_frames": 72
+    }
+  },
+  "assisted": {
+    "requests": 22,
+    "reviews": 27,
+    "declined": 3,
+    "review_ms": 141787,
+    "request_end_to_reply_pcm_ms": {
+      "n": 22,
+      "median": 18290.5,
+      "p95": 31552
+    },
+    "outside_review_ms": {
+      "n": 22,
+      "median": 13238.5,
+      "p95": 17717
+    }
+  },
+  "fresh": {
+    "requests": 3,
+    "reviews": 3,
+    "declined": 0,
+    "review_ms": 10247,
+    "request_end_to_reply_pcm_ms": {
+      "n": 3,
+      "median": 13666,
+      "p95": 18474
+    },
+    "outside_review_ms": {
+      "n": 3,
+      "median": 10382,
+      "p95": 15612
+    }
+  }
+}

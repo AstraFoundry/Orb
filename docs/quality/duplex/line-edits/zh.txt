@@ -1,0 +1,41 @@
+36 === RUN   TestNativeDesktop
+4041 PROMPT voice 把读书会改到上午十点，旧物交换的地点改成小花园。其他内容都保留，最后保存文件。
+4065 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4244 READY
+6671 CLIP_MS 7090
+7057 ONSET
+8616 PARTIAL 把读书会改。
+10166 PARTIAL 把读书会改到上午十点。
+11545 PARTIAL 把读书会改到上午十点，旧物交换的地点改。
+12743 PARTIAL 把读书会改到上午十点，旧物交换的地点改成小花园。
+14478 PARTIAL 把读书会改到上午十点，旧物交换的地点改成小花园，其他内容都保留。最
+16140 HEARD 把读书会改到上午十点，旧物交换的地点改成小花园，其他内容都保留。最后保存文件。
+16142 STEP_BEGIN prime
+16497 DIALOG false
+16497 STEP prime 0 gnome-text-editor observed reset false target
+16907 WINDOW_JPEG 65035 409
+18960 STEP_BEGIN replace
+19285 REVIEW replace 周一  上午九点  会议室  读书会 → 周一  上午十点  会议室  读书会
+21826 REVIEW_END true
+22260 INPUT_BEGIN replace
+22260 RANGE_BYTES 14 14
+23102 INPUT_END replace
+23652 DIALOG false
+23652 STEP replace 0 gnome-text-editor edit_verified reset false target
+24342 WINDOW_JPEG 65330 689
+25745 STEP_BEGIN replace
+26586 REVIEW replace 周五  下午两点  多功能厅  旧物交换 → 周五  下午两点  小花园  旧物交换
+32340 REVIEW_END true
+32770 INPUT_BEGIN replace
+32770 RANGE_BYTES 12 9
+33970 INPUT_END replace
+34652 STEP replace 0  edit_not_verified: stop and ask the user to check the field; do not retry reset false target
+34652 PROPOSAL_ISSUE replace other
+36200 我无法核实修改，请检查输入框。AUDIO
+36200 SIGNAL_MS 40
+36200 OVERLAP_READY
+36455 GENERATED
+39320 PLAYOUT samples=74880 stalls=0 dry_ms=0 span_ms=3119
+39320  DONE false
+49216 --- PASS: TestNativeDesktop (49.18s)
+49216 PASS

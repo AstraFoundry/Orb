@@ -52,13 +52,15 @@ const (
 	SpeechPartial                           // Text is the transcript so far
 	SpeechFinal                             // the user's turn ended; Text is final
 	SpeechAbandoned                         // activity ended without words (noise, cough)
+	SpeechSustained                         // accumulated voice exceeded the short acknowledgement budget
 )
 
 // HearingEvent is one event of a hearing stream.
 type HearingEvent struct {
-	Kind HearingEventKind
-	Text string
-	At   time.Time
+	TracksSustain bool // SpeechStarted promises a SpeechSustained event on continued speech
+	Kind          HearingEventKind
+	Text          string
+	At            time.Time
 }
 
 // Speech turns Orb's reply into audio, streaming.

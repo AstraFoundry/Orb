@@ -1,0 +1,4 @@
+South: reserve
+West: confirmed
+North: pending
+Crew roster

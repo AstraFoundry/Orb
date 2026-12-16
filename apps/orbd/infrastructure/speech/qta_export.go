@@ -21,3 +21,8 @@ type QTASpeaker interface {
 func QTARouter(resolve func(context.Context) Target, speaker QTASpeaker, client *http.Client) *Router {
 	return &Router{Resolve: resolve, Kokoro: speaker, Client: client}
 }
+
+// QTAKokoroText shares the on-device preprocessing with Linux speech trials.
+func QTAKokoroText(text string, lang application.Language) string {
+	return kokoroText(text, lang)
+}

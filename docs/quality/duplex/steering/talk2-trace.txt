@@ -1,0 +1,54 @@
+0 === RUN   TestNativeDesktop
+4610 READY
+PROMPT prepare Please show me the main menu.
+3014 CLIP READY
+PROMPT prepare Circle the open button.
+2639 CLIP READY
+PROMPT prepare Draw an arrow to the main menu.
+3182 CLIP READY
+PROMPT prepare Show me where to open a file.
+3044 CLIP READY
+PROMPT prepare Highlight the new tab button.
+2683 CLIP READY
+PROMPT voice Please show me the main menu.
+0 CLIP_MS 1574
+418 ONSET
+2443 HEARD please show me the main men
+2612 STEP prime 0 gnome-text-editor observed reset false
+3796 REVIEW click Main Menu
+3796 STEP click 4  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false
+8108 I couldn't open it — the click wasn't approved.AUDIO
+8110  DONE false
+PROMPT voice Circle the open button.
+1 CLIP_MS 1426
+387 ONSET
+2276 HEARD circle the open bar
+2466 STEP prime 0 gnome-text-editor observed reset false
+3497 STEP circle 2 gnome-text-editor highlighted reset false
+7901 Circled — the Open button is top left.AUDIO
+7901  DONE false
+PROMPT voice Draw an arrow to the main menu.
+1 CLIP_MS 1789
+386 ONSET
+2628 HEARD draw an air 就没没有
+2628 STEP prime 0 gnome-text-editor observed reset false
+6761 I didn't quite catch that — could you say it again?AUDIO
+6761  DONE false
+PROMPT voice Show me where to open a file.
+0 CLIP_MS 1699
+388 ONSET
+2563 HEARD show me where to open a fil
+2788 STEP prime 0 gnome-text-editor observed reset false
+6063 STEP circle 2 gnome-text-editor highlighted reset false
+11488 Circled — the Open button, top left.AUDIO
+11488  DONE false
+PROMPT voice Highlight the new tab button.
+1 CLIP_MS 1454
+421 ONSET
+2754 HEARD 哈累地怒跳本人
+2903 STEP prime 0 gnome-text-editor observed reset false
+4169 STEP circle 4 gnome-text-editor highlighted reset false
+10790 I circled the Main Menu button, top right.AUDIO
+10790  DONE false
+11275 --- PASS: TestNativeDesktop (65.59s)
+11275 PASS

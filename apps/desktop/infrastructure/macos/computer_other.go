@@ -1,0 +1,29 @@
+//go:build !darwin
+
+package macos
+
+import (
+	"context"
+	"errors"
+
+	"orb.local/core/protocol"
+	"orb.local/desktop/infrastructure/computer"
+)
+
+func FrontControls(context.Context) (computer.Window, error) {
+	return computer.Window{}, errors.New("Mac required")
+}
+func FrontMatches(context.Context, computer.Window) bool { return false }
+func WatchInput(bool)                                    {}
+func VoiceShortcut() bool                                { return false }
+func EscapeStop() bool                                   { return false }
+func InputGeneration() uint64                            { return 0 }
+
+func EraseMarks() {}
+func Annotate(context.Context, computer.Window, protocol.ComputerStep) error {
+	return errors.New("Mac required")
+}
+
+func SelectText(context.Context, computer.Window, computer.Item, string) error {
+	return errors.New("Mac required")
+}

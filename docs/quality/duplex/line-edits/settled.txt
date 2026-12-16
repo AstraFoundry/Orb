@@ -1,0 +1,67 @@
+20 === RUN   TestNativeDesktop
+4892 PROMPT voice Can we make this shader a lot more dynamic? Add some colors, like reds and blues. Edit the code and save it.
+4899 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5086 READY
+7381 CLIP_MS 7102
+7767 ONSET
+9324 PARTIAL Can we make this shake?
+11391 PARTIAL Can we make this shader a lot more dynamic?
+12851 PARTIAL Can we make this shader a lot more dynamic? Add some colors.
+14653 PARTIAL Can we make this shader a lot more dynamic? Add some colors like reds and blues.
+16733 HEARD Can we make this shader a lot more dynamic? Add some colors like reds and blues. Edit the code and save it.
+16734 STEP_BEGIN prime
+16734 DIALOG false
+16734 STEP prime 0 gnome-text-editor observed reset false target
+17264 WINDOW_JPEG 86030 528
+18594 STEP_BEGIN click
+19053 REVIEW click AXTextArea
+23254 REVIEW_END true
+23774 INPUT_BEGIN click
+23904 INPUT_END click
+24729 DIALOG false
+24729 STEP click 1 gnome-text-editor input_delivered but no visible change: do not claim success or repeat reset false target AXTextArea
+25216 WINDOW_JPEG 87262 487
+27315 PROPOSAL_ISSUE replace multiline
+28249 STEP_BEGIN replace
+28689 REVIEW replace     float band = 0.5 + 0.5 * sin(12.0 * n.y); →     float band = 0.5 + 0.5 * sin(12.0 * n.y + 2.5 * sin(u_time * 1.7 + 3.0 * n.x) + u_time);
+36600 REVIEW_END true
+37125 INPUT_BEGIN replace
+37125 RANGE_BYTES 2 49
+38533 INPUT_END replace
+39222 DIALOG false
+39222 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+39729 WINDOW_JPEG 91585 507
+41794 PROPOSAL_ISSUE replace line_length
+42802 STEP_BEGIN replace
+43367 REVIEW replace     vec3 color = vec3(0.5 + 0.4 * band); →     vec3 color = mix(vec3(0.04,0.25,1.0), vec3(1.0,0.08,0.12), band);
+48116 REVIEW_END true
+48563 INPUT_BEGIN replace
+48563 RANGE_BYTES 16 45
+50082 INPUT_END replace
+50785 DIALOG false
+50785 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+51441 WINDOW_JPEG 95537 654
+53147 STEP_BEGIN replace
+53781 REVIEW replace     gl_FragColor = vec4(color * light, 1.0); →     color += vec3(1.0, 0.35, 0.25) * pow(band, 4.0) * 0.5; gl_FragColor = vec4(color * light, 1.0);
+58420 REVIEW_END true
+58839 INPUT_BEGIN replace
+58839 RANGE_BYTES 3 58
+60606 INPUT_END replace
+61241 DIALOG false
+61241 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+61819 WINDOW_JPEG 100678 577
+63076 STEP_BEGIN key
+63716 REVIEW key cmd + s
+68656 REVIEW_END true
+69195 INPUT_BEGIN key
+69552 INPUT_END key
+70248 DIALOG false
+70248 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+71467 The editor cleared its change indicator.AUDIO
+71467 SIGNAL_MS 260
+71528 OVERLAP_READY
+71733 GENERATED
+74268 PLAYOUT samples=67200 stalls=0 dry_ms=0 span_ms=2799
+74268  DONE false
+81939 --- PASS: TestNativeDesktop (81.92s)
+81939 PASS

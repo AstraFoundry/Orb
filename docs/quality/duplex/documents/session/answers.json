@@ -1,0 +1,28 @@
+{
+  "schedule": {
+    "reply": "That step wasn't approved, so I stopped.",
+    "facts": null
+  },
+  "jump": {
+    "reply": "The last appointment is at 16:30: Editing workshop, Aspen room.",
+    "facts": [
+      "16:30",
+      "Editing workshop",
+      "Aspen room"
+    ]
+  },
+  "redirect": {
+    "reply": "The first activity at nine on day nine is Caption review, in the Aspen room.",
+    "facts": [
+      "Caption review",
+      "Aspen room"
+    ]
+  },
+  "start": {
+    "reply": "第一天上午九点半是 Studio tour，在 Linden 房间。文件没有改动。",
+    "facts": [
+      "Studio tour",
+      "Linden room"
+    ]
+  }
+}

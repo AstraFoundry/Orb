@@ -1,0 +1,45 @@
+1735 TTS Qwen3-TTS 0.6B
+2952 ASR Qwen3-ASR 0.6B
+6328 READY
+PROMPT voice Take a screenshot of this window.
+3272 CLIP_MS 1641
+3689 ONSET
+5051 PARTIAL Take a screenshot.
+6173 HEARD Take a screenshot of this window.
+6326 STEP prime 0 gnome-text-editor observed reset false target
+7319 REVIEW snapshot Downloads
+16074 STEP snapshot 0 gnome-text-editor saved: Downloads/Orb-2184280756.png; observe again before continuing reset false target
+21332 I saved a screenshot of the front window, the text editor, to Downloads.AUDIO
+22734 SIGNAL_MS 1501
+22734 OVERLAP_READY
+37384 PLAYOUT samples=134400 stalls=19 dry_ms=10608 span_ms=16208
+37385  DONE false
+PROMPT voice Record this window for three seconds.
+3546 CLIP_MS 1832
+3932 ONSET
+5357 PARTIAL Record this window.
+6700 HEARD Record this window for three seconds.
+6701 STEP prime 0 gnome-text-editor observed reset false target
+7703 REVIEW record Downloads
+20382 STEP record 0 gnome-text-editor saved: Downloads/Orb-2348104766.mp4; observe again before continuing reset false target
+21555 I saved a three-second recording of the front window, the text editor, to Downloads.AUDIO
+23150 SIGNAL_MS 1696
+23150 OVERLAP_READY
+36285 PLAYOUT samples=138240 stalls=19 dry_ms=9205 span_ms=14965
+36286  DONE false
+PROMPT voice Don't take a screenshot. Just point to the new tab button.
+5917 CLIP_MS 2810
+6273 ONSET
+7830 PARTIAL Don't take a screen.
+8902 PARTIAL Don't take a screenshot. Just point.
+10402 HEARD Don't take a screenshot. Just point to the new tab button.
+10564 STEP prime 0 gnome-text-editor observed reset false target
+11561 STEP highlight 3 gnome-text-editor highlighted reset false target New Tab
+11561 INK color="" background="" text="" to=0
+12737 I pointed to the New Tab button at the top left of the text editor window.AUDIO
+14317 SIGNAL_MS 1683
+14317 OVERLAP_READY
+30260 PLAYOUT samples=157440 stalls=22 dry_ms=11124 span_ms=17684
+30265  DONE false
+785 --- PASS: TestNativeDesktop (127.80s)
+787 PASS

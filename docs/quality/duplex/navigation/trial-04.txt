@@ -1,0 +1,52 @@
+-898 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+134 READY
+PROMPT voice Use Control Right three times to advance three months. What month and year is displayed now?
+1898 CLIP_MS 4624
+2284 ONSET
+3795 PARTIAL Use control right.
+4940 PARTIAL Use Control Right three times to advance.
+6423 PARTIAL Use Control Right three times to advance three months.
+8595 HEARD Use Control Right three times to advance three months. What month and year is displayed now?
+8734 STEP prime 0 orage observed reset false target
+9279 WINDOW_JPEG 47585 543
+10346 REVIEW key ctrl + right
+15252 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+15817 WINDOW_JPEG 47368 564
+17349 STEP observe 0 orage observed reset false target
+17893 WINDOW_JPEG 47368 541
+19090 REVIEW key ctrl + right
+25119 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+25675 WINDOW_JPEG 45954 555
+26781 STEP observe 0 orage observed reset false target
+27388 WINDOW_JPEG 45954 606
+28558 REVIEW key ctrl + right
+36809 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+37459 WINDOW_JPEG 46965 648
+38482 STEP observe 0 orage observed reset false target
+39101 WINDOW_JPEG 46965 619
+40075 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+40806 STEP observe 0 orage observed reset false target
+41494 WINDOW_JPEG 46965 686
+42322 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+44268 I cannot verify the result.AUDIO
+44274 SIGNAL_MS 197
+44274 OVERLAP_READY
+44456 GENERATED
+46069 PLAYOUT samples=43200 stalls=0 dry_ms=0 span_ms=1799
+46070  DONE false
+PROMPT voice What month and year are displayed in this window?
+1473 CLIP_MS 2047
+1826 ONSET
+3354 PARTIAL What month and year?
+5258 HEARD What month and year are displayed in this window?
+5259 STEP prime 0 orage observed reset false target
+5809 WINDOW_JPEG 46965 550
+8618 The window shows March 2027, so the three-month advance didn't register. I can't press keys myself here, but the arrow beside "March" advances the view.AUDIO
+8618 SIGNAL_MS 220
+8639 OVERLAP_READY
+10515 GENERATED
+18339 PLAYOUT samples=233280 stalls=0 dry_ms=0 span_ms=9719
+18339  DONE false
+18 --- PASS: TestNativeDesktop (77.29s)
+18 PASS

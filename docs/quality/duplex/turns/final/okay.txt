@@ -1,0 +1,21 @@
+236 === RUN   TestNativeDesktop
+236 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+435 READY
+PROMPT prepare Okay.
+1589 CLIP READY
+PROMPT Describe the current window and its controls in two sentences.
+14 STEP prime 0 gnome-text-editor observed reset false target
+2343 The foreground window is a text editor showing a restored unsaved document titled "Field notes," with the text "Field notes" and the dates June 10, July 25, and August 17 in its active editing area. Its controls include Open, New Tab, and Main Menu buttons at the top left, Document Properties, Minimize, Maximize, and Close at the top right, and Save As… and Close buttons within the document panel.AUDIO
+2344 SIGNAL_MS 20
+2346 OVERLAP_READY
+INTERRUPT on-overlap voice Okay.
+2347 CLIP_MS 442
+2734 DUCK
+2734 ONSET
+3597 GENERATED
+4566 HEARD Okay.
+4566 RESUME carried_by_live_response
+15106 PLAYOUT samples=306240 stalls=0 dry_ms=0 span_ms=12759
+15106  DONE false
+15136 --- PASS: TestNativeDesktop (16.92s)
+15136 PASS

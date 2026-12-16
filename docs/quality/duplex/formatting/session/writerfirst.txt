@@ -1,0 +1,26 @@
+-698 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+161 READY
+PROMPT voice Make just the word Friday bold and save this document.
+1744 CLIP_MS 3092
+2098 ONSET
+3638 PARTIAL Make just the word.
+4860 PARTIAL Make just the word Friday bold.
+6792 HEARD Make just the word Friday bold and save this document.
+6793 STEP prime 0 soffice observed reset false target
+7381 WINDOW_JPEG 98704 588
+9112 REVIEW key cmd + f
+13749 STEP key 0 soffice input_delivered: verify effect from items before continuing reset false target
+14456 WINDOW_JPEG 102889 706
+15908 STEP type 0  invalid_step: no text entered. Focus one editable field and check the new items. reset false target
+16632 STEP observe 0 soffice observed reset false target
+17284 WINDOW_JPEG 103043 651
+19408 STEP type 0  invalid_step: no text entered. Focus one editable field and check the new items. reset false target
+20635 I could not complete that step.AUDIO
+20639 SIGNAL_MS 157
+20639 OVERLAP_READY
+20830 GENERATED
+22437 PLAYOUT samples=43200 stalls=0 dry_ms=0 span_ms=1799
+22437  DONE false
+38 --- PASS: TestNativeDesktop (35.46s)
+38 PASS

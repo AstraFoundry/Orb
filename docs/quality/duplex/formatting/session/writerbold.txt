@@ -1,0 +1,28 @@
+-758 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+385 READY
+PROMPT voice Make just the word Friday bold and save this document.
+1747 CLIP_MS 2679
+2101 ONSET
+3617 PARTIAL Make just the word.
+4968 PARTIAL Make just the word Friday bold and.
+6865 HEARD Make just the word Friday bold and save this document.
+6866 STEP prime 0 soffice observed reset false target
+7471 WINDOW_JPEG 98592 602
+9658 REVIEW select_text Friday
+14492 STEP select_text 12 soffice input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target Paragraph
+15339 WINDOW_JPEG 99805 846
+16863 REVIEW click Bold · Friday
+21520 STEP click 64 soffice input_delivered: verify effect from items before continuing reset false target Bold
+22162 WINDOW_JPEG 99717 641
+24211 REVIEW click Save
+30834 STEP click 29 soffice input_delivered: verify effect from items before continuing reset false target Save
+31510 WINDOW_JPEG 99031 674
+33691 Friday is now bold and the document is saved.AUDIO
+33691 SIGNAL_MS 220
+33711 OVERLAP_READY
+34028 GENERATED
+36611 PLAYOUT samples=70080 stalls=0 dry_ms=0 span_ms=2919
+36611  DONE false
+25 --- PASS: TestNativeDesktop (53.03s)
+25 PASS

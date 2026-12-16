@@ -12,8 +12,9 @@ import (
 
 // ToolHandler implements an optional frontend tool with a configuration-owned schema.
 type ToolHandler struct {
-	Tool Tool
-	Run  func(context.Context, json.RawMessage) (any, error)
+	WindowPreview WindowPreview `json:"-"`
+	Tool          Tool
+	Run           func(context.Context, json.RawMessage) (any, error)
 }
 
 func frontendTools(tasks bool, language string) []Tool {
@@ -74,20 +75,33 @@ Say one short preamble, once, then call the tool. These are examples, not a list
 
 type toolRequest struct {
 	Event
-	origin        task.Origin
-	dialogue      string
-	haveUserInput bool
-	turnID        uint64
-	permissions   map[string]bool
-	consent       *permissionReceipt
-	queuedAt      time.Time
+	origin         task.Origin
+	dialogue       string
+	haveUserInput  bool
+	guidanceOnly   bool
+	inspectionOnly bool
+	keyboardOnly   bool
+	capture        CaptureRequest
+	saveRequested  bool
+	multiStep      bool
+	turnID         uint64
+	permissions    map[string]bool
+	consent        *permissionReceipt
+	queuedAt       time.Time
 }
 
 // ToolTurn is the user turn a voice tool is answering, when there is one.
 // Page tools use it to refuse writes outside a typed or spoken reply.
 type ToolTurn struct {
-	User bool
-	ID   uint64
+	ResponseID, CallID string
+	GuidanceOnly       bool
+	InspectionOnly     bool
+	KeyboardOnly       bool
+	Capture            CaptureRequest
+	SaveRequested      bool
+	MultiStep          bool
+	User               bool
+	ID                 uint64
 }
 
 type toolTurnKey struct{}
@@ -143,8 +157,15 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 	}
 	if handler, ok := r.options.OptionalTools[call.Tool]; ok {
 		ctx = WithToolTurn(ctx, ToolTurn{
-			User: call.haveUserInput && (call.origin == task.FromVoice || call.origin == task.FromTyped),
-			ID:   call.turnID,
+			ResponseID: call.ResponseID, CallID: call.CallID,
+			User:           call.haveUserInput && (call.origin == task.FromVoice || call.origin == task.FromTyped),
+			ID:             call.turnID,
+			GuidanceOnly:   call.guidanceOnly,
+			InspectionOnly: call.inspectionOnly,
+			KeyboardOnly:   call.keyboardOnly,
+			Capture:        call.capture,
+			SaveRequested:  call.saveRequested,
+			MultiStep:      call.multiStep,
 		})
 		out, err := handler.Run(ctx, args)
 		if err != nil {

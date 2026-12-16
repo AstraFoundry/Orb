@@ -1,0 +1,510 @@
+{
+  "native": {
+    "schedule": {
+      "attempts": 4,
+      "completed": 3,
+      "failed": 1,
+      "unresolved": 0,
+      "trials": {
+        "schedule": {
+          "result": "failed",
+          "requests": 1,
+          "reviews": 9,
+          "declined_or_expired": 1,
+          "save_shortcuts_reviewed": 0,
+          "first_review_ms": [
+            4123
+          ],
+          "interrupted_scroll_up_ms": [],
+          "reply_pcm_ms": [
+            94253
+          ]
+        },
+        "jump": {
+          "result": "completed",
+          "requests": 1,
+          "reviews": 1,
+          "declined_or_expired": 0,
+          "save_shortcuts_reviewed": 0,
+          "first_review_ms": [
+            4578
+          ],
+          "interrupted_scroll_up_ms": [],
+          "reply_pcm_ms": [
+            13594
+          ]
+        },
+        "redirect": {
+          "result": "completed",
+          "requests": 2,
+          "reviews": 1,
+          "declined_or_expired": 0,
+          "save_shortcuts_reviewed": 0,
+          "first_review_ms": [
+            4117
+          ],
+          "interrupted_scroll_up_ms": [
+            188
+          ],
+          "reply_pcm_ms": [
+            4769
+          ]
+        },
+        "start": {
+          "result": "completed",
+          "requests": 1,
+          "reviews": 1,
+          "declined_or_expired": 0,
+          "save_shortcuts_reviewed": 0,
+          "first_review_ms": [
+            4207
+          ],
+          "interrupted_scroll_up_ms": [],
+          "reply_pcm_ms": [
+            14349
+          ]
+        }
+      }
+    },
+    "writer": {
+      "attempts": 2,
+      "completed": 1,
+      "failed": 1,
+      "unresolved": 0,
+      "trials": {
+        "writer": {
+          "result": "failed",
+          "requests": 1,
+          "reviews": 2,
+          "declined_or_expired": 0,
+          "save_shortcuts_reviewed": 0,
+          "first_review_ms": [
+            4537
+          ],
+          "interrupted_scroll_up_ms": [],
+          "reply_pcm_ms": [
+            24792
+          ]
+        },
+        "retry": {
+          "result": "completed",
+          "requests": 1,
+          "reviews": 3,
+          "declined_or_expired": 0,
+          "save_shortcuts_reviewed": 1,
+          "first_review_ms": [
+            4841
+          ],
+          "interrupted_scroll_up_ms": [],
+          "reply_pcm_ms": [
+            37411
+          ]
+        }
+      }
+    }
+  },
+  "browser": {
+    "travel": {
+      "full": 22,
+      "within_default": 17,
+      "errors": {},
+      "audio_missing": 0,
+      "stale": 0,
+      "first_pcm_ms": {
+        "n": 39,
+        "median": 11450,
+        "p95": 29762
+      },
+      "first_input_ms": {
+        "n": 35,
+        "median": 2734,
+        "p95": 4557
+      },
+      "credit_ms": {
+        "n": 22,
+        "median": 7856.0,
+        "p95": 20316
+      },
+      "response_done_ms": {
+        "n": 39,
+        "median": 11631,
+        "p95": 31289
+      },
+      "flush_ms": {
+        "n": 39,
+        "median": 665,
+        "p95": 667
+      },
+      "final_missing": [],
+      "full_with_final": 22,
+      "final_pcm_ms": {
+        "n": 39,
+        "median": 11450,
+        "p95": 29762
+      },
+      "final_after_action_ms": {
+        "n": 39,
+        "median": 2284,
+        "p95": 5511
+      },
+      "audio_ms": {
+        "n": 39,
+        "median": 3440,
+        "p95": 7240
+      },
+      "review_requests": 205,
+      "inputs_with_readback": 205,
+      "same_input_from_same_view": 12,
+      "same_input_and_transition": 8,
+      "no_visible_change": 10,
+      "step_ms": {
+        "n": 205,
+        "median": 141,
+        "p95": 247
+      },
+      "click_ms": {
+        "n": 148,
+        "median": 132.5,
+        "p95": 203
+      },
+      "asr_ms": {
+        "n": 39,
+        "median": 1586,
+        "p95": 1795
+      },
+      "matching_asr": 39,
+      "inferences": 320,
+      "edits_unverified": 0,
+      "repeat_limit": 3,
+      "step_limit": 1,
+      "outcomes": {
+        "complete": {
+          "full": 0,
+          "miss": 0
+        },
+        "incomplete": {
+          "full": 0,
+          "miss": 3
+        },
+        "unclear": {
+          "full": 22,
+          "miss": 14
+        }
+      },
+      "captures_ms": {
+        "n": 218,
+        "median": 72.0,
+        "p95": 120
+      },
+      "with_picture": 37,
+      "vs_previous": {
+        "tasks": {
+          "gained": [
+            "navigate-tree",
+            "phone-book",
+            "sign-agreement",
+            "use-autocomplete"
+          ],
+          "lost": [
+            "social-media"
+          ],
+          "paired_p": 0.375
+        },
+        "paired_change_ms": {
+          "n": 39,
+          "median": -59,
+          "p95": 13019
+        },
+        "earlier": 20
+      }
+    },
+    "jump": {
+      "full": 24,
+      "within_default": 17,
+      "errors": {},
+      "audio_missing": 0,
+      "stale": 0,
+      "first_pcm_ms": {
+        "n": 39,
+        "median": 11007,
+        "p95": 26628
+      },
+      "first_input_ms": {
+        "n": 36,
+        "median": 2715.0,
+        "p95": 4459
+      },
+      "credit_ms": {
+        "n": 24,
+        "median": 7764.0,
+        "p95": 20740
+      },
+      "response_done_ms": {
+        "n": 39,
+        "median": 12019,
+        "p95": 28465
+      },
+      "flush_ms": {
+        "n": 39,
+        "median": 665,
+        "p95": 667
+      },
+      "final_missing": [],
+      "full_with_final": 24,
+      "final_pcm_ms": {
+        "n": 39,
+        "median": 11007,
+        "p95": 26628
+      },
+      "final_after_action_ms": {
+        "n": 39,
+        "median": 2059,
+        "p95": 3204
+      },
+      "audio_ms": {
+        "n": 39,
+        "median": 3320,
+        "p95": 6480
+      },
+      "review_requests": 227,
+      "inputs_with_readback": 227,
+      "same_input_from_same_view": 14,
+      "same_input_and_transition": 11,
+      "no_visible_change": 10,
+      "step_ms": {
+        "n": 227,
+        "median": 151,
+        "p95": 251
+      },
+      "click_ms": {
+        "n": 171,
+        "median": 142,
+        "p95": 236
+      },
+      "asr_ms": {
+        "n": 39,
+        "median": 1540,
+        "p95": 1696
+      },
+      "matching_asr": 39,
+      "inferences": 339,
+      "edits_unverified": 0,
+      "repeat_limit": 4,
+      "step_limit": 0,
+      "outcomes": {
+        "complete": {
+          "full": 2,
+          "miss": 1
+        },
+        "incomplete": {
+          "full": 0,
+          "miss": 2
+        },
+        "unclear": {
+          "full": 22,
+          "miss": 12
+        }
+      },
+      "captures_ms": {
+        "n": 241,
+        "median": 79,
+        "p95": 143
+      },
+      "with_picture": 37,
+      "vs_previous": {
+        "tasks": {
+          "gained": [
+            "multi-orderings",
+            "search-engine"
+          ],
+          "lost": [],
+          "paired_p": 0.5
+        },
+        "paired_change_ms": {
+          "n": 39,
+          "median": -7,
+          "p95": 9254
+        },
+        "earlier": 20
+      }
+    },
+    "style": {
+      "full": 23,
+      "within_default": 17,
+      "errors": {},
+      "audio_missing": 0,
+      "stale": 0,
+      "first_pcm_ms": {
+        "n": 39,
+        "median": 10887,
+        "p95": 30369
+      },
+      "first_input_ms": {
+        "n": 36,
+        "median": 2857.5,
+        "p95": 5270
+      },
+      "credit_ms": {
+        "n": 23,
+        "median": 8230,
+        "p95": 20756
+      },
+      "response_done_ms": {
+        "n": 39,
+        "median": 11474,
+        "p95": 31806
+      },
+      "flush_ms": {
+        "n": 39,
+        "median": 665,
+        "p95": 699
+      },
+      "final_missing": [],
+      "full_with_final": 23,
+      "final_pcm_ms": {
+        "n": 39,
+        "median": 10887,
+        "p95": 30369
+      },
+      "final_after_action_ms": {
+        "n": 39,
+        "median": 2203,
+        "p95": 5712
+      },
+      "audio_ms": {
+        "n": 39,
+        "median": 3520,
+        "p95": 5920
+      },
+      "review_requests": 212,
+      "inputs_with_readback": 212,
+      "same_input_from_same_view": 15,
+      "same_input_and_transition": 9,
+      "no_visible_change": 12,
+      "step_ms": {
+        "n": 212,
+        "median": 168.0,
+        "p95": 528
+      },
+      "click_ms": {
+        "n": 148,
+        "median": 157.5,
+        "p95": 482
+      },
+      "asr_ms": {
+        "n": 39,
+        "median": 1568,
+        "p95": 1729
+      },
+      "matching_asr": 39,
+      "inferences": 320,
+      "edits_unverified": 0,
+      "repeat_limit": 3,
+      "step_limit": 1,
+      "outcomes": {
+        "complete": {
+          "full": 0,
+          "miss": 0
+        },
+        "incomplete": {
+          "full": 0,
+          "miss": 3
+        },
+        "unclear": {
+          "full": 23,
+          "miss": 13
+        }
+      },
+      "captures_ms": {
+        "n": 218,
+        "median": 86.0,
+        "p95": 259
+      },
+      "with_picture": 36,
+      "vs_previous": {
+        "tasks": {
+          "gained": [
+            "social-media"
+          ],
+          "lost": [
+            "multi-layouts",
+            "search-engine"
+          ],
+          "paired_p": 1
+        },
+        "paired_change_ms": {
+          "n": 39,
+          "median": 513,
+          "p95": 11563
+        },
+        "earlier": 18
+      }
+    }
+  },
+  "wins_across_builds": {
+    "0": [
+      "book-flight",
+      "book-flight-nodelay",
+      "daily-calendar",
+      "email-inbox-forward",
+      "email-inbox-forward-nl",
+      "email-inbox-forward-nl-turk",
+      "form-sequence",
+      "login-user",
+      "login-user-popup",
+      "order-food",
+      "social-media-all",
+      "social-media-some",
+      "stock-market",
+      "text-editor"
+    ],
+    "1": [
+      "search-engine",
+      "social-media"
+    ],
+    "2": [
+      "multi-layouts",
+      "multi-orderings"
+    ],
+    "3": [
+      "buy-ticket",
+      "choose-date",
+      "choose-date-easy",
+      "choose-date-medium",
+      "choose-date-nodelay",
+      "email-inbox",
+      "email-inbox-delete",
+      "email-inbox-important",
+      "email-inbox-nl-turk",
+      "email-inbox-noscroll",
+      "email-inbox-reply",
+      "email-inbox-star-reply",
+      "form-sequence-2",
+      "form-sequence-3",
+      "navigate-tree",
+      "phone-book",
+      "read-table",
+      "read-table-2",
+      "sign-agreement",
+      "use-autocomplete",
+      "use-autocomplete-nodelay"
+    ]
+  },
+  "probes": {
+    "initial": {
+      "form-sequence": 0,
+      "social-media": 0,
+      "text-editor": 0
+    },
+    "styled": {
+      "form-sequence": 0,
+      "social-media": 2,
+      "text-editor": 0
+    },
+    "feedback": {
+      "form-sequence": 0,
+      "social-media": 2,
+      "text-editor": 0
+    }
+  }
+}

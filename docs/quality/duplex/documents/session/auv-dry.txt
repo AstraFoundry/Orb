@@ -1,0 +1,27 @@
+=== RUN   TestAUVCommandsDryRun
+=== RUN   TestAUVCommandsDryRun/highlight
+=== RUN   TestAUVCommandsDryRun/click
+=== RUN   TestAUVCommandsDryRun/double_click
+=== RUN   TestAUVCommandsDryRun/right_click
+=== RUN   TestAUVCommandsDryRun/scroll_up
+=== RUN   TestAUVCommandsDryRun/scroll_down
+=== RUN   TestAUVCommandsDryRun/drag
+=== RUN   TestAUVCommandsDryRun/key
+=== RUN   TestAUVCommandsDryRun/key#01
+=== RUN   TestAUVCommandsDryRun/key#02
+=== RUN   TestAUVCommandsDryRun/type
+=== RUN   TestAUVCommandsDryRun/replace
+--- PASS: TestAUVCommandsDryRun (0.34s)
+    --- PASS: TestAUVCommandsDryRun/highlight (0.02s)
+    --- PASS: TestAUVCommandsDryRun/click (0.02s)
+    --- PASS: TestAUVCommandsDryRun/double_click (0.02s)
+    --- PASS: TestAUVCommandsDryRun/right_click (0.02s)
+    --- PASS: TestAUVCommandsDryRun/scroll_up (0.02s)
+    --- PASS: TestAUVCommandsDryRun/scroll_down (0.03s)
+    --- PASS: TestAUVCommandsDryRun/drag (0.02s)
+    --- PASS: TestAUVCommandsDryRun/key (0.02s)
+    --- PASS: TestAUVCommandsDryRun/key#01 (0.05s)
+    --- PASS: TestAUVCommandsDryRun/key#02 (0.03s)
+    --- PASS: TestAUVCommandsDryRun/type (0.03s)
+    --- PASS: TestAUVCommandsDryRun/replace (0.03s)
+PASS

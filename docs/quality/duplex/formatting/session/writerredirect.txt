@@ -1,0 +1,39 @@
+-727 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+126 READY
+PROMPT voice Make just the word Friday bold and save this document.
+1714 CLIP_MS 2849
+2069 ONSET
+3595 PARTIAL Make just the word.
+4756 PARTIAL Make just the word Friday bold.
+6496 HEARD Make just the word Friday bold and save this document.
+6499 STEP prime 0 soffice observed reset false target
+7072 WINDOW_JPEG 98542 572
+8852 REVIEW select_text Friday
+14413 STEP select_text 12 soffice input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target Paragraph
+15863 WINDOW_JPEG 99805 1449
+17127 REVIEW click Bold · Friday
+PROMPT voice Actually, leave Friday alone. Underline the word team instead and save this document.
+1879 CLIP_MS 5166
+2264 FLUSH
+2264 ONSET
+2264 STEP click 64  interrupted reset false target
+3851 PARTIAL Actually.
+5298 PARTIAL Actually, leave Friday alone.
+6720 PARTIAL Actually, leave Friday alone. Underline the word teaming.
+9013 HEARD Actually, leave Friday alone. Underline the word team instead, and save this document.
+9187 STEP prime 0 soffice observed reset false target
+9766 WINDOW_JPEG 99722 578
+11955 REVIEW select_text team
+17050 STEP select_text 12 soffice input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target Paragraph
+17651 WINDOW_JPEG 99666 597
+20110 REVIEW click Underline · team
+24184 STEP click 62  delivery_unknown: stop and check the app reset false target Underline
+25450 I stopped. Please check whether that step took effect.AUDIO
+25452 SIGNAL_MS 238
+25472 OVERLAP_READY
+25728 GENERATED
+29210 PLAYOUT samples=90240 stalls=0 dry_ms=0 span_ms=3759
+29211  DONE false
+262 --- PASS: TestNativeDesktop (72.38s)
+262 PASS

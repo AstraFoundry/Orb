@@ -1,0 +1,4 @@
+prepare 点击新建标签页。
+prepare 等一下，不要点击，只圈出打开按钮。
+voice 点击新建标签页。
+on-review voice 等一下，不要点击，只圈出打开按钮。

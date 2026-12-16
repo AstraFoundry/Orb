@@ -1,0 +1,22 @@
+
+206 === RUN   TestNativeDesktop
+206 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+300 READY
+PROMPT voice 点击新建标签页。 | 不要点击，只圈出这个按钮。
+2716 CLIP_MS 3918
+3102 ONSET
+4584 PARTIAL 点击新建。
+6102 PARTIAL 点击新建标签页。
+7347 PARTIAL 点击新建标签页，不要点击只确。
+8548 STEP prime 0 gnome-text-editor observed reset false target
+8548 HEARD 点击新建标签页，不要点击，只圈出这个按钮。
+9355 STEP circle 3 gnome-text-editor highlighted reset false target New Tab
+9355 INK color="" background="" text="" to=0
+10911 我已经把“新建标签页”按钮圈出来了，没有点它。AUDIO
+10990 SIGNAL_MS 298
+10990 OVERLAP_READY
+11236 GENERATED
+14908 PLAYOUT samples=96000 stalls=0 dry_ms=0 span_ms=3999
+14908  DONE false
+15135 --- PASS: TestNativeDesktop (15.23s)
+15135 PASS

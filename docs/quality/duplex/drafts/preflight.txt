@@ -1,0 +1,34 @@
+16 === RUN   TestNativeDesktop
+5213 PROMPT voice Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+5227 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5374 READY
+7573 CLIP_MS 4653
+7926 ONSET
+9551 PARTIAL 拿完你的Two by.
+10780 PARTIAL Now I need a two by two grid with four.
+12217 PARTIAL Now I need a two by two grid with four different spheres.
+14354 HEARD Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+14355 STEP_BEGIN prime
+14355 DIALOG false
+14355 STEP prime 0 gnome-text-editor observed reset false target
+14355 PLANNER multiline
+14862 WINDOW_JPEG 97026 506
+15941 STEP_BEGIN type
+16344 STEP type 1  invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields. reset false target
+16344 PROPOSAL_ISSUE type invalid
+17309 PROPOSAL_ISSUE key missing_frame
+18101 STEP_BEGIN observe
+18101 DIALOG false
+18101 STEP observe 0 gnome-text-editor observed reset false target
+18101 PLANNER multiline
+18611 WINDOW_JPEG 97026 508
+20871 PLAN_REJECT Received 0 changes. Provide 2 to 12 changed lines. Use replace for one line.
+23135 PLAN_REJECT Change 1 has 124 characters. Shorten it to at most 120 including spaces.
+24376 I cannot verify the result.AUDIO
+24376 SIGNAL_MS 140
+24376 OVERLAP_READY
+24627 GENERATED
+26777 PLAYOUT samples=57600 stalls=0 dry_ms=0 span_ms=2399
+26777  DONE false
+31861 --- PASS: TestNativeDesktop (31.85s)
+31862 PASS

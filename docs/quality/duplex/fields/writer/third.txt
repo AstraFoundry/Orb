@@ -1,0 +1,39 @@
+18 === RUN   TestNativeDesktop
+5007 PROMPT voice Set the title to Spring Review and the subject to Budget. Save the document.
+5021 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+5178 READY
+7420 CLIP_MS 4788
+7806 ONSET
+9362 PARTIAL Set the title.
+10680 PARTIAL Set the title to Spring Review.
+14215 HEARD Set the title to Spring Review and the subject to Budget. Save the document.
+14740 STEP prime 0 soffice observed reset false target
+15656 WINDOW_JPEG 82035 916
+18055 REVIEW click AXTextArea
+24489 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+25539 WINDOW_JPEG 88144 1048
+27398 REVIEW type Spring Review
+38270 STEP type 4 soffice edit_verified reset false target AXTextArea
+39058 WINDOW_JPEG 88882 787
+41133 REVIEW click AXTextArea
+50917 STEP click 17 soffice input_delivered: verify effect from items before continuing reset false target AXTextArea
+51719 WINDOW_JPEG 93560 801
+53583 REVIEW type Budget
+61839 STEP type 4 soffice edit_verified reset false target AXTextArea
+62727 WINDOW_JPEG 93897 888
+64417 REVIEW click OK
+69064 STEP click 21 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+70055 WINDOW_JPEG 69657 990
+72179 REVIEW click Save
+80384 STEP click 26 soffice input_delivered: verify effect from items before continuing reset false target Save
+81105 WINDOW_JPEG 68833 720
+82824 REVIEW click File
+89078 STEP click 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+90384 That step wasn't approved, so I stopped.AUDIO
+90385 SIGNAL_MS 260
+90443 OVERLAP_READY
+90624 GENERATED
+92824 PLAYOUT samples=58560 stalls=0 dry_ms=0 span_ms=2439
+92824  DONE false
+105606 --- PASS: TestNativeDesktop (105.59s)
+105606 PASS

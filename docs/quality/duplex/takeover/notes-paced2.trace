@@ -1,0 +1,16 @@
+=== RUN   TestNativeTakeover
+STEP handoff elapsed_ms 300 sent 0 status user_takeover_or_screen_changed: stop
+STOP_US 14172
+STABLE_TREE true
+INPUT_BEGIN key
+INPUT_END key
+DISPATCH_MS 38
+STEP right elapsed_ms 833 sent 1 status input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success.
+READBACK right changed false stable true
+INPUT_BEGIN key
+INPUT_END key
+DISPATCH_MS 38
+STEP left elapsed_ms 815 sent 1 status input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success.
+READBACK left changed false stable true
+--- PASS: TestNativeTakeover (3.94s)
+PASS

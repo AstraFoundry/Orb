@@ -1,0 +1,21 @@
+323 === RUN   TestNativeDesktop
+334 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+574 READY
+PROMPT voice 只高亮让颜色随时间变化的那一行代码。
+1572 CLIP_MS 3064
+1988 ONSET
+3506 PARTIAL G高亮。
+4671 PARTIAL 这高亮让颜色随时间。
+6505 HEARD 这高亮让颜色随时间变化的那一行代码。
+7253 STEP prime 0 Chromium observed reset false target
+8270 WINDOW_JPEG 85369 1017
+10105 STEP highlight 17 Chromium highlighted reset false target autorenew Update: ON
+10105 INK color="" background="" text="" to=0
+11095 这里。AUDIO
+11095 SIGNAL_MS 140
+11095 OVERLAP_READY
+11184 GENERATED
+11856 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+11856  DONE false
+11878 --- PASS: TestNativeDesktop (12.13s)
+11878 PASS

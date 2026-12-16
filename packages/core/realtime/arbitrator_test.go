@@ -43,13 +43,13 @@ func TestIsBackchannel(t *testing.T) {
 		"嗯", "嗯嗯", "哦", "好的", "行", "对",
 		"mm", "mhm", "uh-huh", "yeah", "ok",
 		"  OK. ", "嗯。", "uh-huh!", "Yeah,", "嗯嗯 ",
-		"uh huh", "okay",
+		"uh huh", "okay", "啊哈。", "嗯哼", "O K.", "aha",
 	} {
 		if !IsBackchannel(text) {
 			t.Errorf("%q should be a backchannel", text)
 		}
 	}
-	for _, text := range []string{"", "等一下", "stop", "fix the test", "停一下", "hello", "yes please"} {
+	for _, text := range []string{"", "等一下", "stop", "fix the test", "停一下", "hello", "yes please", "啊哈，等一下。", "O K, stop.", "Uh-huh, now stop."} {
 		if IsBackchannel(text) {
 			t.Errorf("%q should not be a backchannel", text)
 		}
@@ -350,5 +350,81 @@ func readMetric(t *testing.T, metrics <-chan BargeInMetric) BargeInMetric {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for a barge-in metric")
 		return BargeInMetric{}
+	}
+}
+
+func TestManagedTurnAfterGeneration(t *testing.T) {
+	for _, text := range []string{"O K.", "好的。", "O.K.", "O. K.", "OK, stop.", "停下。", "yes"} {
+		t.Run(text, func(t *testing.T) {
+			r, s := startPlayback(t, RuntimeOptions{Arbitration: DefaultArbitrationPolicy()})
+			s.events <- Event{Kind: ResponseDone, ResponseID: "announcement"}
+			kind(t, r, ResponseDone)
+			s.events <- Event{Kind: SpeechStarted, TracksSustain: true}
+			kind(t, r, PlaybackDuck)
+			final, reply := PendingTranscript(text, time.Now())
+			s.events <- final
+			wantReply := text == "OK, stop." || text == "停下。" || text == "yes"
+			if got := readValue(t, reply); got != wantReply {
+				t.Fatalf("start reply = %v", got)
+			}
+			if wantReply {
+				kind(t, r, PlaybackFlush)
+				kind(t, r, TranscriptFinal)
+			} else {
+				if ev := kind(t, r, TranscriptFinal); ev.Outcome != OutcomeCarriedLive || ev.accept != nil {
+					t.Fatalf("unexpected final %+v", ev)
+				}
+				kind(t, r, PlaybackUnduck)
+				requireOK(t, r.PlaybackCompleted("announcement"))
+				deliveryState(t, r, DeliveryHeard)
+			}
+		})
+	}
+}
+
+func TestManagedSpeechDeadlineAndInputFence(t *testing.T) {
+	for _, scenario := range []string{"sustained", "abandoned", "timeout", "stop"} {
+		t.Run(scenario, func(t *testing.T) {
+			r, s := startPlayback(t, RuntimeOptions{Arbitration: DefaultArbitrationPolicy()})
+			s.events <- Event{Kind: SpeechStarted, TracksSustain: true}
+			kind(t, r, PlaybackDuck)
+			s.events <- Event{Kind: SpeechSustained, ResponseID: "stale"}
+			if scenario != "sustained" {
+				s.events <- Event{Kind: TranscriptPartial, Text: "好"}
+				kind(t, r, TranscriptPartial)
+			}
+			requireOK(t, r.invoke(func(c *conversation) error {
+				h := c.arbitrator.hold
+				if h == nil || h.grace != 3*time.Second || c.resumeInput == nil {
+					t.Error("stale signal changed the active input fence")
+					return nil
+				}
+				h.at = time.Now().Add(-1500 * time.Millisecond)
+				c.expireBarge(time.Now())
+				if c.arbitrator.hold != h || c.resumeInput == nil {
+					t.Error("short utterance did not wait for final recognition")
+				}
+				if scenario == "timeout" {
+					c.expireBarge(h.at.Add(3 * time.Second))
+				}
+				return nil
+			}))
+			switch scenario {
+			case "sustained":
+				s.events <- Event{Kind: SpeechSustained, ResponseID: "announcement"}
+			case "abandoned":
+				s.events <- Event{Kind: SpeechStopped, Abandoned: true}
+			case "stop":
+				requireOK(t, r.Interrupt())
+			}
+			kind(t, r, PlaybackFlush)
+			if scenario == "stop" || scenario == "abandoned" {
+				final, accept := PendingTranscript("Click", time.Now())
+				s.events <- final
+				if readValue(t, accept) {
+					t.Fatal("stale final launched a reply")
+				}
+			}
+		})
 	}
 }

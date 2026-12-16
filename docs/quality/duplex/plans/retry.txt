@@ -1,0 +1,63 @@
+17 === RUN   TestNativeDesktop
+3552 PROMPT voice Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+3565 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3806 READY
+5607 CLIP_MS 4412
+5960 ONSET
+7649 PARTIAL Now I need a two by.
+8656 PARTIAL Now I need a two by two grid with four.
+10081 PARTIAL Now I need a two by two grid with four different spheres.
+12101 HEARD Now I need a two by two grid with four different spheres. Keep them moving and save the file.
+12102 STEP_BEGIN prime
+12327 DIALOG false
+12327 STEP prime 0 gnome-text-editor observed reset false target
+12327 PLANNER multiline
+12801 WINDOW_JPEG 97026 474
+13836 STEP_BEGIN click
+14435 REVIEW click AXTextArea
+27665 REVIEW_END true
+28162 INPUT_BEGIN click
+28274 INPUT_END click
+28931 DIALOG false
+28931 STEP click 1 gnome-text-editor input_delivered but no visible change: do not claim success or repeat reset false target AXTextArea
+29533 WINDOW_JPEG 98121 600
+30857 STEP_BEGIN key
+31549 REVIEW key cmd + up
+34812 REVIEW_END true
+35209 INPUT_BEGIN key
+35563 INPUT_END key
+36114 DIALOG false
+36114 STEP key 0 gnome-text-editor input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+36628 WINDOW_JPEG 97018 512
+41484 STEP_BEGIN observe
+41485 DIALOG false
+41485 STEP observe 0 gnome-text-editor observed reset false target
+41485 PLANNER multiline
+41974 WINDOW_JPEG 96980 488
+45868 PROPOSAL_ISSUE replace multiline
+48819 STEP_BEGIN replace
+49200 REVIEW replace     vec2 p = (2.0 * gl_FragCoord.xy - u_resolution) / u_resolution.y; →     vec2 p = (2.0 * gl_FragCoord.xy - u_resolution) / u_resolution.y; vec2 g = p * 2.0;
+60749 REVIEW_END true
+61276 INPUT_BEGIN replace
+61276 RANGE_BYTES 2 20
+62619 INPUT_END replace
+63247 DIALOG false
+63247 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+63248 PLANNER multiline
+63742 WINDOW_JPEG 100417 493
+66565 PROPOSAL_ISSUE replace multiline
+67308 STEP_BEGIN observe
+67348 DIALOG false
+67348 STEP observe 0 gnome-text-editor observed reset false target
+67349 PLANNER multiline
+67849 WINDOW_JPEG 99173 500
+69841 PLANNER multiline
+72186 PROPOSAL_ISSUE replace invalid_limit
+73622 I could not complete that step.AUDIO
+73622 SIGNAL_MS 0
+73630 OVERLAP_READY
+73790 GENERATED
+75223 PLAYOUT samples=38400 stalls=0 dry_ms=0 span_ms=1599
+75223  DONE false
+78184 --- PASS: TestNativeDesktop (78.17s)
+78184 PASS

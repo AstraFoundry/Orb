@@ -1,0 +1,25 @@
+259 === RUN   TestNativeDesktop
+260 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+395 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1775 CLIP_MS 3914
+2130 ONSET
+3707 PARTIAL 哪一行让严？
+6051 PARTIAL 哪一行让颜色随时间变化，影响到？
+7639 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7651 STEP prime 0 Chromium observed reset false target
+9099 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+10153 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+11553 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+12931 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+13848 STEP observe 0 Chromium observed reset false target
+15415 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+16995 STEP observe 0  screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query. reset false target
+18672 我还没能读到屏幕上的代码，那个 Chromium 窗口现在抓不到内容。你能把着色器代码贴过来吗？我直接告诉你哪一行在改颜色，以及它动的是哪个通道。AUDIO
+18757 SIGNAL_MS 278
+18757 OVERLAP_READY
+19192 GENERATED
+24233 PLAYOUT samples=133440 stalls=0 dry_ms=0 span_ms=5559
+24233  DONE false
+24476 --- PASS: TestNativeDesktop (24.61s)
+24476 PASS

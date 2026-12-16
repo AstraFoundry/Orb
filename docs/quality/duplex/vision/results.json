@@ -1,0 +1,236 @@
+{
+  "bar-tree": {
+    "reply": "I can’t verify that from this view.",
+    "transcript_match": true,
+    "asr_ms": 2078,
+    "jpeg_ms": [],
+    "dropped": 0,
+    "first_pcm_ms": 8877,
+    "signal_ms": 9009,
+    "playout_end_ms": 10917,
+    "stalls": 0,
+    "steps": [
+      "prime",
+      "observe",
+      "observe"
+    ],
+    "marks": []
+  },
+  "bar-image": {
+    "reply": "It's a horizontal bar chart. The red bar is the longest, so red has the largest value, and the legend is to the right of the bars, showing a blue square with \"Sales.\"",
+    "transcript_match": true,
+    "asr_ms": 1881,
+    "jpeg_ms": [
+      1349
+    ],
+    "dropped": 0,
+    "first_pcm_ms": 6236,
+    "signal_ms": 6416,
+    "playout_end_ms": 16757,
+    "stalls": 0,
+    "steps": [
+      "prime"
+    ],
+    "marks": []
+  },
+  "pie-tree": {
+    "reply": "I can’t verify that from this view.",
+    "transcript_match": true,
+    "asr_ms": 1941,
+    "jpeg_ms": [],
+    "dropped": 0,
+    "first_pcm_ms": 7364,
+    "signal_ms": 7504,
+    "playout_end_ms": 9608,
+    "stalls": 0,
+    "steps": [
+      "prime",
+      "observe",
+      "observe"
+    ],
+    "marks": []
+  },
+  "pie-image": {
+    "reply": "It's a pie chart; the red slice is the largest, and the legend sits in a row just above it.",
+    "transcript_match": true,
+    "asr_ms": 1976,
+    "jpeg_ms": [
+      1332
+    ],
+    "dropped": 0,
+    "first_pcm_ms": 7297,
+    "signal_ms": 7515,
+    "playout_end_ms": 12818,
+    "stalls": 0,
+    "steps": [
+      "prime"
+    ],
+    "marks": []
+  },
+  "shader-tree": {
+    "reply": "当前画面无法确认。",
+    "transcript_match": true,
+    "asr_ms": 1757,
+    "jpeg_ms": [],
+    "dropped": 0,
+    "first_pcm_ms": 8499,
+    "signal_ms": 8759,
+    "playout_end_ms": 10265,
+    "stalls": 0,
+    "steps": [
+      "prime",
+      "observe",
+      "observe"
+    ],
+    "marks": []
+  },
+  "shader-image": {
+    "reply": "第 17 行，用 u_time 驱动颜色随时间变化，只影响蓝色通道。",
+    "transcript_match": true,
+    "asr_ms": 1755,
+    "jpeg_ms": [
+      1553
+    ],
+    "dropped": 0,
+    "first_pcm_ms": 6065,
+    "signal_ms": 6292,
+    "playout_end_ms": 11586,
+    "stalls": 0,
+    "steps": [
+      "prime"
+    ],
+    "marks": []
+  },
+  "mark-image": {
+    "reply": "这里。",
+    "transcript_match": false,
+    "asr_ms": 1914,
+    "jpeg_ms": [
+      1678,
+      1582
+    ],
+    "dropped": 0,
+    "first_pcm_ms": 13724,
+    "signal_ms": 13864,
+    "playout_end_ms": 14524,
+    "stalls": 0,
+    "steps": [
+      "prime",
+      "highlight",
+      "observe",
+      "highlight"
+    ],
+    "marks": [
+      {
+        "after_speech_ms": 12370,
+        "label": "color = vec3(st.x,st.y,abs(sin(u_time)));"
+      }
+    ]
+  },
+  "control_only_regression": {
+    "full": 22,
+    "within_default": 18,
+    "errors": {},
+    "audio_missing": 0,
+    "stale": 0,
+    "first_pcm_ms": {
+      "n": 39,
+      "median": 9559,
+      "p95": 24400
+    },
+    "first_input_ms": {
+      "n": 39,
+      "median": 3269,
+      "p95": 5868
+    },
+    "credit_ms": {
+      "n": 22,
+      "median": 7570.5,
+      "p95": 18003
+    },
+    "response_done_ms": {
+      "n": 39,
+      "median": 10662,
+      "p95": 24642
+    },
+    "flush_ms": {
+      "n": 39,
+      "median": 665,
+      "p95": 707
+    },
+    "final_missing": [],
+    "full_with_final": 22,
+    "final_pcm_ms": {
+      "n": 39,
+      "median": 10189,
+      "p95": 24399
+    },
+    "final_after_action_ms": {
+      "n": 39,
+      "median": 2146,
+      "p95": 2972
+    },
+    "audio_ms": {
+      "n": 39,
+      "median": 3720,
+      "p95": 6280
+    },
+    "review_requests": 220,
+    "inputs_with_readback": 220,
+    "same_input_from_same_view": 17,
+    "same_input_and_transition": 17,
+    "no_visible_change": 14,
+    "step_ms": {
+      "n": 220,
+      "median": 151.0,
+      "p95": 236
+    },
+    "click_ms": {
+      "n": 178,
+      "median": 142.5,
+      "p95": 238
+    },
+    "asr_ms": {
+      "n": 39,
+      "median": 1578,
+      "p95": 1779
+    },
+    "matching_asr": 39,
+    "inferences": 370,
+    "edits_unverified": 0,
+    "repeat_limit": 6,
+    "step_limit": 0,
+    "outcomes": {
+      "complete": {
+        "full": 0,
+        "miss": 0
+      },
+      "incomplete": {
+        "full": 2,
+        "miss": 1
+      },
+      "unclear": {
+        "full": 20,
+        "miss": 16
+      }
+    }
+  },
+  "vs_previous_validation": {
+    "tasks": {
+      "gained": [
+        "choose-date-nodelay"
+      ],
+      "lost": [
+        "email-inbox-forward-nl-turk",
+        "social-media"
+      ],
+      "paired_p": 1
+    },
+    "paired_change_ms": {
+      "n": 39,
+      "median": 555,
+      "p95": 10817
+    },
+    "earlier": 12
+  }
+}

@@ -1,0 +1,222 @@
+{
+  "outcomes": {
+    "source": {
+      "file": "confirmed.pptx",
+      "sha256": "e8bdbfb60a1bab8c270133e98731cf44f7d1db404d4c1300a221b7f6ed59e095",
+      "kind": "barChart",
+      "orientation": "bar",
+      "legend": "r",
+      "series": [
+        {
+          "points": [
+            10.0,
+            25.0,
+            17.0
+          ],
+          "categories": [
+            "June",
+            "July",
+            "August"
+          ]
+        }
+      ]
+    },
+    "initial": {
+      "region": {
+        "expected": "b",
+        "actual": "b",
+        "chart_and_data_preserved": true,
+        "non_overlapping": true,
+        "sha256": "266e39921b26678dc7d6d30a227b2dbcefe3a2d26269fc912be88d51486763cb",
+        "result": "completed"
+      },
+      "change": {
+        "expected": "b",
+        "actual": "r",
+        "chart_and_data_preserved": true,
+        "non_overlapping": true,
+        "sha256": "e8bdbfb60a1bab8c270133e98731cf44f7d1db404d4c1300a221b7f6ed59e095",
+        "result": "failed"
+      },
+      "revise": {
+        "expected": "l",
+        "actual": "r",
+        "chart_and_data_preserved": true,
+        "non_overlapping": true,
+        "sha256": "e8bdbfb60a1bab8c270133e98731cf44f7d1db404d4c1300a221b7f6ed59e095",
+        "result": "failed"
+      },
+      "final": {
+        "expected": "l",
+        "actual": "l",
+        "chart_and_data_preserved": true,
+        "non_overlapping": true,
+        "sha256": "956b7130f8ad318b8ae1294ffb986a759c6ed6745321f671299447cfd3742220",
+        "result": "completed"
+      },
+      "top": {
+        "expected": "t",
+        "actual": "t",
+        "chart_and_data_preserved": true,
+        "non_overlapping": true,
+        "sha256": "9eaff276959a695b6607a2837b75c6037237e87ad19826d02372cd96175e9bed",
+        "result": "completed"
+      },
+      "repeat": {
+        "expected": "t",
+        "actual": "t",
+        "chart_and_data_preserved": true,
+        "non_overlapping": true,
+        "sha256": "27533562b03f35dc5cac40dd062f7e0bb808fab1539c63664e9eec815cf51ccc",
+        "result": "completed"
+      }
+    },
+    "totals": {
+      "completed": 4,
+      "failed": 2,
+      "unresolved": 0
+    },
+    "extra_request": {
+      "expected": "l",
+      "actual": "l",
+      "chart_and_data_preserved": true,
+      "non_overlapping": true,
+      "sha256": "b320a7b68f05f5c6ad52763ff38d9ce7f7e098efef88e8d2fdfac2f54fe74e37",
+      "result": "completed"
+    }
+  },
+  "sessions": {
+    "region": {
+      "reviews": 10,
+      "review_to_step_total_ms": 55588,
+      "first_review_ms": [
+        4454
+      ],
+      "reply_pcm_ms": [
+        85672
+      ],
+      "reviews_after_save": 1,
+      "save_step_to_reply_ms": 9837,
+      "declined_or_expired": 0,
+      "missing_images": 0,
+      "first_speech_end_to_reply_ms": 85672,
+      "lost_view_after_input": 0,
+      "delivery_receipts": 10,
+      "interrupted_click_ms": []
+    },
+    "change": {
+      "reviews": 2,
+      "review_to_step_total_ms": 9861,
+      "first_review_ms": [
+        4776
+      ],
+      "reply_pcm_ms": [
+        19003
+      ],
+      "reviews_after_save": null,
+      "save_step_to_reply_ms": null,
+      "declined_or_expired": 0,
+      "missing_images": 0,
+      "first_speech_end_to_reply_ms": 19003,
+      "lost_view_after_input": 1,
+      "delivery_receipts": 1,
+      "interrupted_click_ms": []
+    },
+    "helped": {
+      "reviews": 3,
+      "review_to_step_total_ms": 20454,
+      "first_review_ms": [
+        4779
+      ],
+      "reply_pcm_ms": [
+        32453
+      ],
+      "reviews_after_save": 2,
+      "save_step_to_reply_ms": 23071,
+      "declined_or_expired": 1,
+      "missing_images": 0,
+      "first_speech_end_to_reply_ms": 32453,
+      "lost_view_after_input": 0,
+      "delivery_receipts": 2,
+      "interrupted_click_ms": []
+    },
+    "revise": {
+      "reviews": 8,
+      "review_to_step_total_ms": 50977,
+      "first_review_ms": [
+        5017,
+        4004
+      ],
+      "reply_pcm_ms": [
+        21623
+      ],
+      "reviews_after_save": 0,
+      "save_step_to_reply_ms": 1390,
+      "declined_or_expired": 0,
+      "missing_images": 0,
+      "first_speech_end_to_reply_ms": 79366,
+      "lost_view_after_input": 0,
+      "delivery_receipts": 7,
+      "interrupted_click_ms": [
+        186
+      ]
+    },
+    "final": {
+      "reviews": 7,
+      "review_to_step_total_ms": 53113,
+      "first_review_ms": [
+        4652,
+        4443
+      ],
+      "reply_pcm_ms": [
+        38189
+      ],
+      "reviews_after_save": 1,
+      "save_step_to_reply_ms": 19860,
+      "declined_or_expired": 0,
+      "missing_images": 0,
+      "first_speech_end_to_reply_ms": 86330,
+      "lost_view_after_input": 0,
+      "delivery_receipts": 6,
+      "interrupted_click_ms": [
+        186
+      ]
+    },
+    "top": {
+      "reviews": 13,
+      "review_to_step_total_ms": 100534,
+      "first_review_ms": [
+        5492
+      ],
+      "reply_pcm_ms": [
+        151560
+      ],
+      "reviews_after_save": 2,
+      "save_step_to_reply_ms": 22941,
+      "declined_or_expired": 1,
+      "missing_images": 6,
+      "first_speech_end_to_reply_ms": 151560,
+      "lost_view_after_input": 0,
+      "delivery_receipts": 12,
+      "interrupted_click_ms": []
+    },
+    "repeat": {
+      "reviews": 7,
+      "review_to_step_total_ms": 41675,
+      "first_review_ms": [
+        4686
+      ],
+      "reply_pcm_ms": [
+        62307
+      ],
+      "reviews_after_save": 1,
+      "save_step_to_reply_ms": 9630,
+      "declined_or_expired": 0,
+      "missing_images": 0,
+      "first_speech_end_to_reply_ms": 62307,
+      "lost_view_after_input": 0,
+      "delivery_receipts": 7,
+      "interrupted_click_ms": []
+    }
+  }
+}

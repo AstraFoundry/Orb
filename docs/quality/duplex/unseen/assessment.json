@@ -1,0 +1,17 @@
+{
+  "vector": {
+    "outcome": "completed",
+    "rating": 5,
+    "evidence": "The answer identifies the middle orange bar. The document is unchanged."
+  },
+  "folders": {
+    "outcome": "partial",
+    "rating": 3,
+    "evidence": "Correct file and containing folder. Neither a mark nor its location within the window was provided. No file changed."
+  },
+  "sheet": {
+    "outcome": "completed",
+    "rating": 5,
+    "evidence": "The saved file contains the narrower change. Only the first header is bold. The spoken reply did not claim persistence."
+  }
+}

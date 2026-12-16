@@ -1,0 +1,65 @@
+13 === RUN   TestNativeDesktop
+4609 PROMPT voice 请把面粉改成一百二十五克，然后保存。
+4615 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4840 READY
+6897 CLIP_MS 3039
+7283 ONSET
+8917 PARTIAL 请把面粉擀。
+10134 PARTIAL 请把面粉改成125g。
+12117 HEARD 请把面粉改成125g，然后保存。
+12118 STEP_BEGIN prime
+12192 DIALOG false
+12192 STEP prime 0 gnome-text-editor observed reset false target
+12492 WINDOW_JPEG 37736 299
+13645 STEP_BEGIN select_text
+13799 REVIEW select_text Flour 100 g
+20849 REVIEW_END true
+21011 STEP select_text 1  user_takeover_or_screen_changed: stop reset false target
+22451 画面有变化，我已停下。AUDIO
+22548 SIGNAL_MS 343
+22589 OVERLAP_READY
+22687 GENERATED
+24769 PLAYOUT samples=55680 stalls=0 dry_ms=0 span_ms=2319
+24770  DONE false
+33201 PROMPT voice 保留我刚加的那一行，把面粉改成一百二十五克，糖改成八十克，然后保存。
+35432 CLIP_MS 6049
+35786 ONSET
+37500 PARTIAL 保留我刚加的。
+38609 PARTIAL 保留我刚加的那一行。
+41067 PARTIAL 保留我刚加的那一行，把面粉改成125g糖。
+43734 HEARD 保留我刚加的那一行，把面粉改成125g，糖改成80g，然后保存。
+43734 STEP_BEGIN prime
+43844 DIALOG false
+43844 STEP prime 0 gnome-text-editor observed reset false target
+44169 WINDOW_JPEG 41489 325
+45663 STEP_BEGIN replace
+45928 REVIEW replace Flour 100 g → Flour 125 g
+49688 REVIEW_END true
+49893 INPUT_BEGIN replace
+50818 INPUT_END replace
+51157 DIALOG false
+51157 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+51470 WINDOW_JPEG 41463 314
+53066 STEP_BEGIN replace
+53259 REVIEW replace Sugar 150 g → Sugar 80 g
+57174 REVIEW_END true
+57373 INPUT_BEGIN replace
+58469 INPUT_END replace
+58933 DIALOG false
+58933 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+59353 WINDOW_JPEG 41286 419
+60609 STEP_BEGIN key
+60790 REVIEW key cmd + s
+66512 REVIEW_END true
+66777 INPUT_BEGIN key
+67117 INPUT_END key
+67510 DIALOG false
+67510 STEP key 0 gnome-text-editor input_delivered: verify effect from items before continuing reset false target
+68767 已修改，已请求保存。AUDIO
+68772 SIGNAL_MS 228
+68796 OVERLAP_READY
+69015 GENERATED
+71008 PLAYOUT samples=53760 stalls=0 dry_ms=0 span_ms=2239
+71008  DONE false
+80085 --- PASS: TestNativeDesktop (80.07s)
+80085 PASS

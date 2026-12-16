@@ -357,3 +357,45 @@ func TestVoiceReminderRequiresUserTurn(t *testing.T) {
 		t.Fatal("wrong reminder count")
 	}
 }
+
+func TestDesktopProgressIsReplacedInPlace(t *testing.T) {
+	e := &engine{observe: &perception.Context{}}
+	call := &voiceRun{}
+	e.beginResponse(call, realtime.Event{ResponseID: "r"})
+	status := realtime.Event{Kind: realtime.ResponseProgress, ResponseID: "r", Text: "I'll check."}
+	e.voiceEvent(call, status)
+	if len(e.turns) != 1 || e.turns[0].Text != status.Text {
+		t.Fatal(e.turns)
+	}
+	for _, part := range []string{"The field ", "matches."} {
+		e.voiceEvent(call, realtime.Event{Kind: realtime.ResponseText, ResponseID: "r", Text: part})
+	}
+	e.voiceEvent(call, status)
+	e.finishReply(call, true, false)
+	const want = "The field matches."
+	if len(e.turns) != 1 || e.turns[0].Text != want || !e.turns[0].Done || len(call.dialogue) != 1 || call.dialogue[0].Content != want {
+		t.Fatal(e.turns, call.dialogue)
+	}
+}
+
+func TestCarriedSpeechRestoresPlaybackWithoutNewTurn(t *testing.T) {
+	e := &engine{audio: &gainProbe{}, observe: &perception.Context{}}
+	call := &voiceRun{response: "current", playing: true, cascade: true}
+	e.voiceEvent(call, realtime.Event{Kind: realtime.SpeechStarted})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.TranscriptFinal, Outcome: realtime.OutcomeCarriedLive, Text: "O K."})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.PlaybackUnduck, ResponseID: "current"})
+	if len(e.turns) != 0 || e.voice.Phase != domain.VoiceSpeaking {
+		t.Fatal("acknowledgement created a pending turn or left voice in hearing state")
+	}
+}
+
+func TestPlaybackDrainDuringHeldSpeechRestoresVolume(t *testing.T) {
+	audio := &gainProbe{}
+	e := &engine{audio: audio, observe: &perception.Context{}}
+	call := &voiceRun{response: "old", playing: true, cascade: true}
+	e.voiceEvent(call, realtime.Event{Kind: realtime.PlaybackDuck})
+	e.finishReply(call, true, false)
+	if len(audio.gains) != 2 || audio.gains[1] != fullPlaybackGain {
+		t.Fatalf("gain still reduced after drain: %v", audio.gains)
+	}
+}

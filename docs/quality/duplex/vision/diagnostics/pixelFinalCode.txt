@@ -1,0 +1,32 @@
+4656 === RUN   TestNativeDesktop
+4656 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+4778 READY
+PROMPT voice 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+1634 CLIP_MS 3693
+1988 ONSET
+3629 PARTIAL 哪一行让严？
+4709 PARTIAL 哪一行让颜色随时间变化？
+5852 PARTIAL 哪一行让颜色随时间变化？影响的是哪？
+7372 HEARD 哪一行让颜色随时间变化？影响的是哪个颜色通道？
+7372 STEP prime 0 Chromium observed reset false target
+8504 WINDOW_JPEG 85819 1131
+10369 STEP observe 0 Chromium observed reset false target
+11188 WINDOW_JPEG 85819 817
+13310 STEP highlight 1  screen_changed: observe again reset false target
+13311 INK color="" background="" text="" to=0
+14251 STEP observe 0 Chromium observed reset false target
+15205 WINDOW_JPEG 85334 953
+17689 STEP highlight 21  screen_changed: observe again reset false target
+17689 INK color="" background="" text="第17行：颜色的蓝色通道随时间变化" to=0
+19029 STEP observe 0 Chromium observed reset false target
+20039 WINDOW_JPEG 85412 1009
+22243 STEP highlight 4 Chromium highlighted reset false target color = vec3(st.x,st.y,abs(sin(u_time)));
+22244 INK color="" background="" text="" to=0
+24436 是这行：color = vec3(st.x, st.y, abs(sin(u_time))); 它位于初始化那行的下方两行。随时间变化的是第三个分量，也就是蓝色通道；红和绿只跟坐标有关。AUDIO
+24436 SIGNAL_MS 160
+24436 OVERLAP_READY
+27756 GENERATED
+42635 PLAYOUT samples=436800 stalls=0 dry_ms=0 span_ms=18199
+42635  DONE false
+42852 --- PASS: TestNativeDesktop (42.97s)
+42852 PASS

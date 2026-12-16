@@ -1,0 +1,45 @@
+26 === RUN   TestNativeDesktop
+5920 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+6089 READY
+11587 PROMPT voice 把食谱里的面粉改成一百二十五克，糖改成八十克，然后保存。
+13383 CLIP_MS 4946
+13769 ONSET
+15329 PARTIAL 把食谱里的面。
+16608 PARTIAL 把食谱里的面粉改成120。
+17906 PARTIAL 把食谱里的面粉改成125g。糖。
+20288 HEARD 把食谱里的面粉改成125g，糖改成80g，然后保存。
+20289 STEP_BEGIN prime
+20490 DIALOG false
+20490 STEP prime 0 gnome-text-editor observed reset false target
+20885 WINDOW_JPEG 39924 395
+22375 STEP_BEGIN replace
+22659 REVIEW replace Flour 100 g → Flour 125 g
+30936 REVIEW_END true
+31293 INPUT_BEGIN replace
+32180 INPUT_END replace
+32679 DIALOG false
+32680 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+33075 WINDOW_JPEG 39982 394
+34662 STEP_BEGIN replace
+35228 REVIEW replace Sugar 150 g → Sugar 80 g
+41811 REVIEW_END true
+42157 INPUT_BEGIN replace
+43094 INPUT_END replace
+43555 DIALOG false
+43555 STEP replace 1 gnome-text-editor edit_verified reset false target AXTextArea
+43943 WINDOW_JPEG 39827 386
+44836 STEP_BEGIN key
+45109 REVIEW key cmd + s
+51585 REVIEW_END true
+51843 INPUT_BEGIN key
+52196 INPUT_END key
+52648 DIALOG false
+52649 STEP key 0 gnome-text-editor input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified. reset false target
+54077 编辑器的修改标记已消失。AUDIO
+54190 SIGNAL_MS 271
+54190 OVERLAP_READY
+54326 GENERATED
+56438 PLAYOUT samples=56640 stalls=0 dry_ms=0 span_ms=2359
+56438  DONE false
+62391 --- PASS: TestNativeDesktop (62.36s)
+62391 PASS

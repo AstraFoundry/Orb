@@ -1,0 +1,31 @@
+23 === RUN   TestNativeDesktop
+3667 PROMPT voice Can we make this shader a lot more dynamic? Add some colors, like reds and blues. Edit the code and save it.
+3670 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+3823 READY
+6049 CLIP_MS 7101
+6435 ONSET
+7968 PARTIAL Can we make this?
+9237 PARTIAL Can we make this shader a lot?
+10865 PARTIAL Can we make this shader a lot more dynamic?
+12204 PARTIAL Can we make this shader a lot more dynamic? Add some colors like.
+13464 PARTIAL Can we make this shader a lot more dynamic? Add some colors like reds and blues.
+15364 HEARD Can we make this shader a lot more dynamic? Add some colors like reds and blues. Edit the code and save it.
+15364 STEP_BEGIN prime
+15507 DIALOG false
+15507 STEP prime 0 gnome-text-editor observed reset false target
+16007 WINDOW_JPEG 86049 499
+17861 PROPOSAL_ISSUE replace multiline
+18934 PROPOSAL_ISSUE replace label_mismatch
+20131 STEP_BEGIN replace
+20636 REVIEW replace     float light = 0.4 + 0.6 * max(0.0, dot(n, normalize(vec3(-0.4,0.7,1.0)))); →     vec3 ldir = normalize(vec3(cos(u_time) * 0.8, sin(u_time) * 0.8, 0.6));
+26564 REVIEW_END false
+26565 STEP replace 1  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+26566 PROPOSAL_ISSUE replace other
+28050 That step wasn't approved, so I stopped.AUDIO
+28050 SIGNAL_MS 240
+28090 OVERLAP_READY
+28292 GENERATED
+30611 PLAYOUT samples=61440 stalls=0 dry_ms=0 span_ms=2559
+30611  DONE false
+37175 --- PASS: TestNativeDesktop (37.15s)
+37175 PASS

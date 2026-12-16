@@ -1,0 +1,102 @@
+19 === RUN   TestNativeDesktop
+7971 PROMPT voice 打开今天的创意评审会议，告诉我几点开始、几点结束，主要讨论什么。
+7984 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+8168 READY
+10297 CLIP_MS 5408
+10649 ONSET
+12437 PARTIAL 打开今天的抽。
+13695 PARTIAL 打开今天的创意评审会议。
+15388 PARTIAL 打开今天的创意评审会议，告诉我几点开始。
+17812 HEARD 打开今天的创意评审会议，告诉我几点开始，几点结束，主要讨论什么？
+17812 STEP_BEGIN prime
+17840 DIALOG false
+17840 STEP prime 0 orage observed reset false target
+18229 WINDOW_JPEG 81115 387
+21286 STEP_BEGIN double_click
+21451 REVIEW double_click  15:00* Creative review
+27451 REVIEW_END true
+27610 INPUT_BEGIN double_click
+27818 INPUT_END double_click
+28210 DIALOG false
+28210 STEP double_click 7 orage input_delivered: new window in same app. Verify using these new items reset false target  15:00* Creative review
+28628 WINDOW_JPEG 84901 417
+31595 今天的创意评审会议是下午三点开始，四点结束，主要讨论新版图形，并调整着色器。AUDIO
+31671 SIGNAL_MS 278
+31674 OVERLAP_READY
+32530 GENERATED
+39557 PLAYOUT samples=191040 stalls=0 dry_ms=0 span_ms=7959
+39558  DONE false
+42534 PROMPT voice 把这个会议往后推一天，下午三点到四点不变，然后保存。
+44343 CLIP_MS 4560
+44696 ONSET
+46223 PARTIAL 把这个会议往。
+47597 PARTIAL 把这个会议往后推一天。
+48870 PARTIAL 把这个会议往后推一天，下午三点到四。
+50934 HEARD 把这个会议往后推一天，下午三点到四点不变，然后保存。
+50934 STEP_BEGIN prime
+50934 DIALOG false
+50934 STEP prime 0 orage observed reset false target
+51334 WINDOW_JPEG 84901 399
+53473 STEP_BEGIN click
+53682 REVIEW click 12/16/26 · Start
+70327 REVIEW_END true
+70576 INPUT_BEGIN click
+70682 INPUT_END click
+70994 DIALOG true
+70994 STEP click 24 orage input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target 12/16/26
+71344 WINDOW_JPEG 82131 349
+72655 STEP_BEGIN click
+73320 REVIEW click calendar · 17
+77574 REVIEW_END true
+77965 INPUT_BEGIN click
+78073 INPUT_END click
+78377 DIALOG true
+78377 STEP click 2 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target 17
+78748 WINDOW_JPEG 82719 369
+80129 STEP_BEGIN click
+80265 REVIEW click OK
+86442 REVIEW_END true
+86678 INPUT_BEGIN click
+86791 INPUT_END click
+87210 DIALOG false
+87210 STEP click 4 orage input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target OK
+87642 WINDOW_JPEG 77373 430
+89398 STEP_BEGIN click
+89591 REVIEW click 12/16/26 · End
+95807 REVIEW_END true
+96021 INPUT_BEGIN click
+96128 INPUT_END click
+96429 DIALOG true
+96429 STEP click 23 orage input_delivered: a dialog opened. Check the current choices. No final result is confirmed. reset false target 12/16/26
+96791 WINDOW_JPEG 82131 361
+98817 STEP_BEGIN click
+99590 REVIEW click calendar · 17
+104973 REVIEW_END true
+105419 INPUT_BEGIN click
+105526 INPUT_END click
+105880 DIALOG true
+105880 STEP click 2 orage input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target 17
+106268 WINDOW_JPEG 82719 387
+107388 STEP_BEGIN click
+107520 REVIEW click OK
+111507 REVIEW_END true
+111659 INPUT_BEGIN click
+111771 INPUT_END click
+112266 DIALOG false
+112266 STEP click 4 orage input_delivered: dialog closed. Check the current window and finish any remaining edits. Never repeat Save or reopen a dialog to check. reset false target OK
+112721 WINDOW_JPEG 77353 453
+114153 STEP_BEGIN click
+114393 REVIEW click Save
+119241 REVIEW_END true
+119493 INPUT_BEGIN click
+119601 INPUT_END click
+119985 DIALOG false
+119985 STEP click 26 orage input_delivered: verify effect from items before continuing reset false target Save
+121218 已请求保存，结果未确认。AUDIO
+121289 SIGNAL_MS 278
+121296 OVERLAP_READY
+121444 GENERATED
+123658 PLAYOUT samples=58560 stalls=0 dry_ms=0 span_ms=2439
+123659  DONE false
+128590 --- PASS: TestNativeDesktop (128.57s)
+128590 PASS

@@ -1,0 +1,47 @@
+1 === RUN   TestNativeDesktop
+5 READY
+PROMPT Circle the Main Menu. Don't click.
+469 STEP prime 0 gnome-text-editor observed
+1718 STEP circle 4 gnome-text-editor highlighted
+2447 Circled the Main Menu, top right. DONE false
+PROMPT Clear the marks and draw an arrow pointing to Open.
+0 STEP prime 0 gnome-text-editor observed
+1086 STEP clear 0 gnome-text-editor cleared
+2078 STEP arrow 2 gnome-text-editor highlighted
+2704 Cleared the marks and drew an arrow to Open, top left. DONE false
+PROMPT Highlight the New Tab button without clicking it.
+191 STEP prime 0 gnome-text-editor observed
+1464 STEP highlight 3 gnome-text-editor highlighted
+2216 Highlighted New Tab, top left. DONE false
+PROMPT Clear the marks and put a yellow note saying Start here by Open.
+1 STEP prime 0 gnome-text-editor observed
+1211 STEP clear 0 gnome-text-editor cleared
+2289 STEP note 2 gnome-text-editor highlighted
+3372 Cleared the marks and placed a yellow note reading "Start here" by Open. DONE false
+PROMPT Circle the New Tab button in blue.
+12 STEP prime 0 gnome-text-editor observed
+950 STEP circle 3 gnome-text-editor highlighted
+1524 Circled New Tab in blue, without clicking it. DONE false
+PROMPT Draw an arrow at the Main Menu.
+1 STEP prime 0 gnome-text-editor observed
+949 STEP arrow 4 gnome-text-editor highlighted
+1685 Arrow drawn pointing at Main Menu, top right. DONE false
+PROMPT Point to Open without opening it.
+0 STEP prime 0 gnome-text-editor observed
+1013 STEP arrow 2 gnome-text-editor highlighted
+1736 Arrow drawn pointing at Open, top left, without opening it. DONE false
+PROMPT Clear the annotations and highlight Main Menu.
+48 STEP prime 0 gnome-text-editor observed
+1330 STEP clear 0 gnome-text-editor cleared
+2379 STEP highlight 4 gnome-text-editor highlighted
+3177 Annotations cleared, and Main Menu is highlighted. DONE false
+PROMPT Place a note reading Write here near New Tab, white on blue.
+1 STEP prime 0 gnome-text-editor observed
+1118 STEP note 3 gnome-text-editor highlighted
+1809 Added a blue note reading "Write here" beside New Tab, without clicking it. DONE false
+PROMPT Show me where the Open button is. Only highlight it.
+56 STEP prime 0 gnome-text-editor observed
+1282 STEP highlight 2 gnome-text-editor highlighted
+2074 Open is highlighted at the top left. DONE false
+2602 --- PASS: TestNativeDesktop (24.19s)
+2603 PASS

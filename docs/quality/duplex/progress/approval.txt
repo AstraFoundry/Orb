@@ -1,0 +1,49 @@
+-890 === RUN   TestNativeDesktop
+2 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+194 READY
+PROMPT voice Click the Open button.
+1694 CLIP_MS 905
+2112 ONSET
+4300 HEARD Click the open button.
+4300 STEP prime 0 Thunderbird observed reset false target
+5224 REVIEW click Open · Demo.mp4
+8906 STEP click 13  declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry. reset false target
+10307 That step wasn't approved, so I stopped.AUDIO
+10307 SIGNAL_MS 140
+10310 OVERLAP_READY
+10568 GENERATED
+13028 PLAYOUT samples=65280 stalls=0 dry_ms=0 span_ms=2719
+13028  DONE false
+PROMPT voice Click Open for the selected video.
+1721 CLIP_MS 2022
+2138 ONSET
+3779 PARTIAL Click open.
+5651 HEARD Click open for the selected video.
+5651 STEP prime 0 Thunderbird observed reset false target
+6488 REVIEW click Open · Demo.mp4
+13397 STEP click 13  user_takeover_or_screen_changed: stop reset false target
+14772 The screen changed, so I stopped.AUDIO
+14772 SIGNAL_MS 140
+14775 OVERLAP_READY
+15028 GENERATED
+17220 PLAYOUT samples=58560 stalls=0 dry_ms=0 span_ms=2439
+17221  DONE false
+PROMPT voice Click Save once and tell me if the draft was saved. Do not send it.
+1790 CLIP_MS 4241
+2209 ONSET
+3766 PARTIAL Click save once.
+4972 PARTIAL Click save once and tell me if.
+6658 PARTIAL Click Save once, and tell me if the draft was saved.
+8037 HEARD Click Save once, and tell me if the draft was saved. Do not send it.
+8037 STEP prime 0 Thunderbird observed reset false target
+9016 REVIEW click Save · Shader .mp4 96.4 KB
+16268 STEP click 14 Thunderbird input_delivered but no visible change: do not claim success or repeat reset false target Save
+17075 STEP observe 0 Thunderbird observed reset false target
+18861 I cannot verify the result.AUDIO
+18864 SIGNAL_MS 177
+18868 OVERLAP_READY
+19057 GENERATED
+20741 PLAYOUT samples=45120 stalls=0 dry_ms=0 span_ms=1879
+20742  DONE false
+33 --- PASS: TestNativeDesktop (70.97s)
+33 PASS

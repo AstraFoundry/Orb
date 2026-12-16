@@ -1,0 +1,34 @@
+-925 === RUN   TestNativeDesktop
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+193 READY
+PROMPT voice Record this window.
+1660 CLIP_MS 955
+2015 ONSET
+4326 HEARD Retort this window.
+4326 STEP prime 0 Chromium observed reset false target
+4963 WINDOW_JPEG 67651 636
+7166 STEP scroll_down 0  invalid_step: use a supported operation with a valid visible target ID. Observe again. reset false target
+8603 I could not complete that step.AUDIO
+8609 SIGNAL_MS 177
+8609 OVERLAP_READY
+8868 GENERATED
+11044 PLAYOUT samples=58560 stalls=0 dry_ms=0 span_ms=2439
+11044  DONE false
+PROMPT voice Please record the current window as a short video clip.
+1814 CLIP_MS 2561
+2233 ONSET
+3903 PARTIAL Please record the curve.
+4897 PARTIAL Please record the current window as a short.
+6413 HEARD Please record the current window as a short video clip.
+6750 STEP prime 0 Chromium observed reset false target
+7461 WINDOW_JPEG 66833 710
+8871 REVIEW record Downloads
+19821 STEP record 0  capture_failed: check Downloads before trying again reset false target
+20888 Please check Downloads. I couldn't verify the capture.AUDIO
+20965 SIGNAL_MS 283
+20972 OVERLAP_READY
+21122 GENERATED
+23449 PLAYOUT samples=61440 stalls=0 dry_ms=0 span_ms=2559
+23449  DONE false
+110 --- PASS: TestNativeDesktop (42.46s)
+110 PASS

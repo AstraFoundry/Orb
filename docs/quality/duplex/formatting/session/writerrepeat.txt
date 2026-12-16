@@ -1,0 +1,42 @@
+-730 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+198 READY
+PROMPT voice Make just the word Friday bold and save this document.
+1810 CLIP_MS 2586
+2163 ONSET
+3696 PARTIAL Make just the word.
+4913 PARTIAL Make just the word Friday bold and.
+6882 HEARD Make just the word Friday bold and save this document.
+6882 STEP prime 0 soffice observed reset false target
+7461 WINDOW_JPEG 98542 578
+8687 REVIEW select_text Friday
+13523 STEP select_text 12 soffice input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target Paragraph
+14127 WINDOW_JPEG 99805 604
+15393 REVIEW click Bold · Friday
+PROMPT voice Actually, leave Friday alone. Underline the word team instead and save this document.
+1539 CLIP_MS 4932
+1925 FLUSH
+1925 ONSET
+1925 STEP click 64  interrupted reset false target
+3433 PARTIAL Actually, Li.
+4953 PARTIAL Actually, leave Friday alone.
+6150 PARTIAL Actually, leave Friday alone. Underline the word team.
+8513 HEARD Actually, leave Friday alone. Underline the word team instead and save this document.
+8650 STEP prime 0 soffice observed reset false target
+9296 WINDOW_JPEG 99805 645
+10763 REVIEW select_text team
+15757 STEP select_text 12 soffice input_delivered: exact text selection verified. Text unchanged. No formatting applied yet. Keep this selection. Use a toolbar control, not the field. If missing, observe with query. reset false target Paragraph
+16359 WINDOW_JPEG 99815 601
+18180 REVIEW click Underline · team
+21758 STEP click 62 soffice input_delivered: the switch changed and the same text remains selected. This does not prove a save. reset false target Underline
+22487 WINDOW_JPEG 100159 728
+23991 REVIEW key cmd + s
+30192 STEP key 0 soffice input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success. reset false target
+31298 Change applied. Save requested.AUDIO
+31383 SIGNAL_MS 271
+31383 OVERLAP_READY
+31555 GENERATED
+33583 PLAYOUT samples=54720 stalls=0 dry_ms=0 span_ms=2279
+33584  DONE false
+19 --- PASS: TestNativeDesktop (64.25s)
+19 PASS

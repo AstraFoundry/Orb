@@ -1,0 +1,42 @@
+-914 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+127 READY
+PROMPT voice Use Control Right three times to advance three months. What month and year is displayed now?
+1830 CLIP_MS 4434
+2185 ONSET
+3766 PARTIAL Use control right.
+4961 PARTIAL Use Control Right three times to advance.
+6230 PARTIAL Use Control Right three times to advance three months.
+8385 HEARD Use Control Right three times to advance three months. What month and year is displayed now?
+8388 STEP prime 0 orage observed reset false target
+8964 WINDOW_JPEG 47585 575
+10362 REVIEW key ctrl + right
+19878 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+20425 WINDOW_JPEG 47368 545
+21930 REVIEW key ctrl + right
+27293 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+27870 WINDOW_JPEG 45954 577
+29119 REVIEW key ctrl + right
+33288 STEP key 0 orage input_delivered but no visible change: do not claim success or repeat reset false target
+33914 WINDOW_JPEG 46965 623
+36464 I see March 2027.AUDIO
+36465 SIGNAL_MS 198
+36465 OVERLAP_READY
+36704 GENERATED
+38945 PLAYOUT samples=59520 stalls=0 dry_ms=0 span_ms=2479
+38945  DONE false
+PROMPT voice What month and year are displayed in this window?
+1438 CLIP_MS 2045
+1824 ONSET
+3329 PARTIAL What month and year?
+5263 HEARD What month and year are displayed in this window?
+5264 STEP prime 0 orage observed reset false target
+5819 WINDOW_JPEG 46965 553
+8116 The window shows March 2027.AUDIO
+8194 SIGNAL_MS 271
+8194 OVERLAP_READY
+8489 GENERATED
+10837 PLAYOUT samples=65280 stalls=0 dry_ms=0 span_ms=2719
+10837  DONE false
+102 --- PASS: TestNativeDesktop (61.44s)
+102 PASS

@@ -56,8 +56,16 @@ type ToolCall struct {
 
 // Request is one completion request.
 type Request struct {
-	Messages []Message
-	Tools    []Tool
+	// Resolve a one-use image only after selecting a compatible model.
+	// Never persist this callback or pass it to a provider on the wire.
+	WindowPreview func(context.Context) []byte `json:"-"`
+	// Only for a reviewed navigation key. Query after resolving the
+	// preview. A positive count means the image changed after the last
+	// input and counts consecutive deliveries, never verified outcomes.
+	NavigationProgress func() int `json:"-"`
+	DescribeWindow     bool       `json:"-"`
+	Messages           []Message
+	Tools              []Tool
 	// MaxTokens bounds the reply (0 = provider default).
 	MaxTokens int
 }

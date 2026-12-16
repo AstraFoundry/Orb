@@ -1,0 +1,44 @@
+3 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+219 READY
+PROMPT prepare Actually, put the legend on the right instead.
+1318 CLIP READY
+PROMPT voice Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+1457 CLIP_MS 3228
+1878 ONSET
+3446 PARTIAL Change the pie chart.
+4723 PARTIAL Change the pie chart to a horizontal bar chart.
+6685 HEARD Change the pie chart to a horizontal bar chart and put the legend at the bottom.
+6685 STEP prime 0 soffice observed reset false target
+7880 REVIEW double_click Chart 1
+15115 STEP double_click 12 soffice input_delivered: verify effect from items before continuing reset false target Chart 1
+16372 REVIEW click Chart Type
+PROMPT voice Actually, put the legend on the right instead.
+0 CLIP_MS 2265
+386 FLUSH
+386 ONSET
+386 STEP click 41  interrupted reset false target
+4128 HEARD Actually, put the legend on the right instead.
+4260 STEP prime 0 soffice observed reset false target
+6152 REVIEW click Chart Type
+14652 STEP click 41 soffice input_delivered: new window in same app. Verify using these new items reset false target Chart Type
+15540 REVIEW click Bar
+20150 STEP click 3 soffice input_delivered: verify effect from items before continuing reset false target Bar
+21015 REVIEW click OK
+27435 STEP click 23 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+28520 STEP scroll_down 0  invalid_step: use a supported operation with a valid visible target ID. Observe again. reset false target
+29498 STEP observe 0 soffice observed reset false target
+30808 REVIEW click Format Legend
+35987 STEP click 57 soffice input_delivered: new window in same app. Verify using these new items reset false target Format Legend
+36985 REVIEW click Right
+42586 STEP click 10 soffice input_delivered: verify effect from items before continuing reset false target Right
+43368 REVIEW click OK
+48121 STEP click 16 soffice input_delivered: new window in same app. Verify using these new items reset false target OK
+49668 STEP observe 0 soffice observed reset false target
+51441 I've switched the chart to a horizontal bar chart and set the legend to the right—the legend is showing on the right side now.AUDIO
+51446 SIGNAL_MS 160
+51446 OVERLAP_READY
+52029 GENERATED
+58244 PLAYOUT samples=163200 stalls=0 dry_ms=0 span_ms=6799
+58245  DONE false
+31 --- PASS: TestNativeDesktop (88.84s)
+32 PASS

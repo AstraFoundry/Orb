@@ -1,0 +1,38 @@
+-896 === RUN   TestNativeDesktop
+1 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+269 READY
+PROMPT voice Record this window, then switch to Thunderbird. Reply to Kate with the clip attached. Write, here's the demo. Save as an unsent draft.
+2724 CLIP_MS 8426
+3081 ONSET
+4756 PARTIAL Record this window.
+7085 PARTIAL Record this window, then switch to Thunderbird.
+9614 PARTIAL Record this window, then switch to Thunderbird. Reply to Kate with the clip attached.
+11640 PARTIAL Record this window, then switch to Thunderbird. Reply to Kate with the clip attached. Right, here's the demo.
+13495 HEARD Record this window, then switch to Thunderbird. Reply to Kate with the clip attached. Right, here's the demo. Save as an unsent draft.
+13497 STEP prime 0 Chromium observed reset false target
+14178 WINDOW_JPEG 66884 681
+16159 STEP record 0  screen_changed: observe again reset false target
+17052 STEP observe 0 Chromium observed reset false target
+17772 WINDOW_JPEG 0 720
+19642 STEP record 0  screen_changed: observe again reset false target
+20604 STEP observe 0 Chromium observed reset false target
+21224 WINDOW_JPEG 67437 622
+22921 STEP record 0  screen_changed: observe again reset false target
+23687 STEP observe 0 Chromium observed reset false target
+24390 WINDOW_JPEG 67387 702
+26141 STEP record 0  screen_changed: observe again reset false target
+26803 STEP observe 0 Chromium observed reset false target
+27505 WINDOW_JPEG 67370 700
+29335 STEP record 0  screen_changed: observe again reset false target
+30273 STEP observe 0 Chromium observed reset false target
+31112 WINDOW_JPEG 67489 839
+33034 REVIEW record Downloads
+39991 STEP record 0  user_takeover_or_screen_changed: stop reset false target
+41482 The screen changed, so I stopped.AUDIO
+41490 SIGNAL_MS 120
+41503 OVERLAP_READY
+41741 GENERATED
+44084 PLAYOUT samples=62400 stalls=0 dry_ms=0 span_ms=2599
+44084  DONE false
+12 --- PASS: TestNativeDesktop (59.41s)
+12 PASS

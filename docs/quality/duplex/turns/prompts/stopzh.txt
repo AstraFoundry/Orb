@@ -1,0 +1,3 @@
+prepare 停下。
+请用两句话描述当前窗口和里面的控件。
+on-overlap voice 停下。

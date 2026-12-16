@@ -1,0 +1,62 @@
+[
+  {
+    "warm": false,
+    "ms": 211.6,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": true,
+    "ms": 89.6,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": true,
+    "ms": 144.4,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": false,
+    "ms": 234.7,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": false,
+    "ms": 218.6,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": true,
+    "ms": 105.7,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": true,
+    "ms": 101.1,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": false,
+    "ms": 213.5,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": false,
+    "ms": 224.1,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": true,
+    "ms": 98.6,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": true,
+    "ms": 97.3,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  },
+  {
+    "warm": false,
+    "ms": 207.4,
+    "digest": "bfd97850e40bd09756b483013e5fba7948e0599b0126f6a761f377e1582621d6"
+  }
+]

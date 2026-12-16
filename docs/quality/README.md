@@ -6,6 +6,24 @@ This section defines Orb's testing strategy, verification commands, and review s
 
 - [`testing.md`](testing.md) — unit tests with fakes, headless UI tests and snapshots, `ORB_IT=1` integration tests, QTA cases under `qta/cases`, and the end-to-end acceptance checklist.
 - [Orb first-use trials](orbtrial/README.md) — independent operator cases, live DeepSeek probes, scoring and pilot baseline.
+- [Shorter edits](duplex/ranges/README.md) — interrupted changes, repeated quantities and tabbed documents.
+- [Editor feedback](duplex/restore/README.md) — change indicators, restored text and interrupted saves.
+- [Target selection and repeated navigation](duplex/targets/README.md) — outcomes across page variants, delivery costs and ambiguous replies.
+- [Desktop observation costs](duplex/observations/README.md) — read latency and preservation of an operator's edits.
+- [Calendar rescheduling](duplex/calendar/README.md) — saved outcomes, review delays and takeover in an opaque grid.
+- [Native input timing](duplex/phases/README.md) — review waits, pointer accuracy and interrupted file edits.
+- [Moving a legend by voice](duplex/choices/README.md) — saved slide checks, interrupted menu choices and extra approvals.
+- [Saving from a dialog](duplex/dialogs/README.md) — corrected chart, mixed-language form entry and window takeover.
+- [Filling fields and verifying Save](duplex/fields/README.md) — Writer metadata, recovery and repeated browser tasks.
+- [Confirming a local setting](duplex/switches/README.md) — spoken changes, repeated instructions and intervention during approval.
+- [Reading and editing documents](duplex/documents/README.md) — spoken corrections, persisted styling, repeated outcomes and false claims.
+- [Formatting during voice review](duplex/formatting/README.md) — saved Writer documents, outcome claims and paired live browser runs.
+- [Document corrections](duplex/corrections/README.md) — interrupted Save, verified Undo and disk checks.
+- [Cross-application recording](duplex/capture/README.md) — saved clips, reply verification, interrupted recording and browser repeats.
+- [Desktop progress and review safety](duplex/progress/README.md) — saved mail, spoken intervention, approval changes and seven browser runs.
+- [Linux duplex benchmark](duplex/README.md) — MiniWoB++ task scores, speech latency and interruption traces.
+- [Workflow repeats and field verification](duplex/workflows/README.md) — task outcomes, spoken corrections and misleading receipts.
+- [Desktop voice acceptance](duplex/steering/local-asr.md) — worker timings, interrupted approvals and release gaps.
 - [`code-review.md`](code-review.md) — code-review checklist.
 
 ## Quality gates
