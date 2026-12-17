@@ -21,3 +21,11 @@ apps/desktop/resources/darwin-arm64/orbd
 
 apps/desktop/resources/darwin-arm64/auv
 apps/desktop/resources/darwin-arm64/auv-LICENSE
+
+# Installed locally from the pinned organization skills checkout.
+/.claude/research-skills.lock.json
+/.claude/skills/technical-research/
+/.claude/skills/experiment-design/
+/.claude/skills/autonomous-improvement/
+/.claude/skills/reward-hacking-audit/
+/.claude/skills/evaluation-review/

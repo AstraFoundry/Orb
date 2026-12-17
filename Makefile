@@ -81,3 +81,8 @@ reset-all: ## Reset everything: data, models and Keychain items (asks first)
 
 clean: ## Remove build output
 	rm -rf $(DESKTOP)/build $(DESKTOP)/.mygo
+
+.PHONY: research-skills
+research-skills: ## Install or verify the pinned organization research skills locally
+	@test -n "$(SKILLS_ROOT)" || { echo 'Set SKILLS_ROOT to a trusted AstraFoundry/skills checkout.' >&2; exit 1; }
+	python3 "$(SKILLS_ROOT)/scripts/install_research.py" --target . --revision "$$(cat research-skills.rev)"

@@ -134,3 +134,7 @@ Add new architectural decisions under `docs/decisions/` with the next sequential
 - Concurrent agents may share this working tree. Edit only the files within your assignment. Do not commit unless explicitly asked.
 - `.workspace/` holds untracked local scratch files (briefs, logs, experiments, snapshots). Do not commit anything from `.workspace/`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) when committing: `<type>(<scope>): <subject>` (lowercase, no trailing period).
+
+## Research and evaluation
+
+For autonomous improvement or repeated experience regressions, use the research and experiment workflow in [External cascade experiments](docs/quality/turnprobe.md). Distinguish actual outcomes from speech and receipts. Keep the baseline, all failures, independent grader and fresh scenarios intact. Keep routine product checks offline.

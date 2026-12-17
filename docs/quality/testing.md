@@ -273,3 +273,7 @@ For Linux, see the [real desktop runs](duplex/native/README.md) and [duplex benc
 Run `go test -race -count=20 -run TestComputerDuplexRedirectDuringReview ./apps/orbd/internal/runtime` for the scripted interruption regression. It forces recognition to start the next reply before the earlier speech event reaches the conversation loop. Check both silent review and active playback.
 
 To validate the AUV command line without sending input, use a disposable window at least 320 by 160 points. Set `ORB_IT=1` and `ORB_AUV_TEST_WINDOW` to the window reference ID from `auv --no-daemon invoke window.list --json`. Run `go test -count=1 -run TestAUVCommandsDryRun ./apps/desktop/infrastructure/computer`. Linux uses AT-SPI paths for this test. The Mac uses the numeric window ID.
+
+## External cascade experiments
+
+Build the public synthetic driver with `go build -tags orbqta -o .workspace/turnprobe ./qta/cmd/turnprobe`. Its [JSONL contract](turnprobe.md) lets an independent host control model completions and validate dispatch outside the product. Compare frozen revisions with the same driver. Preserve incomplete and failed trials. Live voice, physical displays and hidden cases require separate evaluator access. The [research workflow](https://github.com/AstraFoundry/workspace/blob/codex/research-loop/docs/autonomous-improvement.md) covers baselines, disconfirming evidence and review.
