@@ -88,6 +88,12 @@ make app
 
 Opening the microphone asks macOS itself when Orb has never been granted or denied. The system prompt appears then; Orb does not send the user to System Settings first. A previous denial cannot show that prompt again. Reset it for testing, or use onboarding's retry button, which opens **System Settings › Privacy & Security › Microphone**.
 
+## Stopping orbd
+
+Run `make stop-orbd` from the repository root to stop the resident daemon and keep the data. Quit Orb first if it should stay stopped. An open client or LaunchAgent can start it again. Finish active voice sessions and tasks first because a manual stop can interrupt them.
+
+The command uses `ORB_DATA_DIR` or the default Orb directory. It checks the recorded PID, startup executable identity, current user and open profile lock before sending SIGTERM. It waits up to ten seconds and never escalates to SIGKILL. An already stopped profile needs no cleanup.
+
 ## Resetting Orb
 
 `scripts/reset.sh` resets Orb on this Mac at one level. It stops Orb's app and daemon first: an open app would start the daemon again. Every level except `config` asks you to type `reset`; `YES=1` skips the question. `ORB_DATA_DIR` resets another data folder, and then only that folder's daemon is stopped.

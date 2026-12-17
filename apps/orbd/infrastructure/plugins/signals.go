@@ -13,7 +13,7 @@ import (
 // VoiceSample is one voice-session observation the watch can score.
 type VoiceSample struct {
 	Session    string
-	Correction bool
+	Correction *bool
 	Barge      bool
 	ReplyChars int
 	FirstAudio time.Duration
@@ -60,10 +60,12 @@ func (m *Manager) NoteVoice(sample VoiceSample) {
 		}
 		add("barge_in_rate", barge)
 	}
-	if sample.Correction {
-		add("correction_rate", 1)
-	} else if sample.ReplyChars > 0 {
-		add("correction_rate", 0)
+	if sample.Correction != nil {
+		v := 0.0
+		if *sample.Correction {
+			v = 1
+		}
+		add("correction_rate", v)
 	}
 	if sample.FirstAudio > 0 {
 		add("time_to_first_audio", float64(sample.FirstAudio.Milliseconds()))

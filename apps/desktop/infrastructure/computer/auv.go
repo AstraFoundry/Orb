@@ -19,11 +19,12 @@ const takeoverInterval = 20 * time.Millisecond
 // AUV v0.0.44. Use local invoke exclusively. Each invocation gets a private
 // ephemeral Run directory because AUV records arguments and results by default.
 type AUV struct {
-	Path       string
-	Observe    func(context.Context) (Window, error)
-	Takeover   func() bool
-	SelectText func(context.Context, Window, Item, string) error
-	Annotate   func(context.Context, Window, protocol.ComputerStep) error
+	Path        string
+	Observe     func(context.Context) (Window, error)
+	Takeover    func() bool
+	SelectText  func(context.Context, Window, Item, string) error
+	PressButton func(context.Context, Window, Item) error
+	Annotate    func(context.Context, Window, protocol.ComputerStep) error
 }
 
 func Find() string {
@@ -112,6 +113,18 @@ func (d AUV) Invoke(parent context.Context, w Window, p protocol.ComputerStep) e
 		}
 		if err := d.Annotate(parent, w, protocol.ComputerStep{Op: "clear"}); err != nil {
 			return err
+		}
+	}
+	// Orca's foreground click path prefers AXPress on identified buttons.
+	// A dispatched action can have uncertain effects, so never follow it
+	// with a second coordinate click. Unlabelled icons still need AUV.
+	if p.Op == "click" && d.PressButton != nil && p.Target > 0 && p.Target <= len(w.Items) {
+		item := w.Items[p.Target-1]
+		if item.Role == "AXButton" && !item.VisualOnly && item.Label != "" && item.Label != item.Role {
+			if parent.Err() != nil || d.Takeover != nil && d.Takeover() {
+				return errors.New("interrupted button press")
+			}
+			return d.PressButton(parent, w, item)
 		}
 	}
 	// Use the same local mark layer for color, reset and dismissal. A

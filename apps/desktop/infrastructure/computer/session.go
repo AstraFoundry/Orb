@@ -4,6 +4,7 @@ package computer
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"math/big"
 	"regexp"
 	"slices"
@@ -104,8 +105,11 @@ type Session struct {
 	Pace    func() time.Duration
 	Capture func(context.Context, Window, bool) (string, error)
 
-	Driver Driver
-	Review func(context.Context, Review) bool
+	Visible  func(context.Context) FocusTarget
+	Activate func(context.Context, FocusTarget) bool
+	screen   screenTarget
+	Driver   Driver
+	Review   func(context.Context, Review) bool
 	// Steps and one-shot previews own this lane exclusively. Sampling
 	// and withdrawing an unfinished layer can overlap each other. Neither
 	// issues a frame. The state mutex protects publication and withdrawal.
@@ -198,6 +202,7 @@ func (s *Session) stop() {
 		s.cancel()
 	}
 	s.ctx = nil
+	s.screen = screenTarget{}
 	s.reviewing = false
 	s.latest = livePicture{}
 	s.board = board{}
@@ -724,14 +729,25 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	}
 	var w Window
 	var err error
-	// Acquire the generation after entering the lane. Taking it when
-	// Step is queued could hide a takeover during the previous action.
+	var target FocusTarget
+	if p.Op == "observe" {
+		var status string
+		target, status = s.focusForObservation(ctx, session, epoch, lease, prime)
+		if status != "" {
+			return Result{Status: status}
+		}
+	}
+	// A focus review establishes its own input baseline. Capture the
+	// generation for the fresh observation only after it has settled.
 	input := s.inputGeneration()
-	if p.Op == "observe" && cachedInput == input && time.Since(sampled) < 600*time.Millisecond {
+	if target.ID == 0 && p.Op == "observe" && cachedInput == input && time.Since(sampled) < 600*time.Millisecond {
 		w = cached
 	} else {
 		w, err = s.Driver.Read(ctx)
 		sampled = time.Now()
+	}
+	if target.ID != 0 && (err != nil || !target.matches(w) || input != s.inputGeneration() || s.revision() != epoch || target.Front != target.PID && s.InputChanged()) {
+		return Result{Status: focusChanged}
 	}
 	// Invalidate even on failed observations and stale action requests.
 	s.mu.Lock()
@@ -743,8 +759,11 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	if p.ContinueUndo && (p.Op != "key" || p.Key != "undo" || !canContinue) {
 		return Result{Status: "undo_unverified: stop and check the editor"}
 	}
+	if errors.Is(err, ErrOwnWindow) {
+		return Result{Status: "own_window: Orb is in front. No other app was inspected."}
+	}
 	if err != nil || w.ID == 0 || len(w.Items) == 0 {
-		return Result{Status: "no_accessible_window: focus the target app or check permissions"}
+		return Result{Status: "no_accessible_window: the foreground app returned no usable window controls"}
 	}
 	if p.Op == "observe" {
 		query = strings.TrimSpace(p.Query)
@@ -1030,6 +1049,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			s.mu.Unlock()
 		}
 		if err := s.Driver.Invoke(ctx, dispatch, p); err != nil {
+			if !physical {
+				return Result{Status: "mark_unconfirmed: no input requested"}
+			}
 			return Result{Status: "delivery_unknown: stop and check the app"}
 		}
 		status = "highlighted"

@@ -269,6 +269,12 @@ func TestOrbDocksAwayFromHome(t *testing.T) {
 	if !ok || r.W < home.OrbSize || r.X < theme.SidebarWidth || r.X+r.W > 1280-theme.FeedWidth {
 		t.Fatalf("Orb on Home at %+v (found %t)", r, ok)
 	}
+	initial := a.Store.Orb.Snapshot().Voice.Phase
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H*0.46)
+	if a.Store.Orb.Snapshot().Voice.Phase == initial {
+		t.Fatalf("clicking the Home Orb left the voice %q", initial)
+	}
+	a.Store.Refresh()
 	a.Navigate("/settings")
 	settle()
 	r, ok = tt.Find(label)
@@ -298,7 +304,7 @@ func TestShortcutHints(t *testing.T) {
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	for _, k := range []string{"⌘", "1", "3", "4", "7", "N"} {
+	for _, k := range []string{"⌘", "1", "3", "4", "7", "N", "⌥", "Space"} {
 		if !tt.HasText(k) {
 			t.Errorf("no hint key %q while ⌘ is held", k)
 		}

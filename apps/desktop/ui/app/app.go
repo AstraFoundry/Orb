@@ -228,7 +228,7 @@ func (a *App) View(c *ui.Context) {
 	if a.Front != nil {
 		inFront = a.Front()
 	}
-	if voicepill.WindowCaption(a.Router.Path(), store.State.Voice.Phase, inFront) {
+	if !store.ComputerActive && voicepill.WindowCaption(a.Router.Path(), store.State.Voice.Phase, inFront) {
 		ui.Column(c.Key("voice")).Absolute().Left(theme.SidebarWidth).Right(0).Bottom(84).AlignItems(ui.Center).
 			Transition(ui.ElementTransition{Animation: &theme.Fade, Enter: &ui.Motion{Opacity: 0}, Exit: &ui.Motion{Opacity: 0}}).Children(func() {
 			voicepill.Render(c, store, 560, false, func() { a.Navigate("/") })

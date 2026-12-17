@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"orb.local/core/application"
@@ -49,10 +51,30 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 				if err := json.Unmarshal(action.Args, &step); err != nil {
 					return nil, fmt.Errorf("decode computer step: %w", err)
 				}
-				return notify.app.computerStep(ctx, step), nil
+				if step.Op == protocol.DisplaySnapshot {
+					return notify.app.computer.canvas.Snapshot(ctx, step)
+				}
+				if step.Region != nil && step.Op != protocol.DisplayRegion {
+					return nil, errors.New("unexpected display region")
+				}
+				result := notify.app.computerStep(ctx, step)
+				// Record the host decision without labels, the model's arguments,
+				// opaque handles or the free-form part of a receipt.
+				switch step.Op {
+				case "observe", "prime", "ink", protocol.DisplayBegin, protocol.DisplayInk, protocol.DisplayClear, protocol.DisplayCircle, protocol.DisplayWindow, protocol.DisplayRegion:
+					code, _, _ := strings.Cut(result.Status, ":")
+					switch code {
+					case "own_window", "no_accessible_window", "user_takeover_or_screen_changed", "display_changed", "display_disabled", "display_unconfirmed", "display_missing", "display_ambiguous", "display_unavailable", "mark_unconfirmed", "invalid_ink":
+						log.Warn("Visual request stopped", "operation", step.Op, "reason", code)
+					case "observed", "canvas", "ink_ready", "cleared", "inactive", "highlighted":
+						log.Debug("Visual receipt", "operation", step.Op, "status", code)
+					}
+				}
+				return result, nil
 			case protocol.ActionDiscardInk:
 				var req protocol.WindowPreview
 				if json.Unmarshal(action.Args, &req) == nil {
+					notify.app.computer.canvas.Discard(req.Frame)
 					notify.app.computer.session.DiscardInk(ctx, req.Frame)
 				}
 				return struct{}{}, nil
@@ -81,7 +103,9 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 				return protocol.ScreenSnapshot{Image: data}, nil
 			case "screen.snapshot":
 				// perception.Screen decodes protocol.ScreenSnapshot.
-				data, err := captureScreen(ctx, action)
+				data, err := notify.app.computer.session.TrackScreen(ctx, func() ([]byte, error) {
+					return captureScreen(ctx, action)
+				})
 				if err != nil {
 					return nil, err
 				}

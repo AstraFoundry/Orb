@@ -61,7 +61,7 @@ func frontendTools(tasks bool, language string) []Tool {
 }
 
 func spawnThinkingDescription(language string) string {
-	lead := `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Always call this for independent reviews or code reviews, even when only text is allowed. Set worker to any for an unspecified reviewer. Use it whenever the user mentions your hands or names a coding agent. Returns a receipt: accepted is started, not done.
+	lead := `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Always call this for independent reviews or code reviews, even when only text is allowed. Set worker to any for an unspecified reviewer. Use it for explicit assignments. A product name on the screen is not an assignment. Never delegate operation of the current desktop or use a worker to bypass a local review. Returns a receipt: accepted is started, not done.
 
 Say one short preamble, once, then call the tool. These are examples, not a list to read out:`
 	if chinese(language) {
@@ -76,6 +76,7 @@ Say one short preamble, once, then call the tool. These are examples, not a list
 
 type toolRequest struct {
 	Event
+	limits                       TurnLimits
 	origin                       task.Origin
 	dialogue                     string
 	haveUserInput                bool
@@ -98,6 +99,9 @@ type ToolTurn struct {
 	ResponseID, CallID           string
 	GuidanceOnly                 bool
 	OverlayOnly, ReplacePriorInk bool
+	DisplayDrawing, ClearDisplay bool
+	PriorInk                     string
+	InkPreview                   bool
 	InspectionOnly               bool
 	KeyboardOnly                 bool
 	Capture                      CaptureRequest
@@ -143,15 +147,54 @@ func (r *Runtime) runTool(ctx context.Context, call toolRequest) string {
 	return string(out)
 }
 
+// Use the complete envelope before shortening a summary for plugins.
+// An article about errors is still a successful read.
+func toolSucceeded(raw string) bool {
+	var fields map[string]json.RawMessage
+	if !json.Valid([]byte(raw)) {
+		return false
+	}
+	if json.Unmarshal([]byte(raw), &fields) != nil {
+		return true
+	}
+	if failure, ok := fields["error"]; ok && string(failure) != "null" && string(failure) != `""` && string(failure) != "false" {
+		return false
+	}
+	return string(fields["ok"]) != "false" && string(fields["success"]) != "false"
+}
+
+const AnnotateScreen = "annotate_screen"
+
+// A model can propose an action before the speech transcript arrives.
+// Await the final user words before any desktop capture or operation.
+func requiresFinalWords(name string) bool {
+	switch name {
+	case ToolSpawnThinking, ToolUpdateTask, ToolCancelTask, "look_at_screen", "computer_step", AnnotateScreen:
+		return true
+	}
+	return false
+}
+
 func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, errors.New("The voice turn was interrupted.")
+	}
+	// A provider can request a handoff before the final transcript. A
+	// timeout waiting for those words cannot grant the missing authority.
+	if call.origin == task.FromVoice && !call.haveUserInput && requiresFinalWords(call.Tool) {
+		return nil, errors.New("No final voice instruction was received. Do not act.")
+	}
+	if !call.limits.Allows(call.Tool) {
+		return nil, errors.New("The user did not authorize this tool. Respect the current request without delegating or replaying earlier actions.")
 	}
 	args := json.RawMessage(strings.TrimSpace(call.Arguments))
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
 	limit := 16384
+	if call.Tool == AnnotateScreen {
+		limit = 22 << 10 // A 20 KiB ink path plus its enclosing object.
+	}
 	if call.Tool == ToolPostNote {
 		limit = 96 << 10
 	}
@@ -159,8 +202,17 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 		return nil, errors.New("Invalid tool arguments.")
 	}
 	if handler, ok := r.options.OptionalTools[call.Tool]; ok {
+		// Cascade binds a revision to a locally generated mark. Ignore text
+		// heuristics and provider-supplied IDs on this path.
+		if r.contextSelector && call.Tool == AnnotateScreen {
+			call.replacePriorInk = call.PriorInk != ""
+		} else {
+			call.PriorInk = ""
+		}
 		ctx = WithToolTurn(ctx, ToolTurn{
 			ResponseID: call.ResponseID, CallID: call.CallID,
+			PriorInk:     call.PriorInk,
+			InkPreview:   call.InkPreview && r.contextSelector && call.Tool == AnnotateScreen,
 			User:         call.haveUserInput && (call.origin == task.FromVoice || call.origin == task.FromTyped),
 			ID:           call.turnID,
 			GuidanceOnly: call.guidanceOnly,

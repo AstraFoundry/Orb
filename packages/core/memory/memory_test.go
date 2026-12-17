@@ -110,7 +110,7 @@ func TestSessionConsolidatesPinnedLibraryAndAudits(t *testing.T) {
 					t.Errorf("extractor received %q", forbidden)
 				}
 			}
-			return delta(`{"changes":[{"document":"user","append":"- Call me Sam."},{"document":"memory","append":"- Orb is written in Go."}]}`), nil
+			return delta(`{"changes":[{"document":"user","kind":"address","quote":"Please call me Sam."},{"document":"memory","kind":"fact","quote":"Orb is written in Go."}]}`), nil
 		}),
 		Now: func() time.Time { return time.Unix(100, 0) },
 	}
@@ -226,19 +226,92 @@ func callTool(t *testing.T, tool realtime.ToolHandler, raw []byte) map[string]st
 
 func TestExtractionFiltersSensitiveAndCrossScopePatches(t *testing.T) {
 	before := []Document{document(User, ""), document(Facts, "")}
+	evidence := map[string]bool{"My project is Orb.": true, "Call me Sam.": true, "My access token is sample-value.": true}
 	for _, raw := range []string{
-		`{"changes":[{"document":"user","append":"- My project is Orb."}]}`,
-		`{"changes":[{"document":"memory","append":"- Call me Sam."}]}`,
-		`{"changes":[{"document":"memory","append":"- My access token is sample-value."}]}`,
+		`{"changes":[{"document":"user","kind":"fact","quote":"My project is Orb."}]}`,
+		`{"changes":[{"document":"memory","kind":"address","quote":"Call me Sam."}]}`,
+		`{"changes":[{"document":"memory","kind":"fact","quote":"My access token is sample-value."}]}`,
+		`{"changes":[{"document":"user","kind":"address","quote":"Call me Bob."}]}`,
+		`{"changes":[{"document":"user","kind":"permission","quote":"Call me Sam."}]}`,
+		`{"changes":[{"document":"user","append":"- Call me Sam."}]}`,
+		`{"changes":[{"document":"user","kind":"address","quote":"Call me Sam."},{"document":"memory","kind":"fact","quote":"Call me Sam."}]}`,
 	} {
-		changes, err := extractionChanges(raw, before, true)
+		changes, err := extractionChanges(raw, before, evidence)
 		if err != nil || len(changes) != 0 {
 			t.Fatalf("accepted %s: %#v, %v", raw, changes, err)
 		}
 	}
-	changes, err := extractionChanges(`{"changes":[{"document":"user","append":"- Call me Sam."}]}`, before, false)
-	if err != nil || len(changes) != 0 {
-		t.Fatalf("accepted unsupported user directive: %#v, %v", changes, err)
+}
+
+func TestExtractionRequiresCompleteRetainedUserEvidence(t *testing.T) {
+	// No English or Chinese trigger word is needed. Another preference
+	// in the same dialogue cannot authorize the assistant's suggestion.
+	ctx := t.Context()
+	store := &fakeStore{selected: "work", docs: map[string]Documents{"work": {}}}
+	dialogue := []llm.Message{
+		{Role: "user", Content: "Call me Pat."},
+		{Role: "assistant", Content: "Use uppercase."},
+		{Role: "user", Content: "Never call me Sam."},
+		{Role: "user", Content: "Parlons toujours français."},
+		{Role: "user", Content: "The new date is Friday."},
+	}
+	extractor := &Extractor{Memory: Service{Store: store}, Model: modelFunc(func(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+		if len(req.Tools) != 0 || !strings.Contains(req.Messages[1].Content, "Parlons toujours français.") {
+			t.Fatal("expected a tool-free model request with user evidence")
+		}
+		return delta(`{"changes":[
+			{"document":"user","kind":"language","quote":"Parlons toujours français."},
+			{"document":"user","kind":"style","quote":"Use uppercase."},
+			{"document":"user","kind":"address","quote":"call me Sam."},
+			{"document":"user","kind":"address","quote":"Call me Jane."},
+			{"document":"memory","kind":"decision","quote":"The new date is Friday."}
+		]}`), nil
+	})}
+	if err := extractor.Consolidate(ctx, "", dialogue); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.docs["work"]; got.User != "- Parlons toujours français.\n" || got.Facts != "- The new date is Friday.\n" {
+		t.Fatal(got)
+	}
+}
+
+func TestExtractionEvidenceUsesOnlyTheShownTurns(t *testing.T) {
+	long := strings.Repeat("é", 1000)
+	dialogue := []llm.Message{
+		{Role: "user", Content: "Omitted preference"},
+		{Role: "user", Content: long + " afterthought"},
+	}
+	for i := range 8 {
+		dialogue = append(dialogue, llm.Message{Role: "user", Content: strings.Repeat("à", 900+i)})
+	}
+	_, evidence := newDialogue(dialogue)
+	if evidence["Omitted preference"] || evidence[long] || !evidence[dialogue[len(dialogue)-1].Content] {
+		t.Fatal("selection used a discarded or partial turn")
+	}
+}
+
+func TestExtractionOnlyReplacesWholeVisibleBullets(t *testing.T) {
+	before := []Document{document(User, "- Use metric units.\n- Give prices first.\n<!-- hidden -->"), document(Facts, "")}
+	evidence := map[string]bool{"Use imperial units.": true, "Forget Give prices first.": true}
+	for _, raw := range []string{
+		`{"changes":[{"document":"user","kind":"style","quote":"Use imperial units.","old_text":"- Use metric"}]}`,
+		`{"changes":[{"document":"user","kind":"style","quote":"Use imperial units.","old_text":"- Give prices first.","remove":true}]}`,
+		`{"changes":[{"document":"user","kind":"style","quote":"Use imperial units.","old_text":"<!-- hidden -->"}]}`,
+	} {
+		if changes, err := extractionChanges(raw, before, evidence); err != nil || len(changes) != 0 {
+			t.Fatal(changes, err)
+		}
+	}
+	got, err := extractionChanges(`{"changes":[
+		{"document":"user","kind":"style","quote":"Use imperial units.","old_text":"- Use metric units."},
+		{"document":"user","kind":"style","quote":"Forget Give prices first.","old_text":"- Give prices first.","remove":true}
+	]}`, before, evidence)
+	if err != nil || len(got) != 1 || got[0].Revision != before[0].Revision {
+		t.Fatal(got, err)
+	}
+	next, err := prepare(before[0].Markdown, got[0])
+	if err != nil || next != "- Use imperial units.\n\n<!-- hidden -->" {
+		t.Fatalf("unexpected edit result %q: %v", next, err)
 	}
 }
 

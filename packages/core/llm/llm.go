@@ -56,6 +56,9 @@ type ToolCall struct {
 
 // Request is one completion request.
 type Request struct {
+	// Require a structured proposal when the adapter supports tool choice.
+	// Callers must still validate the entire result before dispatch.
+	RequireTool bool `json:"-"`
 	// Request transient tool argument fragments alongside the full call.
 	// Fragments are untrusted, incomplete and never executable.
 	StreamArguments bool `json:"-"`

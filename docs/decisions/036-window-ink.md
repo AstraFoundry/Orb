@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed for Mac validation.
+Proposed for Mac validation. [ADR 037](037-display-ink.md) updates the surface and picture requirements for standalone sketches. The window-relative path described here still applies to marks tied to visible content.
 
 ## Context
 

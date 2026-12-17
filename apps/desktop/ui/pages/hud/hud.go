@@ -19,7 +19,7 @@ const (
 // Page is the pill window's state.
 type Page struct {
 	Store *runtime.Store
-	// Open brings the main window forward when the pill is clicked.
+	// Open brings the main window forward when the caption is clicked.
 	Open func()
 }
 

@@ -9,8 +9,8 @@ import (
 	"orb.local/core/ink"
 )
 
-// Retain hashes alone. Only freehand annotations can tolerate a localized
-// change away from every stroke (for example a blinking insertion caret).
+// Retain hashes alone. Passive annotations can tolerate a localized change
+// away from the mark (for example a blinking insertion caret).
 const tileSize = 16
 
 type tileMap struct {
@@ -19,20 +19,28 @@ type tileMap struct {
 }
 
 func tiles(data []byte) tileMap {
-	var result tileMap
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 1280 || cfg.Height > 1280 {
-		return result
+		return tileMap{}
 	}
+	return decodedTiles(data)
+}
+
+// The caller checks its own capture size limit before decoding. Hash decoded
+// samples so metadata changes cannot invalidate an otherwise stable picture.
+func decodedTiles(data []byte) tileMap {
 	src, err := jpeg.Decode(bytes.NewReader(data))
 	if err != nil {
-		return result
+		return tileMap{}
 	}
-	result.size = src.Bounds().Size()
-	for y := 0; y < cfg.Height; y += tileSize {
-		for x := 0; x < cfg.Width; x += tileSize {
+	size := src.Bounds().Size()
+	cols, rows := (size.X+tileSize-1)/tileSize, (size.Y+tileSize-1)/tileSize
+	result := tileMap{size: size, hashes: make([][32]byte, rows*cols)}
+	h := sha256.New()
+	for y := 0; y < size.Y; y += tileSize {
+		for x := 0; x < size.X; x += tileSize {
 			r := image.Rect(x, y, x+tileSize, y+tileSize).Intersect(src.Bounds())
-			h := sha256.New()
+			h.Reset()
 			switch im := src.(type) {
 			case *image.YCbCr:
 				for row := y; row < r.Max.Y; row++ {
@@ -50,7 +58,8 @@ func tiles(data []byte) tileMap {
 			default:
 				return tileMap{}
 			}
-			result.hashes = append(result.hashes, [32]byte(h.Sum(nil)))
+			slot := &result.hashes[(y/tileSize)*cols+x/tileSize]
+			*slot = [32]byte(h.Sum(slot[:0]))
 		}
 	}
 	return result

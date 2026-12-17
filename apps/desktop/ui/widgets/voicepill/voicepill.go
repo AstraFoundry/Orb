@@ -22,6 +22,21 @@ func Active(p domain.VoicePhase) bool {
 	return p == domain.VoiceHearing || p == domain.VoiceThinking || p == domain.VoiceSpeaking
 }
 
+// Microphone uses the same Orb gesture as Home in both modes of the HUD.
+func Microphone(c *ui.Context, store *runtime.Store, size float32) {
+	v := store.State.Voice
+	off := v.Phase == domain.VoiceOff || v.Phase == ""
+	label := copy.ControlMute
+	if off {
+		label = copy.ControlVoice
+	}
+	orb.Figure(c, theme.Resolve(c), orb.Props{
+		Size: size, Compact: true, Phase: v.Phase, Levels: store.Orb.Levels,
+		Style: store.OrbStyle(), Presence: store.State.Presence,
+		Label: store.Copy().Text(label), OnToggle: func() { store.ToggleVoice(off) },
+	})
+}
+
 // Render draws the capsule, at most maxWidth wide; onClick opens the stage.
 // withOrb puts the small Orb at its start.
 func Render(c *ui.Context, store *runtime.Store, maxWidth float32, withOrb bool, onClick func()) ui.Element {
@@ -29,13 +44,9 @@ func Render(c *ui.Context, store *runtime.Store, maxWidth float32, withOrb bool,
 	cat := store.Copy()
 	text, muted := Line(cat, s.Voice, s.Conversation)
 	return sunbeam.Scheme(c, true, func() {
-		t := theme.Resolve(c)
-		pill := ui.ButtonBase(c).Height(56).MaxWidth(maxWidth).Radius(28).Padding(0, 22, 0, pick(withOrb, float32(12), 22)).Gap(12).AlignItems(ui.Center).
-			Background(sunbeam.SubstrateSurface).Border(1, sunbeam.SubstrateLine).Cursor(ui.CursorPointer).Label(cat.Text(copy.MenuOpen))
+		pill := ui.Row(c).Height(56).MaxWidth(maxWidth).Radius(28).Padding(0, 22, 0, pick(withOrb, float32(12), 22)).Gap(12).AlignItems(ui.Center).
+			Background(sunbeam.SubstrateSurface).Border(1, sunbeam.SubstrateLine)
 		pill.Shadow(0, 10, 30, -6, ui.RGBA(0, 0, 0, 0.45))
-		if onClick != nil {
-			pill.OnClick(onClick)
-		}
 		entered := ui.Local(pill, "entered", func() bool { return false })
 		pose := ui.Pose{}
 		if !*entered {
@@ -45,13 +56,15 @@ func Render(c *ui.Context, store *runtime.Store, maxWidth float32, withOrb bool,
 		pill.AnimatePose(pose, ui.Snappy)
 		pill.Children(func() {
 			if withOrb {
-				orb.Figure(c, t, orb.Props{Size: 32, Compact: true, Phase: s.Voice.Phase, Levels: store.Orb.Levels, Style: store.OrbStyle(), Presence: s.Presence, Label: cat.Text(copy.AppName)})
+				Microphone(c, store, 36)
 			}
 			color := sunbeam.SubstrateHi
 			if muted {
 				color = sunbeam.SubstrateMuted
 			}
-			ui.Text(c, text).FontSize(theme.Heading).TextColor(color).SingleLine().Ellipsis("…").MaxWidth(maxWidth - 96)
+			ui.ButtonBase(c.Key("stage")).Height(56).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(cat.Text(copy.MenuOpen)).OnClick(onClick).Children(func() {
+				ui.Text(c, text).FontSize(theme.Heading).TextColor(color).SingleLine().Ellipsis("…").MaxWidth(maxWidth - 96)
+			})
 		})
 	})
 }

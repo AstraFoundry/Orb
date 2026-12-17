@@ -217,17 +217,37 @@ For screen viewing alone, grant **Screen Recording**. Accessibility allows contr
 
 Ask Orb to change settings from Home, including screen mode, action speed, language, workspace, appearance and starter prompts. Review changes to voice protection or broader permissions and click **Save** to approve. The user grants system access in macOS.
 
+### Desktop questions and freehand drawings
+
+Ask what is on the desktop for a fresh read of the main display, including while Orb is in front. Ask about the current window to limit the read to that window. Orb reports when its own window has focus or the other app returns no usable controls. Asking why an earlier read failed does not request another read.
+
+With screen viewing enabled and Screen Recording permission, ask Orb to circle a pictured object, a printed name or a window. For a pictured object, Orb sends a picture of the entire main display to the configured vision model, even if only one item is of interest. Keep sensitive material off that display. Orb checks that the region is still current before drawing. It can misunderstand the object or ask for clarification. A follow-up such as “circle it again” uses the conversation to identify the subject and takes a fresh view.
+
+For an explicit text label or window name, Orb matches the label or unobscured window locally. A confirmed match gets a temporary red outline for up to ten seconds. Marking does not launch apps, change focus or send input. An objection alone starts no new search.
+
+With **When asked** or **Always** selected, ask for a sketch such as “draw a heart.” Orb draws on a transparent layer across the primary display. This request needs no screen image, Accessibility access or active control session. With a streaming provider, lines appear as coordinates arrive. A colorful sketch can build up in layers as each shape arrives. Providers that deliver the whole drawing at once play it locally afterward. Interrupting an unfinished drawing removes its preview and preserves earlier work.
+
+With Cascade you can add a separate object or revise a sketch by subject or creation order in the same session. Each independent drawing is one layer. A color-only edit to a single-color line drawing can reuse its original points. A request to change one part of a complex illustration can still redraw that illustration. If generation stops before submission, ask Orb to continue the unfinished drawing. A failed spoken acknowledgement does not undo a confirmed sketch. Canceling an unfinished change leaves the previous drawing intact. A simple continuation cannot authorize another screen capture or a save.
+
+Switch apps or type under the drawing. On the same primary display, the drawing stays visible across macOS Spaces, including when you switch away from Orb in full screen mid-stroke. The bottom voice and control bar stays above the drawing when visible. After switching with **Control + Left Arrow** or **Control + Right Arrow**, a new display question reads the active Space. Orb cannot see all Spaces at once. Ask to clear the drawing, or hover near the start of the latest stroke and click the close control. Ending computer use, disabling visual tools, a daemon disconnect or a display configuration change also dismisses it.
+
 ### Front-window control
 
 Orb.app includes [AUV](https://github.com/moeru-ai/auv/releases/tag/v0.0.44). Select **When asked** or **Always** under **Seeing the screen**. Start in **Computer use** or press **Option Shift Space** with the target app in front. Type or turn on the microphone. The active session shares accessible window text with the configured model when it observes a window. Keep sensitive information out of the window.
+
+Computer use expands the voice pill at the bottom of the screen. Click the Orb there to toggle the microphone. A quiet microphone leaves the controls available. End control to return to the usual voice display.
+
+Ask to open a visible changes panel or click a button to work in the current window. Ask explicitly for a code review to send work to an agent. A correction declining delegation on its own does not repeat the last action or approve a pending request. An interrupted permission prompt remains available on the goal.
+
+When the front app has no visible document, an explicit observation can ask permission to bring the top visible window on the main display forward. Check the app and window title. Approval covers only the focus change. A click needs its own review. Changing the target during review stops the step.
 
 Ask Orb to point to a control, circle it, add a colored note or clear the marks. With live window sharing, Orb can also mark a short, unique caption in the picture. A caption alone cannot be clicked. If the words are hard to distinguish, describe the location.
 
 You can edit short plain fields up to 120 characters. With live sharing on, Orb can also share a fully visible multiline editor with the model and replace part of one line at a time. The editor must support text selection. The limit is 120 characters per line and 1,024 UTF-16 units in total. Orb can plan changes across several distinct lines. For a rewrite, the same provider can check the proposed document before you review each individual change. Stopping leaves earlier edits in place.
 
-Review inputs locally. Moving the pointer or pressing a key after approval can stop a pending input. Marks are cleared when you switch windows. Ask explicitly to save edits. You can allow scrolling without review and adjust the delay before each input. A requested window screenshot or three-second silent recording needs approval and stays in Downloads.
+Review inputs locally. Moving the pointer or pressing a key after approval can stop a pending input. Marks attached to a window are cleared when you switch windows. Ask explicitly to save edits. You can allow scrolling without review and adjust the delay before each input. A requested window screenshot or three-second silent recording needs approval and stays in Downloads.
 
-In live mode, you can opt in to sharing the active window with a compatible voice model. Switching apps can share the new foreground window. With a current picture, ask Orb to draw a freehand line or add a label. The drawing sits over the window and leaves the document unchanged. The eye shows when sharing is enabled. Sharing resets when control ends.
+In live mode, you can opt in to sharing the active window with a compatible voice model. Switching apps can share the new foreground window. With a current picture, ask Orb to underline a visible word or place a label relative to a caption. These marks follow the window bounds and leave the document unchanged. The eye shows when sharing is enabled. Sharing resets when control ends.
 
 Use the square to interrupt a working step. Use the launch shortcut or press Escape twice within one second to end control. Three minutes without a successful step also ends it. The microphone is independent. Press Command D with the panel focused to toggle it. See [scope and test evidence](../research/skydive.md).
 

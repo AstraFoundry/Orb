@@ -75,8 +75,13 @@ func TestDecisionCommentAndAnswers(t *testing.T) {
 		t.Fatal("goal permission would become a feed post")
 	}
 
-	if handled, err := d.Words(ctx, target, comment.ID, "先看看输出"); handled || err != nil {
-		t.Fatalf("steering handled %v %v", handled, err)
+	for _, text := range []string{"先看看输出", "始终允许？", "Always?", "“always”", "好？", "‘拒绝’"} {
+		if handled, err := d.Words(ctx, target, comment.ID, text); handled || err != nil {
+			t.Fatalf("steering %q handled %v %v", text, handled, err)
+		}
+		if len(perms.calls) != 0 || d.goalAllowed(goalID) {
+			t.Fatal("ambiguous reply settled a permission or changed future grants")
+		}
 	}
 	if handled, err := d.Words(ctx, target, comment.ID, "可以但只跑一次"); !handled || err != nil {
 		t.Fatalf("words %v %v", handled, err)

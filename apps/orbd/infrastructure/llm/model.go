@@ -195,6 +195,12 @@ func requestOptions(profile core.Profile, format, dialect string, request core.R
 		geminiReasoning(profile, opts)
 	case "chat":
 		if dialect == "deepseek" && deepseekHost(profile.BaseURL) {
+			// Republic forwards tool_choice for chat. DeepSeek does not
+			// support parallel_tool_calls, so validate cardinality locally.
+			if request.RequireTool && len(request.Tools) == 1 && !profile.Reasoning {
+				opts["tool_choice"] = "required"
+				opts["temperature"] = 0.2
+			}
 			mode := "disabled"
 			if profile.Reasoning {
 				mode = "enabled"

@@ -108,11 +108,11 @@ turns and drive the watch window:
 
 | Signal | From | Better is |
 | --- | --- | --- |
-| Correction rate | user turns that contradict or redo Orb's last answer | lower |
+| Correction rate | explicit model judgments on completed turns, excluding unknowns | lower |
 | Barge-in rate | interruptions per Orb reply | lower |
 | Reply length | characters per spoken reply | closer to the stage length |
 | Time to first audio | voice latency | lower |
-| Tool-call validity | Orb's tool calls that parse and pass their schema | higher |
+| Tool-call validity | reported calls with valid results and no top-level failure, excluding screen and computer tools | higher |
 | Branch success | goal branches done vs failed or cancelled | higher |
 | Surface check pass rate | `orb-check` first-try pass rate of posts and goals | higher |
 | Plugin health | failures per plugin per day | lower |

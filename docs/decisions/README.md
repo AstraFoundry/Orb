@@ -50,5 +50,11 @@ Write an ADR when a decision:
 | [`034-feed-preferences.md`](034-feed-preferences.md) | Personal instructions for scheduled Feed editions | Accepted |
 | [`035-front-window-control.md`](035-front-window-control.md) | Review computer input on the Mac | Proposed |
 | [`036-window-ink.md`](036-window-ink.md) | Separate freehand drawing and foreground pictures from reviewed input | Proposed |
+| [`037-display-ink.md`](037-display-ink.md) | Draw standalone sketches on the primary display and scope visual reads | Proposed |
+| [`038-display-targets.md`](038-display-targets.md) | Locate named screen targets locally for passive circles | Proposed |
+| [`039-model-visual-context.md`](039-model-visual-context.md) | Resolve visual intent before acquiring a picture | Proposed |
+| [`040-progressive-display-ink.md`](040-progressive-display-ink.md) | Stream freehand strokes and play unshown geometry on the primary display | Proposed |
+| [`041-drawing-repair.md`](041-drawing-repair.md) | Track pending and committed artwork independently of speech | Proposed |
+| [`042-canvas-targets.md`](042-canvas-targets.md) | Select canvas layers and ground spoken feedback | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

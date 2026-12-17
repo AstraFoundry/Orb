@@ -336,7 +336,10 @@ func TestShutdownKeepsFinishedWorkAndLeavesTheRest(t *testing.T) {
 	<-entered
 	waitUntil(t, func() bool {
 		task, _ := manager.Get(delegated.ID)
-		return task.State == Delegated && len(task.Sessions) == 1
+		// Delegation is published before the scheduler runs. Wait for the
+		// replacement worker to start before testing its shutdown receipt.
+		next, _ := manager.Get(queued.ID)
+		return task.State == Delegated && len(task.Sessions) == 1 && next.State == Running
 	})
 	manager.Close()
 

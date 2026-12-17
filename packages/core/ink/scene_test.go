@@ -142,3 +142,69 @@ func TestInkLiftAndAtomicCorrection(t *testing.T) {
 		t.Fatal("replayed correction")
 	}
 }
+
+func TestInkColorsAndFillsRemainPartOfThePreview(t *testing.T) {
+	const triangle = "magenta!:100,100 200,100 150,200 100,100"
+	first := Update{ID: "picture", Tool: "pen", Phase: "begin", Square: true, Path: triangle}
+	preview, _, err := (Scene{}).Apply(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delta := Update{ID: first.ID, Seq: 1, Phase: "delta", Path: "| cyan:300,300 400,400"}
+	for _, bad := range []string{"red:100,200 300,400", "| cyan:300,300", "| scarlet:300,300 400,400", "| 300,300 red:400,400"} {
+		u := delta
+		u.Path = bad
+		if _, changed, err := preview.Apply(u); err == nil || changed {
+			t.Fatal("invalid lift or color", u)
+		}
+	}
+	s, _, err := preview.Apply(delta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := Update{ID: first.ID, Seq: 2, Phase: "ready", Path: triangle + " " + delta.Path}
+	for _, bad := range []string{strings.Replace(end.Path, "magenta", "blue", 1), strings.Replace(end.Path, "!", "", 1), strings.Replace(end.Path, "cyan", "red", 1)} {
+		u := end
+		u.Path = bad
+		if _, changed, err := s.Apply(u); err == nil || changed {
+			t.Fatal("mutated prefix", bad)
+		}
+	}
+	final, _, err := s.Apply(end)
+	if err != nil || len(final.Marks) != 1 || !final.Marks[0].Square || !final.Marks[0].Points[0].Fill || !final.Marks[0].Points[4].Move || final.Marks[0].Points[4].Color != "cyan" {
+		t.Fatal(err)
+	}
+	first.Phase = "ready"
+	first.Path = "red!:10,20 30,40 20,70 100,300 | green:10,10 20,20"
+	if _, _, err := (Scene{}).Apply(first); err == nil {
+		t.Fatal("accepted open fill")
+	}
+}
+
+func TestRevisePreservesLayerOrderAtCapacity(t *testing.T) {
+	s := Scene{Marks: make([]Stroke, 32)}
+	for i := range s.Marks {
+		s.Marks[i] = Stroke{Width: i + 1, Points: []Point{{X: i}, {X: i + 1}}}
+	}
+	u := Update{ID: "edit", Tool: "pen", Phase: "begin", Path: "40,50 60,70"}
+	if _, _, err := s.Apply(u); err == nil {
+		t.Fatal("accepted addition at capacity")
+	}
+	preview, _, err := s.Revise(u, 5)
+	if err != nil || preview.Preview == nil {
+		t.Fatal(err)
+	}
+	finish := Update{ID: "edit", Seq: 1, Phase: "ready", Replace: true}
+	if _, _, err = preview.Revise(finish, 32); err == nil {
+		t.Fatal("out of range")
+	}
+	next, _, err := preview.Revise(finish, 5)
+	if err != nil || len(next.Marks) != 32 || next.Marks[5].ID != "edit" || s.Marks[5].ID != "" {
+		t.Fatal("not atomic", err)
+	}
+	for i, m := range next.Marks {
+		if i != 5 && m.Points[0].X != i {
+			t.Fatal("changed layer", i)
+		}
+	}
+}

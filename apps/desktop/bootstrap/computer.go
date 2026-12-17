@@ -7,37 +7,67 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
-	"orb.local/core/domain"
 	"orb.local/core/protocol"
 	"orb.local/desktop/infrastructure/computer"
 	"orb.local/desktop/infrastructure/macos"
 	"orb.local/desktop/ui/pages/control"
+	"orb.local/desktop/ui/pages/hud"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
 )
 
 type computerControl struct {
-	frames  atomic.Uint64
-	session computer.Session
-	panel   control.Panel
-	height  int
-	width   int
-	pace    atomic.Int64
-	scroll  atomic.Bool
-	window  *mygo.Window
-	stepID  atomic.Uint64
-	timer   *time.Timer
-	mode    string
-	review  uint64
+	frames        atomic.Uint64
+	session       computer.Session
+	canvas        computer.DisplayBoard
+	canvasEnabled atomic.Bool
+	panel         control.Panel
+	height        int
+	width         int
+	pace          atomic.Int64
+	scroll        atomic.Bool
+	stepID        atomic.Uint64
+	timer         *time.Timer
+	mode          string
+	review        uint64
 }
 
 func (a *App) mountComputer() {
 	if a.opts.Preview {
 		return
 	}
+	// Arion passes the native MyGo handle to its macOS overlay adapter.
+	// Identify our single pill explicitly so no other panel changes level.
+	macos.RegisterDisplayPill(a.hud.NativeHandle())
 	cc := &a.computer
+	cc.canvas.Current = func(ctx context.Context) (computer.Display, error) {
+		if !cc.canvasEnabled.Load() {
+			return computer.Display{}, context.Canceled
+		}
+		return macos.CanvasDisplay(ctx)
+	}
+	cc.canvas.Paint = macos.PaintDisplay
+	cc.canvas.Locator = computer.DisplayLocator{
+		Surfaces: macos.DisplaySurfaces,
+		Capture: func(ctx context.Context) ([]byte, error) {
+			if !cc.canvasEnabled.Load() || !macos.ScreenRecordingGranted() {
+				return nil, context.Canceled
+			}
+			return captureScreen(ctx, protocol.Action{})
+		},
+	}
+	cc.canvas.Revision = macos.DisplayInkRevision
+	updateCanvas := func() {
+		state := a.store.State
+		visual := state.Settings.Visual
+		enabled := state.Onboarded && state.Daemon.State == application.Ready && (visual == "live" || visual == "on-demand")
+		if cc.canvasEnabled.Swap(enabled) && !enabled {
+			macos.ClearDisplayInk()
+		}
+	}
+	updateCanvas()
+	a.store.Watch(updateCanvas)
 	a.store.ToggleComputer = a.toggleComputer
 	a.store.SetShareFrames = func(on bool) {
 		if !a.store.ComputerActive || cc.mode != "live" || on == a.store.ShareFrames {
@@ -59,6 +89,8 @@ func (a *App) mountComputer() {
 	cc.session.OverlayRevision = macos.OverlayRevision
 	cc.session.InputGeneration = macos.InputGeneration
 	cc.session.Front = macos.FrontMatches
+	cc.session.Visible = macos.VisibleTarget
+	cc.session.Activate = macos.ActivateTarget
 	cc.session.Pace = func() time.Duration { return time.Duration(cc.pace.Load()) }
 	a.store.SetControlOptions = func(speed int, scroll bool) {
 		if speed < 0 || speed > 2 {
@@ -70,34 +102,26 @@ func (a *App) mountComputer() {
 		a.store.AutoScroll = scroll
 		a.store.Apply(func() {})
 	}
-	cc.session.Driver = computer.AUV{SelectText: macos.SelectText, Annotate: macos.Annotate, Observe: macos.FrontControls, Takeover: func() bool {
+	cc.session.Driver = computer.AUV{PressButton: macos.PressButton, SelectText: macos.SelectText, Annotate: macos.Annotate, Observe: macos.FrontControls, Takeover: func() bool {
 		return macos.EscapeStop() || cc.session.InputChanged()
 	}}
 	cc.session.Capture = computer.GuardedCapture(cc.session.Driver, func(ctx context.Context, w computer.Window) bool {
 		return !macos.EscapeStop() && !cc.session.InputChanged() && macos.FrontMatches(ctx, w)
 	})
 	cc.session.Review = a.reviewComputer
-	cc.panel = control.Panel{Store: a.store, Interrupt: func() { a.orb.Interrupt(); cc.panel.Status = ""; cc.window.Invalidate() },
+	cc.panel = control.Panel{Store: a.store, Interrupt: func() { a.orb.Interrupt(); cc.panel.Status = ""; a.hud.Invalidate() },
 		Resize: func(width, height int) {
 			if cc.height == height && cc.width == width {
 				return
 			}
 			cc.height, cc.width = height, width
+			// Measure during layout, then change the native frame outside it.
 			a.store.Dispatch(func() {
-				if cc.window != nil && cc.height == height && cc.width == width {
-					x, y := cc.window.Position()
-					area := mygo.Screen.PrimaryDisplay().WorkArea
-					if x >= area.X && x < area.X+area.Width {
-						x = min(x, area.X+area.Width-width)
-						cc.window.SetPosition(x, y)
-					}
-					cc.window.SetContentSize(width, height)
+				if a.store.ComputerActive && cc.height == height && cc.width == width {
+					a.sizePill(width, height)
 				}
 			})
-		}, Voice: a.toggleListening, Listening: func() bool {
-			phase := a.store.State.Voice.Phase
-			return phase != "" && phase != domain.VoiceOff
-		}, Submit: func(v string) { cc.window.Blur(); a.orb.Say(v) }}
+		}, Submit: func(v string) { a.hud.Blur(); a.orb.Say(v) }}
 	if err := mygo.GlobalShortcut.Register("Alt+Shift+Space", a.toggleComputer); err != nil {
 		a.store.Notice(runtime.Notice{Text: a.store.Copy().Text(copy.ControlUnavailable), Type: "error"})
 	}
@@ -109,7 +133,6 @@ func (a *App) mountComputer() {
 			a.endComputer()
 			return
 		}
-		cc.window.Invalidate()
 	})
 }
 
@@ -146,14 +169,8 @@ func (a *App) toggleComputer() {
 		fail(copy.ControlInstall)
 		return
 	}
-	if cc.window == nil {
-		area := mygo.Screen.PrimaryDisplay().WorkArea
-		cc.height, cc.width = control.Height, control.Width
-		cc.window = mygo.NewWindow(mygo.WindowOptions{Title: a.store.Copy().Text(copy.ComputerTitle),
-			Width: control.Width, Height: control.Height, X: area.X + (area.Width-control.Width)/2, Y: area.Y + 12,
-			Frameless: true, Transparent: true, AlwaysOnTop: true, SkipTaskbar: true, Panel: true, DisableResize: true, Hidden: true, Content: ui.View(cc.panel.View)})
-		cc.window.OnClosed(func() { cc.window = nil; a.endComputer() })
-	}
+	cc.height, cc.width = control.Height, control.Width
+	a.sizePill(cc.width, cc.height)
 	cc.panel.Compact = false
 	cc.panel.Started = time.Now()
 	cc.panel.Status = ""
@@ -161,7 +178,6 @@ func (a *App) toggleComputer() {
 	cc.session.Start(cc.mode == "live")
 	a.store.ComputerSession++
 	a.store.ComputerActive = true
-	cc.window.ShowInactive()
 	a.store.Apply(func() {})
 	a.pollComputer()
 }
@@ -192,6 +208,7 @@ func (a *App) endComputer() {
 	}
 	a.store.ShareFrames = false
 	cc.session.Stop()
+	macos.ClearDisplayInk()
 	if !a.store.ComputerActive {
 		return
 	}
@@ -205,9 +222,8 @@ func (a *App) endComputer() {
 	cc.review++
 	cc.panel.Decide = nil
 	cc.panel.Detail, cc.panel.Draft, cc.panel.App = "", "", ""
-	if cc.window != nil {
-		cc.window.Hide()
-	}
+	a.hud.Blur()
+	a.sizePill(hud.Width, hud.Height)
 	a.store.Apply(func() {})
 }
 
@@ -234,14 +250,14 @@ func (a *App) reviewComputer(ctx context.Context, r computer.Review) bool {
 			cc.panel.Decide = nil
 			cc.panel.Status = copy.ControlWorking
 			cc.panel.Detail = ""
-			cc.window.Blur()
+			a.hud.Blur()
 			if allow {
 				cc.session.ApproveInput()
 			}
-			cc.window.Invalidate()
+			a.hud.Invalidate()
 			answer <- allow
 		}
-		cc.window.Invalidate()
+		a.hud.Invalidate()
 		context.AfterFunc(ctx, func() {
 			mygo.RunOnMain(func() {
 				if cc.review == id && cc.panel.Decide != nil {
@@ -249,7 +265,7 @@ func (a *App) reviewComputer(ctx context.Context, r computer.Review) bool {
 					// focus and the new turn's status untouched.
 					cc.panel.Decide = nil
 					cc.panel.Detail = ""
-					cc.window.Invalidate()
+					a.hud.Invalidate()
 				}
 			})
 		})
@@ -264,6 +280,16 @@ func (a *App) reviewComputer(ctx context.Context, r computer.Review) bool {
 
 func (a *App) computerStep(ctx context.Context, p protocol.ComputerStep) computer.Result {
 	cc := &a.computer
+	// Freehand drawings cannot open a control session or sample the desktop.
+	switch p.Op {
+	case protocol.DisplayBegin, protocol.DisplayInk, protocol.DisplayClear, protocol.DisplayCircle, protocol.DisplayWindow, protocol.DisplayRegion:
+		if !cc.canvasEnabled.Load() {
+			return computer.Result{Status: "display_disabled"}
+		}
+		return cc.canvas.Step(ctx, p)
+	case "stop":
+		mygo.RunOnMain(macos.ClearDisplayInk)
+	}
 	// Automatic reads require explicit frame sharing, including during
 	// text turns. Never clear a mark, extend the lease or flash the panel.
 	if p.Op == "ink" {
@@ -283,9 +309,9 @@ func (a *App) computerStep(ctx context.Context, p protocol.ComputerStep) compute
 	id := cc.stepID.Add(1)
 	update := func(key copy.Key) {
 		mygo.RunOnMain(func() {
-			if a.store.ComputerActive && cc.window != nil && cc.stepID.Load() == id {
+			if a.store.ComputerActive && a.hud != nil && cc.stepID.Load() == id {
 				cc.panel.Status = key
-				cc.window.Invalidate()
+				a.hud.Invalidate()
 			}
 		})
 	}

@@ -112,8 +112,8 @@ func (a *App) Run() error {
 		a.openWhenReady()
 		a.closeWindowDuringTest()
 		a.menuBar()
-		a.mountComputer()
 		a.floatingPill()
+		a.mountComputer()
 		if say := os.Getenv("ORB_DEMO_SAY"); say != "" {
 			delay := 3 * time.Second
 			if v := os.Getenv("ORB_DEMO_SAY_DELAY"); v != "" {
@@ -244,10 +244,20 @@ func (a *App) showOnboarding() {
 	}
 }
 
-// floatingPill shows the voice pill near the bottom of the screen while Orb
-// hears or speaks and Orb is not the front app, and hides it a moment after
-// the exchange settles. The main window's own capsule is the line while Orb
-// is in front, so the two never show together.
+// The voice capsule and computer controls share one nonactivating panel.
+// Preserve its bottom center as the reply or local review grows upward.
+func pillBounds(r mygo.Rectangle, area mygo.Rectangle, width, height int) mygo.Rectangle {
+	x, y := r.X+r.Width/2-width/2, r.Y+r.Height-height
+	x = max(area.X, min(x, area.X+area.Width-width))
+	y = max(area.Y, min(y, area.Y+area.Height-height))
+	return mygo.Rectangle{X: x, Y: y, Width: width, Height: height}
+}
+
+func (a *App) sizePill(width, height int) {
+	r := a.hud.Bounds()
+	a.hud.SetBounds(pillBounds(r, mygo.Screen.DisplayMatching(r).WorkArea, width, height))
+}
+
 func (a *App) floatingPill() {
 	page := &hud.Page{Store: a.store, Open: func() { a.showMain() }}
 	area := mygo.Screen.PrimaryDisplay().WorkArea
@@ -265,7 +275,13 @@ func (a *App) floatingPill() {
 		DisableShadow: true,
 		DisableResize: true,
 		Hidden:        true,
-		Content:       ui.View(page.View),
+		Content: ui.View(func(c *ui.Context) {
+			if a.store.ComputerActive {
+				a.computer.panel.View(c)
+				return
+			}
+			page.View(c)
+		}),
 	})
 	a.store.Watch(a.updatePill)
 	mygo.App.OnDidBecomeActive(a.updatePill)
@@ -288,8 +304,16 @@ func (a *App) updatePill() {
 	}
 	a.hud.Invalidate()
 	live := voicepill.Active(a.store.State.Voice.Phase)
-	// The control panel already has the microphone and the current reply.
-	switch voicepill.Floating(live, a.store.ComputerActive || a.orbInFront(), a.hudLive, a.hudHold) {
+	if a.store.ComputerActive {
+		// Controls stay available with a quiet microphone, even over Settings.
+		a.hudLive, a.hudHold = false, false
+		a.hudGen++
+		if !a.hud.IsVisible() {
+			a.hud.ShowInactive()
+		}
+		return
+	}
+	switch voicepill.Floating(live, a.orbInFront(), a.hudLive, a.hudHold) {
 	case voicepill.FloatShow:
 		a.hudLive = true
 		a.hudHold = false

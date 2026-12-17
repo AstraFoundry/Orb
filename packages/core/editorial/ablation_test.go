@@ -36,9 +36,10 @@ func replay(days, seeds, gap int, policy arm) metrics {
 			if policy.approved {
 				switch day {
 				case 16:
-					p.Instructions = Propose("Follow astronomy for 30 days", "", now)
+					p.Instructions, _, _ = Draft([]ProposedChange{{Kind: "focus", Value: "astronomy", Days: 30}}, now)
 				case 46:
-					p.Instructions += "\n" + Propose("Follow network for 15 days", "", now)
+					draft, _, _ := Draft([]ProposedChange{{Kind: "focus", Value: "network", Days: 15}}, now)
+					p.Instructions += "\n" + draft
 				}
 			}
 			pos := rng.Perm(8)

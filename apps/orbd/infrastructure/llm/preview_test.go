@@ -53,6 +53,22 @@ func TestPreviewBoundToOneDeepSeekRequest(t *testing.T) {
 	}
 }
 
+func TestDisplayQuestionNeverSubstitutesWindowPreview(t *testing.T) {
+	profile := core.Profile{Kind: core.OpenAICompatible, KeyRef: "brain/deepseek", Model: "deepseek-flash"}
+	req := core.Request{
+		Messages: []core.Message{{Role: "system"}, {Role: "user", Content: "What is on my desktop?"}},
+		Tools:    []core.Tool{{Name: "look_at_screen"}},
+		WindowPreview: func(context.Context) []byte {
+			t.Fatal("read a different source")
+			return nil
+		},
+	}
+	got := withWindowPreview(t.Context(), profile, req)
+	if len(got.Tools) != 1 || got.Tools[0].Name != "look_at_screen" || got.WindowPreview != nil || len(got.Messages[1].Images) != 0 {
+		t.Fatal("lost requested display source")
+	}
+}
+
 func TestQuestionFoldsOnlyTheAutomaticObservationWhenPixelsArrive(t *testing.T) {
 	profile := core.Profile{Kind: core.OpenAICompatible, KeyRef: "brain/deepseek", Model: "deepseek-flash"}
 	req := core.Request{DescribeWindow: true,
@@ -133,5 +149,15 @@ func TestLaterWindowFollowsActionWithoutRewritingHistory(t *testing.T) {
 	wire, err := encodeMessages("chat", got)
 	if err != nil || len(wire) != 9 || len(wire[8].Parts) != 2 {
 		t.Fatal("invalid readback on wire", err)
+	}
+}
+
+func TestStandaloneDisplayArgumentsNeedNoPicture(t *testing.T) {
+	for _, name := range []string{"annotate_screen", "computer_step", "look_at_screen"} {
+		req := core.Request{StreamArguments: true, Tools: []core.Tool{{Name: name}}}
+		got := withWindowPreview(t.Context(), core.Profile{Kind: core.OpenAICompatible, Model: "local"}, req)
+		if got.StreamArguments != (name == "annotate_screen") || got.WindowPreview != nil {
+			t.Fatal("unexpected fragment scope", name)
+		}
 	}
 }

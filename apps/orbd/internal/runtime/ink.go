@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"orb.local/core/ink"
 	"orb.local/core/protocol"
 )
 
@@ -22,7 +23,7 @@ func inkSchema() map[string]any {
 			"seq":     map[string]any{"type": "integer", "minimum": 0, "maximum": 4096},
 			"phase":   enum("begin", "delta", "pause", "resume", "ready", "cancel", "erase"),
 			"tool":    enum("pen", "marker", "text"),
-			"color":   enum("blue", "red", "green", "yellow", "white", "black"),
+			"color":   enum(ink.Colors()...),
 			"width":   map[string]any{"type": "integer", "minimum": 1, "maximum": 16},
 			"path":    map[string]any{"type": "string", "maxLength": 20480, "description": "Up to 2048 space-separated x,y pairs. Every pair connects to the previous one. To lift the pen, separate subpaths with | and give each at least two points. Always trace the complete shape including all strokes. Use integers 0 to 1000 across the original window from top left, excluding any icon appendix and padding. Text takes one point."},
 			"text":    map[string]any{"type": "string", "maxLength": 120, "description": "One line for tool text only."},
@@ -47,7 +48,82 @@ func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep)
 		}
 	}
 	if !valid || reply.Status != "ink_"+step.Ink.Phase || ctx.Err() != nil {
+		if step.Op == protocol.DisplayInk {
+			return displayFailure(reply.Status), false, nil
+		}
 		return map[string]any{"error": "Drawing not confirmed. Observe again before continuing."}, false, nil
 	}
 	return map[string]any{"status": reply.Status, "id": step.Ink.ID, "seq": step.Ink.Seq}, true, nil
+}
+
+// Display handles are local to this turn and never returned to the provider.
+func beginDisplay(ctx context.Context, host computerHost) (string, error) {
+	data, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplayBegin})
+	if err != nil {
+		return "", err
+	}
+	var reply struct{ Status, Frame string }
+	if json.Unmarshal(data, &reply) != nil || reply.Status != "canvas" || ctx.Err() != nil {
+		return "", nil
+	}
+	return reply.Frame, nil
+}
+
+func clearDisplay(ctx context.Context, host computerHost, frame string) (any, error) {
+	data, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplayClear, Frame: frame})
+	if err != nil {
+		return nil, err
+	}
+	var reply struct{ Status string }
+	if json.Unmarshal(data, &reply) != nil || reply.Status != "cleared" || ctx.Err() != nil {
+		return displayFailure(reply.Status), nil
+	}
+	return map[string]string{"status": "cleared"}, nil
+}
+
+// Never surface arbitrary host output or suggest a screenshot to repair ink.
+func displayFailure(status string) map[string]any {
+	code, _, _ := strings.Cut(status, ":")
+	switch code {
+	case "display_changed", "display_disabled":
+	default:
+		code = "display_unconfirmed"
+	}
+	return map[string]any{"error": code + ": canvas update not confirmed. Stop without repeating."}
+}
+
+// Only a label explicitly mentioned by this user turn reaches the host.
+// The host returns no image, coordinates, control IDs or other window data.
+func circleDisplay(ctx context.Context, host computerHost, label string, window bool) (any, error) {
+	token, err := beginDisplay(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return map[string]string{"error": "display_unavailable: no canvas available"}, nil
+	}
+	op := protocol.DisplayCircle
+	if window {
+		op = protocol.DisplayWindow
+	}
+	data, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: op, Frame: token, VisibleText: label})
+	if err != nil {
+		return nil, err
+	}
+	var receipt struct{ Status string }
+	if json.Unmarshal(data, &receipt) != nil || ctx.Err() != nil {
+		return displayFailure(""), nil
+	}
+	switch receipt.Status {
+	case "highlighted":
+		return map[string]any{"status": "highlighted", "finish": true}, nil
+	case "display_missing":
+		return map[string]string{"error": "display_missing: no exact visible match verified on the main screen. No ring drawn."}, nil
+	case "display_ambiguous":
+		return map[string]string{"error": "display_ambiguous: more than one possible match. No ring drawn."}, nil
+	case "display_unavailable":
+		return map[string]string{"error": "display_unavailable: the display could not be inspected. No ring drawn."}, nil
+	default:
+		return displayFailure(receipt.Status), nil
+	}
 }

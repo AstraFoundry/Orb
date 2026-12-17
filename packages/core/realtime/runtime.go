@@ -43,7 +43,7 @@ type RuntimeOptions struct {
 	OnNote func(ctx context.Context, say, body string) error
 	// OnTool observes a finished tool call. The summary is not instructions.
 	// It runs on the tool goroutine and must not call Runtime methods.
-	OnTool func(name, args, summary string)
+	OnTool func(name, args, summary string, success bool)
 	// QuietHours yields non-urgent announcements. Urgent deliveries still
 	// speak when the user is not talking and input is not suspended.
 	QuietHours bool
@@ -67,7 +67,8 @@ type Runtime struct {
 	claimant string
 	// textOnly sessions never synthesize or play audio. Announcements are
 	// confirmed from the completed response, not from a playback receipt.
-	textOnly bool
+	textOnly        bool
+	contextSelector bool
 }
 
 type command struct {
@@ -141,6 +142,8 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 		return nil, fmt.Errorf("open voice provider: %w", err)
 	}
 	r := &Runtime{cancel: cancel, done: make(chan struct{}), commands: make(chan command), output: make(chan Event, 128), session: s, caps: provider.Capabilities(), tasks: tasks, options: options, claimant: rand.Text(), textOnly: cfg.TextOnly}
+	_, annotation := handlers[AnnotateScreen]
+	r.contextSelector = annotation && provider.ID() == "cascade"
 	go r.run(ctx)
 	return r, nil
 }
@@ -329,6 +332,8 @@ type conversation struct {
 	turn                         uint64
 	origin                       task.Origin
 	userInput                    bool
+	limits                       TurnLimits
+	viewedScreen                 bool
 	guidanceOnly                 bool
 	overlayOnly, replacePriorInk bool
 	inspectionOnly               bool
@@ -471,6 +476,7 @@ func (c *conversation) beginInput(origin task.Origin) {
 	c.turn++
 	c.origin = origin
 	c.userInput = false
+	c.limits = TurnLimits{}
 	c.guidanceOnly = false
 	c.overlayOnly, c.replacePriorInk = false, false
 	c.inspectionOnly = false
@@ -495,6 +501,14 @@ func (c *conversation) beginInput(origin task.Origin) {
 func (c *conversation) addUserText(text string) {
 	if strings.TrimSpace(text) != "" {
 		c.userInput = true
+		if c.contextSelector {
+			c.limits = ContextLimits(text)
+		} else {
+			_, screen := c.options.OptionalTools["look_at_screen"]
+			_, computer := c.options.OptionalTools["computer_step"]
+			c.limits = LimitTurn(text, screen || computer, c.viewedScreen)
+		}
+		c.viewedScreen = false
 		c.guidanceOnly = c.guidanceOnly || GuidanceOnly(text)
 		c.overlayOnly, c.replacePriorInk = OverlayOnly(text), ReplacePriorInk(text)
 		c.inspectionOnly = InspectionOnly(text)
@@ -644,6 +658,7 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 	c.turn++
 	c.origin = ""
 	c.userInput = false
+	c.limits = TurnLimits{}
 	c.guidanceOnly = false
 	c.overlayOnly, c.replacePriorInk = false, false
 	c.inspectionOnly = false
@@ -666,7 +681,10 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 			ev.DeliveryID = u.delivery.ID
 		}
 		c.emit(ev)
-		c.abandon(u, u.started || c.dropsTextDelivery(u))
+		// An interrupted permission remains actionable on its goal. Never
+		// rephrase it repeatedly over the user's next utterance.
+		permission := u.delivery != nil && strings.HasPrefix(u.delivery.ID, "permission:")
+		c.abandon(u, u.started || permission || c.dropsTextDelivery(u))
 	} else {
 		c.pendingOutcome = ""
 	}
@@ -832,10 +850,13 @@ func (c *conversation) nextTool() {
 		return
 	}
 	req := c.waiting[0]
-	if req.Tool == ToolRespondPermission && req.origin == task.FromVoice && len(req.permissions) > 0 && !c.userInput && time.Since(req.queuedAt) < 2*time.Second {
+	needsWords := req.Tool == ToolRespondPermission && len(req.permissions) > 0 ||
+		requiresFinalWords(req.Tool)
+	if needsWords && req.origin == task.FromVoice && !c.userInput && time.Since(req.queuedAt) < 2*time.Second {
 		return // Native transcription can arrive after the function call.
 	}
 	req.haveUserInput = c.userInput
+	req.limits = c.limits
 	req.guidanceOnly = c.guidanceOnly
 	req.overlayOnly, req.replacePriorInk = c.overlayOnly, c.replacePriorInk
 	req.inspectionOnly = c.inspectionOnly
@@ -849,7 +870,7 @@ func (c *conversation) nextTool() {
 	c.toolRunning = true
 	ctx, cancel := context.WithTimeout(c.ctx, turnTimeout)
 	c.cancelTool = cancel
-	if req.Tool == "computer_step" {
+	if req.Tool == "computer_step" || req.Tool == AnnotateScreen {
 		ctx = inputgate.With(ctx, c.Runtime.dispatchCheck(turn))
 	}
 	go func() {
@@ -860,7 +881,7 @@ func (c *conversation) nextTool() {
 			if len(summary) > 200 {
 				summary = summary[:200]
 			}
-			c.options.OnTool(req.Tool, req.Arguments, summary)
+			c.options.OnTool(req.Tool, req.Arguments, summary, toolSucceeded(output))
 		}
 		result := toolResult{toolRequest: req, output: output, turn: turn}
 		select {
@@ -874,6 +895,9 @@ func (c *conversation) toolReturned(result toolResult) {
 	c.toolRunning = false
 	c.cancelTool = nil
 	if result.turn == c.turn {
+		if result.Tool == "look_at_screen" && strings.HasPrefix(result.output, `"`) {
+			c.viewedScreen = true
+		}
 		if err := c.session.RespondTool(result.CallID, result.output); err != nil {
 			c.emit(Event{Kind: Error, Text: "The voice provider could not receive the tool result."})
 			c.interrupt(true)

@@ -14,6 +14,7 @@ For a visual tour, start with the [architecture diagrams](#architecture-diagrams
 - [`plugins/`](plugins/README.md) — the plugin spec, the micro-frontend UI contract, and how Orb improves itself.
 - [`decisions/`](decisions/README.md) — architecture decision records (ADRs).
 - [`research/`](research/_brief.md) — primary research notes on voice harnesses, ACP agents, and reference teardowns.
+  - [Conversation repair](research/conversation-repair.md) examines how Orb can preserve a correction across failed actions and interrupted speech.
 
 ## Architecture diagrams
 
@@ -27,6 +28,7 @@ Start with the [product overview](../README.md#architecture) and [process bounda
 | What survives a restart? | [Persistence](backend/database.md#engine-and-location) · [Board journal](backend/database.md#board-journal) · [Recovery](project/architecture.md#recovery-after-restart) · [Recall and memory](project/architecture.md#orb-only-sqlite-fts5-context-index-and-memory) |
 | When does Orb act or speak? | [Triggers and Lookout](project/product.md#self-configured-triggers-and-lookout-patrol) · [Return briefing](project/product.md#returning-to-a-goal) |
 | How do work and reading differ? | [Goal and Feed paths](project/architecture.md#goal-and-feed-micro-frontend-surface-adr-009) · [Writing and validation](project/architecture.md#surface-authoring-and-validation) · [Reader publication](project/product.md#editorial-feed) · [WebViews](frontend/ui-patterns.md#embedded-documents-uisharedshell) |
+| How does Orb choose a view or mark? | [Intent audit and Skydive evidence](research/orb-intent-audit.md) · [Visual context decision](decisions/039-model-visual-context.md) · [Progressive ink](decisions/040-progressive-display-ink.md) |
 | How does Feed adapt over time? | [Preference flow](decisions/034-feed-preferences.md#which-preferences-reach-the-next-edition) · [Research](research/feed-preference-memory.md) · [Ablation results](quality/feed-preferences.md) |
 | How does the desktop work? | [FSD layers](frontend/fsd-overview.md#layer-stack) · [Bootstrap](frontend/fsd-overview.md#relationship-to-bootstrap-and-core) · [Theme tokens](frontend/design-system.md#tokens-uisharedtheme) · [Onboarding](frontend/ui-patterns.md#onboarding-anatomy-uipagesonboarding) · [Page tools](frontend/ui-patterns.md#page-tools-adr-013) |
 | How does Orb use external accounts and tools? | [Sign-in](backend/infrastructure.md#desktop-sign-in) · [Borrowing](backend/infrastructure.md#borrowed-configuration) · [Command skills](backend/api-conventions.md#skill-script-json-envelope-infrastructureskills) |

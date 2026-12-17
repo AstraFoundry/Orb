@@ -4,7 +4,7 @@ package computer
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
-#cgo LDFLAGS: -framework Foundation -framework Vision
+#cgo LDFLAGS: -framework Foundation -framework Vision -framework CoreGraphics
 #import <Foundation/Foundation.h>
 #import <Vision/Vision.h>
 #include <math.h>
@@ -42,7 +42,9 @@ static char *orb_cell_words(const void *source, size_t size, int width, int heig
                     NSString *word;
                     if (![scanner scanUpToCharactersFromSet:space intoString:&word]) break;
                     VNRectangleObservation *box = [candidate boundingBoxForRange:NSMakeRange(start, word.length) error:NULL];
-                    if (!box || words.count >= 512) return NULL;
+                    // Display reads can span several apps. Window and input
+                    // proofs independently enforce their original 512 word cap.
+                    if (!box || words.count >= 4096) return NULL;
                     CGRect r = box.boundingBox;
                     [words addObject:@{@"text":word,@"confidence":@(candidate.confidence),
                         @"left":@(lround(r.origin.x*width)),@"top":@(lround((1-CGRectGetMaxY(r))*height)),

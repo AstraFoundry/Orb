@@ -153,7 +153,9 @@ func TestEditionPreferences(t *testing.T) {
 	run()
 	qt.True(t, "ordinary discussion stays local to the thread", !strings.Contains(writer.request, "astronomy") && strings.Contains(writer.request, `"network":`))
 	stale := p
-	p.Instructions += "\n" + editorial.Propose(input, st.Topic, time.Now())
+	draft, _, err := editorial.Draft([]editorial.ProposedChange{{Kind: "focus", Value: "astronomy", Days: 14}}, time.Now())
+	qt.NoError(t, "draft reader preference", err)
+	p.Instructions += "\n" + draft
 	p.Action = "refresh"
 	save()
 	call("PUT", "feed/preferences", stale, nil, 409)

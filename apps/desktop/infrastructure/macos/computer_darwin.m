@@ -2,6 +2,8 @@
 
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <QuartzCore/QuartzCore.h>
+#include "display.h"
 #include <stdatomic.h>
 #include <math.h>
 #include <unistd.h>
@@ -139,6 +141,84 @@ static NSNumber *windowNumber(pid_t pid, CGRect frame) {
     return nil;
 }
 
+// Like Orca's recoverWindow, bind activation to a particular window. Unlike
+// background automation, never restore a minimized target or guess another
+// window of the same app. Keep Arion's PID/window identity local to the host.
+static NSDictionary *visibleTarget(void) {
+    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (!front || front.terminated) return nil;
+    NSArray *list = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    NSDictionary *target = nil;
+    CGRect screen = CGDisplayBounds(CGMainDisplayID());
+    for (NSDictionary *info in list) {
+        if ([info[(id)kCGWindowLayer] intValue] != 0 || [info[(id)kCGWindowAlpha] doubleValue] <= 0) continue;
+        CGRect bounds;
+        if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds], &bounds)
+            || CGRectIsEmpty(bounds)) continue;
+        pid_t pid = [info[(id)kCGWindowOwnerPID] intValue];
+        // Even on another display, an active document takes precedence.
+        if (pid == front.processIdentifier && (target || !CGRectIntersectsRect(bounds,screen))) return nil;
+        if (target || !CGRectIntersectsRect(bounds, screen)) continue;
+        NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+        if (pid == getpid() || !app.bundleIdentifier || app.hidden || app.terminated ||
+            app.activationPolicy != NSApplicationActivationPolicyRegular || !CGRectContainsRect(screen, bounds)) return nil;
+        NSNumber *number = info[(id)kCGWindowNumber];
+        if (!number.unsignedIntValue) return nil;
+        target = @{@"Front":@(front.processIdentifier), @"PID":@(pid), @"ID":number,
+            @"App":app.bundleIdentifier, @"Name":app.localizedName ?: app.bundleIdentifier,
+            @"Title":text(info[(id)kCGWindowName]), @"X":@(lround(bounds.origin.x)), @"Y":@(lround(bounds.origin.y)),
+            @"W":@(lround(bounds.size.width)), @"H":@(lround(bounds.size.height))};
+        if (pid == front.processIdentifier) return target;
+    }
+    return target;
+}
+
+char *orb_visible_target(void) {
+    @autoreleasepool {
+        NSDictionary *target = visibleTarget();
+        if (!target) return NULL;
+        NSData *data = [NSJSONSerialization dataWithJSONObject:target options:0 error:nil];
+        return data ? strdup([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding].UTF8String) : NULL;
+    }
+}
+
+extern int orb_dispatch_cancelled(uintptr_t call);
+
+static BOOL interrupted(uintptr_t call, unsigned long long expected) {
+    return atomic_load(&generation) != expected || atomic_load(&stopRequested) || orb_dispatch_cancelled(call);
+}
+
+int orb_activate_target(const char *raw, unsigned long long expectedGeneration, uintptr_t call) {
+    @autoreleasepool {
+        NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
+        NSDictionary *target = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (!target || [target[@"Front"] isEqual:target[@"PID"]] || ![target isEqual:visibleTarget()]) return 0;
+        pid_t pid = [target[@"PID"] intValue];
+        AXUIElementRef app = AXUIElementCreateApplication(pid);
+        AXUIElementSetMessagingTimeout(app, 0.15);
+        NSArray *windows = attribute(app, kAXWindowsAttribute);
+        CFRelease(app);
+        id match = nil;
+        for (id object in windows) {
+            AXUIElementRef window = (__bridge AXUIElementRef)object;
+            CGRect frame;
+            if (![attribute(window,kAXMinimizedAttribute) isEqual:@NO] || !rectOf(window,&frame)) continue;
+            if (fabs(frame.origin.x-[target[@"X"] doubleValue]) >= 2 || fabs(frame.origin.y-[target[@"Y"] doubleValue]) >= 2 ||
+                fabs(frame.size.width-[target[@"W"] doubleValue]) >= 2 || fabs(frame.size.height-[target[@"H"] doubleValue]) >= 2) continue;
+            if (match || ![windowNumber(pid, frame) isEqual:target[@"ID"]]) return 0;
+            match = object;
+        }
+        if (!match || ![target isEqual:visibleTarget()] || interrupted(call,expectedGeneration)) return 0;
+        NSRunningApplication *owner = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+        if (![owner activateWithOptions:0]) return 0;
+        pid_t current = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+        if ((current != pid && current != [target[@"Front"] intValue]) ||
+            interrupted(call,expectedGeneration)) return 0;
+        return AXUIElementPerformAction((__bridge AXUIElementRef)match, kAXRaiseAction) == kAXErrorSuccess;
+    }
+}
+
 int orb_front_matches(unsigned int expected) {
     @autoreleasepool {
         NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
@@ -166,6 +246,52 @@ static BOOL visibleDocument(AXUIElementRef node, NSString *value) {
     return raw && CFGetTypeID((__bridge CFTypeRef)raw) == AXValueGetTypeID() &&
         AXValueGetValue((__bridge AXValueRef)raw,kAXValueCFRangeType,&range) &&
         range.location == 0 && range.length == (CFIndex)value.length;
+}
+
+// Hit-test the reviewed center in global points. A web button may wrap
+// its own icon and text. Only its exact bounds, label and window qualify.
+int orb_press_button(const char *raw, unsigned long long expected, uintptr_t call) {
+    @autoreleasepool {
+        NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
+        NSDictionary *args = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        NSDictionary *item = args[@"item"];
+        NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        if (!front || front.processIdentifier == getpid() || ![front.bundleIdentifier isEqual:args[@"app"]]) return 0;
+        CGRect r = CGRectMake([item[@"X"] doubleValue], [item[@"Y"] doubleValue],
+                              [item[@"W"] doubleValue], [item[@"H"] doubleValue]);
+        AXUIElementRef system = AXUIElementCreateSystemWide(), hit = NULL;
+        AXError err = AXUIElementCopyElementAtPosition(system, CGRectGetMidX(r), CGRectGetMidY(r), &hit);
+        CFRelease(system);
+        if (err != kAXErrorSuccess || !hit) return 0;
+        __attribute__((objc_precise_lifetime)) id object = CFBridgingRelease(hit);
+        AXUIElementRef node = NULL;
+        pid_t pid = 0;
+        for (int depth = 0; object && depth < 4; depth++) {
+            node = (__bridge AXUIElementRef)object;
+            AXUIElementSetMessagingTimeout(node, 0.15);
+            if (AXUIElementGetPid(node, &pid) != kAXErrorSuccess || pid != front.processIdentifier || secure(node)) return 0;
+            NSString *role = text(attribute(node,kAXRoleAttribute));
+            if ([role isEqual:@"AXButton"]) break;
+            if (![role isEqual:@"AXGroup"] && ![role isEqual:@"AXStaticText"] && ![role isEqual:@"AXImage"]) return 0;
+            object = attribute(node,kAXParentAttribute);
+            node = NULL;
+        }
+        if (!node || ![attribute(node,kAXEnabledAttribute) isEqual:@YES]) return 0;
+        id window = attribute(node,kAXWindowAttribute);
+        CGRect bounds, rect;
+        if (!window || !rectOf((__bridge AXUIElementRef)window,&bounds) || !rectOf(node,&rect) ||
+            ![windowNumber(pid,bounds) isEqual:args[@"id"]] ||
+            ![text(attribute((__bridge AXUIElementRef)window,kAXTitleAttribute)) isEqual:args[@"title"]]) return 0;
+        rect = CGRectIntersection(bounds,rect);
+        if (CGRectIsNull(rect) || lround(rect.origin.x)!=r.origin.x || lround(rect.origin.y)!=r.origin.y ||
+            lround(rect.size.width)!=r.size.width || lround(rect.size.height)!=r.size.height) return 0;
+        NSString *label = text(attribute(node,kAXTitleAttribute));
+        if (!label.length) label = text(attribute(node,kAXDescriptionAttribute));
+        if (!label.length) label = text(attribute(node,kAXPlaceholderValueAttribute));
+        if (!label.length || ![label isEqual:item[@"label"]] || !orb_front_matches([args[@"id"] unsignedIntValue]) ||
+            interrupted(call,expected)) return 0;
+        return AXUIElementPerformAction(node,kAXPressAction)==kAXErrorSuccess;
+    }
 }
 
 // Check identity and the complete previous value before changing the
@@ -234,10 +360,11 @@ static BOOL dialogWindow(AXUIElementRef window) {
     return [sheets isKindOfClass:NSArray.class] && [sheets count] > 0;
 }
 
-char *orb_front_controls(void) {
+char *orb_front_controls(int *own) {
     @autoreleasepool {
         NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
-        if (!front || front.processIdentifier == getpid() || !front.bundleIdentifier) return NULL;
+        *own = front && front.processIdentifier == getpid();
+        if (!front || *own || !front.bundleIdentifier) return NULL;
         AXUIElementRef app = AXUIElementCreateApplication(front.processIdentifier);
         AXUIElementSetMessagingTimeout(app, 0.15);
         id window = attribute(app, kAXFocusedWindowAttribute);
@@ -259,7 +386,10 @@ char *orb_front_controls(void) {
         NSMutableDictionary<NSNumber *,id> *titles = [NSMutableDictionary dictionary];
         BOOL sensitive = NO;
         double deadline = NSProcessInfo.processInfo.systemUptime + 0.8;
-        for (NSUInteger n=0; n<queue.count && n<320 && items.count<192; n++) {
+        // Web apps can put hundreds of structural nodes before a visible
+        // toolbar. Bound the worklist separately from the exposed controls.
+        const NSUInteger nodeBudget = 1024;
+        for (NSUInteger n=0; n<queue.count && items.count<192; n++) {
             if (NSProcessInfo.processInfo.systemUptime > deadline) break;
             id object = queue[n];
             if ([seen containsObject:object]) continue;
@@ -269,7 +399,8 @@ char *orb_front_controls(void) {
             NSString *role = text(attribute(node, kAXRoleAttribute));
             if (!role.length) continue;
             CFArrayRef children = NULL;
-            if (queue.count < 400 && AXUIElementCopyAttributeValues(node,kAXChildrenAttribute,0,80,&children)==kAXErrorSuccess && children)
+            if (queue.count < nodeBudget && AXUIElementCopyAttributeValues(node,kAXChildrenAttribute,0,
+                    MIN(80,nodeBudget-queue.count),&children)==kAXErrorSuccess && children)
                 [queue addObjectsFromArray:CFBridgingRelease(children)];
             if ([role isEqualToString:@"AXWindow"] || [role isEqualToString:@"AXGroup"] || [role isEqualToString:@"AXWebArea"]) continue;
             CGRect rect;
@@ -364,7 +495,10 @@ char *orb_front_controls(void) {
             }
             if (edited && CFGetTypeID((__bridge CFTypeRef)edited) != CFBooleanGetTypeID()) edited = nil;
         }
-        NSDictionary *result = @{@"NoPreview":@(sensitive || !CGRectContainsRect(CGDisplayBounds(CGMainDisplayID()), bounds)),
+        // A C logical expression has type int. Box it as a JSON boolean
+        // so Go can decode the entire Window, including protected views.
+        BOOL noPreview = sensitive || !CGRectContainsRect(CGDisplayBounds(CGMainDisplayID()), bounds);
+        NSDictionary *result = @{@"NoPreview":@(noPreview),
             @"Edited":edited ?: NSNull.null,
             @"Title":title,@"Dialog":@(dialog),
             @"App":front.bundleIdentifier,@"Name":front.localizedName ?: front.bundleIdentifier,@"ID":number,@"Items":items,
@@ -380,6 +514,15 @@ static NSMutableArray<NSPanel *> *orbMarks;
 static NSPanel *orbDismissPanel, *orbCanvas;
 static NSTimer *orbHoverTimer;
 static NSDictionary *orbMarkOwner;
+
+// A display drawing can outlive the app underneath it. Do not let a
+// foreground change dismiss it or invalidate its in-flight updates.
+static NSPanel *displayCanvas, *displayDismiss;
+static __weak NSWindow *displayPill;
+static NSWindowLevel pillLevel;
+static NSTimer *displayHover;
+static id displayChange;
+static atomic_ullong displayRevision;
 
 // A panel floats over other windows in the same application. Check the
 // frontmost normal window of the foreground process, including geometry.
@@ -414,6 +557,11 @@ void orb_erase_marks(void);
 static NSColor *orbInk(NSString *key, NSColor *fallback) {
     return @{@"blue":NSColor.systemBlueColor, @"red":NSColor.systemRedColor,
              @"green":NSColor.systemGreenColor, @"yellow":NSColor.systemYellowColor,
+             @"orange":NSColor.systemOrangeColor, @"purple":NSColor.systemPurpleColor,
+             @"pink":NSColor.systemPinkColor, @"brown":NSColor.systemBrownColor,
+             @"cyan":NSColor.systemCyanColor, @"teal":NSColor.systemTealColor,
+             @"indigo":NSColor.systemIndigoColor, @"magenta":NSColor.magentaColor,
+             @"gray":NSColor.systemGrayColor, @"mint":NSColor.systemMintColor,
              @"white":NSColor.whiteColor, @"black":NSColor.blackColor}[key] ?: fallback;
 }
 @interface OrbInkView : NSView
@@ -443,7 +591,12 @@ static NSColor *orbInk(NSString *key, NSColor *fallback) {
     [self.ink setStroke]; path.lineWidth=3; [path stroke];
 }
 - (void)dismissMark:(id)sender {
-    NSWindow *mark = self.window;
+    NSPanel *mark = (NSPanel *)self.window;
+    if (!mark) return;
+    if (mark == displayCanvas) {
+        orb_clear_display_ink();
+        return;
+    }
     [orbDismissPanel orderOut:nil];
     [mark orderOut:nil];
     atomic_fetch_add(&overlayRevision,1);
@@ -481,19 +634,26 @@ void orb_erase_marks(void) {
 
 @interface OrbCanvasView : OrbInkView
 @property(nonatomic,copy) NSArray<NSDictionary *> *strokes;
+@property(nonatomic) NSUInteger draws;
 @end
 @implementation OrbCanvasView
 - (BOOL)isFlipped { return YES; }
-- (NSPoint)location:(NSDictionary *)p {
-    return NSMakePoint(NSWidth(self.bounds)*[p[@"X"] doubleValue]/1000,
-                       NSHeight(self.bounds)*[p[@"Y"] doubleValue]/1000);
+- (NSPoint)location:(NSDictionary *)p square:(BOOL)square {
+    CGFloat w=NSWidth(self.bounds),h=NSHeight(self.bounds);
+    CGFloat x=[p[@"X"] doubleValue]/1000,y=[p[@"Y"] doubleValue]/1000;
+    if (square) {
+        CGFloat side=MIN(w,h);
+        return NSMakePoint((w-side)/2+x*side,(h-side)/2+y*side);
+    }
+    return NSMakePoint(w*x,h*y);
 }
 - (void)drawRect:(NSRect)dirty {
     NSRectFillUsingOperation(dirty,NSCompositingOperationClear);
     for (NSDictionary *stroke in self.strokes) {
         NSArray *points=stroke[@"Points"];
         if (!points.count) continue;
-        NSPoint first=[self location:points.firstObject];
+        BOOL square=[stroke[@"Square"] boolValue];
+        NSPoint first=[self location:points.firstObject square:square];
         NSColor *color=orbInk(stroke[@"Color"],NSColor.systemBlueColor);
         NSString *tool=stroke[@"Tool"];
         if ([tool isEqual:@"text"]) {
@@ -511,8 +671,15 @@ void orb_erase_marks(void) {
             continue;
         }
         CGFloat width=[stroke[@"Width"] doubleValue];
-        if ([tool isEqual:@"marker"]) color=[color colorWithAlphaComponent:0.35];
-        [color set];
+        // One logical mark may contain independent colored subpaths. Keep
+        // the same width and opacity through preview and final playback.
+        void (^setStrokeColor)(NSDictionary *)=^(NSDictionary *point){
+            NSString *key=point[@"Color"];
+            NSColor *chosen=key.length ? orbInk(key,color) : color;
+            if ([tool isEqual:@"marker"]) chosen=[chosen colorWithAlphaComponent:0.35];
+            [chosen set];
+        };
+        setStrokeColor(points.firstObject);
         if (points.count==1) {
             [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(first.x-width/2,first.y-width/2,width,width)] fill];
             continue;
@@ -521,23 +688,60 @@ void orb_erase_marks(void) {
         path.lineWidth=width;
         path.lineJoinStyle=NSLineJoinStyleRound;
         path.lineCapStyle=NSLineCapStyleRound;
+        // Fill only when the tip closes its contour. Until then show
+        // the advancing outline without an implicit closing segment.
+        NSUInteger start=0;
         [path moveToPoint:first];
-        for (NSUInteger i=1;i<points.count;i++) {
-            NSPoint p=[self location:points[i]];
-            if ([points[i][@"Move"] boolValue]) [path moveToPoint:p];
-            else [path lineToPoint:p];
+        for (NSUInteger i=1;i<=points.count;i++) {
+            if (i<points.count && ![points[i][@"Move"] boolValue]) {
+                [path lineToPoint:[self location:points[i] square:square]];
+                continue;
+            }
+            if ([points[start][@"Fill"] boolValue] && i-start>=4 &&
+                NSEqualPoints([self location:points[start] square:square], [self location:points[i-1] square:square])) {
+                [path closePath];
+                [path fill];
+            } else {
+                [path stroke];
+            }
+            if (i<points.count) {
+                start=i;
+                [path removeAllPoints];
+                setStrokeColor(points[i]);
+                [path moveToPoint:[self location:points[i] square:square]];
+            }
         }
-        [path stroke];
     }
+    self.draws++;
 }
 @end
 
-static BOOL paintCanvas(NSDictionary *d, NSDictionary *surface, CGFloat top) {
-    if ([d[@"epoch"] unsignedLongLongValue]!=orb_overlay_revision() || orb_escape_stop()) return NO;
-    NSDictionary *scene=d[@"scene"];
+static NSArray *canvasStrokes(NSDictionary *scene) {
     NSMutableArray *strokes=[NSMutableArray array];
     if ([scene[@"Marks"] isKindOfClass:NSArray.class]) [strokes addObjectsFromArray:scene[@"Marks"]];
     if ([scene[@"Preview"] isKindOfClass:NSDictionary.class]) [strokes addObject:scene[@"Preview"]];
+    return strokes;
+}
+
+static NSPanel *newCanvasPanel(NSRect frame) {
+    NSPanel *panel=[[OrbCanvasPanel alloc] initWithContentRect:frame
+        styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
+        backing:NSBackingStoreBuffered defer:NO];
+    panel.backgroundColor=NSColor.clearColor;
+    panel.opaque=NO;
+    panel.hasShadow=NO;
+    panel.ignoresMouseEvents=YES;
+    panel.hidesOnDeactivate=NO;
+    panel.animationBehavior=NSWindowAnimationBehaviorNone;
+    panel.level=NSPopUpMenuWindowLevel+1;
+    panel.collectionBehavior=NSWindowCollectionBehaviorFullScreenAuxiliary;
+    panel.contentView=[[OrbCanvasView alloc] initWithFrame:NSMakeRect(0,0,frame.size.width,frame.size.height)];
+    return panel;
+}
+
+static BOOL paintCanvas(NSDictionary *d, NSDictionary *surface, CGFloat top) {
+    if ([d[@"epoch"] unsignedLongLongValue]!=orb_overlay_revision() || orb_escape_stop()) return NO;
+    NSArray *strokes=canvasStrokes(d[@"scene"]);
     if (!strokes.count) {
         [orbDismissPanel orderOut:nil];
         [orbCanvas orderOut:nil];
@@ -548,19 +752,7 @@ static BOOL paintCanvas(NSDictionary *d, NSDictionary *surface, CGFloat top) {
     NSArray *f=d[@"window"];
     NSRect frame=NSMakeRect([f[0] doubleValue],top-[f[1] doubleValue]-[f[3] doubleValue],
                             [f[2] doubleValue],[f[3] doubleValue]);
-    if (!orbCanvas) {
-        orbCanvas=[[OrbCanvasPanel alloc] initWithContentRect:frame
-            styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
-            backing:NSBackingStoreBuffered defer:NO];
-        orbCanvas.backgroundColor=NSColor.clearColor;
-        orbCanvas.opaque=NO;
-        orbCanvas.hasShadow=NO;
-        orbCanvas.ignoresMouseEvents=YES;
-        orbCanvas.hidesOnDeactivate=NO;
-        orbCanvas.level=NSPopUpMenuWindowLevel+1;
-        orbCanvas.collectionBehavior=NSWindowCollectionBehaviorFullScreenAuxiliary;
-        orbCanvas.contentView=[[OrbCanvasView alloc] initWithFrame:NSMakeRect(0,0,frame.size.width,frame.size.height)];
-    }
+    if (!orbCanvas) orbCanvas=newCanvasPanel(frame);
     [orbCanvas setFrame:frame display:NO];
     OrbCanvasView *view=(OrbCanvasView *)orbCanvas.contentView;
     view.strokes=strokes;
@@ -570,47 +762,286 @@ static BOOL paintCanvas(NSDictionary *d, NSDictionary *surface, CGFloat top) {
     return YES;
 }
 
-// The ink stays click-through. Only the small close button receives input,
-// even when the marked control is inside the circle.
+// Both canvases keep their paths click-through. Only the small close
+// button beside the last stroke's starting point accepts mouse events.
+static NSRect canvasHandle(NSPanel *panel) {
+    OrbCanvasView *v=(OrbCanvasView *)panel.contentView;
+    NSDictionary *last=v.strokes.lastObject;
+    NSPoint pt=[v location:[last[@"Points"] firstObject] square:[last[@"Square"] boolValue]];
+    NSRect area=panel.screen.visibleFrame;
+    CGFloat x=MIN(NSMaxX(area)-10,MAX(NSMinX(area)+10,NSMinX(panel.frame)+pt.x));
+    CGFloat y=MIN(NSMaxY(area)-10,MAX(NSMinY(area)+10,NSMaxY(panel.frame)-pt.y));
+    return NSMakeRect(x-10,y-10,20,20);
+}
+
+static NSPanel *showDismiss(NSPanel *panel, NSPanel *mark, NSRect hit) {
+    if (!panel) {
+        panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,22,22)
+            styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
+            backing:NSBackingStoreBuffered defer:NO];
+        panel.level=NSPopUpMenuWindowLevel+2;
+        panel.opaque=NO;
+        panel.backgroundColor=NSColor.clearColor;
+        panel.hidesOnDeactivate=NO;
+        NSButton *close=[NSButton buttonWithTitle:@"×" target:nil action:@selector(dismissMark:)];
+        close.bezelStyle=NSBezelStyleCircular;
+        close.font=[NSFont systemFontOfSize:14 weight:NSFontWeightSemibold];
+        panel.contentView=close;
+    }
+    panel.collectionBehavior=mark.collectionBehavior;
+    ((NSButton *)panel.contentView).target=mark.contentView;
+    NSRect area=mark.screen.visibleFrame;
+    [panel setFrameOrigin:NSMakePoint(MAX(NSMinX(area), NSMinX(hit)-11),
+        MIN(NSMaxY(area)-22, NSMaxY(hit)-11))];
+    [panel orderFrontRegardless];
+    return panel;
+}
+
 static void refreshMarks(void) {
     if (![frontMarkSurface() isEqual:orbMarkOwner]) {
         orb_invalidate_ink();
         return;
     }
-    NSPoint mouse = NSEvent.mouseLocation;
+    NSPoint mouse=NSEvent.mouseLocation;
     if (orbDismissPanel.isVisible && NSPointInRect(mouse,orbDismissPanel.frame)) return;
     NSArray *panels=orbMarks ?: @[];
     if (orbCanvas) panels=[panels arrayByAddingObject:orbCanvas];
     for (NSPanel *mark in panels.reverseObjectEnumerator) {
-        NSRect hit=mark.frame;
-        if (mark==orbCanvas) {
-            OrbCanvasView *v=(OrbCanvasView *)mark.contentView;
-            NSPoint pt=[v location:[v.strokes.lastObject[@"Points"] firstObject]];
-            hit=NSMakeRect(NSMinX(hit)+pt.x-10,NSMaxY(hit)-pt.y-10,20,20);
-        }
+        NSRect hit=mark==orbCanvas ? canvasHandle(mark) : mark.frame;
         if (!NSPointInRect(mouse,NSInsetRect(hit,-4,-4))) continue;
-        if (!orbDismissPanel) {
-            orbDismissPanel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,22,22)
-                styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
-                backing:NSBackingStoreBuffered defer:NO];
-            orbDismissPanel.level = NSPopUpMenuWindowLevel+2;
-            orbDismissPanel.opaque = NO;
-            orbDismissPanel.backgroundColor = NSColor.clearColor;
-            orbDismissPanel.hidesOnDeactivate = NO;
-            orbDismissPanel.collectionBehavior = mark.collectionBehavior;
-            NSButton *close = [NSButton buttonWithTitle:@"×" target:nil action:@selector(dismissMark:)];
-            close.bezelStyle = NSBezelStyleCircular;
-            close.font = [NSFont systemFontOfSize:14 weight:NSFontWeightSemibold];
-            orbDismissPanel.contentView = close;
-        }
-        ((NSButton *)orbDismissPanel.contentView).target = mark.contentView;
-        NSRect area = mark.screen.visibleFrame;
-        [orbDismissPanel setFrameOrigin:NSMakePoint(MAX(NSMinX(area), NSMinX(hit)-11),
-            MIN(NSMaxY(area)-22, NSMaxY(hit)-11))];
-        [orbDismissPanel orderFrontRegardless];
+        orbDismissPanel=showDismiss(orbDismissPanel,mark,hit);
         return;
     }
     [orbDismissPanel orderOut:nil];
+}
+
+static void refreshDisplayHandle(void) {
+    if (!displayCanvas) return;
+    NSPoint mouse=NSEvent.mouseLocation;
+    if (displayDismiss.isVisible && NSPointInRect(mouse,displayDismiss.frame)) return;
+    NSRect hit=canvasHandle(displayCanvas);
+    if (NSPointInRect(mouse,NSInsetRect(hit,-4,-4))) {
+        displayDismiss=showDismiss(displayDismiss,displayCanvas,hit);
+    } else {
+        [displayDismiss orderOut:nil];
+        displayDismiss=nil;
+    }
+}
+
+// Spoken language can differ from the macOS locale. Match only names
+// declared by a visible app. Reading its bundle never loads executable code.
+static NSArray *displayAppNames(pid_t pid) {
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    NSMutableSet *names = [NSMutableSet set];
+    if (app.localizedName.length) [names addObject:app.localizedName];
+    NSBundle *bundle = app.bundleURL ? [NSBundle bundleWithURL:app.bundleURL] : nil;
+    if (!bundle) return names.allObjects;
+    for (NSString *locale in @[@"Base", @"en", @"zh-Hans"]) {
+        NSDictionary *info = bundle.infoDictionary;
+        if (![locale isEqualToString:@"Base"]) {
+            NSURL *url = [bundle URLForResource:@"InfoPlist" withExtension:@"strings"
+                                  subdirectory:nil localization:locale];
+            NSData *data = url ? [NSData dataWithContentsOfURL:url] : nil;
+            if (!data || data.length > 256*1024) continue;
+            id decoded = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
+            if (![decoded isKindOfClass:NSDictionary.class]) continue;
+            info = decoded;
+        }
+        for (NSString *key in @[@"CFBundleName", @"CFBundleDisplayName"]) {
+            NSString *name = text(info[key]);
+            if (name.length && name.length <= 100) [names addObject:name];
+        }
+    }
+    return names.allObjects;
+}
+
+// A caption needs only Orb's own rectangles to reject transcript echoes.
+// Named windows need front-to-back geometry to rule out covered targets.
+char *orb_display_surfaces(int named) {
+    @autoreleasepool {
+        NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+            kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+        if (!windows) return NULL;
+        NSMutableArray *out = [NSMutableArray array];
+        NSMutableDictionary *apps = [NSMutableDictionary dictionary];
+        for (NSDictionary *w in windows) {
+            pid_t pid = [w[(id)kCGWindowOwnerPID] intValue];
+            BOOL own = pid == getpid();
+            if (!named && !own) continue;
+            if ((!own && [w[(id)kCGWindowLayer] intValue] != 0) || [w[(id)kCGWindowAlpha] doubleValue] <= 0) continue;
+            CGRect r;
+            if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds], &r)
+                || CGRectIsEmpty(r) || !CGRectIntersectsRect(r,CGDisplayBounds(CGMainDisplayID()))) continue;
+            if (own && [w[(id)kCGWindowLayer] intValue] == NSPopUpMenuWindowLevel+1 &&
+                CGRectEqualToRect(r, CGDisplayBounds(CGMainDisplayID()))) continue;
+            if (!own && !apps[@(pid)]) apps[@(pid)] = displayAppNames(pid);
+            NSArray *names = own ? @[] : [apps[@(pid)] arrayByAddingObject:text(w[(id)kCGWindowOwnerName])];
+            [out addObject:@{@"ID":w[(id)kCGWindowNumber] ?: @0, @"Own":@(own),
+                @"Names":names, @"Title":own ? @"" : text(w[(id)kCGWindowName]), @"X":@(lround(r.origin.x)), @"Y":@(lround(r.origin.y)),
+                @"W":@(lround(r.size.width)), @"H":@(lround(r.size.height))}];
+        }
+        NSData *data = [NSJSONSerialization dataWithJSONObject:out options:0 error:NULL];
+        return data ? strndup(data.bytes,data.length) : NULL;
+    }
+}
+
+orb_display orb_canvas_display(void) {
+    CGDirectDisplayID display=CGMainDisplayID();
+    CGRect bounds=CGDisplayBounds(display);
+    if (!display || !CGDisplayIsActive(display) || CGRectIsEmpty(bounds) || display!=CGMainDisplayID())
+        return (orb_display){0};
+    return (orb_display){display,lround(bounds.origin.x),lround(bounds.origin.y),
+                         lround(bounds.size.width),lround(bounds.size.height)};
+}
+
+unsigned long long orb_display_ink_revision(void) {
+    return atomic_load(&displayRevision);
+}
+
+// MyGo's floating panel normally sits below the click-through canvas.
+// Keep the pill readable above both ink and the small dismiss button.
+// Changing its level neither shows it nor makes it the key window.
+static void raiseDisplayPill(void) {
+    pillLevel=displayPill.level;
+    displayPill.level=MAX(pillLevel, NSPopUpMenuWindowLevel+3);
+}
+
+void orb_register_display_pill(uintptr_t handle) {
+    NSWindow *pill=(__bridge NSWindow *)(void *)handle;
+    void (^bind)(void)=^{
+        if (displayPill==pill) return;
+        if (displayCanvas) displayPill.level=pillLevel;
+        displayPill=pill;
+        if (displayCanvas) raiseDisplayPill();
+    };
+    if (NSThread.isMainThread) bind();
+    else dispatch_sync(dispatch_get_main_queue(),bind);
+}
+
+static void removeDisplayCanvas(void) {
+    [displayHover invalidate];
+    displayHover=nil;
+    if (displayChange) [NSNotificationCenter.defaultCenter removeObserver:displayChange];
+    displayChange=nil;
+    [displayDismiss orderOut:nil];
+    displayDismiss=nil;
+    [displayCanvas orderOut:nil];
+    if (displayCanvas) displayPill.level=pillLevel;
+    displayCanvas=nil;
+}
+
+void orb_clear_display_ink(void) {
+    @autoreleasepool {
+        // Publish the next revision in the same main-queue operation as the
+        // dismissal, so a newer submission cannot race an older removal.
+        void (^clear)(void)=^{
+            atomic_fetch_add(&displayRevision,1);
+            if (NSApp) removeDisplayCanvas();
+        };
+        if (!NSApp || NSThread.isMainThread) clear();
+        else dispatch_sync(dispatch_get_main_queue(),clear);
+    }
+}
+
+static BOOL displayCurrent(orb_display expected, unsigned long long epoch, uintptr_t call) {
+    orb_display d=orb_canvas_display();
+    return d.display && d.display==expected.display && d.x==expected.x && d.y==expected.y &&
+        d.width==expected.width && d.height==expected.height &&
+        epoch==orb_display_ink_revision() && !orb_escape_stop() && !orb_dispatch_cancelled(call);
+}
+
+// AppKit also reports screen parameter changes when Orb's full-screen
+// window switches Spaces. Only changes to the displays and their coordinate
+// systems invalidate display ink. The Dock and menu bar affect visibleFrame.
+static NSDictionary *canvasDisplayLayout(void) {
+    CGDirectDisplayID primary=CGMainDisplayID();
+    NSMutableDictionary *layout=[NSMutableDictionary dictionary];
+    for (NSScreen *screen in NSScreen.screens) {
+        NSNumber *number=screen.deviceDescription[@"NSScreenNumber"];
+        if (!number) return nil;
+        CGDirectDisplayID display=number.unsignedIntValue;
+        layout[number]=@[@(display==primary), [NSValue valueWithRect:screen.frame],
+                         @(screen.backingScaleFactor), @(CGDisplayRotation(display))];
+    }
+    return layout[@(primary)] ? layout : nil;
+}
+
+static void installDisplayCanvas(NSRect frame) {
+    displayCanvas=newCanvasPanel(frame);
+    raiseDisplayPill();
+    // Port Arion's macOS overlay policy to a fresh, nonactivating NSPanel.
+    // Its Space and Stage Manager membership is independent of the target app.
+    NSWindowCollectionBehavior policy=NSWindowCollectionBehaviorCanJoinAllSpaces |
+        NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorTransient |
+        NSWindowCollectionBehaviorIgnoresCycle;
+    if (@available(macOS 13.0,*)) policy|=NSWindowCollectionBehaviorCanJoinAllApplications;
+    displayCanvas.collectionBehavior=policy;
+    NSDictionary *layout=canvasDisplayLayout();
+    __weak NSPanel *installed=displayCanvas;
+    displayChange=[NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification
+        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+            if (displayCanvas && displayCanvas==installed && ![layout isEqual:canvasDisplayLayout()])
+                orb_clear_display_ink();
+        }];
+    displayHover=[NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES
+        block:^(NSTimer *timer){refreshDisplayHandle();}];
+}
+
+// No Accessibility read, foreground owner or screenshot enters this path.
+// AppKit drawing completion is a local renderer receipt, not a pixel capture.
+int orb_paint_display(orb_display expected, const char *raw, unsigned long long epoch, uintptr_t call) {
+    @autoreleasepool {
+        if (!NSApp || !displayCurrent(expected,epoch,call)) return 0;
+        NSDictionary *scene=[NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:raw length:strlen(raw)] options:0 error:nil];
+        if (!scene) return 0;
+        NSArray *strokes=canvasStrokes(scene);
+        __block int ok=0;
+        void (^draw)(void)=^{
+            if (!displayCurrent(expected,epoch,call)) return;
+            if (!strokes.count) {
+                removeDisplayCanvas();
+                ok=1;
+                return;
+            }
+            // NSScreen.mainScreen follows keyboard focus, even on secondary
+            // displays. Match the physical ID and use the complete AppKit frame.
+            NSScreen *screen=nil;
+            for (NSScreen *candidate in NSScreen.screens) {
+                if ([candidate.deviceDescription[@"NSScreenNumber"] unsignedIntValue]==expected.display) {
+                    screen=candidate;
+                    break;
+                }
+            }
+            if (!screen || NSWidth(screen.frame)!=expected.width || NSHeight(screen.frame)!=expected.height) return;
+            if (!displayCanvas) installDisplayCanvas(screen.frame);
+            NSPanel *panel=displayCanvas;
+            OrbCanvasView *view=(OrbCanvasView *)panel.contentView;
+            NSArray *prior=view.strokes;
+            NSUInteger draws=view.draws;
+            [displayDismiss orderOut:nil];
+            [panel setFrame:screen.frame display:NO];
+            view.strokes=strokes;
+            [panel orderFrontRegardless];
+            // A newly ordered layer-backed view can defer drawRect until
+            // the next transaction. Complete the pass before checking its receipt.
+            [view layoutSubtreeIfNeeded];
+            view.needsDisplay=YES;
+            [panel displayIfNeeded];
+            [view.layer displayIfNeeded];
+            if (displayCanvas!=panel) return;
+            if (view.draws!=draws && panel.isVisible && !panel.isKeyWindow &&
+                NSEqualRects(panel.frame,screen.frame) && displayCurrent(expected,epoch,call)) {
+                ok=1;
+            } else if (prior.count && epoch==orb_display_ink_revision()) {
+                view.strokes=prior;
+                view.needsDisplay=YES;
+            } else {
+                removeDisplayCanvas();
+            }
+        };
+        if (NSThread.isMainThread) draw(); else dispatch_sync(dispatch_get_main_queue(),draw);
+        return ok;
+    }
 }
 
 int orb_draw_mark(const char *raw) {

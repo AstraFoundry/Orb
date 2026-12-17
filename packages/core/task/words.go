@@ -1,6 +1,9 @@
 package task
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // PermissionWords reads a short reply as a permission answer when it clearly
 // is one. ok is false when the words are steering, or anything longer than
@@ -24,7 +27,14 @@ func PermissionWords(text string) (value string, ok bool) {
 
 func normalizeWords(text string) string {
 	text = strings.ToLower(strings.TrimSpace(text))
-	text = strings.Trim(text, " \t\r\n.,!?;:。！？，、~…\"'“”‘’")
+	// Only a bare answer can settle a pending decision. A single sentence
+	// ending is optional. Preserve questions, quotations and hesitation.
+	if strings.ContainsAny(text, "\r\n") {
+		return ""
+	}
+	if last, n := utf8.DecodeLastRuneInString(text); strings.ContainsRune(".!。！", last) {
+		text = text[:len(text)-n]
+	}
 	return strings.Join(strings.Fields(text), " ")
 }
 

@@ -35,6 +35,27 @@ func Paint(context.Context, computer.Window, ink.Scene, uint64) error {
 	return errors.New("Mac required")
 }
 
+func CanvasDisplay(context.Context) (computer.Display, error) {
+	return computer.Display{}, errors.New("Mac required")
+}
+func DisplayInkRevision() uint64  { return 0 }
+func RegisterDisplayPill(uintptr) {}
+func ClearDisplayInk()            {}
+func PaintDisplay(context.Context, computer.Display, ink.Scene, uint64) error {
+	return errors.New("Mac required")
+}
+
 func WindowJPEG(ctx context.Context, w computer.Window) ([]byte, error) {
 	return computer.WindowJPEG(ctx, w)
+}
+
+func VisibleTarget(context.Context) computer.FocusTarget        { return computer.FocusTarget{} }
+func ActivateTarget(context.Context, computer.FocusTarget) bool { return false }
+
+func PressButton(context.Context, computer.Window, computer.Item) error {
+	return errors.New("Mac required")
+}
+
+func DisplaySurfaces(context.Context, bool) ([]computer.DisplaySurface, error) {
+	return nil, errors.New("Mac required")
 }

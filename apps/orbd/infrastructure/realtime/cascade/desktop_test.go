@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"orb.local/core/application"
 	"orb.local/core/llm"
@@ -104,7 +105,7 @@ func TestExpireOnlyOldDesktopItems(t *testing.T) {
 }
 
 func TestReadOnlyViewCannotSpeakPrematureReceipt(t *testing.T) {
-	for _, input := range []string{"Arrow drawn by the selected control.", "I clicked it.", "已点击。"} {
+	for _, input := range []string{"Arrow drawn by the selected control.", "I clicked it.", "已点击。", "已经在你屏幕上把指定那一项圈出来了。"} {
 		model := &scriptModel{script: [][]llm.Delta{{{Text: input, Done: true}}}}
 		s := &session{provider: &Provider{model: model}, cfg: realtime.Config{Language: "en"}}
 		var text, spoken string
@@ -216,7 +217,8 @@ func TestTerminalDesktopCueOnlyUsesReceipt(t *testing.T) {
 		{`{"status":"stopped"}`, "已停止。"},
 		{`{"error":"repeated_input_limit: stop"}`, "为了避免重复操作，我已停下。"},
 		{`{"error":"edit_not_verified: stop"}`, "我无法核实修改，请检查输入框。"},
-		{`{"error":"no_accessible_window: check permissions"}`, "我读不到当前窗口。"},
+		{`{"error":"no_accessible_window: check permissions"}`, ""},
+		{`{"error":"own_window: Orb in front"}`, ""},
 		{`{"error":"delivery_unknown: stop"}`, "我已停下，请确认上一步是否生效。"},
 		{`{"status":"observed","items":[{"label":"delivery_unknown: stop"}]}`, ""},
 		{`{"error":"window_changed_after_input: verify before continuing"}`, ""},
@@ -692,13 +694,229 @@ func TestOverlaySchemaDoesNotLeakAcrossTurns(t *testing.T) {
 	all := []string{"observe", "click", "ink", "clear", "stop", "replace", "highlight"}
 	props := map[string]any{"op": map[string]any{"enum": all}, "ink": map[string]any{"type": "object"}, "target": map[string]any{"type": "integer"}}
 	tool := realtime.Tool{Name: "computer_step", Parameters: map[string]any{"properties": props}}
-	next := desktopTool(tool, "Replace the previous drawing with a loop.")
+	next := (turnContext{Mode: "ink"}).displayTool(tool)
 	fields := next.Parameters["properties"].(map[string]any)
-	op := fields["op"].(map[string]any)["enum"].([]string)
-	if strings.Join(op, " ") != "observe ink stop" || fields["target"] != nil || fields["ink"] == nil {
+	if len(fields) != 1 || fields["points"] == nil {
 		t.Fatal(fields)
 	}
 	if props["target"] == nil || len(props["op"].(map[string]any)["enum"].([]string)) != 7 {
 		t.Fatal("mutated original tool")
+	}
+}
+
+func TestDesktopCorrectionDoesNotPrimeOrDelegate(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{{{Text: "Understood.", Done: true}}}}
+	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	defer provider.Close()
+	s, err := provider.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{
+		{Name: "computer_step"}, {Name: "look_at_screen"}, {Name: realtime.ToolSpawnThinking}, {Name: realtime.ToolUpdateTask}, {Name: realtime.ToolRespondPermission},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SendText("不是让你派活呀！"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, s, realtime.ResponseDone)
+	if requests := model.requests(); len(requests) != 1 || len(requests[0].Tools) != 0 {
+		t.Fatal("correction replayed a tool")
+	}
+}
+
+func TestDisplayQuestionsSkipAutomaticWindowRead(t *testing.T) {
+	for _, tc := range []struct {
+		text                string
+		display, configured bool
+	}{
+		{"能看到我的桌面吗？", true, true},
+		{"不是，我说你能看到我现在的屏幕吗？", true, true},
+		{"我操！你整个屏幕看不到的吗？", true, true},
+		{"What is on my desktop?", true, false},
+		{"为什么又读不到窗口？", false, true},
+		{"你是不是只会说这一句话呀？", false, true},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			selection := `{"mode":"feedback"}`
+			if tc.display {
+				selection = `{"mode":"screen","subject":"What is on the display?"}`
+			}
+			model := &scriptModel{script: [][]llm.Delta{{{Text: selection, Done: true}}, {{Text: "Answer.", Done: true}}}}
+			provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+			defer provider.Close()
+			tools := []realtime.Tool{{Name: realtime.AnnotateScreen}, {Name: "computer_step"}, {Name: "look_at_page"}, {Name: realtime.ToolSpawnThinking}}
+			if tc.configured {
+				tools = append(tools, realtime.Tool{Name: "look_at_screen"})
+			}
+			s, err := provider.Open(t.Context(), realtime.Config{
+				Language: "en", PrimeDesktop: true, Tools: tools,
+				WindowPreview: func(context.Context, string, string) []byte {
+					t.Error("wrong image source")
+					return nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err := s.SendText(tc.text); err != nil {
+				t.Fatal(err)
+			}
+			if tc.display && tc.configured {
+				call := waitEvent(t, s, realtime.ToolCall)
+				if call.Tool != "look_at_screen" || len(model.requests()) != 1 {
+					t.Fatal("answered without a fresh screen read")
+				}
+				if err := s.RespondTool(call.CallID, `"Test display."`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			waitEvent(t, s, realtime.ResponseDone)
+			requests := model.requests()[1:]
+			if len(requests) != 1 || requests[0].WindowPreview != nil {
+				t.Fatal("unexpected live window read")
+			}
+			got := requests[0].Tools
+			if tc.display && tc.configured {
+				if len(got) != 0 || requests[0].Messages[len(requests[0].Messages)-1].Role != "tool" {
+					t.Fatal(got)
+				}
+			} else if len(got) != 0 {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestReadFailureExplainedFromReceiptWithoutMoreTools(t *testing.T) {
+	for _, receipt := range []string{`{"error":"no_accessible_window: focus the target app or check permissions"}`, `{"error":"own_window: Orb itself has focus"}`} {
+		model := &scriptModel{script: [][]llm.Delta{
+			{{ToolCalls: []llm.ToolCall{{ID: "read", Name: "computer_step", Arguments: `{"op":"observe"}`}}}},
+			{{Text: "Bring the target app forward.", Done: true}},
+		}}
+		provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+		defer provider.Close()
+		s, err := provider.Open(t.Context(), realtime.Config{
+			Language: "en", TextOnly: true, PrimeDesktop: true,
+			Tools: []realtime.Tool{{Name: "computer_step"}, {Name: "look_at_screen"}, {Name: realtime.ToolSpawnThinking}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		if err := s.SendText("What is in this window?"); err != nil {
+			t.Fatal(err)
+		}
+		prime := waitEvent(t, s, realtime.ToolCall)
+		if prime.Arguments != `{"op":"prime"}` {
+			t.Fatal(prime)
+		}
+		if err := s.RespondTool(prime.CallID, `{"status":"inactive"}`); err != nil {
+			t.Fatal(err)
+		}
+		read := waitEvent(t, s, realtime.ToolCall)
+		if read.Tool != "computer_step" || read.Arguments != `{"op":"observe"}` {
+			t.Fatal(read)
+		}
+		if err := s.RespondTool(read.CallID, receipt); err != nil {
+			t.Fatal(err)
+		}
+		if text := waitEvent(t, s, realtime.ResponseText).Text; text != "Bring the target app forward." {
+			t.Fatal(text)
+		}
+		waitEvent(t, s, realtime.ResponseDone)
+		requests := model.requests()
+		if len(requests) != 2 || len(requests[1].Tools) != 0 || requests[1].WindowPreview != nil {
+			t.Fatal("failure allowed additional access")
+		}
+		last := requests[1].Messages[len(requests[1].Messages)-1]
+		if last.Role != "tool" || last.ToolCallID != read.CallID || last.Content != receipt {
+			t.Fatal(last)
+		}
+	}
+}
+
+func TestFailedReadCannotEscalateEvenIfProviderIgnoresToolList(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{
+		{{ToolCalls: []llm.ToolCall{{ID: "read", Name: "computer_step", Arguments: `{"op":"observe"}`}}}},
+		{{ToolCalls: []llm.ToolCall{{ID: "wider", Name: "look_at_screen", Arguments: `{"question":"What else is visible?"}`}}}},
+	}}
+	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	defer provider.Close()
+	s, err := provider.Open(t.Context(), realtime.Config{
+		TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: "look_at_screen"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SendText("Read this window."); err != nil {
+		t.Fatal(err)
+	}
+	call := waitEvent(t, s, realtime.ToolCall)
+	if err := s.RespondTool(call.CallID, `{"error":"no_accessible_window"}`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	for {
+		select {
+		case event, ok := <-s.Events():
+			if !ok || event.Kind == realtime.ToolCall {
+				t.Fatalf("invalid event after failed read: %+v", event)
+			}
+			if event.Kind == realtime.ResponseDone {
+				if len(model.requests()) != 2 || !event.Interrupted {
+					t.Fatal("unexpected retry or acceptance")
+				}
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal("explanation did not finish")
+		}
+	}
+}
+
+func TestDesktopFollowUpUsesLocalTools(t *testing.T) {
+	model := &scriptModel{script: [][]llm.Delta{
+		{{Text: "I will look."}, {ToolCalls: []llm.ToolCall{{ID: "screen", Name: "look_at_screen", Arguments: `{"question":"What is visible?"}`}}}},
+		{{Text: "Codex is showing a changes panel.", Done: true}},
+		{{Text: "The panel is collapsed.", Done: true}},
+		{{Text: "I can request a review.", Done: true}},
+	}}
+	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	defer provider.Close()
+	s, err := provider.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{
+		{Name: "computer_step"}, {Name: "look_at_screen"}, {Name: realtime.ToolSpawnThinking}, {Name: realtime.ToolUpdateTask},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for i, text := range []string{"What is on my screen?", "你能看一下他的diff吗？", "Ask Codex to review this code."} {
+		if err := s.SendText(text); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			call := waitEvent(t, s, realtime.ToolCall)
+			if call.Tool != "look_at_screen" {
+				t.Fatal(call.Tool)
+			}
+			if err := s.RespondTool(call.CallID, `"Codex. Changes."`); err != nil {
+				t.Fatal(err)
+			}
+			if e := waitEvent(t, s, realtime.ResponseText); e.Text != "Codex is showing a changes panel." {
+				t.Fatal(e)
+			}
+		}
+		waitEvent(t, s, realtime.ResponseDone)
+		requests := model.requests()
+		tools := requests[len(requests)-1].Tools
+		has := func(name string) bool {
+			return slices.ContainsFunc(tools, func(tool llm.Tool) bool { return tool.Name == name })
+		}
+		if has("computer_step") != (i > 0) || has(realtime.ToolSpawnThinking) != (i == 2) || has(realtime.ToolUpdateTask) != (i == 2) {
+			t.Fatalf("turn %d: unexpected tools %v", i, tools)
+		}
 	}
 }

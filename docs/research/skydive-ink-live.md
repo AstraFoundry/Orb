@@ -4,6 +4,37 @@
 
 [Evidence index](skydive-ink-live.json) · [Verified Mac build](skydive-42668.json) · [Overlay proposal](skydive-visuals.md) · [Earlier steering study](skydive-steering.md) · [OpenAI product description](https://openai.com/index/meet-skydive/)
 
+## Display and window targets
+
+On 2026-12-17, ChatGPT 26.1212.42035 (42895) contained Skydive 26.1214.1002552. The helper SHA-256 matched the [indexed binary](skydive-ink-live.json). REA Mach-O inspection identified the arm64 image and AppKit dependencies under `ev_f90d229444d297e1d31bdfd3f84806d540c60d030b2323dc1aaf9915ed8e935d`. The following offsets come from independently decoding Swift field descriptors in that same helper.
+
+| File offset | Descriptor | Observed fields or cases |
+| --- | --- | --- |
+| `0xe77e28` | LocalAnnotationBoard | displayUUID, ink |
+| `0xe87098` | DesktopDrawingOverlay | target, panel, drawing, ink, tracking, annotationsVisible |
+| `0xe87150` | Target | display, window |
+| `0xe885c4` | InkTracking | windows, closePanel, passthrough |
+| `0xe88a24` | RasterInkSurface | layers, strokes, regions, obscured |
+
+The display board and target cases support a display-wide surface with independent window tracking. Static inspection does not recover the production routing rules, active defaults or model prompt. [ADR 037](../decisions/037-display-ink.md) documents Orb's own choice of display and lifecycle.
+
+See the [intent audit](orb-intent-audit.md#skydive-evidence-ledger) for the picture, command history and overlay descriptors checked against this build.
+
+### Progressive playback check
+
+For the same arm64 image, the REA inspection record above and the dispatch inventory `ev_4bd2eacfd5a14070a65d73035ba9f5959ffac43322c5494b18fd4b4fd93cbf2e` establish the artifact. An independent decode of Swift field records and arm64 branch instructions confirmed the following file offsets.
+
+| Record | Selected fields |
+| --- | --- |
+| `InkPreview` at `0xe77f80` | id, picture, progress, ink |
+| `ReplyProgress` at `0xe87510` | previewedInkPoints, sleepCredit |
+| `InkMotion` at `0xe87f10` | incomingTangent, samples, link, queuedDistance, queuedDuration |
+| `InkPacing` at `0xe88014` | motions, lastFrame, deadline, frameSpeed, budget |
+| `InkPlayback` at `0xe882f0` | tools, smoothing, previewing, speedMultiplier |
+| `ToolState` at `0xe88378` | color, size, speed, gesture, tail, pacing |
+
+Direct calls at `0x399f38`, `0x39eb3c` and `0xb01880` resolve to `0xba02fc`, `0xba047c` and `0xb4e298`, respectively. The preview count and local motion state support projecting an immutable prefix and playing the remaining path. These static observations do not establish service prompts, transport chunk boundaries, the curve algorithm, fill rules, timing or behavior across macOS Spaces. [Orb's design](../decisions/040-progressive-display-ink.md) uses its own bounded geometry and timing. Its Spaces test measures Orb alone.
+
 ## The command path
 
 The shipped helper contains both a structured app-event path and a line parser. A structured ink update can become local command text. Neither representation establishes the raw tokens produced by the model.

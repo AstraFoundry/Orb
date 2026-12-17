@@ -136,6 +136,7 @@ type voiceRun struct {
 	cascade    bool
 	started    time.Time
 	firstAudio time.Duration
+	correction *bool
 	audioNoted bool
 }
 
@@ -316,12 +317,11 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 			}
 		},
 		OnPresence: e.requestPresence,
-		OnTool: func(name, args, summary string) {
-			if e.plugins == nil || name == computerTool {
+		OnTool: func(name, args, summary string, ok bool) {
+			if e.plugins == nil || name == computerTool || name == realtime.AnnotateScreen || name == "look_at_screen" {
 				return
 			}
 			e.plugins.Dispatch(context.Background(), "tool.after", map[string]any{"tool": name, "summary": summary})
-			ok := !strings.Contains(strings.ToLower(summary), "error")
 			e.plugins.NoteVoice(plugins.VoiceSample{ToolOK: &ok})
 		},
 		OnNote: func(ctx context.Context, say, body string) error {
@@ -405,6 +405,7 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 		tools = e.screenTools(screen.Screen{Host: host}, model)
 		if host != nil {
 			tools[computerTool] = computerSteps(host)
+			tools[realtime.AnnotateScreen] = annotationTool(host, model, tools[computerTool])
 		}
 	}
 	if e.memory != nil {
@@ -633,6 +634,9 @@ func (e *engine) screenTools(capture screen.Screen, model llm.Model) map[string]
 					"question": map[string]any{"type": "string"},
 				}, "required": []string{"question"}}},
 			Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+				if turn, ok := realtime.ToolTurnFrom(ctx); !ok || !turn.User {
+					return nil, errors.New("screen reading needs a user turn")
+				}
 				var args struct {
 					Question string `json:"question"`
 				}
@@ -667,9 +671,7 @@ func (e *engine) userTurn(call *voiceRun, text string, typed bool) {
 	call.addDialogue(llm.Message{Role: "user", Content: text})
 	if e.plugins != nil {
 		e.plugins.Dispatch(call.ctx, "turn.user", map[string]any{"typed": typed})
-		if looksLikeCorrection(text) {
-			e.plugins.NoteVoice(plugins.VoiceSample{Correction: true})
-		}
+
 	}
 	e.setVoice(domain.VoiceThinking, "", "")
 }
@@ -719,6 +721,7 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		if call.response != event.ResponseID {
 			return
 		}
+		call.correction = event.Correction
 		if call.playing && !event.Interrupted {
 			e.waitPlayback(call)
 		} else {
@@ -743,7 +746,7 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		e.referenceDelivery(call, event)
 		e.changed()
 	case realtime.Error:
-		e.log.Warn("realtime provider reported an error")
+		e.log.Warn("realtime provider reported an error", "stage", event.FailureStage)
 		e.setVoice(domain.VoiceOff, "", "The voice provider could not finish the turn.")
 	}
 }
@@ -767,6 +770,7 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	call.started = time.Now()
 	call.audioNoted = false
 	call.firstAudio = 0
+	call.correction = nil
 	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), ResultTaskID: event.ResultTaskID(), Speaker: domain.SpeakerOrb, At: time.Now()}
 	if refs := call.refs[event.ResponseID]; len(refs) > 0 {
 		call.reply.Actions = append(call.reply.Actions, refs...)
@@ -893,7 +897,7 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 		if e.plugins != nil && !call.announcement {
 			e.plugins.Dispatch(call.ctx, "turn.done", map[string]any{"interrupted": interrupted})
 			e.plugins.NoteVoice(plugins.VoiceSample{
-				Barge: interrupted, ReplyChars: len(turn.Text), FirstAudio: call.firstAudio,
+				Correction: call.correction, Barge: interrupted, ReplyChars: len(turn.Text), FirstAudio: call.firstAudio,
 			})
 		}
 		// A background announcement is not an answer to the last user turn.
@@ -902,16 +906,6 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 		}
 	}
 	call.reply, call.response, call.playing, call.progress = domain.Turn{}, "", false, false
-}
-
-func looksLikeCorrection(text string) bool {
-	t := strings.ToLower(strings.TrimSpace(text))
-	for _, part := range []string{"too long", "that's wrong", "that is wrong", "不对", "太长", "错了"} {
-		if strings.Contains(t, part) {
-			return true
-		}
-	}
-	return false
 }
 
 func (e *engine) requestPresence(awake bool) {

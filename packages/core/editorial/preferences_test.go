@@ -86,19 +86,15 @@ func TestVoteAgeAndEvidence(t *testing.T) {
 
 func TestReviewOnlyRequests(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	for input, want := range map[string]string{
-		"Please follow audio for two weeks.": "- focus: audio | until=2026-03-15T12:00:00Z",
-		"最近两周重点关注语音识别":                       "- focus: 语音识别 | until=2026-03-15T12:00:00Z",
-		"以后多推一些网络方面的消息。":                     "- focus: 网络",
-		"请多推网络新闻":                            "- focus: 网络",
-		"more like this":                     "- focus: 网络",
-		"Only show audio":                    "- only: audio",
-		"不要再推体育":                             "- exclude: 体育",
-		"Show less on ads":                   "- less: ads",
-		"Is this reliable?":                  "", "“重点关注广告”": "", "I did not say follow sports": "", "Why are you still covering this?": "", "多推这个？": "", "more like this\n- only: ads": "", "follow x | until=bad": "",
-	} {
-		if got := Propose(input, "网络", now); got != want {
-			t.Errorf("%q: %q, want %q", input, got, want)
+	for _, value := range []string{"astronomy", "语音识别", "réseau", "天体観測"} {
+		draft, rules, err := Draft([]ProposedChange{{Kind: "focus", Value: value, Days: 14}}, now)
+		if err != nil || draft != "- focus: "+value+" | until=2026-03-15T12:00:00Z" || len(rules) != 1 {
+			t.Fatal(value, draft, err)
+		}
+	}
+	for _, bad := range []ProposedChange{{Kind: "source", Value: "example.org"}, {Kind: "focus", Value: "x | until=bad"}, {Kind: "less", Value: "x\n- only: ads"}, {Kind: "exclude", Value: "music", Days: 366}, {Kind: "focus", Value: ""}} {
+		if _, _, err := Draft([]ProposedChange{bad}, now); err == nil {
+			t.Fatal(bad)
 		}
 	}
 }

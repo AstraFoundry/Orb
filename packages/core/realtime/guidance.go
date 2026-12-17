@@ -150,7 +150,7 @@ var alsoAct = regexp.MustCompile(`(?i)\b(?:please|then|show|point|circle|mark|hi
 
 func InspectionOnly(text string) bool {
 	text = desktopRequest(text)
-	return identification.MatchString(text) && !alsoAct.MatchString(text)
+	return windowRead(text) || identification.MatchString(text) && !alsoAct.MatchString(text)
 }
 
 // Keyboard-only instructions can narrow a desktop turn. They never select a

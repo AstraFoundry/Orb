@@ -32,7 +32,7 @@ Self-contained composite UI blocks reused by pages or the app shell. Widgets may
 | --- | --- |
 | `ui/widgets/orb` | GPU shader sphere (`shader.go`), fixed goal moons, level smoothing, and hit testing |
 | `ui/widgets/captions` | Live conversation transcript with spoken/unspoken split, partial text, and action chips |
-| `ui/widgets/composer` | Flat pill input with optional mic toggle, send button, and stop-speaking button |
+| `ui/widgets/composer` | Text input with Send and Stop speaking actions. The Orb controls the microphone. |
 | `ui/widgets/feed` | Home's feed rail: compact cards from `store.FeedCards()` (posts with the decisions of the feed items they cover, then uncovered items) and an Open Feed icon button |
 | `ui/widgets/sidebar` | Left navigation column, one row per section: Orb status, Feed and Goals with what waits on the user, then Models, Plugins, Triggers and Settings |
 

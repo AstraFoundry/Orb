@@ -405,7 +405,7 @@ func TestScreenRevocationDuringCall(t *testing.T) {
 	e := &engine{Orb: o}
 	tool := e.optionalVoiceTools(nil, idleModel{}, o.settings)["look_at_screen"]
 	o.settings.Visual = "off"
-	if _, err := tool.Run(context.Background(), json.RawMessage(`{"question":"what is open?"}`)); err == nil || err.Error() != "screen viewing is off" {
+	if _, err := tool.Run(realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true}), json.RawMessage(`{"question":"what is open?"}`)); err == nil || err.Error() != "screen viewing is off" {
 		t.Fatalf("revoked screen request: %v", err)
 	}
 }

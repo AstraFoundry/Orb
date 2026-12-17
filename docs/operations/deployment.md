@@ -48,6 +48,8 @@ Runs `cd apps/desktop && CGO_ENABLED=1 go tool mygo build -platform darwin/arm64
 
 Installing a new bundle does not stop the daemon that is already running. The new app adopts it while a voice session or a task is live, and replaces it once that work has finished. Quitting the window does not stop a current daemon. See [ADR 021](../decisions/021-replace-stale-daemon-when-idle.md).
 
+A task waiting for approval can keep the earlier executable resident. To test a specific bundle after finishing the work, quit Orb, run [`make stop-orbd`](local-dev.md#stopping-orbd) and launch the intended bundle. The manual command can interrupt pending work and preserves the data directory.
+
 Clean build artifacts with:
 
 ```sh

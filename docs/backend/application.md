@@ -29,6 +29,16 @@ At session open the daemon supplies up to 2,000 runes of visible standing prefer
 
 Feed ranking matches Latin words at word boundaries and permits contiguous Han text. The [validation log](../quality/orbtrial/iteration.md) describes the limits of each experiment.
 
+## Visual context and tool reporting
+
+[ADR 039](../decisions/039-model-visual-context.md) describes the context proposal, one-use picture and display receipt. With visual tools connected, Cascade selects a context before window priming. A separate image request can locate a pictured object. Native realtime sessions have access to the same `annotate_screen` tool through their provider. Neither path can turn a passive rectangle into an input.
+
+[Progressive drawing](../decisions/040-progressive-display-ink.md) uses a local `InkPreview` flag on Cascade events and tool turns. Only an isolated drawing request can project argument fragments without a foreground preview. A response can extend its own mark until a single verified commit. Rejection or interruption retires the pending preview through the existing host action channel.
+
+Worker names reach the model together with the connected catalog. Execution requires a valid worker selection. Generic continuation cannot renew a paused Save. The Feed page action accepts up to four structured `changes`, with explicit native review before persistence.
+
+`RuntimeOptions.OnTool` receives the tool name, arguments, bounded summary and a success flag computed from the complete JSON result. Visual tool calls are excluded from plugin reporting. A completed `ResponseDone` can carry an optional model judgment about a correction. Unknown judgments contribute no sample.
+
 ## Ports (`ports.go`)
 
 Infrastructure adapters plug into the application layer through narrow interfaces in `ports.go`:
@@ -82,5 +92,9 @@ The engine projects tasks and overlays branch and plugin state. The UI can read 
 ## Preference context across restarts
 
 Both voice session preferences and Main Agent retrieval read the active library. The 2,000-rune user context keeps the last paragraph and the opening directive when both fit, then fills remaining space with consecutive recent paragraphs in document order. A single oversized final paragraph is capped. The ordering reflects appends. Editing an old paragraph in place does not promote it. The full Markdown remains searchable by the memory tool. Passive facts are excluded from voice preferences and filtered separately for retrieval.
+
+At session close [the extractor](../../packages/core/memory/extract.go) asks the existing tool-free model to classify up to five complete, self-contained user statements. Address, language and style preferences belong in `USER.md`. Facts and decisions belong in `MEMORY.md`. Orb checks each quote against retained user turns after whitespace normalization. It discards partial, invented, duplicated, sensitive and assistant-only selections. A correction must identify a unique whole bullet. A removal also needs the user to name the previous content. The normal atomic revision checks still apply.
+
+A model can misclassify a genuine quote. The extractor is prompted to skip mixed or transient requests. The explicit memory tool remains available for precise edits. Extracted preferences never grant permissions. Passive facts stay separate from standing preferences.
 
 With the memory tool mounted, the text-only cascade holds up to 96 characters of each model round until it can distinguish an answer from a tool preamble. A short preamble sent with a memory call stays out of the visible reply and conversation history. The next model round sees the actual tool receipt. This can delay first text for short typed answers. Speech still streams immediately. See the [retention trial](../quality/orbtrial/continuity.md).

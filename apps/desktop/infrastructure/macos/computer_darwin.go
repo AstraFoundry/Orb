@@ -3,13 +3,15 @@ package macos
 /*
 #cgo LDFLAGS: -framework ScreenCaptureKit
 #include <stdlib.h>
+#include <stdint.h>
 void *orb_clean_jpeg(unsigned int window, int *length);
 unsigned long long orb_overlay_revision(void);
 void orb_invalidate_ink(void);
 int orb_draw_mark(const char *raw);
 int orb_select_text(const char *raw);
+int orb_press_button(const char *raw, unsigned long long expected, uintptr_t call);
 void orb_erase_marks(void);
-char *orb_front_controls(void);
+char *orb_front_controls(int *own);
 int orb_front_matches(unsigned int expected);
 void orb_watch_input(int enabled);
 int orb_voice_shortcut(void);
@@ -23,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime/cgo"
 	"unsafe"
 
 	"orb.local/core/ink"
@@ -37,8 +40,12 @@ func FrontControls(ctx context.Context) (computer.Window, error) {
 	if ctx.Err() != nil || !ScreenRecordingGranted() || !AccessibilityGranted() {
 		return w, errors.New("computer access unavailable")
 	}
-	raw := C.orb_front_controls()
+	var own C.int
+	raw := C.orb_front_controls(&own)
 	if raw == nil {
+		if own != 0 {
+			return w, computer.ErrOwnWindow
+		}
 		return w, errors.New("no accessible foreground window")
 	}
 	defer C.free(unsafe.Pointer(raw))
@@ -139,4 +146,25 @@ func WindowJPEG(ctx context.Context, w computer.Window) ([]byte, error) {
 		return nil, errors.New("window changed")
 	}
 	return C.GoBytes(data, length), nil
+}
+
+// PressButton resolves the reviewed visible control one final time on the Mac.
+// Only the following observation can establish the effect of the press.
+func PressButton(ctx context.Context, w computer.Window, it computer.Item) error {
+	generation := InputGeneration()
+	if ctx.Err() != nil || EscapeStop() || it.Role != "AXButton" || it.VisualOnly || !AccessibilityGranted() || !ScreenRecordingGranted() {
+		return errors.New("button unavailable")
+	}
+	payload, err := json.Marshal(map[string]any{"app": w.App, "id": w.ID, "title": w.Title, "item": it})
+	if err != nil {
+		return fmt.Errorf("encode button: %w", err)
+	}
+	raw := C.CString(string(payload))
+	defer C.free(unsafe.Pointer(raw))
+	call := cgo.NewHandle(ctx)
+	defer call.Delete()
+	if ctx.Err() != nil || C.orb_press_button(raw, C.ulonglong(generation), C.uintptr_t(call)) == 0 {
+		return errors.New("button press unconfirmed")
+	}
+	return nil
 }

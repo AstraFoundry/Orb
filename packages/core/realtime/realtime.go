@@ -105,6 +105,8 @@ const (
 // Event is one session event. On SpeechStarted, sessions supporting
 // InterruptResponse supply the ID that was active at onset, if any.
 type Event struct {
+	// Correction is optional model feedback on a completed turn, never a command.
+	Correction    *bool     `json:"-"`
 	TracksSustain bool      // speech onset includes a subsequent voiced-duration signal
 	accept        chan bool // internal one-shot reply for PendingTranscript
 	Kind          EventKind
@@ -121,6 +123,9 @@ type Event struct {
 	CallID               string
 	Tool                 string
 	Arguments            string // JSON
+	FailureStage         string `json:"-"` // local error category only, never provider text
+	PriorInk             string `json:"-"` // session-bound target selected outside provider arguments
+	InkPreview           bool   `json:"-"` // locally projected display points, never a provider argument
 	Interrupted          bool
 	// Outcome is a barge-in telemetry label when this event settles a
 	// provisional hold. Empty on every other event.

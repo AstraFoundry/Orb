@@ -33,10 +33,6 @@ func saveCommand(call llm.ToolCall) bool {
 var cancelSave = regexp.MustCompile(`(?i)\b(?:not|don['’]?t|never|without|avoid|cancel|stop|unsaved|instead of saving)\b|别|不(?:要|用|能|必|再|保存|存)|取消|停止`)
 
 func renewsSave(request string) bool {
-	switch strings.ToLower(strings.TrimRight(strings.TrimSpace(request), ".!。！")) {
-	case "continue", "please continue", "proceed", "go ahead", "继续", "请继续":
-		return true
-	}
 	return realtime.MentionsSave(request) && !cancelSave.MatchString(request)
 }
 
@@ -63,12 +59,18 @@ func captureReceipt(call llm.ToolCall, status string) string {
 // Use the same turn-bound worker, cancellation and output limits as a
 // model-requested observation. No extra model round trip on a live desktop.
 func (s *session) initialDesktop(ctx context.Context, r *response, args string) (string, string) {
+	return s.localTool(ctx, r, "computer_step", args)
+}
+
+// The generated call ID routes the receipt locally. Provisional points never
+// become model-issued tools or conversation history.
+func (s *session) localTool(ctx context.Context, r *response, tool, args string) (string, string) {
 	id := "call_" + rand.Text()
 	pending := make(chan string, 1)
 	s.mu.Lock()
 	r.outputs = map[string]chan string{id: pending}
 	s.mu.Unlock()
-	s.emit(ctx, realtime.Event{Kind: realtime.ToolCall, ResponseID: r.id, CallID: id, Tool: "computer_step", Arguments: args})
+	s.emit(ctx, realtime.Event{Kind: realtime.ToolCall, ResponseID: r.id, CallID: id, Tool: tool, Arguments: args, PriorInk: r.priorInk, InkPreview: tool == realtime.AnnotateScreen})
 	select {
 	case <-ctx.Done():
 		return id, ""
@@ -99,6 +101,23 @@ func (s *session) primeDesktop(ctx context.Context, r *response, messages []llm.
 	return append(messages, llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: id, Name: "computer_step", Arguments: `{"op":"observe"}`}}}, llm.Message{Role: "tool", ToolCallID: id, Content: result}), true
 }
 
+// Resolve a short follow-up only from a successful display result in the
+// immediately preceding turn. A failed call does not establish a view.
+func previousScreenRead(history []llm.Message) bool {
+	for i := len(history) - 1; i > 0 && history[i].Role != "user"; i-- {
+		result, request := history[i], history[i-1]
+		if result.Role != "tool" || result.ToolCallID == "" || request.Role != "assistant" || len(request.ToolCalls) != 1 {
+			continue
+		}
+		call := request.ToolCalls[0]
+		if call.Name == "look_at_screen" && call.ID == result.ToolCallID {
+			var answer string
+			return json.Unmarshal([]byte(result.Content), &answer) == nil && strings.TrimSpace(answer) != ""
+		}
+	}
+	return false
+}
+
 // Screen labels, field values and element IDs are valid for one turn only.
 // Keep the user's request and final answer. Preserve unrelated tool pairs.
 func dialogueHistory(turn []llm.Message) []llm.Message {
@@ -110,7 +129,7 @@ func dialogueHistory(turn []llm.Message) []llm.Message {
 		}
 		if len(m.ToolCalls) > 0 {
 			calls := slices.DeleteFunc(slices.Clone(m.ToolCalls), func(call llm.ToolCall) bool {
-				hidden[call.ID] = call.Name == "computer_step"
+				hidden[call.ID] = call.Name == "computer_step" || call.Name == realtime.AnnotateScreen
 				return hidden[call.ID]
 			})
 			if len(calls) == 0 {
@@ -176,11 +195,27 @@ func expireEarlierViews(messages []llm.Message, first int) []llm.Message {
 	return messages
 }
 
+func displayCheckCall(text string) llm.ToolCall {
+	args, _ := json.Marshal(map[string]string{"question": text})
+	return llm.ToolCall{ID: "call_" + rand.Text(), Name: "look_at_screen", Arguments: string(args)}
+}
+
 // A conservative guard for short completion claims on a read-only first
 // round. It never selects a target or infers what the user meant to do.
-var ungroundedAction = regexp.MustCompile(`(?i)(?:^(?:(?:i(?:'ve| have)?|we(?:'ve| have)?)\s+)?(?:just\s+)?(?:clicked|highlighted|circled|drew|marked|typed|dragged|scrolled|saved|recorded|opened|closed|placed)\b|^(?:an? |the )?(?:arrow|note|circle|mark) (?:drawn|placed|added)\b|^(?:我)?(?:已|已经)(?:点击|标出|标记|圈出|画|打开|关闭|输入|保存|录制))`)
+var ungroundedAction = regexp.MustCompile(`(?i)(?:^(?:(?:i(?:'ve| have)?|we(?:'ve| have)?)\s+)?(?:just\s+)?(?:clicked|highlighted|circled|drew|drawn|sketched|marked|typed|dragged|scrolled|saved|recorded|opened|closed|placed)\b|^(?:an? |the )?(?:arrow|note|circle|mark) (?:drawn|placed|added)\b|^(?:我)?(?:已|已经)(?:点击|标出|标记|圈出|画|打开|关闭|输入|保存|录制)|^(?:我)?(?:画好|画完|画出来|画在|画了|绘制完成|圈好了?|圈出来了|圈上了)|^(?:我)?(?:已|已经|刚才|刚刚).{0,60}(?:圈出|画好|标出|圈上))`)
 
-func reportsDesktopAction(text string) bool { return ungroundedAction.MatchString(text) }
+// Match each sentence independently. An interruption in one sentence
+// and an earlier result in the next are not one new action claim.
+func reportsDesktopAction(text string) bool {
+	for _, sentence := range strings.FieldsFunc(text, func(r rune) bool {
+		return strings.ContainsRune("。！？.!?\n", r)
+	}) {
+		if ungroundedAction.MatchString(strings.TrimSpace(sentence)) {
+			return true
+		}
+	}
+	return false
+}
 
 // Restoring an edit can require more than one reviewed key. A request
 // for a single key press or a separate follow-up does not qualify.
@@ -265,7 +300,6 @@ func (s *session) desktopStopCue(result string, turn []llm.Message) string {
 		if receipt.Status == "" && lostViewAfterClick(turn) {
 			return application.Phrase(lang, "Click sent. I can't see the result.", "已点击，看不到结果。")
 		}
-		return application.Phrase(lang, "I cannot read the active window.", "我读不到当前窗口。")
 	case "user_takeover_or_screen_changed":
 		return application.Phrase(lang, "The screen changed, so I stopped.", "画面有变化，我已停下。")
 	case "repeated_input_limit":
@@ -282,6 +316,19 @@ func (s *session) desktopStopCue(result string, turn []llm.Message) string {
 		return application.Phrase(lang, "I could not verify the edit. Please check the field.", "我无法核实修改，请检查输入框。")
 	case "delivery_unknown":
 		return application.Phrase(lang, "I stopped. Please check whether that step took effect.", "我已停下，请确认上一步是否生效。")
+	}
+	return ""
+}
+
+// Only interpret the host error field. Never infer missing permissions
+// from a failed read or treat an accessible label as a failure.
+func windowReadFailure(hostError string) string {
+	code, _, _ := strings.Cut(hostError, ":")
+	switch code {
+	case "no_accessible_window":
+		return "The active window returned no usable controls. The cause is unknown."
+	case "own_window":
+		return "Orb itself was in front, so the other app could not be inspected."
 	}
 	return ""
 }
@@ -312,12 +359,15 @@ func usedDesktop(messages []llm.Message) bool {
 // Narrow the schema for this request only. The same session can receive an
 // edit request on the next turn. No item names or screen text enter here.
 func desktopTool(tool realtime.Tool, request string) realtime.Tool {
-	if realtime.InspectionOnly(request) {
-		tool.Description = "Read only. Answer the question directly using the supplied window. If a label is missing you may observe with a partial label. Do not interact, annotate or claim an action."
+	return windowTool(tool, request, turnContext{})
+}
+func windowTool(tool realtime.Tool, request string, choice turnContext) realtime.Tool {
+	if choice.Mode == "inspect" || realtime.InspectionOnly(request) {
+		tool.Description = "Read only the active app's accessible controls. Use a current window observation if present. Otherwise observe once if needed. Search with a partial label only after a successful read. Never interact or use this to describe the whole display."
 		tool.Parameters = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"op"}, "properties": map[string]any{"op": map[string]any{"type": "string", "enum": []string{"observe"}}, "query": map[string]any{"type": "string", "maxLength": 72}}}
 		return tool
 	}
-	guidance := realtime.GuidanceOnly(request)
+	guidance := choice.Mode == "guide" || realtime.GuidanceOnly(request)
 	keyboard := realtime.KeyboardOnly(request)
 	capture := realtime.RequestedCapture(request)
 	props, _ := tool.Parameters["properties"].(map[string]any)

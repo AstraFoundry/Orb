@@ -629,21 +629,106 @@ func TestShortTypedWorkerReportPreserved(t *testing.T) {
 	}
 }
 
-func TestUncertainSpokenAssigneeNeedsConfirmation(t *testing.T) {
-	cfg := realtime.Config{Hands: []string{"OpenCode", "Claude Code"}}
-	for _, text := range []string{"请OpenClaw独立检查", "帮我让 Open Claw 复核", "Ask OpenClaw to check"} {
-		if got := clarifyHand(text, cfg); !strings.Contains(got, "OpenCode?") {
-			t.Errorf("no clarification for %q", text)
+func TestSpokenWorkerNamesReachModelUnchanged(t *testing.T) {
+	for _, tc := range []struct{ text, answer string }{
+		{"请OpenClaw独立检查", "Which connected worker do you mean?"},
+		{"帮我找 OpenClaw 的图标", "Which desktop is the icon on?"},
+		{"Ask OpenCode to review OpenClaw", "What should the review cover?"},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			model := &scriptModel{script: [][]llm.Delta{{{Text: tc.answer, Done: true}}}}
+			ear := &fakeEar{}
+			p := NewCustom(model, ear, fakeSpeech{})
+			defer p.Close()
+			profile := realtime.Profile{Language: "en", Tasks: true, Hands: []string{"OpenCode", "Claude Code"}}
+			s, err := p.Open(t.Context(), realtime.Config{
+				Hands: profile.Hands, Instructions: realtime.BuildInstructions(profile),
+				Tools: []realtime.Tool{{Name: realtime.ToolSpawnThinking}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			ear.latest().events <- application.HearingEvent{Kind: application.SpeechFinal, Text: tc.text}
+			if got := waitEvent(t, s, realtime.ResponseText); got.Text != tc.answer {
+				t.Fatalf("model answer replaced with %q", got.Text)
+			}
+			waitEvent(t, s, realtime.ResponseDone)
+			reqs := model.requests()
+			if len(reqs) != 1 {
+				t.Fatalf("expected one inference, got %d", len(reqs))
+			}
+			messages := reqs[0].Messages
+			if messages[len(messages)-1].Content != tc.text || !strings.Contains(messages[0].Content, "OpenCode") ||
+				!strings.Contains(messages[0].Content, "shared prefix or similar sound") {
+				t.Fatal("missing transcript, worker context or clarification instruction")
+			}
+		})
+	}
+}
+
+func TestUnknownSpokenWorkerProposalRejected(t *testing.T) {
+	const question = "Which available worker should I use?"
+	model := &scriptModel{script: [][]llm.Delta{
+		{{ToolCalls: []llm.ToolCall{{ID: "worker", Name: realtime.ToolSpawnThinking, Arguments: `{"objective":"Review the patch","worker":"OpenClaw"}`}}}},
+		{{Text: question, Done: true}},
+	}}
+	ear := &fakeEar{}
+	p := NewCustom(model, ear, fakeSpeech{})
+	defer p.Close()
+	rt, err := realtime.OpenRuntime(t.Context(), p, realtime.Config{Language: "en"}, &oneResult{heard: true}, realtime.RuntimeOptions{
+		Owner: "owner", Arbitration: realtime.DefaultArbitrationPolicy(),
+		Profile: realtime.Profile{Language: "en", Hands: []string{"OpenCode"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	ear.latest().events <- application.HearingEvent{Kind: application.SpeechFinal, Text: "Ask OpenClaw to review the patch."}
+	timeout := time.After(3 * time.Second)
+	var spoken string
+	for {
+		select {
+		case <-timeout:
+			t.Fatal("missing clarification")
+		case e, ok := <-rt.Events():
+			if !ok || e.Kind == realtime.Error {
+				t.Fatal("voice failed", e.Text)
+			}
+			if e.Kind == realtime.ResponseText {
+				spoken += e.Text
+			}
+			if e.Kind == realtime.ResponseDone {
+				reqs := model.requests()
+				if spoken != question || len(reqs) != 2 {
+					t.Fatal("missing model clarification", spoken)
+				}
+				messages := reqs[1].Messages
+				if last := messages[len(messages)-1]; last.Role != "tool" || !strings.Contains(last.Content, "agent is not ready") {
+					t.Fatal("missing exact worker rejection")
+				}
+				return
+			}
 		}
 	}
-	for _, text := range []string{"请 Open Code 独立检查", "Ask OpenCode to review OpenClaw", "What is OpenClaw?", "让 Claude Code 复核"} {
-		if got := clarifyHand(text, cfg); got != "" {
-			t.Errorf("unnecessary clarification for %q", text)
-		}
+}
+
+func TestOnlyPreparedAnnouncementsBypassInference(t *testing.T) {
+	const prepared, generated = "Report verified.", "What should I do next?"
+	model := &scriptModel{script: [][]llm.Delta{{{Text: generated, Done: true}}}}
+	s := openCascade(t, model, &fakeEar{}, fakeSpeech{})
+	if _, err := s.(*session).SpeakPrepared(t.Context(), prepared); err != nil {
+		t.Fatal(err)
 	}
-	cfg.Hands = append(cfg.Hands, "OpenClaw")
-	if clarifyHand("请 OpenClaw 复核", cfg) != "" {
-		t.Error("ignored available worker")
+	if got := waitEvent(t, s, realtime.ResponseText); got.Text != prepared || len(model.requests()) != 0 {
+		t.Fatal("prepared announcement was changed")
+	}
+	waitEvent(t, s, realtime.ResponseDone)
+	if _, err := s.Speak(t.Context(), "Ask for the next step."); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitEvent(t, s, realtime.ResponseText); got.Text != generated || len(model.requests()) != 1 {
+		t.Fatal("ordinary announcement bypassed inference")
 	}
 }
 

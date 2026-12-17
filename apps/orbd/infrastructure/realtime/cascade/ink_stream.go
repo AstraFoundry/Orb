@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"time"
 
 	"orb.local/core/ink"
 	"orb.local/core/llm"
+	"orb.local/core/realtime"
 )
 
 // The model can send just a nested ink object on an explicit drawing
@@ -50,10 +52,22 @@ type inkStream struct {
 	start, consumed, seq int
 	scene                ink.Scene
 	invalid, attempted   bool
+	connected            bool
+	display              *ink.Update
+	contours             string // validated model-only geometry for revision
+	last                 time.Time
 }
 
-// Project only delimited points into new, validated packets. Never dispatch
-// raw fragments. Geometric spacing caps extra host round trips at five.
+func (p *inkStream) tool() string {
+	if p.display != nil {
+		return realtime.AnnotateScreen
+	}
+	return "computer_step"
+}
+
+// Window previews need a fresh picture check on every update. For an
+// isolated display drawing, coalesce arriving points by time instead.
+// The host can paint between deliveries even when the model sends bursts.
 func (p *inkStream) accept(fragment llm.ToolCall) {
 	if p.invalid {
 		return
@@ -61,11 +75,26 @@ func (p *inkStream) accept(fragment llm.ToolCall) {
 	if p.call == "" {
 		p.call = fragment.ID
 	}
-	if p.call == "" || fragment.ID != p.call || fragment.Name != "computer_step" || p.buf.Len()+len(fragment.Arguments) > 22<<10 {
+	limit := 22 << 10
+	if p.display != nil {
+		limit = 40 << 10
+	}
+	// Project only the first part. Other geometry is validated against
+	// the complete batch before the single local commit.
+	if p.display != nil && fragment.ID != "" && fragment.ID != p.call && fragment.Name == p.tool() {
+		return
+	}
+	if p.call == "" || fragment.ID != p.call || fragment.Name != p.tool() || p.buf.Len()+len(fragment.Arguments) > limit {
 		p.invalid = true
 		return
 	}
 	p.buf.WriteString(fragment.Arguments)
+	if p.display != nil {
+		if p.display.Tool != "text" && p.seq < 128 && time.Since(p.last) >= 50*time.Millisecond && strings.ContainsAny(fragment.Arguments, `"}`) {
+			p.previewDisplay(p.buf.String())
+		}
+		return
+	}
 	if p.seq >= 5 || !strings.Contains(fragment.Arguments, " ") {
 		return
 	}
@@ -97,6 +126,11 @@ func (p *inkStream) accept(fragment llm.ToolCall) {
 	if p.seq > 0 {
 		*u = ink.Update{ID: u.ID, Seq: p.seq, Phase: "delta", Path: strings.TrimSpace(path[p.consumed:end])}
 	}
+	p.project(packet, end)
+}
+
+func (p *inkStream) project(packet inkPacket, end int) {
+	u := &packet.Ink
 	next, _, err := p.scene.Apply(*u)
 	if err != nil {
 		return
@@ -111,16 +145,20 @@ func (p *inkStream) accept(fragment llm.ToolCall) {
 		p.invalid = true
 		return
 	}
+	p.last = time.Now()
 	p.scene, p.consumed, p.seq = next, end, p.seq+1
 }
 
 // The full call is authoritative. An inconsistent tail or late batch ends
 // the response and its frame-scoped preview. Stop always retains priority.
 func (p *inkStream) finish(calls []llm.ToolCall) bool {
+	if p.display != nil {
+		return p.finishDisplay(calls)
+	}
 	if _, stop := desktopStop(calls); stop {
 		return true
 	}
-	if p.invalid || len(calls) != 1 || calls[0].Name != "computer_step" || calls[0].ID != p.call || calls[0].Arguments != p.buf.String() {
+	if p.invalid || len(calls) != 1 || calls[0].Name != p.tool() || calls[0].ID != p.call || calls[0].Arguments != p.buf.String() {
 		return !p.attempted
 	}
 	raw := p.buf.String()
@@ -139,10 +177,14 @@ func (p *inkStream) finish(calls []llm.ToolCall) bool {
 	if p.attempted {
 		u.Seq, u.Tool, u.Color, u.Width = p.seq, "", "", 0
 	}
-	if _, _, err := p.scene.Apply(*u); err != nil {
-		return !p.attempted
+	return p.commit(&calls[0], packet)
+}
+
+func (p *inkStream) commit(call *llm.ToolCall, packet inkPacket) bool {
+	if _, _, err := p.scene.Apply(packet.Ink); err != nil {
+		return p.display == nil && !p.attempted
 	}
 	data, _ := json.Marshal(packet)
-	calls[0].Arguments = string(data)
+	call.Arguments = string(data)
 	return true
 }

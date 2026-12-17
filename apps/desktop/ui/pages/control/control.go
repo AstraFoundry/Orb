@@ -1,4 +1,4 @@
-// Package control draws a nonactivating Sunbeam panel over the working app.
+// Package control renders the expanded computer mode of the bottom voice pill.
 package control
 
 import (
@@ -14,6 +14,7 @@ import (
 	"orb.local/desktop/ui/shared/kit"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
+	"orb.local/desktop/ui/widgets/voicepill"
 )
 
 const (
@@ -31,8 +32,6 @@ type Panel struct {
 	Op, App, Detail, Draft string
 	Decide                 func(bool)
 	Submit                 func(string)
-	Voice                  func()
-	Listening              func() bool
 	Interrupt              func()
 	Compact                bool
 	Resize                 func(int, int)
@@ -46,8 +45,13 @@ func textHeight(c *ui.Context, s string, limit float32) float32 {
 }
 
 func (p *Panel) View(c *ui.Context) {
-	t := theme.Apply(c)
+	theme.Apply(c)
 	c.Root().Background(ui.Transparent)
+	sunbeam.Scheme(c, true, func() { p.content(c) })
+}
+
+func (p *Panel) content(c *ui.Context) {
+	t := theme.Resolve(c)
 	cat := p.Store.Copy()
 	var answer string
 	if turns := p.Store.State.Conversation; len(turns) > 0 && !p.Started.IsZero() {
@@ -55,6 +59,10 @@ func (p *Panel) View(c *ui.Context) {
 		if last.Speaker == domain.SpeakerOrb && last.At.After(p.Started) && !last.Interrupted {
 			answer = strings.TrimSpace(last.Text)
 		}
+	}
+	v := p.Store.State.Voice
+	if v.Phase == domain.VoiceThinking || v.Phase == domain.VoiceHearing {
+		answer, _ = voicepill.Line(cat, v, p.Store.State.Conversation)
 	}
 	h := Height
 	width := Width
@@ -78,14 +86,10 @@ func (p *Panel) View(c *ui.Context) {
 			})
 		}
 		ui.Row(c.Key("composer")).FillWidth().Gap(theme.GapRelated).AlignItems(ui.Center).DragWindow().Children(func() {
+			voicepill.Microphone(c, p.Store, 40)
 			if p.Store.ShareFrames {
 				ui.Icon(c, icons.Eye).Size(16, 16).TextColor(t.Success)
 			}
-			mic, label := icons.MicOff, copy.ControlVoice
-			if p.Listening() {
-				mic, label = icons.Mic, copy.ControlMute
-			}
-			sunbeam.IconButton(c.Key("mic"), mic, cat.Text(label)).OnClick(p.Voice)
 			if compact {
 				sunbeam.IconButton(c.Key("expand"), icons.ChevronDown, cat.Text(copy.ControlExpand)).OnClick(func() { p.Compact = false })
 				p.stop(c, cat)
@@ -113,7 +117,7 @@ func (p *Panel) View(c *ui.Context) {
 			}
 			p.stop(c, cat)
 		})
-	}).Width(float32(width)).Shrink(0)
+	}).Width(float32(width)).Radius(float32(Height) / 2).Shrink(0)
 	if p.Resize != nil {
 		p.Resize(width, h)
 	}

@@ -15,6 +15,15 @@ const (
 	ActionWindowPreview = "computer.preview"
 	ActionComputer      = "computer.step"
 	ActionCancel        = "action.cancel"
+
+	// Host-only operations. A display token cannot address window input.
+	DisplayBegin    = "display_begin"
+	DisplayInk      = "display_ink"
+	DisplayClear    = "display_clear"
+	DisplayCircle   = "display_circle"
+	DisplayWindow   = "display_window"
+	DisplaySnapshot = "display_snapshot"
+	DisplayRegion   = "display_region"
 )
 
 // WindowPreview is an internal read against an already issued frame.
@@ -23,10 +32,21 @@ type WindowPreview struct {
 	Frame string `json:"frame"`
 }
 
+// DisplayRegionBox is passive ink geometry in thousandths of a single
+// captured display, measured from the top left. It cannot target input.
+type DisplayRegionBox struct {
+	Left   int `json:"left"`
+	Top    int `json:"top"`
+	Right  int `json:"right"`
+	Bottom int `json:"bottom"`
+}
+
 // ComputerStep addresses host-issued controls or a visible caption for ink only.
 // Only an isolated ink packet may supply normalized drawing points.
 type ComputerStep struct {
-	Ink *ink.Update `json:"ink,omitempty"`
+	PriorInk string            `json:"prior_ink,omitempty"` // host-only display revision target
+	Region   *DisplayRegionBox `json:"region,omitempty"`
+	Ink      *ink.Update       `json:"ink,omitempty"`
 	// Restrict a follow-up proposal to an unfinished, verified Undo.
 	ContinueUndo bool   `json:"continue_undo,omitempty"`
 	Reset        bool   `json:"reset,omitempty"`
@@ -51,7 +71,7 @@ func (p ComputerStep) InkOnly() bool {
 // CaptionMark excludes every input and every reference to a control.
 // The host must still locate the caption on the current shared picture.
 func (p ComputerStep) CaptionMark() bool {
-	return (p.Op == "highlight" || p.Op == "arrow" || p.Op == "circle") &&
+	return p.Region == nil && (p.Op == "highlight" || p.Op == "arrow" || p.Op == "circle") &&
 		p.VisibleText != "" && p.Target == 0 && p.To == 0 && p.Text == "" && p.Key == "" &&
 		p.Old == "" && p.Query == "" && p.Pages == 0 && !p.ContinueUndo
 }

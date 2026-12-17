@@ -111,7 +111,7 @@ The sidebar is navigation only.
 
 The sidebar footer contains only the account menu. Option Space toggles listening globally. If registration fails, the tray and composer omit the chord. The docked Orb remains clickable in either state. Its brightness signals listening, so reserve title bar space only for the Orb. Other keycaps appear after holding ⌘ for 300 ms via `kit.Hints` and `kit.Keys`.
 
-- Window: ⌘1–⌘7 in order: Orb, Feed, Goals, Triggers, then the avatar menu's Models, Plugins and Settings (each row shows its keys in place of its count; the avatar shows ⌘ 5 6 7), ⌘N to type to Orb on Home, ⌘, Settings, ⌥Space to talk from any app (under the microphone), Esc to stop Orb speaking (on the stop button).
+- Window: ⌘1–⌘7 in order: Orb, Feed, Goals, Triggers, then the avatar menu's Models, Plugins and Settings (each row shows its keys in place of its count; the avatar shows ⌘ 5 6 7), ⌘N to type to Orb on Home, ⌘, Settings, ⌥Space to talk from any app (under the Orb on Home), Esc to stop Orb speaking (on the stop button).
 - Work shell: ⌘↵ answers the pending decision with Orb's recommendation (keys on that choice), ⌘[ or Esc leaves an agent's session (keys by Back), `j`/`k` or ↑/↓ move through the list, `r` replies. The web view swallows key events, so the shell forwards the window's ⌘-keys (`FeedBridge.Shortcut`) and reports ⌘ held (`FeedBridge.HoldCmd`) so the sidebar shows its keys too; the window tells the shell when it shows hints (`keys:hints`).
 - A new shortcut gets its keycaps where it acts; one without a hint is a bug.
 
@@ -150,7 +150,9 @@ Every page of the main window tells Orb what it shows and what Orb may do there 
 
 **Settings by request.** Home and Settings expose the same preference actions through the versioned page contract. Other pages can navigate to Settings. A local Save action confirms wider agent access, increased autonomy, voice protection changes, automatic scrolling and active-window sharing. A pending sharing request expires with the session. System grants, voice enrollment and secret entry require the user.
 
-**Control panel.** Use one 58-point Sunbeam row for the mic, instruction and stop. Show Send only for a draft. Otherwise show Collapse. A pending decision expands the panel. Keep the eye visible during active-window sharing. Keep Stop at the right during review. Short actions fit inline. Keep replies to two visible lines. Allow more room for the exact input preview. Both scroll at their height limit. Suppress the separate voice pill while this panel is visible.
+**Bottom voice pill.** Voice and computer control share one nonactivating window. Display ink stays behind that pill, including while the drawing is in progress. Clearing the canvas restores the pill's normal level. Keep its bottom center fixed when content grows or collapses. The Orb toggles the microphone in both modes. The voice caption opens Home. Suppress duplicate captions in the main window while controlling another app.
+
+**Computer mode.** Use one 58-point Sunbeam row for the Orb, instruction and Stop. Keep the controls available with the microphone off. Show Send for a draft and Collapse for an empty field. Keep the sharing indicator in the expanded and compact rows. A pending decision replaces the composer with the action, preview, approval buttons and Stop. Short actions fit inline. Limit replies to two visible lines and allow more room for the exact input preview. Both scroll at their height limit.
 
 The host reuses Arion’s nonactivating, tray-owned flyout. It follows the System Settings window at 30 fps and checks permission at a slower cadence. It hides while Settings is in the background, stops when the window goes away and times out after 10 seconds if the window never appears. Closing the card dismisses the guide. Completion requires observed consent. On completion the originating Orb window regains focus.
 

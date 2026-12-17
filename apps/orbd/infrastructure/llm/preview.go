@@ -7,16 +7,26 @@ import (
 	"strings"
 
 	core "orb.local/core/llm"
+	"orb.local/core/realtime"
 )
 
 // Resolve the concrete destination before asking the host for pixels.
 // Keep the attachment and its instructions local to this one request.
 func withWindowPreview(ctx context.Context, profile core.Profile, req core.Request) core.Request {
 	get, progress, fragments := req.WindowPreview, req.NavigationProgress, req.StreamArguments
-	req.StreamArguments = false
+	// Global ink streams tool arguments without acquiring a window image.
+	// Only Cascade's isolated annotation request opts in on this path.
+	req.StreamArguments = fragments && get == nil && ctx.Err() == nil &&
+		len(req.Tools) == 1 && req.Tools[0].Name == realtime.AnnotateScreen
 	req.NavigationProgress = nil
 	req.WindowPreview = nil
 	if get == nil || ctx.Err() != nil || profile.Model != "deepseek-flash" || identify(profile) != "deepseek" {
+		return req
+	}
+	// A scoped display question must keep its requested source. Never
+	// substitute a foreground image for a different visual tool.
+	if slices.ContainsFunc(req.Tools, func(t core.Tool) bool { return t.Name == "look_at_screen" }) &&
+		!slices.ContainsFunc(req.Tools, func(t core.Tool) bool { return t.Name == "computer_step" }) {
 		return req
 	}
 	switch strings.TrimSuffix(profile.BaseURL, "/") {

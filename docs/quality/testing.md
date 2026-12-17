@@ -19,6 +19,8 @@ Every package in `packages/core` and `apps/desktop/infrastructure` has fast, det
 
 Run all unit tests and `go vet` with `make check`. That covers `packages/core`, `apps/orbd`, `apps/desktop`, and the QTA module.
 
+On macOS run `bash scripts/test-stop-orbd.sh` from the root. It starts a real daemon in a temporary profile, rejects a mismatched lock, renames the executable, verifies graceful shutdown and data retention, then repeats the stop. It does not use the default profile.
+
 ```sh
 make check
 ```
@@ -156,10 +158,88 @@ Repeat the [dialog takeover](duplex/dialogs/README.md) with an attached sheet th
 
 Repeat the [Writer properties exercise](duplex/fields/README.md) on the Mac with a fresh document. Record the front window at Save. Check a shortcut with the properties dialog still open and a toolbar save with it closed. Verify both metadata fields and the document body independently after reopening. Preserve the file before any recovery instruction.
 
+The offline `TestDisplayConversation` exercises a sketch, a follow-up and an explicit clear through the real cascade and runtime with a scripted model and host. The live case injects a final speech transcript with a spoken display location and an arbitrary position. The on-demand case uses a short typed request. Both must skip window priming, picture callbacks and screen reads. `TestReadFailureExplainedFromReceiptWithoutMoreTools` checks that failed window observations cannot trigger wider reads or more actions.
+
+On a disposable macOS 14 or newer desktop, the following test temporarily activates two fixture apps. It needs Screen Recording for its compositor check only. ScreenCaptureKit includes only the fixture and test canvas. It measures red ink outside both windows, checks focus and mouse transparency, switches apps, checks the pixels again and clears the canvas. No voice service, Accessibility permission or computer control session is needed.
+
+```sh
+cd apps/desktop
+ORB_IT=1 ORB_DISPLAY_IT=1 go test -count=1 ./infrastructure/macos -run '^TestDisplayInkAcrossApplications$' -v
+```
+
+On the same disposable desktop, run the following from the repository root to replay a spoken visual session.
+
+```sh
+cd apps/orbd
+ORB_IT=1 ORB_DISPLAY_IT=1 go test -race -count=1 ./internal/runtime -run '^TestVisibleCircleSessionOnMac$' -v
+```
+
+Final transcripts, model calls and speech output are scripted. The test runs the real conversation loop, tool restrictions, authenticated WebSocket actions, Vision recognition, window lookup and native renderer. ScreenCaptureKit limits capture to the fixtures and canvas. Check the outline against label positions, repeated requests with and without an exact match, the localized app name, no new operations after objections, focus, a freehand sketch and clear. This does not exercise the microphone, provider behavior or the production screenshot command.
+
+The default scripted test also exercises an unlabelled tower, a fresh display question and a repeated mark. It checks red pixels within the expected fixture bounds. The gate and region tests reject changed tiles, stale frames and malformed model output.
+
+For the opt-in model tests, use a DeepSeek credential already available to the test process through the Keychain. These tests call the external provider and may incur charges. Run the following commands from the repository root. The first sends synthetic questions and a generated image. The second requires the same isolated Mac, sends only the filtered test scene and synthetic requests, and checks actual compositor pixels. It uses injected transcripts and simulated speech output.
+
+```sh
+ORB_IT=1 ORB_VISUAL_MODEL_IT=1 go test -count=1 ./apps/orbd/infrastructure/realtime/cascade -run '^TestLiveVisualUnderstanding$' -v
+ORB_IT=1 ORB_VISUAL_MODEL_IT=1 ORB_DISPLAY_IT=1 go test -race -count=1 ./apps/orbd/internal/runtime -run '^TestVisibleCircleSessionOnMac$' -v
+```
+
+The expected sequence is an object mark, a fresh display read, another mark on the same object and no capture for a conceptual question. Live model results can vary. Keep each run's result, including intermittent failures.
+
+On a signed bundle, repeat with the main window frontmost and control off. Ask for a standalone sketch, change apps and ask where it was placed. Verify no new capture or mark was requested by that follow-up. Dismiss near the start of the last stroke. Repeat with full-screen apps, Spaces, display reconfiguration and visual tools disabled. Verify that drawing never opens an input review. Separately mark a visible word with sharing on and verify that its mark clears when the window changes.
+
+### Drawing repair
+
+Run `make check` for deterministic failure injection, private output suppression, streamed geometry validation, preview rollback and stale target rejection. The [repair study](../research/conversation-repair.md) describes the original failure and the difference between generation and speech failures.
+
+Run the optional model evaluation from `apps/orbd` with a configured DeepSeek key. These tests send synthetic requests and model-generated geometry to the provider and can consume credits. They use an offscreen board and no actual screen, microphone or speaker.
+
+```sh
+ORB_IT=1 ORB_REPAIR_IT=1 go test ./infrastructure/realtime/cascade ./internal/runtime -run '^TestLiveRepair(Selection|Feedback|Palette|References|Layers)?$' -count=2 -v
+```
+
+The selection test covers twelve short follow-ups. References tests distinguish older, middle, recent and ambiguous subjects. Layers verifies exact point reuse for recoloring and preservation of another object across an interrupted replacement. TestAttachment and TestBandsCoverSilhouette use recorded geometry and synthetic positive and negative cases. See [ADR 042](../decisions/042-canvas-targets.md). The palette test contrasts multicolor illustrations with a single-color outline. The feedback test checks that three subjective complaints receive a Chinese reply without a tool call. Review the suggestions for relevance and specificity. The conversation test interrupts geometry generation after an initial drawing. A continuation should produce exactly one revision with at least three colors. Questions and criticism must preserve it. Clearing should leave the board empty. Review visual quality and whether the spoken explanation is accurate independently of the automated assertions.
+
+### Progressive ink and Spaces
+
+Run the following on an isolated Mac to exercise the AppKit notifications that can accompany switching away from Orb's own full-screen window. The test posts a process-local notification during preview, extension and commit. It verifies the frame survives with unchanged display geometry, the hidden pill stays above ink without opening, and dismissal restores the pill's original level.
+
+```sh
+ORB_IT=1 ORB_DISPLAY_IT=1 go test -race -count=1 -v ./apps/desktop/infrastructure/macos -run '^TestDisplayInkSurvivesSpaceNotification$'
+```
+
+For a native UI trial, bring Orb to the front in both windowed and full-screen modes. Check a visible point on the main window via a fresh display capture. Verify a foreground control read reports Orb as its own window. Begin a stroke, switch to another full-screen application, extend the same stroke, then return to Orb and finish. Check the earlier ink after each transition. Draw across the bottom pill in voice and computer modes. Ink must remain visible beside it, controls must remain legible, and the canvas must never become key. Include another switch after returning to Orb. Two unrelated full-screen fixtures alone miss this case.
+
+Run the following from the repository root on an idle, disposable Mac. The first command pauses a scripted stroke after the first two coordinates and checks compositor pixels before releasing the remainder. It samples red, green and blue fills and verifies that interruption removes only the pending preview. The second command creates two temporary full-screen Spaces on a single display. It requires existing Screen Recording and Accessibility access and enabled Control+Arrow shortcuts. Leave the keyboard and mouse idle. It checks adjacency before each shortcut, captures only the fixtures and panel, draws in both Spaces, clears the board and checks restoration. Check for a skip if permissions or the test-only WindowServer inventory are unavailable.
+
+```sh
+ORB_IT=1 ORB_DISPLAY_IT=1 ORB_STROKE_IT=1 go test -race -count=1 -v ./apps/orbd/internal/runtime -run '^TestVisibleCircleSessionOnMac$'
+ORB_IT=1 ORB_DISPLAY_IT=1 ORB_SPACES_IT=1 go test -count=1 -v ./apps/desktop/infrastructure/macos -run '^TestDisplayInkAcrossSpaces$'
+```
+
+The Spaces test checks the current target, display snapshot and composited pixels through a filtered ScreenCaptureKit fixture. A production screenshot trial requires an isolated display with no personal content. Verify the main-display capture on each side of the switch and after returning. Check that the active display ID and the keyboard modifiers are unchanged after cleanup.
+
+Both commands below send synthetic prompts to the configured DeepSeek test profile and can incur charges. The first uses the Mac fixture and requires the first native heart frame before the provider's final arguments. The second uses an isolated in-memory board, requires multiple packets, strokes and colors, and sends no screen data. Inspect rendered examples separately for gaps, proportions and recognizable details. The counts alone measure delivery.
+
+```sh
+ORB_IT=1 ORB_DISPLAY_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -race -count=1 -v ./apps/orbd/internal/runtime -run '^TestVisibleCircleSessionOnMac$'
+ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -race -count=1 -v ./apps/orbd/internal/runtime -run '^TestLiveMulticolorDrawing$'
+```
+
+### Foreground control and signed application checks
+
+On a disposable macOS desktop with Screen Recording and Accessibility granted to the test host, run the following from the repository root. This test temporarily changes foreground apps. It compiles two temporary Cocoa fixtures, minimizes the front window, checks the separate focus and click reviews and requires a receipt from the target button under a large accessibility tree. The test supplies a synthetic capture and approves only fixture actions.
+
+```sh
+cd apps/desktop
+ORB_IT=1 ORB_FOCUS_IT=1 go test -count=1 ./infrastructure/macos -run '^TestMinimizedFrontButton$' -v
+```
+
 Run the signed bundle on an Apple silicon Mac without AUV on the system path. Verify that `Contents/Resources/auv` is executable and reports version 0.0.44. Use a disposable document. Avoid personal data. Record OS, app, language and input method.
 
 1. Start with a new profile and verify **Always**. Grant only Screen Recording. Check that the guide closes without opening Accessibility and control stays unavailable. Grant Accessibility from its own row. Ask Orb to change to **When asked** from Home and verify after restart.
-2. Focus TextEdit, press **Option Shift Space** and type a request. Verify the front app stays in focus and only one floating panel appears. Ask for a highlight first. Confirm no input reached the document.
+2. Focus TextEdit, press **Option Shift Space** and type a request. Verify the front app stays in focus and the existing bottom pill expands in place. Click the Orb to toggle the microphone in both normal and compact control modes. Check that no separate microphone button or upper window appears. Ask for a highlight first. Confirm no input reached the document.
 3. Fill an empty plain field, then change one word. Inspect the whole proposal, accept once and verify the result. Decline a second change. Switch apps during a pending decision and confirm no input follows.
 4. Turn on the mic, ask for another edit and speak over the response. Verify audio continues during review and interruption cancels the obsolete step. Repeat with mouse takeover, double Escape, permission revocation and daemon loss.
 5. Check both languages and appearances, a long reply, a long field, the shortcut hints and an external display. End the session and check that no further observations occur. Verify the independent voice mic state.

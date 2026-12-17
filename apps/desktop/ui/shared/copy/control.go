@@ -65,6 +65,7 @@ func init() {
 		ControlUnavailable:     {"Shortcut unavailable. Use Settings.", "快捷键不可用，请从设置启动。"},
 		"control.double_click": {"Double-click", "双击"},
 		"control.right_click":  {"Right-click", "右键点按"},
+		"control.focus":        {"Bring window forward", "切到此窗口"},
 		"control.click":        {"Click", "点击"},
 		"control.drag":         {"Drag", "拖动"},
 		"control.type":         {"Type", "键入"},

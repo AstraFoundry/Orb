@@ -101,6 +101,48 @@ func TestBoardReceiptRecovery(t *testing.T) {
 	}
 }
 
+func TestActivityReplayDoesNotCheckpointBoard(t *testing.T) {
+	s, _, book, target := boardFixture(t)
+	id := domain.GoalID(target.ID)
+	if _, err := book.UpsertTask(t.Context(), "local", domain.GoalTask{
+		ID: "checks", GoalID: id, Title: "Run tests", Status: domain.GoalTaskRunning, SessionID: "sess-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	head, err := s.Board(target, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := head.Revision
+	for _, activity := range []string{"Find", "", "Find `CLAUDE.md`"} {
+		if err := book.ApplySession(t.Context(), "local", domain.Session{
+			ID: "sess-1", Status: domain.SessionWorking, Activity: activity,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		next, err := s.Board(target, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if next.Revision != rev {
+			t.Fatalf("activity %q created revision %d -> %d", activity, rev, next.Revision)
+		}
+	}
+	detail, err := s.Detail(target)
+	if err != nil || detail.Tasks == nil || len(detail.Tasks.Tasks) != 1 || detail.Tasks.Tasks[0].Activity != "Find `CLAUDE.md`" {
+		t.Fatalf("live activity not stored: %+v %v", detail.Tasks, err)
+	}
+	if _, err := book.UpsertTask(t.Context(), "local", domain.GoalTask{
+		ID: "checks", GoalID: id, Status: domain.GoalTaskDone, Outcome: "Checks passed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	done, err := s.Board(target, 0)
+	if err != nil || done.Revision != rev+1 || len(done.Cards) != 1 || done.Cards[0].Lane != goal.Done {
+		t.Fatalf("status change did not checkpoint: %+v %v", done, err)
+	}
+}
+
 func TestBoardHTTPConflictAndStableDiscussion(t *testing.T) {
 	s, _, _, target := boardFixture(t)
 	srv := &Server{Store: s, Token: "test"}

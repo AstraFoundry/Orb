@@ -308,7 +308,7 @@ func TestIndependentLiveProducts(t *testing.T) {
 	window := &runtime.Store{Surfaces: client, Dispatch: func(f func()) { dispatch <- f }}
 	window.Reader.Page.Profile = before
 	action := window.FeedPreferenceAction()
-	if _, err := action.Run([]byte(`{"request":"Follow astronomy","replace":true}`)); err != nil {
+	if _, err := action.Run([]byte(`{"changes":[{"kind":"focus","value":"astronomy"}],"replace":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	if original, err := db.Profile(); err != nil || original.Revision != before.Revision {

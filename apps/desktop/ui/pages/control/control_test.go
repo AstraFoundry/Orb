@@ -17,14 +17,23 @@ import (
 	"orb.local/desktop/ui/shared/typography"
 )
 
+type voiceProbe struct {
+	application.Orb
+	toggles []bool
+}
+
+func (p *voiceProbe) Listen(on bool) { p.toggles = append(p.toggles, on) }
+
 func TestControlSnapshot(t *testing.T) {
 	typography.Register()
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
-		store := runtime.New(preview.New(lang, false))
+		probe := &voiceProbe{Orb: preview.New(lang, false)}
+		store := runtime.New(probe)
+		store.State.Voice = domain.Voice{}
 		stopped := false
 		store.ToggleComputer = func() { stopped = true }
 		height := Height
-		panel := Panel{Store: store, Resize: func(_ int, h int) { height = h }, Listening: func() bool { return false }, Voice: func() {}}
+		panel := Panel{Store: store, Resize: func(_ int, h int) { height = h }}
 		draw := func(stage string) *ui.Tester {
 			tt := ui.NewTesterWith(panel.View, Width, Height, ui.TesterOptions{Dark: lang == application.SimplifiedChinese})
 			tt.Frame()
@@ -44,6 +53,18 @@ func TestControlSnapshot(t *testing.T) {
 		}
 		tt := draw("idle")
 		stop, _ := tt.Find(store.Copy().Text(copy.ControlStop))
+		if err := tt.Click(store.Copy().Text(copy.ControlVoice)); err != nil || len(probe.toggles) != 1 || !probe.toggles[0] {
+			t.Fatal("Orb did not start listening", err)
+		}
+		store.State.Voice = domain.Voice{Phase: domain.VoiceHearing, Partial: "A live phrase"}
+		hearing := draw("hearing")
+		if _, ok := hearing.Find("A live phrase"); !ok {
+			t.Fatal("missing live line")
+		}
+		if err := hearing.Click(store.Copy().Text(copy.ControlMute)); err != nil || len(probe.toggles) != 2 || probe.toggles[1] {
+			t.Fatal("Orb did not stop listening", err)
+		}
+		store.State.Voice = domain.Voice{}
 		if err := tt.Click(store.Copy().Text(copy.ControlStop)); err != nil || !stopped {
 			t.Fatalf("stop: %v", err)
 		}
@@ -98,6 +119,11 @@ func TestControlSnapshot(t *testing.T) {
 		if _, ok := tt.Find(panel.Detail); !ok {
 			t.Fatal("missing selected text")
 		}
+		panel.Op, panel.App, panel.Detail = "focus", "ChatGPT", "Codex"
+		tt = draw("focus")
+		if _, ok := tt.Find(panel.Detail); !ok {
+			t.Fatal("missing window title")
+		}
 		panel.Op = "type"
 		panel.Detail = strings.Repeat("Discuss the meeting. ", 6)
 		if lang == application.SimplifiedChinese {
@@ -119,7 +145,7 @@ func TestCompactReviewAndSharing(t *testing.T) {
 	store := runtime.New(preview.New(application.English, false))
 	store.ShareFrames = true
 	width, height := Width, Height
-	panel := Panel{Store: store, Listening: func() bool { return true }, Voice: func() {}, Resize: func(w, h int) { width, height = w, h }}
+	panel := Panel{Store: store, Resize: func(w, h int) { width, height = w, h }}
 	draw := func(stage string) *ui.Tester {
 		tt := ui.NewTester(panel.View, width, height)
 		tt.Frame()

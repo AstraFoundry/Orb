@@ -89,8 +89,6 @@ const (
 
 	// The Orb and the voice loop.
 	OrbToggleListen Key = "orb.toggle"
-	OrbMicOn        Key = "orb.mic-on"
-	OrbMicOff       Key = "orb.mic-off"
 	PhaseOff        Key = "phase.off"
 	PhaseStarting   Key = "phase.starting"
 	PhaseListening  Key = "phase.listening"
@@ -401,8 +399,7 @@ var en = map[Key]string{
 	TaskDone: "Done", TaskFailed: "Failed", TaskCancelled: "Cancelled",
 
 	OrbToggleListen: "Orb — click to start or stop listening",
-	OrbMicOn:        "Listening", OrbMicOff: "Not listening",
-	PhaseOff: "Asleep", PhaseStarting: "Waking up…", PhaseListening: "Listening", PhaseHearing: "Hearing you",
+	PhaseOff:        "Asleep", PhaseStarting: "Waking up…", PhaseListening: "Listening", PhaseHearing: "Hearing you",
 	PhaseThinking: "Thinking…", PhaseSpeaking: "Speaking",
 	ComposerHint: "Type here and press Enter to send", ComposerSend: "Send", StopSpeaking: "Stop",
 	Interrupted:     "interrupted",
@@ -555,8 +552,7 @@ var zh = map[Key]string{
 	TaskDone: "已完成", TaskFailed: "失败", TaskCancelled: "已取消",
 
 	OrbToggleListen: "Orb — 点击开始或停止聆听",
-	OrbMicOn:        "正在聆听", OrbMicOff: "未在聆听",
-	PhaseOff: "休眠中", PhaseStarting: "唤醒中…", PhaseListening: "正在聆听", PhaseHearing: "正在听你说",
+	PhaseOff:        "休眠中", PhaseStarting: "唤醒中…", PhaseListening: "正在聆听", PhaseHearing: "正在听你说",
 	PhaseThinking: "思考中…", PhaseSpeaking: "正在说话",
 	ComposerHint: "在这里输入，按回车发送", ComposerSend: "发送", StopSpeaking: "停下",
 	Interrupted:     "已打断",

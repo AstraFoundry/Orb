@@ -85,7 +85,7 @@ func analyze(ctx context.Context, model llm.Model, request llm.Request) (string,
 			if delta.Err != nil {
 				return "", delta.Err
 			}
-			if len(delta.ToolCalls) != 0 || output.Len()+len(delta.Text) > 16384 {
+			if delta.ArgumentFragment != nil || len(delta.ToolCalls) != 0 || output.Len()+len(delta.Text) > 16384 {
 				return "", errors.New("unexpected visual model output")
 			}
 			output.WriteString(delta.Text)

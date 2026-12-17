@@ -184,7 +184,7 @@ func TestInterruptedSaveCannotUseEarlierRequest(t *testing.T) {
 			if !held.pendingSave {
 				t.Fatal("missing held save")
 			}
-			if _, err := s.start(t.Context(), current, false, "", held); err != nil {
+			if _, err := s.start(t.Context(), current, userRequest, held); err != nil {
 				t.Fatal(err)
 			}
 			if got := waitEvent(t, s, realtime.ResponseText); !strings.Contains(got.Text, "paused Save") {
@@ -196,7 +196,12 @@ func TestInterruptedSaveCannotUseEarlierRequest(t *testing.T) {
 			}
 		})
 	}
-	for _, current := range []string{"Make that 40 grams and save it.", "Go ahead.", "继续。", "撤销修改再保存"} {
+	for _, current := range []string{"Go ahead.", "继续。", "Please continue."} {
+		if renewsSave(current) {
+			t.Fatal("generic continuation cannot renew an interrupted save")
+		}
+	}
+	for _, current := range []string{"Make that 40 grams and save it.", "撤销修改再保存"} {
 		if !renewsSave(current) {
 			t.Fatal(current)
 		}
@@ -281,7 +286,7 @@ func TestLostReadAfterClickDoesNotEraseTheInput(t *testing.T) {
 		{user, click, {Role: "tool", ToolCallID: "a", Content: `{"error":"delivery_unknown: stop and check the app"}`}, observe, unavailable},
 		{user, click, {Role: "tool", ToolCallID: "a", Content: `{"items":[{"label":"window_changed_after_input: verify before continuing"}]}`}, observe, unavailable},
 	} {
-		if got := line(bad...); got != "I cannot read the active window." {
+		if got := line(bad...); got != "" {
 			t.Fatal(got, bad)
 		}
 	}

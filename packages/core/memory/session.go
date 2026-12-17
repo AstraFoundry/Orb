@@ -64,7 +64,8 @@ func (s *Session) Typed(text string) {
 }
 
 func (s *Session) add(role, text string) {
-	if text = strings.TrimSpace(text); text == "" {
+	// A shortened user quote can lose a qualification or a negation.
+	if text = strings.TrimSpace(text); text == "" || role == "user" && len([]rune(text)) > 1000 {
 		return
 	}
 	if len(s.turns) == 48 {

@@ -132,6 +132,32 @@ func writeBoard(tx *sql.Tx, b *goal.Board, owner, actor, reason string, changed 
 	return nil
 }
 
+// checkpointBoard is the projection compared before a new revision. Streaming
+// activity and its timestamp are not plan or lifecycle changes, so a replay
+// must not append board_revisions or advance the head the UI shows as vN.
+func checkpointBoard(b goal.Board) goal.Board {
+	if len(b.Cards) == 0 {
+		return b
+	}
+	b.Cards = append([]goal.Card(nil), b.Cards...)
+	for i := range b.Cards {
+		b.Cards[i] = checkpointCard(b.Cards[i])
+	}
+	return b
+}
+
+func checkpointCard(c goal.Card) goal.Card {
+	if len(c.Tasks) == 0 {
+		return c
+	}
+	c.Tasks = append([]domain.GoalTask(nil), c.Tasks...)
+	for i := range c.Tasks {
+		c.Tasks[i].Activity = ""
+		c.Tasks[i].UpdatedAt = time.Time{}
+	}
+	return c
+}
+
 // ProjectGoal runs under the surface writer lock. tasks.json is the
 // recoverable input if the process dies between file and journal commits.
 func (s *Store) ProjectGoal(owner string, g domain.Goal, deleted, pending bool) (goal.Board, error) {
@@ -158,7 +184,9 @@ func (s *Store) ProjectGoal(owner string, g domain.Goal, deleted, pending bool) 
 	if err != nil && !errors.Is(err, goal.ErrNotFound) {
 		return b, err
 	}
-	prior, err := json.Marshal(b)
+	// Activity text and task timestamps stream on every tool line. They stay on
+	// the live task file, but they are not a board checkpoint. See goal.Board.Project.
+	prior, err := json.Marshal(checkpointBoard(b))
 	if err != nil {
 		return b, fmt.Errorf("read previous board: %w", err)
 	}
@@ -183,14 +211,14 @@ func (s *Store) ProjectGoal(owner string, g domain.Goal, deleted, pending bool) 
 			return b, fmt.Errorf("find result: %w", err)
 		}
 	}
-	next, err := json.Marshal(b)
+	next, err := json.Marshal(checkpointBoard(b))
 	if err != nil {
 		return b, fmt.Errorf("encode projection: %w", err)
 	}
 	if !bytes.Equal(prior, next) {
 		var changed []string
 		for i, c := range b.Cards {
-			if i >= len(previous) || !reflect.DeepEqual(c, previous[i]) {
+			if i >= len(previous) || !reflect.DeepEqual(checkpointCard(c), checkpointCard(previous[i])) {
 				changed = append(changed, c.ID)
 			}
 		}

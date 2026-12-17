@@ -13,7 +13,7 @@ func TestFeedPreviewOnly(t *testing.T) {
 		t.Fatal("must require user turn")
 	}
 	for _, input := range []string{
-		`{}`, `{"request":"Why are you covering this?"}`,
+		`{}`, `{"request":"Follow astronomy for two weeks"}`, `{"request":"Why are you covering this?"}`,
 		`{"request":"Follow sports","changes":[{"kind":"focus","value":"news"}]}`,
 		`{"changes":[{"kind":"source","value":"https://example.org"}]}`,
 		`{"changes":[{"kind":"focus","value":"news\n- exclude: ads"}]}`,
@@ -23,7 +23,7 @@ func TestFeedPreviewOnly(t *testing.T) {
 			t.Fatalf("unsafe preview %q", input)
 		}
 	}
-	if _, err := action.Run(json.RawMessage(`{"request":"Follow astronomy for two weeks","replace":true}`)); err != nil {
+	if _, err := action.Run(json.RawMessage(`{"changes":[{"kind":"focus","value":"astronomy","days":14}],"replace":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	draft := store.FeedProposal

@@ -74,7 +74,7 @@ func OrbProps(store *runtime.Store, st *State, props Props) orb.Props {
 // Props wire the page to navigation.
 type Props struct {
 	Navigate func(path string)
-	// Hints shows the composer's shortcuts while ⌘ is held.
+	// Hints shows voice and typing shortcuts while ⌘ is held.
 	Hints bool
 }
 
@@ -112,13 +112,11 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 				ui.Column(c).FillWidth().MaxWidth(640).Gap(theme.GapRelated).Children(func() {
 					feedReview(c, t, store, st)
 					composer.Render(c, t, cat, &st.Composer, composer.Props{
-						Phase:               s.Voice.Phase,
-						Placeholder:         cat.Text(copy.ComposerHint),
-						OnSend:              func(text string) { st.CancelFeedEdit(); store.Orb.Say(text) },
-						OnListen:            store.ToggleVoice,
-						OnStop:              store.Orb.Interrupt,
-						Hints:               props.Hints,
-						ShortcutUnavailable: store.ShortcutUnavailable,
+						Phase:       s.Voice.Phase,
+						Placeholder: cat.Text(copy.ComposerHint),
+						OnSend:      func(text string) { st.CancelFeedEdit(); store.Orb.Say(text) },
+						OnStop:      store.Orb.Interrupt,
+						Hints:       props.Hints,
 					})
 				})
 			})
@@ -159,6 +157,10 @@ func stage(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog
 					ui.Text(c, cat.Text(key)).FontSize(theme.Body).TextColor(t.Muted)
 					return
 				}
+			}
+			if props.Hints && !store.ShortcutUnavailable && s.Voice.Problem == "" && st.hover == "" {
+				kit.Keys(c, "⌥", "Space")
+				return
 			}
 			statusLine(c, t, cat, s, goals, moons(store), st.hover, props, st.savedComposer != nil || store.FeedProposal != nil)
 		})

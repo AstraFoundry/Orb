@@ -38,13 +38,16 @@ test: ## Unit and headless UI tests
 	cd $(DESKTOP) && go test ./...
 	cd $(QTA) && go test -tags orbqta ./...
 
-.PHONY: auv orbd
+.PHONY: auv orbd stop-orbd
 auv: ## Stage the pinned computer driver and license
 	sh scripts/stage-auv.sh
 
 orbd: ## Build the always-on runtime into the app's resources
 	mkdir -p $(DESKTOP)/resources/darwin-arm64
 	cd $(ORBD) && CGO_ENABLED=1 go build -ldflags "-X main.buildVersion=$(VERSION)" -o ../desktop/resources/darwin-arm64/orbd .
+
+stop-orbd: ## Stop the current orbd without resetting data (quit Orb first to keep it stopped)
+	bash scripts/stop-orbd.sh
 
 check: vet test ## Vet and test everything
 
