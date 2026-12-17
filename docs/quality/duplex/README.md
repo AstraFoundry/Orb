@@ -2,7 +2,7 @@
 
 [Release decision and coverage of published examples](acceptance/README.md) · [Recomputed results by cohort](acceptance/report.json)
 
-[DeepSeek speech and corrected slide](deepseek/README.md) · [Final answers and live chart corrections](playback/README.md) · [Workflow repeats and local audio](workflows/README.md) · [Live steering and latency](steering/README.md) · [Real desktop trials](native/README.md) · [Games with spoken guidance](games/README.md)
+[Online voice and ink](ink-voice/README.md) · [Freehand drawing and live pictures](ink/README.md) · [DeepSeek speech and corrected slide](deepseek/README.md) · [Final answers and live chart corrections](playback/README.md) · [Workflow repeats and local audio](workflows/README.md) · [Live steering and latency](steering/README.md) · [Real desktop trials](native/README.md) · [Games with spoken guidance](games/README.md)
 
 **Task completion is the primary measure.** Check the saved result, visible change or environment reward against the user's latest request. A materially wrong target, missing required step or forbidden side effect fails the task. Track recognition, additional requests, approvals, latency and spoken claims separately. Report missing evidence as unresolved and keep all attempts in the denominator.
 

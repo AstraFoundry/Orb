@@ -1,0 +1,32 @@
+0 SOURCE v19
+4 FOCUS 4194311 before
+165 === RUN   TestNativeDesktop
+166 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+372 READY
+373 USER prepare Draw a green mountain outline on the overlay in the empty area.
+2292 CLIP READY
+2292 USER voice Draw a green mountain outline on the overlay in the empty area.
+2293 CLIP_MS 3456
+2710 ONSET
+4378 PARTIAL Draw a green.
+5443 PARTIAL Draw a green mountain outline on the.
+7861 HEARD Draw a green mountain outline on the overlay in the empty area.
+7862 STEP_BEGIN prime
+7875 DIALOG false
+7875 STEP prime 0 thunar observed reset false target
+8114 WINDOW_JPEG 45169 237
+9561 PROPOSAL_ISSUE other mixed_ink
+10400 STEP_BEGIN ink
+10849 PAINT 1 preview false
+10860 STEP ink 0  ink_ready reset false target
+12104 Here.AUDIO
+12105 SIGNAL_MS 160
+12105 OVERLAP_READY
+12178 GENERATED
+12863 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+12863 DONE false
+12863 OBSERVED DONE false True
+13030 FOCUS 4194311 stage1
+13146 USER quit
+13226 --- PASS: TestNativeDesktop (13.06s)
+13226 PASS

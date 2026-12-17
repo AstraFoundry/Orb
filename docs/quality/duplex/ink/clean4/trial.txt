@@ -1,0 +1,8 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 soffice observed reset false target
+WINDOW_JPEG 0 0
+    ink_bench_test.go:63: no picture
+--- FAIL: TestNativeInk (0.86s)
+FAIL

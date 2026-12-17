@@ -1,0 +1,67 @@
+=== RUN   TestNativeInk
+    ink_bench_test.go:37: interrupt check enabled
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 thunar observed reset false target
+WINDOW_JPEG 45395 227
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:114: begin 344 ms, 1 paints
+STEP_BEGIN ink
+STEP ink 0  ink_delta reset false target
+    ink_bench_test.go:114: delta 414 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_pause reset false target
+    ink_bench_test.go:114: pause 95 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_resume reset false target
+    ink_bench_test.go:114: resume 283 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:114: ready 263 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:114: ready 98 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:114: ready 347 ms, 4 paints
+STEP_BEGIN ink
+STEP ink 0  ink_erase reset false target
+    ink_bench_test.go:114: erase 81 ms, 5 paints
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:114: begin 381 ms, 6 paints
+STEP_BEGIN ink
+STEP ink 0  ink_cancel reset false target
+    ink_bench_test.go:114: cancel 143 ms, 7 paints
+    ink_bench_test.go:148: pointer X=457
+        Y=331
+        SCREEN=0
+        WINDOW=4194311, client 4194311
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 thunar observed reset false target
+WINDOW_JPEG 45395 224
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:114: begin 418 ms, 8 paints
+    ink_bench_test.go:172: move "WINDOW=4194311\nX=10\nY=58\nWIDTH=904\nHEIGHT=605\nSCREEN=0" to "WINDOW=4194311\nX=51\nY=107\nWIDTH=904\nHEIGHT=605\nSCREEN=0"
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+    ink_bench_test.go:182: moved frame rejected after 86 ms
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 thunar observed reset false target
+WINDOW_JPEG 45395 283
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:114: ready 468 ms, 10 paints
+    ink_bench_test.go:192: recovery observation through paint 868 ms
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:114: begin 290 ms, 11 paints
+    ink_bench_test.go:204: interrupt through discard 21 ms
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+--- PASS: TestNativeInk (8.28s)
+PASS

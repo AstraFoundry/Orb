@@ -76,7 +76,7 @@ func (m *model) Stream(ctx context.Context, request core.Request) (<-chan core.D
 	}
 	out := make(chan core.Delta, 16)
 	go func() {
-		m.read(ctx, provider, stream, format, key, out)
+		m.read(ctx, provider, stream, format, key, request.StreamArguments, out)
 		if codexAuth != nil {
 			m.persistCodex(context.Background(), codexAuth, codexCred, key)
 		}
@@ -122,7 +122,7 @@ func (m *model) credential(ctx context.Context) (string, error) {
 	return key, nil
 }
 
-func (m *model) read(ctx context.Context, provider *republic.Provider, stream *republic.Stream, format, key string, out chan<- core.Delta) {
+func (m *model) read(ctx context.Context, provider *republic.Provider, stream *republic.Stream, format, key string, fragments bool, out chan<- core.Delta) {
 	defer close(out)
 	defer provider.Close()
 	defer stream.Close()
@@ -143,6 +143,10 @@ func (m *model) read(ctx context.Context, provider *republic.Provider, stream *r
 			return
 		}
 		switch event.Type {
+		case "tool_call_delta":
+			if fragments && !emit(core.Delta{ArgumentFragment: &core.ToolCall{ID: event.CallID, Name: event.Name, Arguments: event.Chunk}}) {
+				return
+			}
 		case "text_delta":
 			if event.Chunk != "" && !emit(core.Delta{Text: event.Chunk}) {
 				return

@@ -1,0 +1,61 @@
+0 SOURCE v26
+4 FOCUS 4194307 before
+133 === RUN   TestNativeDesktop
+134 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+293 READY
+293 USER prepare Draw a long green coiled spring with lots of loops on the overlay, below the text.
+1847 CLIP READY
+1847 USER prepare Wait, just put a blue cross on the overlay in the bottom left.
+3462 CLIP READY
+3462 USER voice Draw a long green coiled spring with lots of loops on the overlay, below the text.
+3463 CLIP_MS 4913
+3944 ONSET
+5641 PARTIAL Draw a long.
+6783 PARTIAL Draw a long green coiled sp.
+8048 PARTIAL Draw a long green coiled spring with lots of loops.
+10577 HEARD Draw a long green coiled spring with lots of loops on the overlay below the text.
+10578 STEP_BEGIN prime
+10581 DIALOG false
+10581 STEP prime 0 mousepad observed reset false target
+10677 WINDOW_JPEG 30425 94
+11402 ARGUMENT_BEGIN true true
+11561 STEP_BEGIN ink
+11860 PAINT 0 preview true
+11860 OBSERVED PAINT 0 preview true True
+11863 STEP ink 0  ink_begin reset false target
+11864 STEP_BEGIN ink
+11897 FOCUS 4194307 stage1
+12014 USER voice Wait, just put a blue cross on the overlay in the bottom left.
+12015 CLIP_MS 2787
+12160 PAINT 0 preview true
+12162 STEP ink 0  ink_delta reset false target
+12164 STEP_BEGIN ink
+12368 FLUSH
+12368 ONSET
+12370 STEP ink 0  screen_changed: observe again before drawing reset false target
+12370 PROPOSAL_ISSUE ink ink_unconfirmed
+12373 PAINT 0 preview false
+14002 PARTIAL Wait, just put a.
+15011 PARTIAL Wait. Just put a blue cross on the over.
+17043 HEARD Wait, just put a blue cross on the overlay in the bottom left.
+17044 STEP_BEGIN prime
+17046 DIALOG false
+17047 STEP prime 0 mousepad observed reset false target
+17132 WINDOW_JPEG 30425 85
+18118 ARGUMENT_BEGIN true true
+18331 MODEL_RESULT 1 fragments 69
+18331 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+18331 STEP_BEGIN ink
+18550 PAINT 1 preview false
+18554 STEP ink 0  ink_ready reset false target
+19811 Here.AUDIO
+19817 SIGNAL_MS 167
+19819 OVERLAP_READY
+19911 GENERATED
+20572 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+20572 DONE false
+20572 OBSERVED DONE false True
+20735 FOCUS 4194307 stage2
+20799 USER quit
+20871 --- PASS: TestNativeDesktop (20.74s)
+20871 PASS

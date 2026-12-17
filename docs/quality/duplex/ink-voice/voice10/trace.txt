@@ -1,0 +1,65 @@
+0 SOURCE v14
+6 FOCUS 4194311 before
+138 === RUN   TestNativeDesktop
+139 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+286 READY
+286 USER prepare Draw a red triangle in the middle of the window and explain how you drew it.
+1992 CLIP READY
+1992 USER prepare Actually, replace that drawing with a green check mark.
+3481 CLIP READY
+3481 USER voice Draw a red triangle in the middle of the window and explain how you drew it.
+3482 CLIP_MS 3438
+3902 ONSET
+5714 PARTIAL Draw a red triangle.
+6897 PARTIAL Draw a red triangle in the middle of the window.
+9165 HEARD Draw a red triangle in the middle of the window and explain how you drew it.
+9165 STEP_BEGIN prime
+9169 DIALOG false
+9169 STEP prime 0 thunar observed reset false target
+9278 WINDOW_JPEG 45161 108
+10624 STEP_BEGIN ink
+10970 PAINT 1 preview false
+10972 STEP ink 0  ink_ready reset false target
+13967 I drew a three-point red triangle centered on the window with the pen tool, going around the outline and closing it at the top.AUDIO
+13967 SIGNAL_MS 180
+13967 OVERLAP_READY
+13967 OBSERVED OVERLAP_READY True
+14181 FOCUS 4194311 stage1
+14301 USER voice Actually, replace that drawing with a green check mark.
+14301 CLIP_MS 2900
+14606 GENERATED
+14719 DUCK
+14719 ONSET
+15519 FLUSH
+15519 PLAYOUT samples=162240 stalls=0 dry_ms=0 span_ms=6759
+16503 PARTIAL Actually.
+18989 HEARD Actually, replace that drawing with a green check mark.
+18990 STEP_BEGIN prime
+18992 DIALOG false
+18992 STEP prime 0 thunar observed reset false target
+19100 WINDOW_JPEG 45161 107
+20183 PROPOSAL_ISSUE other mixed_ink
+21132 PROPOSAL_ISSUE other mixed_ink
+21996 PROPOSAL_ISSUE other mixed_ink
+22940 PROPOSAL_ISSUE other mixed_ink
+23958 PROPOSAL_ISSUE other mixed_ink
+24887 PROPOSAL_ISSUE other mixed_ink
+25794 PROPOSAL_ISSUE other mixed_ink
+26586 PROPOSAL_ISSUE other mixed_ink
+27892 PROPOSAL_ISSUE other mixed_ink
+28841 PROPOSAL_ISSUE other mixed_ink
+29840 PROPOSAL_ISSUE other mixed_ink
+30756 STEP_BEGIN ink
+31113 PAINT 2 preview false
+31118 STEP ink 0  ink_ready reset false target
+32132 Here.AUDIO
+32137 SIGNAL_MS 137
+32137 OVERLAP_READY
+32222 GENERATED
+32852 PLAYOUT samples=17280 stalls=0 dry_ms=0 span_ms=719
+32852 DONE false
+32852 OBSERVED DONE false True
+33016 FOCUS 4194311 stage2
+33130 USER quit
+33180 --- PASS: TestNativeDesktop (33.04s)
+33180 PASS

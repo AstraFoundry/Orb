@@ -1,0 +1,16 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+
+(ink_linux.py:598901): dbind-WARNING **: 02:11:09.398: Couldn't connect to accessibility bus: Failed to connect to socket /home/agent/.cache/at-spi/bus: No such file or directory
+
+(process:598905): dbind-WARNING **: 02:11:09.480: Couldn't connect to accessibility bus: Failed to connect to socket /home/agent/.cache/at-spi/bus: No such file or directory
+
+(process:598905): dbind-ERROR **: 02:11:09.480: AT-SPI: Couldn't connect to accessibility bus. Is at-spi-bus-launcher running?
+STEP observe 0  no_accessible_window: focus the target app or check permissions reset false target
+    ink_bench_test.go:81: no picture
+
+(process:598913): dbind-WARNING **: 02:11:12.515: Couldn't connect to accessibility bus: Failed to connect to socket /home/agent/.cache/at-spi/bus: No such file or directory
+
+(process:598913): dbind-ERROR **: 02:11:12.515: AT-SPI: Couldn't connect to accessibility bus. Is at-spi-bus-launcher running?
+--- FAIL: TestNativeInk (6.24s)
+FAIL

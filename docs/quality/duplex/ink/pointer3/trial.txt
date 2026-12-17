@@ -1,0 +1,16 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+
+(ink_linux.py:598408): dbind-WARNING **: 02:10:56.955: Couldn't register with accessibility bus: Did not receive a reply. Possible causes include: the remote application did not send a reply, the message bus security policy blocked the reply, the reply timeout expired, or the network connection was broken.
+
+(process:598412): dbind-WARNING **: 02:10:57.049: Couldn't register with accessibility bus: Did not receive a reply. Possible causes include: the remote application did not send a reply, the message bus security policy blocked the reply, the reply timeout expired, or the network connection was broken.
+
+(process:598412): dbind-ERROR **: 02:10:57.049: AT-SPI: Couldn't connect to accessibility bus. Is at-spi-bus-launcher running?
+STEP observe 0  no_accessible_window: focus the target app or check permissions reset false target
+    ink_bench_test.go:81: no picture
+
+(process:598420): dbind-WARNING **: 02:11:00.071: Couldn't register with accessibility bus: Did not receive a reply. Possible causes include: the remote application did not send a reply, the message bus security policy blocked the reply, the reply timeout expired, or the network connection was broken.
+
+(process:598420): dbind-ERROR **: 02:11:00.071: AT-SPI: Couldn't connect to accessibility bus. Is at-spi-bus-launcher running?
+--- FAIL: TestNativeInk (6.21s)
+FAIL

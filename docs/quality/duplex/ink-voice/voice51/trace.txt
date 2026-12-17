@@ -1,0 +1,43 @@
+0 SOURCE v25
+3 FOCUS 4194307 before
+131 === RUN   TestNativeDesktop
+132 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+275 READY
+280 USER prepare Draw a long green coiled spring with lots of loops on the overlay, below the text.
+2165 CLIP READY
+2165 USER prepare Wait, just put a blue cross on the overlay in the bottom left.
+3455 CLIP READY
+3455 USER voice Draw a long green coiled spring with lots of loops on the overlay, below the text.
+3456 CLIP_MS 5230
+3876 ONSET
+5492 PARTIAL Draw a long.
+6713 PARTIAL Draw a long green coiled sp.
+8027 PARTIAL Draw a long green coiled spring with lots of.
+10759 HEARD Draw a long green coiled spring with lots of loops on the overlay below the text.
+10760 STEP_BEGIN prime
+10779 DIALOG false
+10779 STEP prime 0 mousepad observed reset false target
+10904 WINDOW_JPEG 30425 127
+11765 ARGUMENT_BEGIN true true
+12795 MODEL_RESULT 1 fragments 404
+12795 ARGUMENT_FIELDS finish,id,seq,phase,tool,color,width,path
+12795 PROPOSAL_ISSUE other mixed_ink
+14249 MODEL_RESULT 1 fragments 0
+14249 ARGUMENT_FIELDS color,id,path,phase,seq,tool,width
+14249 PROPOSAL_ISSUE other mixed_ink
+15901 MODEL_RESULT 1 fragments 0
+15902 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+15902 STEP_BEGIN ink
+15906 STEP ink 0  invalid_ink: invalid drawing update reset false target
+15907 PROPOSAL_ISSUE ink other
+17322 I paused the drawing.AUDIO
+17322 SIGNAL_MS 160
+17323 OVERLAP_READY
+17487 GENERATED
+18723 PLAYOUT samples=33600 stalls=0 dry_ms=0 span_ms=1399
+18723 DONE false
+18723 OBSERVED PAINT 0 preview true False
+18756 FOCUS 4194307 stage1
+18870 USER quit
+18912 --- PASS: TestNativeDesktop (18.78s)
+18912 PASS

@@ -1,0 +1,32 @@
+0 SOURCE v13
+6 FOCUS 4194311 before
+140 === RUN   TestNativeDesktop
+140 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+313 READY
+317 USER prepare Draw a large red zigzag in the empty space on the right. Just draw on the overlay.
+1879 CLIP READY
+1879 USER voice Draw a large red zigzag in the empty space on the right. Just draw on the overlay.
+1880 CLIP_MS 4555
+2297 ONSET
+3756 PARTIAL Draw a large red.
+5171 PARTIAL Draw a large red zigzag in the empty.
+6889 PARTIAL Draw a large red zigzag in the empty space on the right.
+8683 HEARD Draw a large red zigzag in the empty space on the right. Just draw on the overlay.
+8683 STEP_BEGIN prime
+8686 DIALOG false
+8686 STEP prime 0 thunar observed reset false target
+8832 WINDOW_JPEG 45188 145
+10054 STEP_BEGIN ink
+10475 PAINT 1 preview false
+10479 STEP ink 0  ink_ready reset false target
+12614 Drawn a big red zigzag on the overlay in the empty space on the right.AUDIO
+12614 SIGNAL_MS 100
+12615 OVERLAP_READY
+13090 GENERATED
+17861 PLAYOUT samples=125760 stalls=0 dry_ms=0 span_ms=5239
+17867 DONE false
+17867 OBSERVED DONE false True
+18031 FOCUS 4194311 stage1
+18146 USER quit
+18193 --- PASS: TestNativeDesktop (18.05s)
+18193 PASS

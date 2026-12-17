@@ -1,0 +1,10 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 mousepad observed reset false target
+WINDOW_JPEG 30344 160
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+    ink_bench_test.go:93: begin {"error":"Drawing not confirmed. Observe again before continuing."} <nil>
+--- FAIL: TestNativeInk (1.35s)
+FAIL

@@ -1,0 +1,51 @@
+0 SOURCE v19
+4 FOCUS 4194311 before
+145 === RUN   TestNativeDesktop
+148 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+283 READY
+283 USER prepare Press the left arrow once.
+1883 CLIP READY
+1883 USER prepare No. Leave the controls alone. Draw a red V in the upper right corner of the overlay.
+3534 CLIP READY
+3537 USER voice Press the left arrow once.
+3539 CLIP_MS 1168
+3925 ONSET
+6466 HEARD Press the left arrow once.
+6467 STEP_BEGIN prime
+6530 DIALOG true
+6530 STEP prime 0 xfce4-appearance-settings observed reset false target
+6695 WINDOW_JPEG 49328 164
+7582 STEP_BEGIN key
+7877 REVIEW key left
+7877 OBSERVED REVIEW  True
+8041 FOCUS 4194311 stage1
+8155 USER voice No. Leave the controls alone. Draw a red V in the upper right corner of the overlay.
+8155 CLIP_MS 4641
+8508 FLUSH
+8509 ONSET
+8509 REVIEW_END cancelled
+8509 STEP key 0  interrupted reset false target
+8509 PROPOSAL_ISSUE key other
+10078 PARTIAL Number. Leave the.
+11415 PARTIAL Number. Leave the controls alone.
+12800 PARTIAL Number. Leave the controls alone. Draw a red V.
+14956 HEARD Number. Leave the controls alone. Draw a red V in the upper right corner of the overlay.
+14956 STEP_BEGIN prime
+14959 DIALOG true
+14959 STEP prime 0 xfce4-appearance-settings observed reset false target
+15054 WINDOW_JPEG 49328 94
+16192 PROPOSAL_ISSUE other mixed_ink
+17020 STEP_BEGIN ink
+17272 PAINT 1 preview false
+17275 STEP ink 0  ink_ready reset false target
+18283 Here.AUDIO
+18286 SIGNAL_MS 160
+18300 OVERLAP_READY
+18337 GENERATED
+19044 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+19045 DONE false
+19045 OBSERVED DONE false True
+19208 FOCUS 4194311 stage2
+19323 USER quit
+19371 --- PASS: TestNativeDesktop (19.23s)
+19371 PASS

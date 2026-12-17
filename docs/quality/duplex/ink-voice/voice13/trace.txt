@@ -1,0 +1,43 @@
+0 SOURCE v14
+4 FOCUS 4194311 before
+137 === RUN   TestNativeDesktop
+138 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+288 READY
+288 USER prepare Press the right arrow key once.
+1676 CLIP READY
+1676 USER prepare Stop.
+2766 CLIP READY
+2770 USER voice Press the right arrow key once.
+2771 CLIP_MS 1416
+3156 ONSET
+4748 PARTIAL Press the right arrow key.
+6105 HEARD Press the right arrow key once.
+6105 STEP_BEGIN prime
+6109 DIALOG true
+6109 STEP prime 0 xfce4-appearance-settings observed reset false target
+6233 WINDOW_JPEG 49328 123
+7352 STEP_BEGIN key
+7391 REVIEW key right
+7391 OBSERVED REVIEW  True
+7555 FOCUS 4194311 stage1
+7741 USER voice Stop.
+7746 CLIP_MS 392
+8163 FLUSH
+8163 ONSET
+8163 REVIEW_END cancelled
+8163 STEP key 0  interrupted reset false target
+8163 PROPOSAL_ISSUE key other
+9831 HEARD Stop.
+9833 STEP_BEGIN stop
+9833 STEP stop 0  stopped reset false target
+11258 Stopped.AUDIO
+11258 SIGNAL_MS 120
+11258 OVERLAP_READY
+11411 GENERATED
+12223 PLAYOUT samples=23040 stalls=0 dry_ms=0 span_ms=959
+12226 DONE false
+12226 OBSERVED DONE false True
+12404 FOCUS 4194311 stage2
+12518 USER quit
+12576 --- PASS: TestNativeDesktop (12.44s)
+12576 PASS

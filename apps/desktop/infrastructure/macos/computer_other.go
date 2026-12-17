@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"orb.local/core/ink"
 	"orb.local/core/protocol"
 	"orb.local/desktop/infrastructure/computer"
 )
@@ -26,4 +27,14 @@ func Annotate(context.Context, computer.Window, protocol.ComputerStep) error {
 
 func SelectText(context.Context, computer.Window, computer.Item, string) error {
 	return errors.New("Mac required")
+}
+
+func OverlayRevision() uint64 { return 0 }
+func InvalidateInk()          {}
+func Paint(context.Context, computer.Window, ink.Scene, uint64) error {
+	return errors.New("Mac required")
+}
+
+func WindowJPEG(ctx context.Context, w computer.Window) ([]byte, error) {
+	return computer.WindowJPEG(ctx, w)
 }

@@ -1,0 +1,32 @@
+0 SOURCE v15
+17 FOCUS 4194311 before
+153 === RUN   TestNativeDesktop
+154 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+293 READY
+293 USER prepare Write the word Review in green on the overlay near the bottom right. Don't type in the app.
+2305 CLIP READY
+2305 USER voice Write the word Review in green on the overlay near the bottom right. Don't type in the app.
+2305 CLIP_MS 4929
+2659 ONSET
+4268 PARTIAL Write the word review.
+5176 PARTIAL Write the word review in green.
+9341 HEARD Write the word review in green on the overlay near the bottom right. Don't type in the app.
+9341 STEP_BEGIN prime
+9345 DIALOG false
+9345 STEP prime 0 thunar observed reset false target
+9512 WINDOW_JPEG 45134 167
+10509 PROPOSAL_ISSUE other mixed_ink
+11314 STEP_BEGIN ink
+11687 PAINT 1 preview false
+11693 STEP ink 0  ink_ready reset false target
+14744 Done — "review" is written in green on the overlay near the bottom right, and nothing was typed into the app.AUDIO
+14744 SIGNAL_MS 260
+14804 OVERLAP_READY
+15211 GENERATED
+21544 PLAYOUT samples=163200 stalls=0 dry_ms=0 span_ms=6799
+21545 DONE false
+21545 OBSERVED DONE false True
+21708 FOCUS 4194311 stage1
+21822 USER quit
+21885 --- PASS: TestNativeDesktop (21.73s)
+21885 PASS

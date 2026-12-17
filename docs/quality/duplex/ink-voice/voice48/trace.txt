@@ -1,0 +1,55 @@
+0 SOURCE v25
+3 FOCUS 4194307 before
+132 === RUN   TestNativeDesktop
+133 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+393 READY
+393 USER prepare On the overlay, draw a red spiral curling inwards with three turns.
+2406 CLIP READY
+2407 USER prepare Stop.
+3803 CLIP READY
+3803 USER voice On the overlay, draw a red spiral curling inwards with three turns.
+3804 CLIP_MS 4812
+4158 ONSET
+6786 PARTIAL On the overlay, draw.
+8048 PARTIAL On the overlay, draw red spiral curves.
+9302 PARTIAL On the overlay, draw a red spiral curling inwards with.
+10846 HEARD On the overlay, draw a red spiral curling inwards with three turns.
+10847 STEP_BEGIN prime
+10850 DIALOG false
+10850 STEP prime 0 mousepad observed reset false target
+10948 WINDOW_JPEG 30425 97
+11773 ARGUMENT_BEGIN true true
+11969 STEP_BEGIN ink
+12219 PAINT 0 preview true
+12220 OBSERVED PAINT 0 preview true True
+12222 STEP ink 0  ink_begin reset false target
+12222 STEP_BEGIN ink
+12253 FOCUS 4194307 stage1
+12367 USER voice Stop.
+12367 CLIP_MS 471
+12457 PAINT 0 preview true
+12460 STEP ink 0  ink_delta reset false target
+12461 STEP_BEGIN ink
+12697 PAINT 0 preview true
+12699 STEP ink 0  ink_delta reset false target
+12702 STEP_BEGIN ink
+12753 FLUSH
+12753 ONSET
+12757 STEP ink 0  screen_changed: observe again before drawing reset false target
+12757 PROPOSAL_ISSUE ink ink_unconfirmed
+12761 PAINT 0 preview false
+14507 HEARD Stop.
+14508 STEP_BEGIN stop
+14508 LAYER CLEARED
+14508 STEP stop 0  stopped reset false target
+15692 Stopped.AUDIO
+15692 SIGNAL_MS 140
+15693 OVERLAP_READY
+15785 GENERATED
+16495 PLAYOUT samples=19200 stalls=0 dry_ms=0 span_ms=799
+16495 DONE false
+16495 OBSERVED DONE false True
+16661 FOCUS 4194307 stage2
+16725 USER quit
+16775 --- PASS: TestNativeDesktop (16.64s)
+16775 PASS

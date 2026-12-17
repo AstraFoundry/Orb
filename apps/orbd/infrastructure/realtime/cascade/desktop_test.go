@@ -116,12 +116,12 @@ func TestReadOnlyViewCannotSpeakPrematureReceipt(t *testing.T) {
 }
 
 func TestFinalPointNeedsSuccessfulReceipt(t *testing.T) {
-	for _, s := range []string{`{"finish":true,"status":"declined"}`, `{"status":"highlighted"}`, `{"status":"edit_verified","finish":true}`} {
+	for _, s := range []string{`{"finish":true,"status":"ink_begin"}`, `{"status":"ink_ready","finish":false}`, `{"finish":true,"status":"declined"}`, `{"status":"highlighted"}`, `{"status":"edit_verified","finish":true}`} {
 		if finalPoint(s) {
 			t.Fatal("unexpected cue", s)
 		}
 	}
-	if !finalPoint(`{"status":"highlighted","finish":true}`) {
+	if !finalPoint(`{"status":"highlighted","finish":true}`) || !finalPoint(`{"status":"ink_ready","finish":true}`) {
 		t.Fatal("missing cue")
 	}
 }
@@ -685,5 +685,20 @@ func TestChangedWindowDoesNotProveWholeTask(t *testing.T) {
 		if unsupportedConclusion(msgs, line, nil) {
 			t.Error(line)
 		}
+	}
+}
+
+func TestOverlaySchemaDoesNotLeakAcrossTurns(t *testing.T) {
+	all := []string{"observe", "click", "ink", "clear", "stop", "replace", "highlight"}
+	props := map[string]any{"op": map[string]any{"enum": all}, "ink": map[string]any{"type": "object"}, "target": map[string]any{"type": "integer"}}
+	tool := realtime.Tool{Name: "computer_step", Parameters: map[string]any{"properties": props}}
+	next := desktopTool(tool, "Replace the previous drawing with a loop.")
+	fields := next.Parameters["properties"].(map[string]any)
+	op := fields["op"].(map[string]any)["enum"].([]string)
+	if strings.Join(op, " ") != "observe ink stop" || fields["target"] != nil || fields["ink"] == nil {
+		t.Fatal(fields)
+	}
+	if props["target"] == nil || len(props["op"].(map[string]any)["enum"].([]string)) != 7 {
+		t.Fatal("mutated original tool")
 	}
 }

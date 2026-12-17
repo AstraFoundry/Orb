@@ -1,0 +1,1044 @@
+{
+  "area1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 256.0,
+    "timing": {
+      "rejected after": 48,
+      "observation through paint": 508
+    }
+  },
+  "area2": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 990,
+    "timing": {}
+  },
+  "area3": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 330.0,
+    "timing": {
+      "rejected after": 96,
+      "observation through paint": 645
+    }
+  },
+  "area4": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 217.0,
+    "timing": {
+      "rejected after": 47,
+      "observation through paint": 655
+    }
+  },
+  "baseline1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 962,
+    "timing": {
+      "rejected after": 350,
+      "observation through paint": 2047,
+      "interrupt through discard": 7
+    }
+  },
+  "baseline2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 1015,
+    "timing": {
+      "rejected after": 408,
+      "observation through paint": 2629,
+      "interrupt through discard": 5
+    }
+  },
+  "clean1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 280.5,
+    "timing": {
+      "rejected after": 92,
+      "observation through paint": 576
+    }
+  },
+  "clean2": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "no_red_in_feed": true,
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 465.5,
+    "timing": {}
+  },
+  "clean3": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 235.5,
+    "timing": {}
+  },
+  "clean4": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "clean5": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 193.0,
+    "timing": {
+      "rejected after": 43,
+      "observation through paint": 876
+    }
+  },
+  "clean6": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 269.5,
+    "timing": {
+      "rejected after": 90,
+      "observation through paint": 578
+    }
+  },
+  "cleanup1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 664,
+    "timing": {
+      "rejected after": 301,
+      "observation through paint": 1514,
+      "interrupt through discard": 7
+    }
+  },
+  "cleanup2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 234,
+    "timing": {
+      "rejected after": 63,
+      "observation through paint": 495,
+      "interrupt through discard": 4
+    }
+  },
+  "cleanup3": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 295,
+    "timing": {
+      "rejected after": 100,
+      "observation through paint": 559,
+      "interrupt through discard": 6
+    }
+  },
+  "final1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 364.5,
+    "timing": {
+      "rejected after": 104,
+      "observation through paint": 722
+    }
+  },
+  "final2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 262.0,
+    "timing": {
+      "rejected after": 41,
+      "observation through paint": 551
+    }
+  },
+  "final3": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 280.0,
+    "timing": {}
+  },
+  "final4": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "final5": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 242.5,
+    "timing": {
+      "rejected after": 59,
+      "observation through paint": 589
+    }
+  },
+  "final6": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 282.0,
+    "timing": {
+      "rejected after": 87,
+      "observation through paint": 595
+    }
+  },
+  "interrupt1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 256,
+    "timing": {
+      "rejected after": 52,
+      "observation through paint": 633,
+      "interrupt through discard": 7
+    }
+  },
+  "interrupt2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 237,
+    "timing": {
+      "rejected after": 77,
+      "observation through paint": 423,
+      "interrupt through discard": 5
+    }
+  },
+  "interrupt3": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 290,
+    "timing": {
+      "rejected after": 86,
+      "observation through paint": 868,
+      "interrupt through discard": 21
+    }
+  },
+  "interrupt4": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 956,
+    "timing": {
+      "rejected after": 317,
+      "observation through paint": 2203,
+      "interrupt through discard": 8
+    }
+  },
+  "interrupt5": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 219,
+    "timing": {
+      "rejected after": 54,
+      "observation through paint": 415,
+      "interrupt through discard": 4
+    }
+  },
+  "interrupt6": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 257,
+    "timing": {
+      "rejected after": 60,
+      "observation through paint": 601,
+      "interrupt through discard": 4
+    }
+  },
+  "pointer1": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 295.0,
+    "timing": {}
+  },
+  "pointer2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 239.5,
+    "timing": {
+      "rejected after": 44,
+      "observation through paint": 605
+    }
+  },
+  "pointer3": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "pointer4": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "pointer5": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 235.5,
+    "timing": {}
+  },
+  "priority1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 711,
+    "timing": {
+      "rejected after": 730,
+      "observation through paint": 1824,
+      "interrupt through discard": 10
+    }
+  },
+  "priority2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 806,
+    "timing": {
+      "rejected after": 359,
+      "observation through paint": 2084,
+      "interrupt through discard": 8
+    }
+  },
+  "recheck1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 791,
+    "timing": {
+      "rejected after": 371,
+      "observation through paint": 1990,
+      "interrupt through discard": 258
+    }
+  },
+  "recheck2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 252,
+    "timing": {
+      "rejected after": 56,
+      "observation through paint": 510,
+      "interrupt through discard": 102
+    }
+  },
+  "recheck3": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "discard_preview": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 285,
+    "timing": {
+      "rejected after": 109,
+      "observation through paint": 704,
+      "interrupt through discard": 52
+    }
+  },
+  "repeat1": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 266.0,
+    "timing": {}
+  },
+  "repeat2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 888.0,
+    "timing": {
+      "rejected after": 339,
+      "observation through paint": 2358
+    }
+  },
+  "repeat3": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 304.5,
+    "timing": {
+      "rejected after": 139,
+      "observation through paint": 791
+    }
+  },
+  "repeat4": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 239.0,
+    "timing": {
+      "rejected after": 96,
+      "observation through paint": 440
+    }
+  },
+  "series1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 282.5,
+    "timing": {
+      "rejected after": 71,
+      "observation through paint": 607
+    }
+  },
+  "series2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 210.0,
+    "timing": {
+      "rejected after": 38,
+      "observation through paint": 378
+    }
+  },
+  "series3": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 215.0,
+    "timing": {}
+  },
+  "series4": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "series5": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "series6": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 281,
+    "timing": {}
+  },
+  "tiles1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 269.0,
+    "timing": {
+      "rejected after": 113,
+      "observation through paint": 690
+    }
+  },
+  "tiles2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 228.5,
+    "timing": {
+      "rejected after": 181,
+      "observation through paint": 959
+    }
+  },
+  "tiles3": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "tiles4": {
+    "complete": false,
+    "checks": {
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": null,
+    "timing": {}
+  },
+  "tiles5": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "pointer": false,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 479.0,
+    "timing": {}
+  },
+  "tiles6": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 439.0,
+    "timing": {
+      "rejected after": 118,
+      "observation through paint": 790
+    }
+  },
+  "timing1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 256.0,
+    "timing": {
+      "rejected after": 49,
+      "observation through paint": 498
+    }
+  },
+  "timing2": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 890.0,
+    "timing": {
+      "rejected after": 321,
+      "observation through paint": 1965
+    }
+  },
+  "timing3": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 374.5,
+    "timing": {
+      "rejected after": 116,
+      "observation through paint": 727
+    }
+  },
+  "timing4": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 233.0,
+    "timing": {
+      "rejected after": 62,
+      "observation through paint": 512
+    }
+  },
+  "timing5": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 260.5,
+    "timing": {
+      "rejected after": 58,
+      "observation through paint": 572
+    }
+  },
+  "timing6": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 263.5,
+    "timing": {
+      "rejected after": 70,
+      "observation through paint": 747
+    }
+  },
+  "unseen1": {
+    "complete": true,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "stale_removed": true,
+      "corrected": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": true
+    },
+    "packet_median_ms": 802.5,
+    "timing": {
+      "rejected after": 371,
+      "observation through paint": 2007
+    }
+  },
+  "unseen2": {
+    "complete": false,
+    "checks": {
+      "preview_extended": true,
+      "duplicate": true,
+      "label": true,
+      "cancel_and_erase": true,
+      "no_red_in_feed": true,
+      "pointer": true,
+      "focus_and_receipts": false
+    },
+    "packet_median_ms": 208.0,
+    "timing": {}
+  }
+}

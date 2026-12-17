@@ -1,0 +1,32 @@
+0 SOURCE v19
+3 FOCUS 4194421 before
+145 === RUN   TestNativeDesktop
+146 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+298 READY
+298 USER prepare Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone.
+2153 CLIP READY
+2153 USER voice Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone.
+2153 CLIP_MS 4598
+2603 ONSET
+4173 PARTIAL Draw large red.
+5498 PARTIAL Draw large red diamond in the middle of the.
+7447 PARTIAL Draw a large red diamond in the middle of the spreadsheet as an overlay.
+8867 HEARD Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone.
+8867 STEP_BEGIN prime
+8870 DIALOG false
+8870 STEP prime 0 soffice observed reset false target
+9279 WINDOW_JPEG 124362 408
+10518 STEP_BEGIN ink
+11188 PAINT 1 preview false
+11191 STEP ink 0  ink_ready reset false target
+13291 I drew a large red diamond outline over the middle of the sheet as an overlay, so the cells underneath are untouched. The mark sits on the shared screen only; the spreadsheet itself hasn't changed.AUDIO
+13291 SIGNAL_MS 220
+13314 OVERLAP_READY
+14139 GENERATED
+21212 PLAYOUT samples=190080 stalls=0 dry_ms=0 span_ms=7919
+21212 DONE false
+21212 OBSERVED DONE false True
+21376 FOCUS 4194421 stage1
+21491 USER quit
+21531 --- PASS: TestNativeDesktop (21.39s)
+21531 PASS

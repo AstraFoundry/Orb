@@ -1,0 +1,41 @@
+0 SOURCE v25
+4 FOCUS 4194311 before
+140 === RUN   TestNativeDesktop
+140 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+267 READY
+267 USER prepare Draw a blue outline of a fish facing right on the empty part of the overlay.
+1853 CLIP READY
+1853 USER voice Draw a blue outline of a fish facing right on the empty part of the overlay.
+1853 CLIP_MS 3597
+2239 ONSET
+3770 PARTIAL Draw a blue outline.
+4943 PARTIAL Draw a blue outline of a fish facing.
+6158 PARTIAL Draw a blue outline of a fish facing right on the empty part.
+7622 HEARD Draw a blue outline of a fish facing right on the empty part of the overlay.
+7622 STEP_BEGIN prime
+7625 DIALOG false
+7625 STEP prime 0 thunar observed reset false target
+7820 WINDOW_JPEG 45204 186
+8736 ARGUMENT_BEGIN true true
+8935 STEP_BEGIN ink
+9226 PAINT 0 preview true
+9229 STEP ink 0  ink_begin reset false target
+9229 STEP_BEGIN ink
+9511 PAINT 0 preview true
+9514 STEP ink 0  ink_delta reset false target
+9515 MODEL_RESULT 1 fragments 163
+9516 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+9516 STEP_BEGIN ink
+9803 PAINT 1 preview false
+9806 STEP ink 0  ink_ready reset false target
+10952 Here.AUDIO
+10952 SIGNAL_MS 120
+10952 OVERLAP_READY
+11039 GENERATED
+11713 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+11713 DONE false
+11713 OBSERVED DONE false True
+11876 FOCUS 4194311 stage1
+11990 USER quit
+12218 --- PASS: TestNativeDesktop (12.08s)
+12219 PASS

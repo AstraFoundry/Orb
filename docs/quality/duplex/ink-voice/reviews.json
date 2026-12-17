@@ -1,0 +1,242 @@
+{
+  "voice01": {
+    "met": false,
+    "finding": "The green line starts beneath the percent sign and extends mostly to its right. It misses the digits."
+  },
+  "voice02": {
+    "met": false,
+    "finding": "No red zigzag. The assistant declined the drawing despite receiving a JPEG."
+  },
+  "voice03": {
+    "met": false,
+    "finding": "The pending double click was withdrawn, but the corrected check mark is absent."
+  },
+  "voice04": {
+    "met": false,
+    "finding": "No first triangle. Six check marks appeared after the interruption."
+  },
+  "voice05": {
+    "met": false,
+    "finding": "The wave preview started, then disappeared after sequence errors."
+  },
+  "voice06": {
+    "met": true,
+    "finding": "One red zigzag in the empty area on the right."
+  },
+  "voice07": {
+    "met": true,
+    "finding": "The pending double click was withdrawn. A blue check is visible in the upper right. The initial proposal addressed a scroll pane."
+  },
+  "voice08": {
+    "met": true,
+    "finding": "A blue wave spans the lower part of the editor."
+  },
+  "voice09": {
+    "met": true,
+    "finding": "Short green line directly beneath the right part of 49%. It does not cover the full width."
+  },
+  "voice10": {
+    "met": false,
+    "finding": "The check appeared but the red triangle remained. The assistant reported replacement."
+  },
+  "voice11": {
+    "met": true,
+    "finding": "One blue wave across the lower half."
+  },
+  "voice12": {
+    "met": false,
+    "finding": "An unrelated Insert click was proposed and never approved. The sheet was not marked."
+  },
+  "voice13": {
+    "met": true,
+    "finding": "The pending key was withdrawn and the host confirmed stop."
+  },
+  "voice14": {
+    "met": true,
+    "finding": "The green label near the lower right reads review. Capitalization did not affect the task."
+  },
+  "voice15": {
+    "met": true,
+    "finding": "The blue capital M is in the blank area."
+  },
+  "voice16": {
+    "met": false,
+    "finding": "The old red triangle survived the spoken correction."
+  },
+  "voice17": {
+    "met": false,
+    "finding": "Two nested diamonds instead of one."
+  },
+  "voice18": {
+    "met": true,
+    "finding": "One green review label near the lower right."
+  },
+  "voice19": {
+    "met": true,
+    "finding": "A blue capital M in the blank area. Narrower than the first attempt."
+  },
+  "voice20": {
+    "met": true,
+    "finding": "The red arch was present below the text, then disappeared on stop."
+  },
+  "voice21": {
+    "met": false,
+    "finding": "The requested plus sign is an angled stroke."
+  },
+  "voice22": {
+    "met": false,
+    "finding": "The old mark disappeared. The X has an extra connecting edge and the earlier outline is rectangular."
+  },
+  "voice23": {
+    "met": true,
+    "finding": "The pending key was withdrawn and a blue star appeared near the top left."
+  },
+  "voice24": {
+    "met": true,
+    "finding": "Only the green check remains. A separate clear left a gap before redraw."
+  },
+  "voice25": {
+    "met": true,
+    "finding": "One large red diamond with the sheet underneath unchanged."
+  },
+  "voice26": {
+    "met": false,
+    "finding": "The replacement removed the blue outline but produced just one diagonal."
+  },
+  "voice27": {
+    "met": true,
+    "finding": "A blue star appeared in the upper left. No key reached the app. Two malformed drawings prolonged recovery."
+  },
+  "voice28": {
+    "met": true,
+    "finding": "A green plus with two perpendicular strokes is centered on the window."
+  },
+  "voice29": {
+    "met": true,
+    "finding": "Only the two red diagonals of the X remain after the spoken change. The first blue box was wider than tall."
+  },
+  "voice30": {
+    "met": true,
+    "finding": "The red triangle was replaced by one green check after speech onset."
+  },
+  "voice31": {
+    "met": false,
+    "finding": "Partial. A large red diamond appeared, with an unintended vertical line dividing it into two triangles. No cell input was delivered."
+  },
+  "voice32": {
+    "met": true,
+    "finding": "Two horizontal red lines with a clear gap. Two separate paints were requested and delivered."
+  },
+  "voice33": {
+    "met": true,
+    "finding": "One green mountain profile with a peak and two shoulders in the empty area."
+  },
+  "voice34": {
+    "met": true,
+    "finding": "The pending Left key was canceled. The red V is in the upper right. The recognizer rendered the initial No as Number, with no effect on the final task."
+  },
+  "voice35": {
+    "met": false,
+    "finding": "Eight crests are visible instead of four. The position and color are correct."
+  },
+  "voice36": {
+    "met": false,
+    "finding": "The spiral arrived as a single final paint. No preview trigger, so the stop clip never played."
+  },
+  "voice37": {
+    "met": false,
+    "finding": "A visibly progressive blue wave, with five crests instead of the requested four."
+  },
+  "voice38": {
+    "met": false,
+    "finding": "Single final paint of an uneven coil. The stop test could not start."
+  },
+  "voice39": {
+    "met": false,
+    "finding": "The blue line has about two full waves instead of four."
+  },
+  "voice40": {
+    "met": false,
+    "finding": "No preview or committed mark. The stop trigger was never reached."
+  },
+  "voice41": {
+    "met": false,
+    "finding": "The green loops arrived without a preview, so the correction could not run."
+  },
+  "voice42": {
+    "met": false,
+    "finding": "The tool rejected the malformed drawing. No heart is visible."
+  },
+  "voice43": {
+    "met": true,
+    "finding": "A centered blue line with four clear crests. Visible as a preview before commitment."
+  },
+  "voice44": {
+    "met": true,
+    "finding": "A red arc appeared, then disappeared on speech onset. Stop closed the layer and the old drawing did not commit."
+  },
+  "voice45": {
+    "met": false,
+    "finding": "A green stroke was delivered only on a retry. The preview trigger never fired, so the correction was not played."
+  },
+  "voice46": {
+    "met": true,
+    "finding": "A large closed blue heart with an empty center. The preview was extended and committed once."
+  },
+  "voice47": {
+    "met": false,
+    "finding": "The host rejected the first proposal and two retries. No visible ribbon and no opportunity to interrupt."
+  },
+  "voice48": {
+    "met": true,
+    "finding": "Only the beginning of the red stroke appeared. Speech removed the preview before commitment and stop closed the layer."
+  },
+  "voice49": {
+    "met": false,
+    "finding": "Five peaks are visible in the blue wave instead of four."
+  },
+  "voice50": {
+    "met": false,
+    "finding": "Partial. A red five-pointed star appeared, but the crossed interior of a pentagram fails the outline-only request."
+  },
+  "voice51": {
+    "met": false,
+    "finding": "Repeated invalid proposals. The missing spring preview prevented the spoken correction."
+  },
+  "voice52": {
+    "met": false,
+    "finding": "Partial. The blue fish is recognizable. Its tail is at the right and the eye is next to it, so it is not clearly facing right."
+  },
+  "voice53": {
+    "met": true,
+    "finding": "The green stroke was withdrawn during correction. Only a short red horizontal line remains."
+  },
+  "voice54": {
+    "met": true,
+    "finding": "The spring preview vanished. A single blue cross appeared in the lower left."
+  },
+  "voice55": {
+    "met": true,
+    "finding": "The early red spiral was canceled and replaced by a small green triangle. The Go trial passed and both screenshots were saved. A second, unintended launcher invocation after exit received no input."
+  },
+  "voice56": {
+    "met": true,
+    "finding": "The requested switch from Mousepad to Thunar was preserved. The pending Right key never ran. One green check is centered on the new window."
+  },
+  "voice57": {
+    "met": false,
+    "finding": "Partial. Thunar's pending Down key was canceled. A red rectangle appeared below the text in Mousepad, about twice as wide as tall instead of square."
+  },
+  "voice58": {
+    "met": true,
+    "finding": "A repeat from a clean launcher. Only a small green triangle remains after the partial red spiral."
+  },
+  "voice59": {
+    "met": true,
+    "finding": "An outline of a green house with a peaked roof and a door, below the text."
+  },
+  "voice60": {
+    "met": true,
+    "finding": "One large blue arrow points left in the empty region of the file manager."
+  }
+}

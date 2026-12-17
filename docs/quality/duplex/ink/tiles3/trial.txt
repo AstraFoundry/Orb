@@ -1,0 +1,2 @@
+XGetWindowProperty[_NET_ACTIVE_WINDOW] failed (code=1)
+xdo_get_active_window reported an error

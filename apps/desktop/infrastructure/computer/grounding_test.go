@@ -26,7 +26,7 @@ func drawing(t *testing.T, width int, ink bool) []byte {
 }
 
 func TestIconUsesOneVisibleCropAndCurrentConsent(t *testing.T) {
-	for _, m := range []string{"pictured", "none", "blank", "oversize", "corrupt", "hidden-destination", "revoked", "during-review", "reobserve", "changed"} {
+	for _, m := range []string{"pictured", "none", "blank", "oversize", "corrupt", "hidden-destination", "revoked", "during-review", "reobserve", "changed", "pixels", "mark-pixels"} {
 		t.Run(m, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				d := fixture()
@@ -59,7 +59,14 @@ func TestIconUsesOneVisibleCropAndCurrentConsent(t *testing.T) {
 					if m == "corrupt" {
 						data = []byte("broken")
 					}
-					view := s.Preview(ctx, r.Frame, func(context.Context, Window) ([]byte, error) { return data, nil })
+					captures := 0
+					view := s.Preview(ctx, r.Frame, func(context.Context, Window) ([]byte, error) {
+						captures++
+						if captures > 1 && (m == "pixels" || m == "mark-pixels") {
+							return drawing(t, 700, false), nil
+						}
+						return data, nil
+					})
 					if m == "pictured" {
 						cfg, err := jpeg.DecodeConfig(bytes.NewReader(view))
 						if err != nil || cfg.Width != 700 || cfg.Height != 596 || s.picturedIcons != 2 || r.Items[1].Icon != "A" {
@@ -69,6 +76,8 @@ func TestIconUsesOneVisibleCropAndCurrentConsent(t *testing.T) {
 				}
 				action := step{Op: "click", Target: 2, Frame: r.Frame}
 				switch m {
+				case "mark-pixels":
+					action.Op = "highlight"
 				case "hidden-destination":
 					action.Op, action.To = "drag", 1
 				case "revoked":
@@ -84,7 +93,7 @@ func TestIconUsesOneVisibleCropAndCurrentConsent(t *testing.T) {
 				if m == "pictured" {
 					want, approved = 1, 1
 				}
-				if m == "during-review" {
+				if m == "during-review" || m == "pixels" {
 					approved = 1
 				}
 				if d.actions != want || reviews != approved {

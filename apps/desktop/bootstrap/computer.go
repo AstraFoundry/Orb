@@ -44,12 +44,19 @@ func (a *App) mountComputer() {
 			return
 		}
 		cc.frames.Add(1)
+		if !on {
+			cc.session.ForgetPicture()
+			macos.InvalidateInk()
+		}
 		a.store.ShareFrames = on
 		a.store.Apply(func() {})
 	}
 	a.store.ComputerSpeed = 1
 	cc.pace.Store(int64(160 * time.Millisecond))
 	cc.session.Sharing = cc.frames.Load
+	cc.session.LiveCapture = macos.WindowJPEG
+	cc.session.Paint = macos.Paint
+	cc.session.OverlayRevision = macos.OverlayRevision
 	cc.session.InputGeneration = macos.InputGeneration
 	cc.session.Front = macos.FrontMatches
 	cc.session.Pace = func() time.Duration { return time.Duration(cc.pace.Load()) }
@@ -193,7 +200,7 @@ func (a *App) endComputer() {
 	if cc.timer != nil {
 		cc.timer.Stop()
 	}
-	macos.EraseMarks()
+	macos.InvalidateInk()
 	macos.WatchInput(false)
 	cc.review++
 	cc.panel.Decide = nil
@@ -259,6 +266,9 @@ func (a *App) computerStep(ctx context.Context, p protocol.ComputerStep) compute
 	cc := &a.computer
 	// Automatic reads require explicit frame sharing, including during
 	// text turns. Never clear a mark, extend the lease or flash the panel.
+	if p.Op == "ink" {
+		return cc.session.Step(ctx, p)
+	}
 	if p.Op == "prime" {
 		lease := cc.frames.Load()
 		if lease%2 == 0 {

@@ -41,12 +41,18 @@ func proposalProblem(input json.RawMessage, output any) (proposalIssue, bool) {
 	}
 	_ = json.Unmarshal(input, &req)
 	switch req.Op {
-	case "click", "double_click", "drag", "key", "observe", "type", "replace", "scroll_down", "scroll_up", "select_text", "right_click":
+	case "ink", "clear", "highlight", "circle", "arrow", "note", "click", "double_click", "drag", "key", "observe", "type", "replace", "scroll_down", "scroll_up", "select_text", "right_click":
 	default:
 		req.Op = "other"
 	}
 	code := "other"
 	for _, item := range []struct{ prefix, category string }{
+		{"Use ink alone", "mixed_ink"},
+		{"Drawing requires", "ink_image"},
+		{"Missing ink", "ink_object"},
+		{"Invalid ink", "ink_format"},
+		{"Drawing not confirmed", "ink_unconfirmed"},
+		{"Guidance only", "guidance_only"},
 		{"No action taken. Match target_label", "label_mismatch"},
 		{"target_unverified:", "target_limit"},
 		{"No selection.", "selection"},

@@ -1,0 +1,35 @@
+0 SOURCE v19
+4 FOCUS 4194307 before
+138 === RUN   TestNativeDesktop
+139 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+245 READY
+245 USER prepare On the overlay, put two separate red horizontal lines in the empty area, one above the other.
+2254 CLIP READY
+2255 USER voice On the overlay, put two separate red horizontal lines in the empty area, one above the other.
+2255 CLIP_MS 5131
+2640 ONSET
+4205 PARTIAL On the overlay.
+5437 PARTIAL On the overlay, put two separate.
+6690 PARTIAL On the overlay, put two separate red horizontal lines.
+9310 HEARD On the overlay, put two separate red horizontal lines in the empty area, one above the other.
+9311 STEP_BEGIN prime
+9314 DIALOG false
+9314 STEP prime 0 mousepad observed reset false target
+9406 WINDOW_JPEG 30425 92
+10674 STEP_BEGIN ink
+10890 PAINT 1 preview false
+10893 STEP ink 0  ink_ready reset false target
+11586 STEP_BEGIN ink
+11864 PAINT 2 preview false
+11867 STEP ink 0  ink_ready reset false target
+13621 Done — two separate red horizontal lines are on the overlay now, one above the other, with a gap between them.AUDIO
+13697 SIGNAL_MS 278
+13700 OVERLAP_READY
+14227 GENERATED
+20102 PLAYOUT samples=155520 stalls=0 dry_ms=0 span_ms=6479
+20102 DONE false
+20102 OBSERVED DONE false True
+20288 FOCUS 4194307 stage1
+20452 USER quit
+20505 --- PASS: TestNativeDesktop (20.37s)
+20506 PASS

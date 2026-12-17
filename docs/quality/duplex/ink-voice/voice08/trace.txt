@@ -1,0 +1,32 @@
+0 SOURCE v13
+4 FOCUS 4194307 before
+134 === RUN   TestNativeDesktop
+134 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+286 READY
+286 USER prepare Draw a blue wave across the bottom half of this window.
+2028 CLIP READY
+2028 USER voice Draw a blue wave across the bottom half of this window.
+2028 CLIP_MS 2797
+2449 ONSET
+4012 PARTIAL Draw a blue wave.
+5176 PARTIAL Draw a blue wave across the bottom.
+6900 HEARD Draw a blue wave across the bottom half of this window.
+6900 STEP_BEGIN prime
+6903 DIALOG false
+6903 STEP prime 0 mousepad observed reset false target
+6904 PLANNER multiline
+6988 WINDOW_JPEG 30425 84
+9449 STEP_BEGIN ink
+9719 PAINT 1 preview false
+9720 STEP ink 0  ink_ready reset false target
+11614 A blue wave now runs across the bottom of the window.AUDIO
+11617 SIGNAL_MS 220
+11634 OVERLAP_READY
+11882 GENERATED
+14532 PLAYOUT samples=70080 stalls=0 dry_ms=0 span_ms=2919
+14532 DONE false
+14533 OBSERVED DONE false True
+14696 FOCUS 4194307 stage1
+14760 USER quit
+14801 --- PASS: TestNativeDesktop (14.67s)
+14801 PASS

@@ -8,7 +8,7 @@ import (
 // Recognize explicit limits on interaction in the user's current words.
 // This can only remove capabilities. It never grants input, chooses a target,
 // or draws a mark. The local approval checks apply even on a missed phrase.
-var onlyGuidance = regexp.MustCompile(`(?i)\b(?:(?:only|just)\s+(?:show(?:\s+me)?|point|mark|highlight|circle|indicate|draw|annotate)\b|(?:no\s+clicks?|do\s+not\s+click|don['’]?t\s+click)(?:\s*[,;.!?]|\s*$))|(?:只(?:要|需要|用|需)?|仅(?:需|仅)?)(?:给我|帮我)?(?:标出|标一下|标注|高亮|圈出|圈一下|指一下|指出|画|告诉我在哪)|(?:别|不要|不用)(?:点击|操作|动鼠标)`)
+var onlyGuidance = regexp.MustCompile(`(?i)\b(?:(?:only|just)\s+(?:show(?:\s+me)?|point|mark|highlight|circle|indicate|draw|annotate)\b|(?:no\s+clicks?|do\s+not\s+click|don['’]?t\s+click)(?:\s+anything)?(?:\s*[,;.!?]|\s*$))|(?:只(?:要|需要|用|需)?|仅(?:需|仅)?)(?:给我|帮我)?(?:标出|标一下|标注|高亮|圈出|圈一下|指一下|指出|画|告诉我在哪)|(?:别|不要|不用)(?:点击|操作|动鼠标)`)
 
 // A direct, single-clause request to show a location needs no mouse or
 // keyboard input. Keep multi-step tasks and how-to questions available for
@@ -26,7 +26,7 @@ func desktopRequest(text string) string {
 
 // A standalone drawing request has no physical step. This also protects
 // a spoken mark when a modifier is misheard but the verb survives.
-var markRequest = regexp.MustCompile(`(?i)\b(?:highlight|circle|annotate|draw (?:an? )?(?:arrow|ring))\b|高亮|圈出|标注|画(?:一?个)?箭头`)
+var markRequest = regexp.MustCompile(`(?i)\b(?:highlight|circle|annotate|freehand|draw (?:an? )?(?:arrow|ring)|draw .{0,64}on (?:the )?overlay)\b|高亮|圈出|标注|手绘|画(?:一?个)?箭头`)
 
 // RequestedSwitch matches only a single explicit setting request. This can end a turn or
 // avoid an unnecessary input. It never selects, creates or grants a click.
@@ -52,9 +52,35 @@ func RequestedSwitch(request, label string) string {
 var switchCommand = regexp.MustCompile(`(?i)^(?:(?:please\s+)?(?:turn\s+(?:on|off)\s+|turn\s+.+\s+(?:on|off)[.!]*$|(?:enable|disable)\s+)|(?:请)?(?:打开|开启|启用|关闭|禁用))`)
 var physicalRequest = regexp.MustCompile(`(?i)\b(?:click|press|open|show me how|scroll|change|move|drag|type|save|select|switch|toggle|insert|then|edit|replace|apply|rename|create|record|capture|send)\b|点击|打开|切换|按下|然后|再把|滚动|拖动|移动|输入|修改|改变|改成|选择|保存|删除|截屏|录屏|发送`)
 
+// Explicit references to overlay ink remove input tools. This classifier
+// never creates an action, grants input or supplies coordinates. Preserve
+// separate steps when the speaker also asks to operate the application.
+var overlayTerm = regexp.MustCompile(`(?i)\b(?:overlay|freehand|drawing|sketch|doodle)\b|透明(?:图层|层)|手绘|笔迹|涂鸦`)
+var overlayVerb = regexp.MustCompile(`(?i)\b(?:draw|redraw|write|sketch|doodle|mark|replace|erase|clear|remove|add|put)\b|画|绘|写|擦|清除|换|加`)
+var reviseOverlay = regexp.MustCompile(`(?i)\b(?:replace|change|edit|move)\s+(?:(?:that|the|this|your|my|last|previous)\s+)*(?:drawing|sketch|doodle|overlay|freehand mark)\b|(?:修改|移动|替换)(?:之前的|刚才的|这个)?(?:笔迹|涂鸦)`)
+
+var noOverlayInput = regexp.MustCompile(`(?i)\b(?:don't|don’t|do not|never)\s+(?:click|type|edit|open|move|change|press|save|touch)\b|(?:别|不要|不用)(?:点击|输入|编辑|打开|移动|修改|保存)`)
+
+func OverlayOnly(text string) bool {
+	text = desktopRequest(text)
+	if !overlayTerm.MatchString(text) || !overlayVerb.MatchString(text) {
+		return false
+	}
+	remaining := noOverlayInput.ReplaceAllString(reviseOverlay.ReplaceAllString(text, ""), "")
+	return !physicalRequest.MatchString(remaining)
+}
+
+// A singular demonstrative can refer to the most recent drawing. Never
+// use an application edit, a negative clause or a question to erase ink.
+var replacePriorInk = regexp.MustCompile(`(?i)^(?:(?:please )?(?:replace|redraw) (?:that |this |the |your |my )?(?:last |previous )?(?:drawing|sketch|doodle|freehand mark|overlay)\b|(?:请)?(?:替换|重画)(?:刚才的|之前的|这个|上一笔)?(?:笔迹|涂鸦))`)
+
+func ReplacePriorInk(text string) bool {
+	return OverlayOnly(text) && replacePriorInk.MatchString(desktopRequest(text))
+}
+
 func GuidanceOnly(text string) bool {
 	text = desktopRequest(text)
-	return onlyGuidance.MatchString(text) || (strings.Contains(strings.ToLower(text), "no clicking") && !KeyboardOnly(text)) || locate.MatchString(text) && !compound.MatchString(text) || markRequest.MatchString(text) && !physicalRequest.MatchString(text) && !switchCommand.MatchString(text)
+	return OverlayOnly(text) || onlyGuidance.MatchString(text) || (strings.Contains(strings.ToLower(text), "no clicking") && !KeyboardOnly(text)) || locate.MatchString(text) && !compound.MatchString(text) || markRequest.MatchString(text) && !physicalRequest.MatchString(text) && !switchCommand.MatchString(text)
 }
 
 // A leading prohibition is a constraint, not another operation. Only
@@ -81,7 +107,7 @@ func MultipleDesktopSteps(text string) bool {
 // The handler enforces it even when the provider ignores the schema.
 func GuidanceOperation(op string) bool {
 	switch op {
-	case "observe", "prime", "highlight", "circle", "arrow", "note", "clear", "stop":
+	case "observe", "prime", "ink", "highlight", "circle", "arrow", "note", "clear", "stop":
 		return true
 	}
 	return false

@@ -1,0 +1,28 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 mousepad observed reset false target
+WINDOW_JPEG 30344 419
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:95: begin 710 ms, 1 paints
+STEP_BEGIN ink
+STEP ink 0  ink_delta reset false target
+    ink_bench_test.go:95: delta 716 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_pause reset false target
+    ink_bench_test.go:95: pause 196 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_resume reset false target
+    ink_bench_test.go:95: resume 526 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:95: ready 432 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:95: ready 271 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+    ink_bench_test.go:93: ready {"error":"Drawing not confirmed. Observe again before continuing."} <nil>
+--- FAIL: TestNativeInk (5.93s)
+FAIL

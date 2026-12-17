@@ -322,31 +322,32 @@ type toolResult struct {
 
 type conversation struct {
 	*Runtime
-	ctx            context.Context
-	holds          map[string]time.Time
-	speaking       bool
-	pendingUntil   time.Time
-	turn           uint64
-	origin         task.Origin
-	userInput      bool
-	guidanceOnly   bool
-	inspectionOnly bool
-	keyboardOnly   bool
-	capture        CaptureRequest
-	saveRequested  bool
-	multiStep      bool
-	permissions    map[string]bool
-	consent        *permissionReceipt
-	dialogue       string
-	current        *utterance
-	ignored        map[string]bool
-	calls          map[string]bool
-	waiting        []toolRequest
-	toolResults    chan toolResult
-	toolRunning    bool
-	cancelTool     context.CancelFunc
-	resumeInput    chan struct{}
-	quietUntil     time.Time
+	ctx                          context.Context
+	holds                        map[string]time.Time
+	speaking                     bool
+	pendingUntil                 time.Time
+	turn                         uint64
+	origin                       task.Origin
+	userInput                    bool
+	guidanceOnly                 bool
+	overlayOnly, replacePriorInk bool
+	inspectionOnly               bool
+	keyboardOnly                 bool
+	capture                      CaptureRequest
+	saveRequested                bool
+	multiStep                    bool
+	permissions                  map[string]bool
+	consent                      *permissionReceipt
+	dialogue                     string
+	current                      *utterance
+	ignored                      map[string]bool
+	calls                        map[string]bool
+	waiting                      []toolRequest
+	toolResults                  chan toolResult
+	toolRunning                  bool
+	cancelTool                   context.CancelFunc
+	resumeInput                  chan struct{}
+	quietUntil                   time.Time
 	// deferAnnouncements holds non-urgent deliveries. A text-only session
 	// starts held so opening it cannot speak a backlog before the typed
 	// turn. Interrupt holds again until the next user turn.
@@ -368,6 +369,7 @@ func (r *Runtime) run(ctx context.Context) {
 	defer close(r.output)
 	defer r.session.Close()
 	defer r.cancel()
+	defer r.discardPreview()
 	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, calls: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1), arbitrator: TurnArbitrator{Policy: r.options.Arbitration}, deferAnnouncements: r.textOnly}
 	defer func() {
 		if c.bargeTimer != nil {
@@ -470,6 +472,7 @@ func (c *conversation) beginInput(origin task.Origin) {
 	c.origin = origin
 	c.userInput = false
 	c.guidanceOnly = false
+	c.overlayOnly, c.replacePriorInk = false, false
 	c.inspectionOnly = false
 	c.keyboardOnly = false
 	c.capture = CaptureRequest{}
@@ -493,6 +496,7 @@ func (c *conversation) addUserText(text string) {
 	if strings.TrimSpace(text) != "" {
 		c.userInput = true
 		c.guidanceOnly = c.guidanceOnly || GuidanceOnly(text)
+		c.overlayOnly, c.replacePriorInk = OverlayOnly(text), ReplacePriorInk(text)
 		c.inspectionOnly = InspectionOnly(text)
 		c.keyboardOnly = c.keyboardOnly || KeyboardOnly(text)
 		c.capture = RequestedCapture(text)
@@ -625,6 +629,14 @@ func (c *conversation) interruptSpeech(id string) {
 	_ = c.interrupt(notify)
 }
 
+// A provider can end a turn midway through drawing, including on loss
+// of the session. The handler atomically takes only an unfinished preview.
+func (r *Runtime) discardPreview() {
+	if discard := r.options.OptionalTools["computer_step"].DiscardPreview; discard != nil {
+		discard()
+	}
+}
+
 func (c *conversation) interrupt(notifyProvider bool) error {
 	c.opening = nil
 	c.arbitrator.disarm()
@@ -633,6 +645,7 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 	c.origin = ""
 	c.userInput = false
 	c.guidanceOnly = false
+	c.overlayOnly, c.replacePriorInk = false, false
 	c.inspectionOnly = false
 	c.keyboardOnly = false
 	c.capture = CaptureRequest{}
@@ -642,6 +655,7 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 	if c.cancelTool != nil {
 		c.cancelTool()
 	}
+	c.discardPreview()
 	c.releaseInput()
 	c.pendingUntil = time.Time{}
 	if u := c.current; u != nil {
@@ -823,6 +837,7 @@ func (c *conversation) nextTool() {
 	}
 	req.haveUserInput = c.userInput
 	req.guidanceOnly = c.guidanceOnly
+	req.overlayOnly, req.replacePriorInk = c.overlayOnly, c.replacePriorInk
 	req.inspectionOnly = c.inspectionOnly
 	req.keyboardOnly = c.keyboardOnly
 	req.capture = c.capture

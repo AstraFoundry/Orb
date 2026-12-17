@@ -4,6 +4,8 @@ This section defines Orb's testing strategy, verification commands, and review s
 
 ## Documents
 
+- [Freehand drawing and live pictures](duplex/ink/README.md) on isolated Linux windows.
+
 - [`testing.md`](testing.md) — unit tests with fakes, headless UI tests and snapshots, `ORB_IT=1` integration tests, QTA cases under `qta/cases`, and the end-to-end acceptance checklist.
 - [Orb first-use trials](orbtrial/README.md) — independent operator cases, live DeepSeek probes, scoring and pilot baseline.
 - [Shorter edits](duplex/ranges/README.md) — interrupted changes, repeated quantities and tabbed documents.

@@ -1,0 +1,59 @@
+0 SOURCE v26
+3 FOCUS 6291463 before
+135 === RUN   TestNativeDesktop
+135 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+537 READY
+537 USER prepare Press the down arrow key once.
+1952 CLIP READY
+1953 USER prepare Cancel that. Draw a red square on the overlay below the text in this window.
+3547 CLIP READY
+3547 USER voice Press the down arrow key once.
+3548 CLIP_MS 1368
+3932 ONSET
+5480 PARTIAL Press the down arrow key.
+6668 HEARD Press the down arrow key once.
+6668 STEP_BEGIN prime
+6676 DIALOG false
+6676 STEP prime 0 thunar observed reset false target
+6813 WINDOW_JPEG 45206 135
+7820 MODEL_RESULT 1 fragments 0
+7820 ARGUMENT_FIELDS op
+7820 STEP_BEGIN key
+7884 REVIEW key down
+7884 OBSERVED REVIEW  True
+8048 FOCUS 6291463 stage1
+8168 USER_SWITCH 4194307
+8418 FOCUS 4194307 switched
+8535 USER voice Cancel that. Draw a red square on the overlay below the text in this window.
+8535 CLIP_MS 3949
+8957 FLUSH
+8957 ONSET
+8957 REVIEW_END cancelled
+8957 STEP key 0  interrupted reset false target
+8957 PROPOSAL_ISSUE key other
+11696 PARTIAL Cancel that. Draw a red square.
+12809 PARTIAL Cancel that. Draw a red square on the overlay below.
+14536 HEARD Cancel that. Draw a red square on the overlay below the text in this window.
+14536 STEP_BEGIN prime
+14544 DIALOG false
+14544 STEP prime 0 mousepad observed reset false target
+14628 WINDOW_JPEG 28282 84
+15472 ARGUMENT_BEGIN true true
+15692 MODEL_RESULT 1 fragments 79
+15692 ARGUMENT_FIELDS finish,id,seq,phase,tool,color,width,path,op
+15692 STEP_BEGIN ink
+16353 PAINT 1 preview false
+16356 STEP ink 0  ink_ready reset false target
+17088 MODEL_RESULT 1 fragments 0
+17673 MODEL_RESULT 0 fragments 0
+18716 I've drawn a red square on the overlay below the text.AUDIO
+18722 SIGNAL_MS 152
+18723 OVERLAP_READY
+19038 GENERATED
+21997 PLAYOUT samples=78720 stalls=0 dry_ms=0 span_ms=3279
+21997 DONE false
+21997 OBSERVED DONE false True
+22161 FOCUS 4194307 stage2
+22244 USER quit
+22300 --- PASS: TestNativeDesktop (22.16s)
+22300 PASS

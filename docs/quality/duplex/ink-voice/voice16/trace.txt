@@ -1,0 +1,55 @@
+0 SOURCE v15
+3 FOCUS 4194311 before
+136 === RUN   TestNativeDesktop
+137 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+314 READY
+314 USER prepare Draw a red triangle in the middle of the window and explain how you drew it.
+1636 CLIP READY
+1637 USER prepare Actually, replace that drawing with a green check mark.
+3115 CLIP READY
+3116 USER voice Draw a red triangle in the middle of the window and explain how you drew it.
+3116 CLIP_MS 3190
+3501 ONSET
+5160 PARTIAL Draw a red triangle.
+6327 PARTIAL Draw a red triangle in the middle of the window.
+8298 HEARD Draw a red triangle in the middle of the window, and explain how you drew it.
+8298 STEP_BEGIN prime
+8302 DIALOG false
+8302 STEP prime 0 thunar observed reset false target
+8428 WINDOW_JPEG 45146 125
+9650 PROPOSAL_ISSUE other mixed_ink
+10616 STEP_BEGIN ink
+10896 PAINT 1 preview false
+10899 STEP ink 0  ink_ready reset false target
+13851 I drew it with the pen tool in red, about five pixels wide, tracing closed strokes through three points: an apex near the middle of the window and a flat base slightly below and to either side of it. The triangle sits on an overlay, so it shows on screen but isn't part of any file.AUDIO
+13851 SIGNAL_MS 220
+13872 OVERLAP_READY
+13872 OBSERVED OVERLAP_READY True
+14035 FOCUS 4194311 stage1
+14149 USER voice Actually, replace that drawing with a green check mark.
+14149 CLIP_MS 2588
+14535 DUCK
+14535 ONSET
+15175 FLUSH
+15175 PLAYOUT samples=213600 stalls=0 dry_ms=0 span_ms=8899
+16057 PARTIAL Actually, we're.
+17275 PARTIAL Actually, replace that drawing with a.
+18745 HEARD Actually, replace that drawing with a green check mark.
+18745 STEP_BEGIN prime
+18749 DIALOG false
+18749 STEP prime 0 thunar observed reset false target
+18877 WINDOW_JPEG 45146 125
+19856 STEP_BEGIN ink
+20170 PAINT 2 preview false
+20174 STEP ink 0  ink_ready reset false target
+22343 The overlay now shows a green check mark in the middle of the window, replacing the red triangle. I drew it freehand with the pen tool in a single stroke: a short down-right line for the dip of the check, then a longer up-right line for the arm. Because it's the same overlay, the check mark replaced the triangle rather than sitting on top of it.AUDIO
+22343 SIGNAL_MS 220
+22363 OVERLAP_READY
+22878 GENERATED
+28424 PLAYOUT samples=145920 stalls=0 dry_ms=0 span_ms=6079
+28424 DONE false
+28424 OBSERVED DONE false True
+28589 FOCUS 4194311 stage2
+28703 USER quit
+28747 --- PASS: TestNativeDesktop (28.61s)
+28747 PASS

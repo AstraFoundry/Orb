@@ -1,0 +1,43 @@
+0 SOURCE v24
+5 FOCUS 4194307 before
+138 === RUN   TestNativeDesktop
+138 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+280 READY
+280 USER prepare Draw a large blue outline of a heart on the overlay. Leave the middle empty.
+2185 CLIP READY
+2185 USER voice Draw a large blue outline of a heart on the overlay. Leave the middle empty.
+2185 CLIP_MS 3950
+2570 ONSET
+4165 PARTIAL Draw a large blue.
+6714 PARTIAL Draw a large blue outline of a heart on the overlay. Leave.
+8095 HEARD Draw a large blue outline of a heart on the overlay. Leave the middle empty.
+8095 STEP_BEGIN prime
+8098 DIALOG false
+8098 STEP prime 0 mousepad observed reset false target
+8176 WINDOW_JPEG 30425 77
+8896 ARGUMENT_BEGIN true true
+9045 STEP_BEGIN ink
+9287 PAINT 0 preview true
+9289 STEP ink 0  ink_begin reset false target
+9289 STEP_BEGIN ink
+9553 PAINT 0 preview true
+9556 STEP ink 0  ink_delta reset false target
+9557 STEP_BEGIN ink
+9796 PAINT 0 preview true
+9800 STEP ink 0  ink_delta reset false target
+9800 MODEL_RESULT 1 fragments 186
+9800 ARGUMENT_FIELDS id,seq,phase,tool,color,width,path
+9800 STEP_BEGIN ink
+10002 PAINT 1 preview false
+10003 STEP ink 0  ink_ready reset false target
+11285 Here.AUDIO
+11285 SIGNAL_MS 140
+11287 OVERLAP_READY
+11366 GENERATED
+12005 PLAYOUT samples=17280 stalls=0 dry_ms=0 span_ms=719
+12005 DONE false
+12005 OBSERVED DONE false True
+12168 FOCUS 4194307 stage1
+12282 USER quit
+12318 --- PASS: TestNativeDesktop (12.18s)
+12318 PASS

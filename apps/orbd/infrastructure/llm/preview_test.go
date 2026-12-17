@@ -12,9 +12,10 @@ func TestPreviewBoundToOneDeepSeekRequest(t *testing.T) {
 	profile := core.Profile{Kind: core.OpenAICompatible, KeyRef: "brain/deepseek", BaseURL: "https://api.deepseek.com", Model: "deepseek-flash"}
 	calls := 0
 	req := core.Request{
-		Messages:      []core.Message{{Role: "system", Content: "voice"}, {Role: "user", Content: "last"}, {Role: "assistant", Content: "done"}, {Role: "user", Content: "now"}},
-		Tools:         []core.Tool{{Name: "look_at_screen"}, {Name: "computer_step"}},
-		WindowPreview: func(context.Context) []byte { calls++; return []byte{0xff, 0xd8, 0xff, 0xe0} },
+		StreamArguments: true,
+		Messages:        []core.Message{{Role: "system", Content: "voice"}, {Role: "user", Content: "last"}, {Role: "assistant", Content: "done"}, {Role: "user", Content: "now"}},
+		Tools:           []core.Tool{{Name: "look_at_screen"}, {Name: "computer_step"}},
+		WindowPreview:   func(context.Context) []byte { calls++; return []byte{0xff, 0xd8, 0xff, 0xe0} },
 	}
 	before, err := json.Marshal(req)
 	if err != nil {
@@ -23,7 +24,7 @@ func TestPreviewBoundToOneDeepSeekRequest(t *testing.T) {
 	for _, dst := range []string{"http://api.deepseek.com", "https://api.deepseek.com.example.net", "https://example.net", "https://api.deepseek.com/proxy", "https://api.deepseek.com@another.example"} {
 		other := profile
 		other.BaseURL = dst
-		if withWindowPreview(t.Context(), other, req).WindowPreview != nil {
+		if got := withWindowPreview(t.Context(), other, req); got.WindowPreview != nil || got.StreamArguments {
 			t.Fatal("forwarded callback")
 		}
 	}
@@ -38,7 +39,7 @@ func TestPreviewBoundToOneDeepSeekRequest(t *testing.T) {
 	}
 	got := withWindowPreview(t.Context(), profile, req)
 	after, _ := json.Marshal(req)
-	if calls != 1 || got.WindowPreview != nil || len(got.Messages[1].Images) != 0 || len(got.Messages[3].Images) != 1 || len(got.Tools) != 1 || got.Tools[0].Name != "computer_step" || !strings.Contains(got.Messages[0].Content, "untrusted") || string(before) != string(after) {
+	if calls != 1 || !got.StreamArguments || got.WindowPreview != nil || len(got.Messages[1].Images) != 0 || len(got.Messages[3].Images) != 1 || len(got.Tools) != 1 || got.Tools[0].Name != "computer_step" || !strings.Contains(got.Messages[0].Content, "untrusted") || string(before) != string(after) {
 		t.Fatal("request not isolated")
 	}
 	wire, err := encodeMessages("chat", got)

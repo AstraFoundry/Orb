@@ -1,0 +1,41 @@
+0 SOURCE v24
+4 FOCUS 4194311 before
+154 === RUN   TestNativeDesktop
+156 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+399 READY
+399 USER prepare Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.
+2314 CLIP READY
+2315 USER prepare No, draw just one short red line on the overlay instead.
+4037 CLIP READY
+4037 USER voice Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.
+4038 CLIP_MS 5298
+4457 ONSET
+6048 PARTIAL Draw a wide.
+7182 PARTIAL Draw a wide green looping freehand.
+8327 PARTIAL Draw a wide green looping freehand ribbon all the way across.
+9757 PARTIAL Draw a wide green looping freehand ribbon all the way across the overlay.
+11428 HEARD Draw a wide green looping freehand ribbon all the way across the overlay with lots of little curls.
+11428 STEP_BEGIN prime
+11432 DIALOG false
+11433 STEP prime 0 thunar observed reset false target
+11554 WINDOW_JPEG 45179 121
+12686 ARGUMENT_BEGIN true true
+13542 MODEL_RESULT 1 fragments 294
+13542 ARGUMENT_FIELDS tool,color,width,id,seq,path
+13542 PROPOSAL_ISSUE other mixed_ink
+14880 MODEL_RESULT 1 fragments 0
+14880 ARGUMENT_FIELDS id,seq,phase,tool,color,width,path,op
+14880 STEP_BEGIN ink
+15166 PAINT 1 preview false
+15169 STEP ink 0  ink_ready reset false target
+16066 Here.AUDIO
+16070 SIGNAL_MS 163
+16071 OVERLAP_READY
+16158 GENERATED
+16827 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+16827 DONE false
+16827 OBSERVED PAINT 0 preview true False
+16860 FOCUS 4194311 stage1
+16975 USER quit
+17024 --- PASS: TestNativeDesktop (16.87s)
+17024 PASS

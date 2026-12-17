@@ -225,7 +225,7 @@ You can edit short plain fields up to 120 characters. With live sharing on, Orb 
 
 Review inputs locally. Moving the pointer or pressing a key after approval can stop a pending input. Marks are cleared when you switch windows. Ask explicitly to save edits. You can allow scrolling without review and adjust the delay before each input. A requested window screenshot or three-second silent recording needs approval and stays in Downloads.
 
-In live mode, you can also opt in to sharing changed main-screen images with a live voice provider that accepts images. Other apps on that screen may be visible. The eye shows when sharing is enabled. Sharing resets when control ends.
+In live mode, you can opt in to sharing the active window with a compatible voice model. Switching apps can share the new foreground window. With a current picture, ask Orb to draw a freehand line or add a label. The drawing sits over the window and leaves the document unchanged. The eye shows when sharing is enabled. Sharing resets when control ends.
 
 Use the square to interrupt a working step. Use the launch shortcut or press Escape twice within one second to end control. Three minutes without a successful step also ends it. The microphone is independent. Press Command D with the panel focused to toggle it. See [scope and test evidence](../research/skydive.md).
 

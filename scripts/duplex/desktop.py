@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 
-from desktop_geometry import layout_only, pane_shift, position, ring
+from desktop_geometry import layout_only, pane_shift, position, ring, unallocated_pane
 
 if os.environ.get("ORB_TEST_DISPLAY") != os.environ.get("DISPLAY") or not re.fullmatch(
     r":\d+", os.getenv("DISPLAY", "")
@@ -194,7 +194,11 @@ def read(selection=None):
                     for child in children(n):
                         walk(child, depth + 1, menu, editing, True, group, shift=shift)
                 return
-            if (width < 1 or height < 1) and not state.contains(a.STATE_SHOWING):
+            if (
+                width < 1
+                or height < 1
+                or (x < 0 and y < 0 and unallocated_pane(role, screen, tuple(component.getExtents(1))))
+            ) and not state.contains(a.STATE_SHOWING):
                 # A layout container may have no allocation even though its
                 # children have visible geometry. Skip the container itself.
                 if state.contains(a.STATE_VISIBLE) and role in (

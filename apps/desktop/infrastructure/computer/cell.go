@@ -20,7 +20,9 @@ type pictureProof struct {
 	digest  [sha256.Size]byte
 	capture func(context.Context, Window) ([]byte, error)
 	// Only assigned on a local copy for an annotation.
-	recheckInk func(context.Context) bool
+	recheckInk    func(context.Context) bool
+	tiles         tileMap
+	compatibleInk func([]byte) bool
 }
 
 type cellWord struct {
@@ -79,8 +81,10 @@ func (proof pictureProof) check(ctx context.Context, w Window) ([]byte, image.Po
 	digest, size := pictureDigest(data)
 	if digest != proof.digest {
 		// A blinking insertion caret can change the entire digest.
-		// For ink only, allow one more capture after a new preflight.
-		// Never accept a partial match or retry a failed capture.
+		// Keep the exact digest requirement for cell clicks and OCR.
+		if proof.compatibleInk != nil && proof.compatibleInk(data) {
+			return data, size
+		}
 		if proof.recheckInk == nil || size == (image.Point{}) {
 			return nil, image.Point{}
 		}

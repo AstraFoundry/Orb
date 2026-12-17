@@ -1,0 +1,62 @@
+0 SOURCE v26
+3 FOCUS 4194311 before
+135 === RUN   TestNativeDesktop
+135 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+361 READY
+362 USER prepare Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.
+2159 CLIP READY
+2159 USER prepare No, draw just one short red line on the overlay instead.
+3730 CLIP READY
+3730 USER voice Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.
+3730 CLIP_MS 5490
+4147 ONSET
+5633 PARTIAL Draw a wide.
+6977 PARTIAL Draw a wide green looping free.
+8233 PARTIAL Draw a wide green looping freehand ribbon all the way.
+9533 PARTIAL Draw a wide green looping freehand ribbon all the way across the overlay.
+13489 HEARD Draw a wide green looping freehand ribbon all the way across the overlay with lots of little curls.
+13490 STEP_BEGIN prime
+13548 DIALOG false
+13548 STEP prime 0 thunar observed reset false target
+13675 WINDOW_JPEG 45209 125
+15023 ARGUMENT_BEGIN true true
+15241 STEP_BEGIN ink
+15610 PAINT 0 preview true
+15610 OBSERVED PAINT 0 preview true True
+15612 STEP ink 0  ink_begin reset false target
+15613 STEP_BEGIN ink
+15643 FOCUS 4194311 stage1
+15757 USER voice No, draw just one short red line on the overlay instead.
+15758 CLIP_MS 3147
+15925 PAINT 0 preview true
+15929 STEP ink 0  ink_delta reset false target
+15930 STEP_BEGIN ink
+16111 FLUSH
+16111 ONSET
+16127 STEP ink 0  screen_changed: observe again before drawing reset false target
+16127 PROPOSAL_ISSUE ink ink_unconfirmed
+16130 PAINT 0 preview false
+17777 PARTIAL No, 抓。
+18909 PARTIAL No, draw just one short red.
+21078 HEARD No, draw just one short red line on the overlay instead.
+21079 STEP_BEGIN prime
+21086 DIALOG false
+21086 STEP prime 0 thunar observed reset false target
+21218 WINDOW_JPEG 45209 131
+21975 ARGUMENT_BEGIN true true
+22169 MODEL_RESULT 1 fragments 60
+22169 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+22170 STEP_BEGIN ink
+22495 PAINT 1 preview false
+22498 STEP ink 0  ink_ready reset false target
+23779 Here.AUDIO
+23786 SIGNAL_MS 193
+23786 OVERLAP_READY
+23883 GENERATED
+24540 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+24540 DONE false
+24540 OBSERVED DONE false True
+24703 FOCUS 4194311 stage2
+24819 USER quit
+24858 --- PASS: TestNativeDesktop (24.72s)
+24858 PASS

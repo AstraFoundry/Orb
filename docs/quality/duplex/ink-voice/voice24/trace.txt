@@ -1,0 +1,67 @@
+0 SOURCE v17
+4 FOCUS 4194311 before
+142 === RUN   TestNativeDesktop
+144 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+322 READY
+322 USER prepare Draw a red triangle in the middle of the window and explain how you drew it.
+2093 CLIP READY
+2093 USER prepare Actually, replace that drawing with a green check mark.
+3716 CLIP READY
+3716 USER voice Draw a red triangle in the middle of the window and explain how you drew it.
+3717 CLIP_MS 3047
+4103 ONSET
+5630 PARTIAL Draw a red triangle.
+6965 PARTIAL Draw a red triangle in the middle of the window.
+8868 HEARD Draw a red triangle in the middle of the window and explain how you drew it.
+8869 STEP_BEGIN prime
+8909 DIALOG false
+8909 STEP prime 0 thunar observed reset false target
+9073 WINDOW_JPEG 45153 157
+10189 PROPOSAL_ISSUE other mixed_ink
+10978 STEP_BEGIN ink
+11303 PAINT 1 preview false
+11307 STEP ink 0  ink_ready reset false target
+13661 Done — I put a red triangle on the overlay, centered in the window. I marked three points: the peak near the middle-top of the window and two corners spread evenly to either side below it, then joined them with a red pen stroke back to the start; it sits on my drawing layer, so it stays out of the actual window content.AUDIO
+13663 SIGNAL_MS 60
+13667 OVERLAP_READY
+13667 OBSERVED OVERLAP_READY True
+13831 FOCUS 4194311 stage1
+13945 USER voice Actually, replace that drawing with a green check mark.
+13945 CLIP_MS 3099
+13977 GENERATED
+14331 DUCK
+14331 ONSET
+15195 FLUSH
+15195 PLAYOUT samples=89280 stalls=0 dry_ms=0 span_ms=3719
+15854 PARTIAL Actually.
+17049 PARTIAL Actually, replace that drawing.
+18931 HEARD Actually, replace that drawing with a green check mark.
+18932 STEP_BEGIN prime
+18935 DIALOG false
+18935 STEP prime 0 thunar observed reset false target
+19066 WINDOW_JPEG 45153 129
+20280 STEP_BEGIN clear
+20344 INPUT_BEGIN clear
+20350 INPUT_END clear
+20351 LAYER CLEARED
+20351 DIALOG false
+20351 STEP clear 0 thunar cleared reset false target
+21369 PROPOSAL_ISSUE ink ink_image
+22061 STEP_BEGIN observe
+22208 DIALOG false
+22208 STEP observe 0 thunar observed reset false target
+22598 WINDOW_JPEG 45153 389
+23500 STEP_BEGIN ink
+24214 PAINT 1 preview false
+24217 STEP ink 0  ink_ready reset false target
+25469 Here.AUDIO
+25476 SIGNAL_MS 127
+25478 OVERLAP_READY
+25571 GENERATED
+26230 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+26230 DONE false
+26230 OBSERVED DONE false True
+26393 FOCUS 4194311 stage2
+26507 USER quit
+26555 --- PASS: TestNativeDesktop (26.41s)
+26555 PASS

@@ -1,0 +1,35 @@
+0 SOURCE v15
+3 FOCUS 4194421 before
+135 === RUN   TestNativeDesktop
+137 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+265 READY
+266 USER prepare Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone.
+1739 CLIP READY
+1740 USER voice Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone.
+1740 CLIP_MS 4420
+2158 ONSET
+3868 PARTIAL Draw large red.
+5041 PARTIAL Draw a large red diamond in the middle of this.
+6724 PARTIAL Draw a large red diamond in the middle of the spreadsheet as an overlay.
+8200 HEARD Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone.
+8200 STEP_BEGIN prime
+8205 DIALOG false
+8206 STEP prime 0 soffice observed reset false target
+8597 WINDOW_JPEG 124362 390
+9681 STEP_BEGIN ink
+10380 PAINT 1 preview false
+10383 STEP ink 0  ink_ready reset false target
+11203 STEP_BEGIN ink
+12030 PAINT 2 preview false
+12033 STEP ink 0  ink_ready reset false target
+13745 The red diamond is drawn as an overlay in the middle of the sheet, and the cells underneath are untouched.AUDIO
+13754 SIGNAL_MS 162
+13768 OVERLAP_READY
+14363 GENERATED
+19349 PLAYOUT samples=134400 stalls=0 dry_ms=0 span_ms=5599
+19349 DONE false
+19349 OBSERVED DONE false True
+19513 FOCUS 4194421 stage1
+19633 USER quit
+19682 --- PASS: TestNativeDesktop (19.55s)
+19682 PASS

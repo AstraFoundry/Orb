@@ -1,0 +1,56 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 mousepad observed reset false target
+WINDOW_JPEG 30425 161
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:95: begin 747 ms, 1 paints
+STEP_BEGIN ink
+STEP ink 0  ink_delta reset false target
+    ink_bench_test.go:95: delta 608 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_pause reset false target
+    ink_bench_test.go:95: pause 35 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_resume reset false target
+    ink_bench_test.go:95: resume 209 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:95: ready 211 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:95: ready 62 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:95: ready 601 ms, 4 paints
+STEP_BEGIN ink
+STEP ink 0  ink_erase reset false target
+    ink_bench_test.go:95: erase 50 ms, 5 paints
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:95: begin 225 ms, 6 paints
+STEP_BEGIN ink
+STEP ink 0  ink_cancel reset false target
+    ink_bench_test.go:95: cancel 41 ms, 7 paints
+    ink_bench_test.go:129: pointer X=325
+        Y=269
+        SCREEN=0
+        WINDOW=4194307, client 4194307
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:95: begin 666 ms, 8 paints
+    ink_bench_test.go:141: move "WINDOW=4194307\nX=10\nY=58\nWIDTH=640\nHEIGHT=480\nSCREEN=0" to "WINDOW=4194307\nX=51\nY=107\nWIDTH=640\nHEIGHT=480\nSCREEN=0"
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+    ink_bench_test.go:151: moved frame rejected after 38 ms
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 mousepad observed reset false target
+WINDOW_JPEG 30344 165
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:95: ready 205 ms, 10 paints
+    ink_bench_test.go:161: recovery observation through paint 378 ms
+--- PASS: TestNativeInk (6.99s)
+PASS

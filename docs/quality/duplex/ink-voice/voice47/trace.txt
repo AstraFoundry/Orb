@@ -1,0 +1,63 @@
+0 SOURCE v25
+3 FOCUS 4194311 before
+133 === RUN   TestNativeDesktop
+134 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+250 READY
+250 USER prepare Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.
+2150 CLIP READY
+2150 USER prepare No, draw just one short red line on the overlay instead.
+3564 CLIP READY
+3564 USER voice Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.
+3564 CLIP_MS 5248
+3949 ONSET
+5570 PARTIAL Draw a wide grid.
+6751 PARTIAL Draw a wide green looping freehand.
+8026 PARTIAL Draw a wide green looping freehand ribbon all the way across.
+9238 PARTIAL Draw a wide green looping freehand ribbon all the way across the overlay with.
+11236 HEARD Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.
+11236 STEP_BEGIN prime
+11239 DIALOG false
+11239 STEP prime 0 thunar observed reset false target
+11365 WINDOW_JPEG 45130 124
+12178 ARGUMENT_BEGIN true true
+12685 MODEL_RESULT 1 fragments 200
+12685 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+12685 STEP_BEGIN ink
+12688 STEP ink 0  invalid_ink: invalid drawing update reset false target
+12688 PROPOSAL_ISSUE ink ink_format
+13745 MODEL_RESULT 1 fragments 0
+13747 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+13748 PROPOSAL_ISSUE ink missing_frame
+14416 MODEL_RESULT 1 fragments 0
+14416 ARGUMENT_FIELDS op
+14416 STEP_BEGIN observe
+14419 DIALOG false
+14419 STEP observe 0 thunar observed reset false target
+14541 WINDOW_JPEG 45130 122
+16222 MODEL_RESULT 1 fragments 0
+16222 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+16222 STEP_BEGIN ink
+16224 STEP ink 0  invalid_ink: invalid drawing update reset false target
+16225 PROPOSAL_ISSUE ink ink_format
+17103 MODEL_RESULT 1 fragments 0
+17104 ARGUMENT_FIELDS op
+17104 STEP_BEGIN observe
+17106 DIALOG false
+17106 STEP observe 0 thunar observed reset false target
+17226 WINDOW_JPEG 45130 119
+19202 MODEL_RESULT 1 fragments 0
+19202 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+19202 STEP_BEGIN ink
+19206 STEP ink 0  invalid_ink: invalid drawing update reset false target
+19207 PROPOSAL_ISSUE ink other
+20552 I paused the drawing.AUDIO
+20552 SIGNAL_MS 160
+20553 OVERLAP_READY
+20719 GENERATED
+21833 PLAYOUT samples=30720 stalls=0 dry_ms=0 span_ms=1279
+21833 DONE false
+21833 OBSERVED PAINT 0 preview true False
+21866 FOCUS 4194311 stage1
+21988 USER quit
+22059 --- PASS: TestNativeDesktop (21.93s)
+22059 PASS

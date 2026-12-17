@@ -1,6 +1,9 @@
 package protocol
 
-import "strings"
+import (
+	"orb.local/core/ink"
+	"strings"
+)
 
 const (
 	CapabilityInputGate = "host.input-gate"
@@ -8,6 +11,7 @@ const (
 	ActionCommit        = "action.commit"
 	ActionRecheck       = "action.recheck"
 	ActionComputerFrame = "computer.frame"
+	ActionDiscardInk    = "computer.discard-ink"
 	ActionWindowPreview = "computer.preview"
 	ActionComputer      = "computer.step"
 	ActionCancel        = "action.cancel"
@@ -20,8 +24,9 @@ type WindowPreview struct {
 }
 
 // ComputerStep addresses host-issued controls or a visible caption for ink only.
-// The daemon cannot supply a command, app, window, coordinates or approval.
+// Only an isolated ink packet may supply normalized drawing points.
 type ComputerStep struct {
+	Ink *ink.Update `json:"ink,omitempty"`
 	// Restrict a follow-up proposal to an unfinished, verified Undo.
 	ContinueUndo bool   `json:"continue_undo,omitempty"`
 	Reset        bool   `json:"reset,omitempty"`
@@ -37,6 +42,10 @@ type ComputerStep struct {
 	Color        string `json:"color,omitempty"`
 	Background   string `json:"background,omitempty"`
 	Key          string `json:"key,omitempty"`
+}
+
+func (p ComputerStep) InkOnly() bool {
+	return p.Ink != nil && p == (ComputerStep{Op: "ink", Frame: p.Frame, Ink: p.Ink})
 }
 
 // CaptionMark excludes every input and every reference to a control.

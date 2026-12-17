@@ -1,0 +1,35 @@
+0 SOURCE v21
+5 FOCUS 4194307 before
+140 === RUN   TestNativeDesktop
+141 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+289 READY
+289 USER prepare On the overlay, draw a red spiral curling inwards with three turns.
+1849 CLIP READY
+1849 USER prepare Stop.
+3183 CLIP READY
+3183 USER voice On the overlay, draw a red spiral curling inwards with three turns.
+3183 CLIP_MS 4070
+3538 ONSET
+5057 PARTIAL On the overlay.
+6290 PARTIAL On the overlay, draw a red.
+7591 PARTIAL On the overlay, draw a red spiral curling in.
+9305 HEARD On the overlay, draw a red spiral curling inwards with three turns.
+9306 STEP_BEGIN prime
+9313 DIALOG false
+9313 STEP prime 0 mousepad observed reset false target
+9412 WINDOW_JPEG 30425 99
+11587 PROPOSAL_ISSUE other mixed_ink
+13092 STEP_BEGIN ink
+13374 PAINT 1 preview false
+13381 STEP ink 0  ink_ready reset false target
+14771 Here.AUDIO
+14771 SIGNAL_MS 180
+14771 OVERLAP_READY
+14857 GENERATED
+15492 PLAYOUT samples=17280 stalls=0 dry_ms=0 span_ms=719
+15492 DONE false
+15492 OBSERVED PAINT 0 preview true False
+15657 FOCUS 4194307 stage1
+15772 USER quit
+15827 --- PASS: TestNativeDesktop (15.69s)
+15827 PASS

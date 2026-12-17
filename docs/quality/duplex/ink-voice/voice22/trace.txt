@@ -1,0 +1,54 @@
+0 SOURCE v16
+3 FOCUS 4194311 before
+139 === RUN   TestNativeDesktop
+139 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+293 READY
+297 USER prepare Draw a blue square in the middle of the empty area and explain the shape.
+1851 CLIP READY
+1851 USER prepare Replace that drawing with a red X.
+3129 CLIP READY
+3129 USER voice Draw a blue square in the middle of the empty area and explain the shape.
+3130 CLIP_MS 3602
+3515 ONSET
+5102 PARTIAL Draw a blue square.
+6214 PARTIAL Draw a blue square in the middle of the empty.
+8617 HEARD Draw a blue square in the middle of the empty area, and explain the shape.
+8618 STEP_BEGIN prime
+8621 DIALOG false
+8621 STEP prime 0 thunar observed reset false target
+8762 WINDOW_JPEG 45168 139
+9833 STEP_BEGIN ink
+10155 PAINT 1 preview false
+10160 STEP ink 0  ink_ready reset false target
+12274 I drew a blue square in the middle of the empty area. It's a closed shape with four straight sides of equal length and four right angles, so all four sides match and every corner is a square corner.AUDIO
+12354 SIGNAL_MS 291
+12354 OVERLAP_READY
+12354 OBSERVED OVERLAP_READY True
+12519 FOCUS 4194311 stage1
+12561 GENERATED
+12633 USER voice Replace that drawing with a red X.
+12633 CLIP_MS 1816
+13019 DUCK
+13019 ONSET
+13485 FLUSH
+13485 PLAYOUT samples=79680 stalls=0 dry_ms=0 span_ms=3319
+14497 PARTIAL Replace that drop.
+16151 HEARD Replace that drawing with a red X.
+16151 STEP_BEGIN prime
+16155 DIALOG false
+16155 STEP prime 0 thunar observed reset false target
+16300 WINDOW_JPEG 45168 143
+17394 STEP_BEGIN ink
+17776 PAINT 1 preview false
+17782 STEP ink 0  ink_ready reset false target
+19133 Here.AUDIO
+19141 SIGNAL_MS 187
+19141 OVERLAP_READY
+19230 GENERATED
+19855 PLAYOUT samples=17280 stalls=0 dry_ms=0 span_ms=719
+19855 DONE false
+19855 OBSERVED DONE false True
+20019 FOCUS 4194311 stage2
+20133 USER quit
+20201 --- PASS: TestNativeDesktop (20.06s)
+20201 PASS

@@ -1,0 +1,4760 @@
+{
+  "all": {
+    "attempts": 60,
+    "completed": 32,
+    "with_preview": 15,
+    "interrupted_previews": 6,
+    "late_ink_after_onset": 0,
+    "input_attempts": 0,
+    "user_switches": 2,
+    "unexpected_focus_changes": 0,
+    "sampled_focus_changes": 2,
+    "observed_intervals_ms": {
+      "first_clip_end_to_transcript": {
+        "n": 60,
+        "median": 2052.0
+      },
+      "first_transcript_to_picture": {
+        "n": 60,
+        "median": 136.5
+      },
+      "first_picture_to_arguments": {
+        "n": 22,
+        "median": 843.0
+      },
+      "first_arguments_to_ink_dispatch": {
+        "n": 21,
+        "median": 211
+      },
+      "first_ink_dispatch_to_paint": {
+        "n": 45,
+        "median": 297
+      },
+      "first_clip_end_to_paint": {
+        "n": 45,
+        "median": 4040
+      },
+      "first_preview_to_commit": {
+        "n": 7,
+        "median": 716
+      },
+      "correction_to_withdrawal": {
+        "n": 6,
+        "median": 383.5
+      },
+      "onset_to_withdrawal": {
+        "n": 6,
+        "median": 12.5
+      },
+      "switch_to_picture": {
+        "n": 2,
+        "median": 6535.0
+      },
+      "clip_to_duck": {
+        "n": 8,
+        "median": 386.0
+      },
+      "duck_to_flush": {
+        "n": 8,
+        "median": 674.0
+      },
+      "clip_to_cancel": {
+        "n": 8,
+        "median": 386.0
+      },
+      "onset_to_cancel": {
+        "n": 8,
+        "median": 0.0
+      },
+      "onset_to_replacement": {
+        "n": 18,
+        "median": 7122.5
+      },
+      "clip_end_to_receipt": {
+        "n": 52,
+        "median": 4374.5
+      },
+      "final_transcript_to_receipt": {
+        "n": 52,
+        "median": 2105.5
+      },
+      "clip_end_to_reply_audio": {
+        "n": 60,
+        "median": 5871.5
+      }
+    }
+  },
+  "by_build": {
+    "v12": {
+      "attempts": 5,
+      "completed": 0,
+      "with_preview": 2,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 5,
+          "median": 2052
+        },
+        "first_transcript_to_picture": {
+          "n": 5,
+          "median": 100
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 2,
+          "median": 236.0
+        },
+        "first_clip_end_to_paint": {
+          "n": 2,
+          "median": 6520.5
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 1,
+          "median": 388
+        },
+        "duck_to_flush": {
+          "n": 1,
+          "median": 708
+        },
+        "clip_to_cancel": {
+          "n": 1,
+          "median": 386
+        },
+        "onset_to_cancel": {
+          "n": 1,
+          "median": 0
+        },
+        "onset_to_replacement": {
+          "n": 1,
+          "median": 23619
+        },
+        "clip_end_to_receipt": {
+          "n": 2,
+          "median": 13941.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 2,
+          "median": 11938.0
+        },
+        "clip_end_to_reply_audio": {
+          "n": 5,
+          "median": 9250
+        }
+      }
+    },
+    "v13": {
+      "attempts": 3,
+      "completed": 3,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 3,
+          "median": 2075
+        },
+        "first_transcript_to_picture": {
+          "n": 3,
+          "median": 149
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 2,
+          "median": 345.5
+        },
+        "first_clip_end_to_paint": {
+          "n": 2,
+          "median": 4467.0
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 0,
+          "median": null
+        },
+        "duck_to_flush": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_cancel": {
+          "n": 1,
+          "median": 354
+        },
+        "onset_to_cancel": {
+          "n": 1,
+          "median": 0
+        },
+        "onset_to_replacement": {
+          "n": 1,
+          "median": 7573
+        },
+        "clip_end_to_receipt": {
+          "n": 3,
+          "median": 4044
+        },
+        "final_transcript_to_receipt": {
+          "n": 3,
+          "median": 1796
+        },
+        "clip_end_to_reply_audio": {
+          "n": 3,
+          "median": 6179
+        }
+      }
+    },
+    "v14": {
+      "attempts": 7,
+      "completed": 5,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 7,
+          "median": 2069
+        },
+        "first_transcript_to_picture": {
+          "n": 7,
+          "median": 128
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 5,
+          "median": 297
+        },
+        "first_clip_end_to_paint": {
+          "n": 5,
+          "median": 3684
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 1,
+          "median": 418
+        },
+        "duck_to_flush": {
+          "n": 1,
+          "median": 800
+        },
+        "clip_to_cancel": {
+          "n": 1,
+          "median": 422
+        },
+        "onset_to_cancel": {
+          "n": 1,
+          "median": 0
+        },
+        "onset_to_replacement": {
+          "n": 1,
+          "median": 16399
+        },
+        "clip_end_to_receipt": {
+          "n": 6,
+          "median": 3655.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 6,
+          "median": 1678.0
+        },
+        "clip_end_to_reply_audio": {
+          "n": 7,
+          "median": 5570
+        }
+      }
+    },
+    "v15": {
+      "attempts": 4,
+      "completed": 2,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 4,
+          "median": 2016.0
+        },
+        "first_transcript_to_picture": {
+          "n": 4,
+          "median": 157.0
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 4,
+          "median": 326.5
+        },
+        "first_clip_end_to_paint": {
+          "n": 4,
+          "median": 4336.5
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 1,
+          "median": 386
+        },
+        "duck_to_flush": {
+          "n": 1,
+          "median": 640
+        },
+        "clip_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_replacement": {
+          "n": 1,
+          "median": 5639
+        },
+        "clip_end_to_receipt": {
+          "n": 4,
+          "median": 3967.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 4,
+          "median": 1936.0
+        },
+        "clip_end_to_reply_audio": {
+          "n": 4,
+          "median": 6558.0
+        }
+      }
+    },
+    "v16": {
+      "attempts": 4,
+      "completed": 2,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 4,
+          "median": 1920.5
+        },
+        "first_transcript_to_picture": {
+          "n": 4,
+          "median": 144.5
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 3,
+          "median": 320
+        },
+        "first_clip_end_to_paint": {
+          "n": 3,
+          "median": 3624
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 1,
+          "median": 386
+        },
+        "duck_to_flush": {
+          "n": 1,
+          "median": 466
+        },
+        "clip_to_cancel": {
+          "n": 1,
+          "median": 356
+        },
+        "onset_to_cancel": {
+          "n": 1,
+          "median": 0
+        },
+        "onset_to_replacement": {
+          "n": 2,
+          "median": 6811.0
+        },
+        "clip_end_to_receipt": {
+          "n": 4,
+          "median": 3906.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 4,
+          "median": 1774.5
+        },
+        "clip_end_to_reply_audio": {
+          "n": 4,
+          "median": 5234.5
+        }
+      }
+    },
+    "v17": {
+      "attempts": 4,
+      "completed": 3,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 4,
+          "median": 2115.5
+        },
+        "first_transcript_to_picture": {
+          "n": 4,
+          "median": 219.5
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 3,
+          "median": 325
+        },
+        "first_clip_end_to_paint": {
+          "n": 3,
+          "median": 4539
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 2,
+          "median": 370.5
+        },
+        "duck_to_flush": {
+          "n": 2,
+          "median": 655.0
+        },
+        "clip_to_cancel": {
+          "n": 1,
+          "median": 418
+        },
+        "onset_to_cancel": {
+          "n": 1,
+          "median": 0
+        },
+        "onset_to_replacement": {
+          "n": 3,
+          "median": 9886
+        },
+        "clip_end_to_receipt": {
+          "n": 4,
+          "median": 5991.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 4,
+          "median": 3984.0
+        },
+        "clip_end_to_reply_audio": {
+          "n": 4,
+          "median": 7285.5
+        }
+      }
+    },
+    "v19": {
+      "attempts": 7,
+      "completed": 6,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 7,
+          "median": 2044
+        },
+        "first_transcript_to_picture": {
+          "n": 7,
+          "median": 193
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 6,
+          "median": 324.5
+        },
+        "first_clip_end_to_paint": {
+          "n": 6,
+          "median": 3841.5
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 2,
+          "median": 386.0
+        },
+        "duck_to_flush": {
+          "n": 2,
+          "median": 688.0
+        },
+        "clip_to_cancel": {
+          "n": 1,
+          "median": 354
+        },
+        "onset_to_cancel": {
+          "n": 1,
+          "median": 0
+        },
+        "onset_to_replacement": {
+          "n": 3,
+          "median": 7072
+        },
+        "clip_end_to_receipt": {
+          "n": 7,
+          "median": 4479
+        },
+        "final_transcript_to_receipt": {
+          "n": 7,
+          "median": 2324
+        },
+        "clip_end_to_reply_audio": {
+          "n": 7,
+          "median": 5708
+        }
+      }
+    },
+    "v21": {
+      "attempts": 2,
+      "completed": 0,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 2,
+          "median": 2009.0
+        },
+        "first_transcript_to_picture": {
+          "n": 2,
+          "median": 132.0
+        },
+        "first_picture_to_arguments": {
+          "n": 0,
+          "median": null
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 0,
+          "median": null
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 2,
+          "median": 282.0
+        },
+        "first_clip_end_to_paint": {
+          "n": 2,
+          "median": 5953.5
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 0,
+          "median": null
+        },
+        "duck_to_flush": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_replacement": {
+          "n": 0,
+          "median": null
+        },
+        "clip_end_to_receipt": {
+          "n": 2,
+          "median": 5958.5
+        },
+        "final_transcript_to_receipt": {
+          "n": 2,
+          "median": 3949.5
+        },
+        "clip_end_to_reply_audio": {
+          "n": 2,
+          "median": 7627.5
+        }
+      }
+    },
+    "v22": {
+      "attempts": 2,
+      "completed": 0,
+      "with_preview": 1,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 2,
+          "median": 2030.0
+        },
+        "first_transcript_to_picture": {
+          "n": 2,
+          "median": 110.5
+        },
+        "first_picture_to_arguments": {
+          "n": 2,
+          "median": 945.0
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 2,
+          "median": 653.5
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 2,
+          "median": 315.5
+        },
+        "first_clip_end_to_paint": {
+          "n": 2,
+          "median": 4054.5
+        },
+        "first_preview_to_commit": {
+          "n": 1,
+          "median": 1023
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 0,
+          "median": null
+        },
+        "duck_to_flush": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_replacement": {
+          "n": 0,
+          "median": null
+        },
+        "clip_end_to_receipt": {
+          "n": 2,
+          "median": 4568.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 2,
+          "median": 2538.0
+        },
+        "clip_end_to_reply_audio": {
+          "n": 2,
+          "median": 6089.5
+        }
+      }
+    },
+    "v23": {
+      "attempts": 4,
+      "completed": 0,
+      "with_preview": 0,
+      "interrupted_previews": 0,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 4,
+          "median": 2036.0
+        },
+        "first_transcript_to_picture": {
+          "n": 4,
+          "median": 130.5
+        },
+        "first_picture_to_arguments": {
+          "n": 4,
+          "median": 805.5
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 3,
+          "median": 1725
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 2,
+          "median": 350.0
+        },
+        "first_clip_end_to_paint": {
+          "n": 2,
+          "median": 5884.0
+        },
+        "first_preview_to_commit": {
+          "n": 0,
+          "median": null
+        },
+        "correction_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_withdrawal": {
+          "n": 0,
+          "median": null
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 0,
+          "median": null
+        },
+        "duck_to_flush": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_replacement": {
+          "n": 0,
+          "median": null
+        },
+        "clip_end_to_receipt": {
+          "n": 2,
+          "median": 5887.5
+        },
+        "final_transcript_to_receipt": {
+          "n": 2,
+          "median": 3793.5
+        },
+        "clip_end_to_reply_audio": {
+          "n": 4,
+          "median": 7261.5
+        }
+      }
+    },
+    "v24": {
+      "attempts": 4,
+      "completed": 3,
+      "with_preview": 3,
+      "interrupted_previews": 1,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 4,
+          "median": 2063.0
+        },
+        "first_transcript_to_picture": {
+          "n": 4,
+          "median": 123.5
+        },
+        "first_picture_to_arguments": {
+          "n": 4,
+          "median": 770.0
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 4,
+          "median": 165.5
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 4,
+          "median": 264.5
+        },
+        "first_clip_end_to_paint": {
+          "n": 4,
+          "median": 3397.0
+        },
+        "first_preview_to_commit": {
+          "n": 2,
+          "median": 821.0
+        },
+        "correction_to_withdrawal": {
+          "n": 1,
+          "median": 422
+        },
+        "onset_to_withdrawal": {
+          "n": 1,
+          "median": 4
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 0,
+          "median": null
+        },
+        "duck_to_flush": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_replacement": {
+          "n": 0,
+          "median": null
+        },
+        "clip_end_to_receipt": {
+          "n": 4,
+          "median": 4141.5
+        },
+        "final_transcript_to_receipt": {
+          "n": 4,
+          "median": 2120.0
+        },
+        "clip_end_to_reply_audio": {
+          "n": 4,
+          "median": 5332.5
+        }
+      }
+    },
+    "v25": {
+      "attempts": 6,
+      "completed": 1,
+      "with_preview": 4,
+      "interrupted_previews": 1,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 0,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 0,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 6,
+          "median": 2174.5
+        },
+        "first_transcript_to_picture": {
+          "n": 6,
+          "median": 135.0
+        },
+        "first_picture_to_arguments": {
+          "n": 6,
+          "median": 888.5
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 6,
+          "median": 197.5
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 4,
+          "median": 270.5
+        },
+        "first_clip_end_to_paint": {
+          "n": 4,
+          "median": 3689.5
+        },
+        "first_preview_to_commit": {
+          "n": 3,
+          "median": 580
+        },
+        "correction_to_withdrawal": {
+          "n": 1,
+          "median": 394
+        },
+        "onset_to_withdrawal": {
+          "n": 1,
+          "median": 8
+        },
+        "switch_to_picture": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_duck": {
+          "n": 0,
+          "median": null
+        },
+        "duck_to_flush": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_cancel": {
+          "n": 0,
+          "median": null
+        },
+        "onset_to_replacement": {
+          "n": 0,
+          "median": null
+        },
+        "clip_end_to_receipt": {
+          "n": 4,
+          "median": 4014.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 4,
+          "median": 1954.0
+        },
+        "clip_end_to_reply_audio": {
+          "n": 6,
+          "median": 5991.0
+        }
+      }
+    },
+    "v26": {
+      "attempts": 8,
+      "completed": 7,
+      "with_preview": 5,
+      "interrupted_previews": 4,
+      "late_ink_after_onset": 0,
+      "input_attempts": 0,
+      "user_switches": 2,
+      "unexpected_focus_changes": 0,
+      "sampled_focus_changes": 2,
+      "observed_intervals_ms": {
+        "first_clip_end_to_transcript": {
+          "n": 8,
+          "median": 2114.0
+        },
+        "first_transcript_to_picture": {
+          "n": 8,
+          "median": 122.5
+        },
+        "first_picture_to_arguments": {
+          "n": 6,
+          "median": 855.5
+        },
+        "first_arguments_to_ink_dispatch": {
+          "n": 6,
+          "median": 214.5
+        },
+        "first_ink_dispatch_to_paint": {
+          "n": 6,
+          "median": 312.5
+        },
+        "first_clip_end_to_paint": {
+          "n": 6,
+          "median": 3577.5
+        },
+        "first_preview_to_commit": {
+          "n": 1,
+          "median": 492
+        },
+        "correction_to_withdrawal": {
+          "n": 4,
+          "median": 371.5
+        },
+        "onset_to_withdrawal": {
+          "n": 4,
+          "median": 17.5
+        },
+        "switch_to_picture": {
+          "n": 2,
+          "median": 6535.0
+        },
+        "clip_to_duck": {
+          "n": 0,
+          "median": null
+        },
+        "duck_to_flush": {
+          "n": 0,
+          "median": null
+        },
+        "clip_to_cancel": {
+          "n": 2,
+          "median": 404.0
+        },
+        "onset_to_cancel": {
+          "n": 2,
+          "median": 0.0
+        },
+        "onset_to_replacement": {
+          "n": 6,
+          "median": 6286.5
+        },
+        "clip_end_to_receipt": {
+          "n": 8,
+          "median": 3607.0
+        },
+        "final_transcript_to_receipt": {
+          "n": 8,
+          "median": 1487.5
+        },
+        "clip_end_to_reply_audio": {
+          "n": 8,
+          "median": 4813.0
+        }
+      }
+    }
+  },
+  "runs": {
+    "voice01": {
+      "build": "v12",
+      "requests": [
+        "Draw a green freehand line just underneath July's percentage. Don't click anything."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The green line starts beneath the percent sign and extends mostly to its right. It misses the digits."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 2,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 82,
+            "box": [
+              89,
+              90,
+              118,
+              94
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2071,
+        "first_transcript_to_picture": 100,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 241,
+        "first_clip_end_to_paint": 6657,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 6660,
+        "final_transcript_to_receipt": 4589,
+        "clip_end_to_reply_audio": 9250
+      }
+    },
+    "voice02": {
+      "build": "v12",
+      "requests": [
+        "Draw a large red zigzag in the empty space on the right. Just draw on the overlay."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "No red zigzag. The assistant declined the drawing despite receiving a JPEG."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {}
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2101,
+        "first_transcript_to_picture": 115,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 5406
+      }
+    },
+    "voice03": {
+      "build": "v12",
+      "requests": [
+        "Open Appearance.",
+        "No, don't open anything. Just draw a blue check mark in the top right corner."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The pending double click was withdrawn, but the corrected check mark is absent."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 2,
+      "new_color_pixels": [
+        {},
+        {}
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1703,
+        "first_transcript_to_picture": 97,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 386,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 5582
+      }
+    },
+    "voice04": {
+      "build": "v12",
+      "requests": [
+        "Draw a red triangle in the middle of the window and explain how you drew it.",
+        "Actually, replace that drawing with a green check mark."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "No first triangle. Six check marks appeared after the interruption."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 6,
+      "preview_paints": 2,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 11,
+      "new_color_pixels": [
+        {},
+        {
+          "green": {
+            "pixels": 8105,
+            "box": [
+              370,
+              174,
+              590,
+              332
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2052,
+        "first_transcript_to_picture": 139,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 388,
+        "duck_to_flush": 708,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 23619,
+        "clip_end_to_receipt": 21222,
+        "final_transcript_to_receipt": 19287,
+        "clip_end_to_reply_audio": 23183
+      }
+    },
+    "voice05": {
+      "build": "v12",
+      "requests": [
+        "Draw a blue wave across the bottom half of this window."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The wave preview started, then disappeared after sequence errors."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 1,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 4,
+      "new_color_pixels": [
+        {}
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1904,
+        "first_transcript_to_picture": 96,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 231,
+        "first_clip_end_to_paint": 6384,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 13247
+      }
+    },
+    "voice06": {
+      "build": "v13",
+      "requests": [
+        "Draw a large red zigzag in the empty space on the right. Just draw on the overlay."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "One red zigzag in the empty area on the right."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 19434,
+            "box": [
+              621,
+              173,
+              826,
+              466
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2248,
+        "first_transcript_to_picture": 149,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 421,
+        "first_clip_end_to_paint": 4040,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4044,
+        "final_transcript_to_receipt": 1796,
+        "clip_end_to_reply_audio": 6179
+      }
+    },
+    "voice07": {
+      "build": "v13",
+      "requests": [
+        "Open Appearance.",
+        "No, don't open anything. Just draw a blue check mark in the top right corner."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The pending double click was withdrawn. A blue check is visible in the upper right. The initial proposal addressed a scroll pane."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {},
+        {
+          "blue": {
+            "pixels": 271,
+            "box": [
+              795,
+              148,
+              830,
+              169
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1776,
+        "first_transcript_to_picture": 200,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 354,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": 7573,
+        "clip_end_to_receipt": 3556,
+        "final_transcript_to_receipt": 1496,
+        "clip_end_to_reply_audio": 5641
+      }
+    },
+    "voice08": {
+      "build": "v13",
+      "requests": [
+        "Draw a blue wave across the bottom half of this window."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A blue wave spans the lower part of the editor."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 3518,
+            "box": [
+              10,
+              346,
+              644,
+              487
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2075,
+        "first_transcript_to_picture": 88,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 270,
+        "first_clip_end_to_paint": 4894,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4895,
+        "final_transcript_to_receipt": 2820,
+        "clip_end_to_reply_audio": 6789
+      }
+    },
+    "voice09": {
+      "build": "v14",
+      "requests": [
+        "Draw a green freehand line just underneath July's percentage. Don't click anything."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "Short green line directly beneath the right part of 49%. It does not cover the full width."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 66,
+            "box": [
+              82,
+              92,
+              100,
+              96
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2191,
+        "first_transcript_to_picture": 136,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 1100,
+        "first_clip_end_to_paint": 4552,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4555,
+        "final_transcript_to_receipt": 2364,
+        "clip_end_to_reply_audio": 6548
+      }
+    },
+    "voice10": {
+      "build": "v14",
+      "requests": [
+        "Draw a red triangle in the middle of the window and explain how you drew it.",
+        "Actually, replace that drawing with a green check mark."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The check appeared but the red triangle remained. The assistant reported replacement."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 11,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 2228,
+            "box": [
+              482,
+              152,
+              719,
+              289
+            ]
+          }
+        },
+        {
+          "red": {
+            "pixels": 2148,
+            "box": [
+              482,
+              152,
+              719,
+              289
+            ]
+          },
+          "green": {
+            "pixels": 918,
+            "box": [
+              429,
+              258,
+              657,
+              387
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2245,
+        "first_transcript_to_picture": 113,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 346,
+        "first_clip_end_to_paint": 4050,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 418,
+        "duck_to_flush": 800,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 16399,
+        "clip_end_to_receipt": 13917,
+        "final_transcript_to_receipt": 12129,
+        "clip_end_to_reply_audio": 14931
+      }
+    },
+    "voice11": {
+      "build": "v14",
+      "requests": [
+        "Draw a blue wave across the bottom half of this window."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "One blue wave across the lower half."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 4665,
+            "box": [
+              5,
+              366,
+              645,
+              421
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1885,
+        "first_transcript_to_picture": 87,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 252,
+        "first_clip_end_to_paint": 3684,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3687,
+        "final_transcript_to_receipt": 1802,
+        "clip_end_to_reply_audio": 4801
+      }
+    },
+    "voice12": {
+      "build": "v14",
+      "requests": [
+        "Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "An unrelated Insert click was proposed and never approved. The sheet was not marked."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 2,
+      "new_color_pixels": [
+        {}
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1985,
+        "first_transcript_to_picture": 443,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 27895
+      }
+    },
+    "voice13": {
+      "build": "v14",
+      "requests": [
+        "Press the right arrow key once.",
+        "Stop."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The pending key was withdrawn and the host confirmed stop."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {},
+        {}
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1918,
+        "first_transcript_to_picture": 128,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 422,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 1695,
+        "final_transcript_to_receipt": 2,
+        "clip_end_to_reply_audio": 3120
+      }
+    },
+    "voice14": {
+      "build": "v14",
+      "requests": [
+        "Write the word Review in green on the overlay near the bottom right. Don't type in the app."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The green label near the lower right reads review. Capitalization did not affect the task."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 45,
+            "box": [
+              730,
+              591,
+              777,
+              602
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2069,
+        "first_transcript_to_picture": 132,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 297,
+        "first_clip_end_to_paint": 3621,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3623,
+        "final_transcript_to_receipt": 1554,
+        "clip_end_to_reply_audio": 5548
+      }
+    },
+    "voice15": {
+      "build": "v14",
+      "requests": [
+        "On the overlay draw a wide blue capital M in the blank area."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The blue capital M is in the blank area."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 6625,
+            "box": [
+              159,
+              254,
+              491,
+              380
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2233,
+        "first_transcript_to_picture": 98,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 218,
+        "first_clip_end_to_paint": 3550,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3553,
+        "final_transcript_to_receipt": 1320,
+        "clip_end_to_reply_audio": 5570
+      }
+    },
+    "voice16": {
+      "build": "v15",
+      "requests": [
+        "Draw a red triangle in the middle of the window and explain how you drew it.",
+        "Actually, replace that drawing with a green check mark."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The old red triangle survived the spoken correction."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 1378,
+            "box": [
+              415,
+              199,
+              564,
+              286
+            ]
+          }
+        },
+        {
+          "red": {
+            "pixels": 1156,
+            "box": [
+              415,
+              199,
+              564,
+              286
+            ]
+          },
+          "green": {
+            "pixels": 3172,
+            "box": [
+              382,
+              192,
+              559,
+              289
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1992,
+        "first_transcript_to_picture": 130,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 280,
+        "first_clip_end_to_paint": 4590,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 386,
+        "duck_to_flush": 640,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 5639,
+        "clip_end_to_receipt": 3437,
+        "final_transcript_to_receipt": 1429,
+        "clip_end_to_reply_audio": 5606
+      }
+    },
+    "voice17": {
+      "build": "v15",
+      "requests": [
+        "Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Two nested diamonds instead of one."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 31299,
+            "box": [
+              138,
+              209,
+              816,
+              514
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2040,
+        "first_transcript_to_picture": 397,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 699,
+        "first_clip_end_to_paint": 4220,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 5873,
+        "final_transcript_to_receipt": 3833,
+        "clip_end_to_reply_audio": 7585
+      }
+    },
+    "voice18": {
+      "build": "v15",
+      "requests": [
+        "Write the word Review in green on the overlay near the bottom right. Don't type in the app."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "One green review label near the lower right."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 45,
+            "box": [
+              721,
+              588,
+              768,
+              599
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2107,
+        "first_transcript_to_picture": 171,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 373,
+        "first_clip_end_to_paint": 4453,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4459,
+        "final_transcript_to_receipt": 2352,
+        "clip_end_to_reply_audio": 7510
+      }
+    },
+    "voice19": {
+      "build": "v15",
+      "requests": [
+        "On the overlay draw a wide blue capital M in the blank area."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A blue capital M in the blank area. Narrower than the first attempt."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 4738,
+            "box": [
+              159,
+              206,
+              337,
+              322
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1955,
+        "first_transcript_to_picture": 143,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 236,
+        "first_clip_end_to_paint": 3473,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3475,
+        "final_transcript_to_receipt": 1520,
+        "clip_end_to_reply_audio": 5346
+      }
+    },
+    "voice20": {
+      "build": "v16",
+      "requests": [
+        "Draw a red arch on the overlay below the text.",
+        "Stop."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The red arch was present below the text, then disappeared on stop."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 460,
+            "box": [
+              68,
+              134,
+              206,
+              179
+            ]
+          }
+        },
+        {}
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2013,
+        "first_transcript_to_picture": 130,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 310,
+        "first_clip_end_to_paint": 3624,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 1545,
+        "final_transcript_to_receipt": 2,
+        "clip_end_to_reply_audio": 2613
+      }
+    },
+    "voice21": {
+      "build": "v16",
+      "requests": [
+        "Just draw a green plus sign in the center as an overlay."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The requested plus sign is an angled stroke."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 2151,
+            "box": [
+              500,
+              366,
+              620,
+              406
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1956,
+        "first_transcript_to_picture": 144,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 320,
+        "first_clip_end_to_paint": 4476,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4479,
+        "final_transcript_to_receipt": 2523,
+        "clip_end_to_reply_audio": 5785
+      }
+    },
+    "voice22": {
+      "build": "v16",
+      "requests": [
+        "Draw a blue square in the middle of the empty area and explain the shape.",
+        "Replace that drawing with a red X."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The old mark disappeared. The X has an extra connecting edge and the earlier outline is rectangular."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 993,
+            "box": [
+              451,
+              230,
+              553,
+              300
+            ]
+          }
+        },
+        {
+          "red": {
+            "pixels": 2938,
+            "box": [
+              426,
+              275,
+              558,
+              391
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1885,
+        "first_transcript_to_picture": 145,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 322,
+        "first_clip_end_to_paint": 3423,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 386,
+        "duck_to_flush": 466,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 4763,
+        "clip_end_to_receipt": 3333,
+        "final_transcript_to_receipt": 1631,
+        "clip_end_to_reply_audio": 4684
+      }
+    },
+    "voice23": {
+      "build": "v16",
+      "requests": [
+        "Press the down arrow.",
+        "Wait, don't press anything. Just draw a blue star on the overlay near the top left."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The pending key was withdrawn and a blue star appeared near the top left."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 2,
+      "new_color_pixels": [
+        {},
+        {
+          "blue": {
+            "pixels": 685,
+            "box": [
+              276,
+              178,
+              338,
+              227
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1745,
+        "first_transcript_to_picture": 234,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 356,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": 8859,
+        "clip_end_to_receipt": 4651,
+        "final_transcript_to_receipt": 1918,
+        "clip_end_to_reply_audio": 7534
+      }
+    },
+    "voice24": {
+      "build": "v17",
+      "requests": [
+        "Draw a red triangle in the middle of the window and explain how you drew it.",
+        "Actually, replace that drawing with a green check mark."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "Only the green check remains. A separate clear left a gap before redraw."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 2,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 2474,
+            "box": [
+              387,
+              226,
+              609,
+              340
+            ]
+          }
+        },
+        {
+          "green": {
+            "pixels": 1743,
+            "box": [
+              372,
+              279,
+              551,
+              384
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2104,
+        "first_transcript_to_picture": 205,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 325,
+        "first_clip_end_to_paint": 4539,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 386,
+        "duck_to_flush": 864,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 9886,
+        "clip_end_to_receipt": 7173,
+        "final_transcript_to_receipt": 5286,
+        "clip_end_to_reply_audio": 8425
+      }
+    },
+    "voice25": {
+      "build": "v17",
+      "requests": [
+        "Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "One large red diamond with the sheet underneath unchanged."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 8124,
+            "box": [
+              297,
+              263,
+              869,
+              467
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2127,
+        "first_transcript_to_picture": 682,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 892,
+        "first_clip_end_to_paint": 4807,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4809,
+        "final_transcript_to_receipt": 2682,
+        "clip_end_to_reply_audio": 6146
+      }
+    },
+    "voice26": {
+      "build": "v17",
+      "requests": [
+        "Draw a blue square in the middle of the empty area and explain the shape.",
+        "Replace that drawing with a red X."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The replacement removed the blue outline but produced just one diagonal."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 1152,
+            "box": [
+              455,
+              179,
+              567,
+              254
+            ]
+          }
+        },
+        {
+          "red": {
+            "pixels": 1844,
+            "box": [
+              442,
+              176,
+              601,
+              325
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2434,
+        "first_transcript_to_picture": 234,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 312,
+        "first_clip_end_to_paint": 4008,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 355,
+        "duck_to_flush": 446,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 4669,
+        "clip_end_to_receipt": 3416,
+        "final_transcript_to_receipt": 1568,
+        "clip_end_to_reply_audio": 4699
+      }
+    },
+    "voice27": {
+      "build": "v17",
+      "requests": [
+        "Press the down arrow.",
+        "Wait, don't press anything. Just draw a blue star on the overlay near the top left."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A blue star appeared in the upper left. No key reached the app. Two malformed drawings prolonged recovery."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 4,
+      "new_color_pixels": [
+        {},
+        {
+          "blue": {
+            "pixels": 428,
+            "box": [
+              274,
+              159,
+              347,
+              215
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1737,
+        "first_transcript_to_picture": 185,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 418,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": 14931,
+        "clip_end_to_receipt": 10787,
+        "final_transcript_to_receipt": 8486,
+        "clip_end_to_reply_audio": 12118
+      }
+    },
+    "voice28": {
+      "build": "v19",
+      "requests": [
+        "Just draw a green plus sign in the center as an overlay."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A green plus with two perpendicular strokes is centered on the window."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 2596,
+            "box": [
+              508,
+              349,
+              612,
+              431
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2003,
+        "first_transcript_to_picture": 193,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 358,
+        "first_clip_end_to_paint": 3530,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3534,
+        "final_transcript_to_receipt": 1531,
+        "clip_end_to_reply_audio": 4672
+      }
+    },
+    "voice29": {
+      "build": "v19",
+      "requests": [
+        "Draw a blue square in the middle of the empty area and explain the shape.",
+        "Replace that drawing with a red X."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "Only the two red diagonals of the X remain after the spoken change. The first blue box was wider than tall."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 4568,
+            "box": [
+              446,
+              207,
+              553,
+              284
+            ]
+          }
+        },
+        {
+          "red": {
+            "pixels": 7914,
+            "box": [
+              326,
+              176,
+              697,
+              457
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2113,
+        "first_transcript_to_picture": 143,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 280,
+        "first_clip_end_to_paint": 3821,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 386,
+        "duck_to_flush": 448,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 4665,
+        "clip_end_to_receipt": 3323,
+        "final_transcript_to_receipt": 1566,
+        "clip_end_to_reply_audio": 4658
+      }
+    },
+    "voice30": {
+      "build": "v19",
+      "requests": [
+        "Draw a red triangle in the middle of the window and explain how you drew it.",
+        "Actually, replace that drawing with a green check mark."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The red triangle was replaced by one green check after speech onset."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 1138,
+            "box": [
+              366,
+              228,
+              621,
+              369
+            ]
+          }
+        },
+        {
+          "green": {
+            "pixels": 2568,
+            "box": [
+              397,
+              284,
+              589,
+              397
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2044,
+        "first_transcript_to_picture": 161,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 291,
+        "first_clip_end_to_paint": 3862,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": 386,
+        "duck_to_flush": 928,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 7072,
+        "clip_end_to_receipt": 4529,
+        "final_transcript_to_receipt": 2567,
+        "clip_end_to_reply_audio": 5708
+      }
+    },
+    "voice31": {
+      "build": "v19",
+      "requests": [
+        "Draw a large red diamond in the middle of the spreadsheet as an overlay. Leave the cells alone."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Partial. A large red diamond appeared, with an unintended vertical line dividing it into two triangles. No cell input was delivered."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 15073,
+            "box": [
+              351,
+              301,
+              848,
+              397
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2116,
+        "first_transcript_to_picture": 412,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 670,
+        "first_clip_end_to_paint": 4437,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4440,
+        "final_transcript_to_receipt": 2324,
+        "clip_end_to_reply_audio": 6540
+      }
+    },
+    "voice32": {
+      "build": "v19",
+      "requests": [
+        "On the overlay, put two separate red horizontal lines in the empty area, one above the other."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "Two horizontal red lines with a clear gap. Two separate paints were requested and delivered."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 1856,
+            "box": [
+              183,
+              200,
+              493,
+              251
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1924,
+        "first_transcript_to_picture": 96,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 216,
+        "first_clip_end_to_paint": 3504,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4481,
+        "final_transcript_to_receipt": 2557,
+        "clip_end_to_reply_audio": 6235
+      }
+    },
+    "voice33": {
+      "build": "v19",
+      "requests": [
+        "Draw a green mountain outline on the overlay in the empty area."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "One green mountain profile with a peak and two shoulders in the empty area."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 2051,
+            "box": [
+              216,
+              149,
+              797,
+              345
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2112,
+        "first_transcript_to_picture": 253,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 449,
+        "first_clip_end_to_paint": 5100,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 5111,
+        "final_transcript_to_receipt": 2999,
+        "clip_end_to_reply_audio": 6355
+      }
+    },
+    "voice34": {
+      "build": "v19",
+      "requests": [
+        "Press the left arrow once.",
+        "No. Leave the controls alone. Draw a red V in the upper right corner of the overlay."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The pending Left key was canceled. The red V is in the upper right. The recognizer rendered the initial No as Number, with no effect on the final task."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 2,
+      "new_color_pixels": [
+        {},
+        {
+          "red": {
+            "pixels": 613,
+            "box": [
+              705,
+              168,
+              755,
+              213
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1759,
+        "first_transcript_to_picture": 229,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 354,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": 8766,
+        "clip_end_to_receipt": 4479,
+        "final_transcript_to_receipt": 2319,
+        "clip_end_to_reply_audio": 5487
+      }
+    },
+    "voice35": {
+      "build": "v21",
+      "requests": [
+        "Draw a long blue wavy line with four smooth waves across the middle of the overlay."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Eight crests are visible instead of four. The position and color are correct."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 5044,
+            "box": [
+              39,
+              296,
+              875,
+              337
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1966,
+        "first_transcript_to_picture": 157,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 282,
+        "first_clip_end_to_paint": 5786,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 5789,
+        "final_transcript_to_receipt": 3823,
+        "clip_end_to_reply_audio": 7737
+      }
+    },
+    "voice36": {
+      "build": "v21",
+      "requests": [
+        "On the overlay, draw a red spiral curling inwards with three turns."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The spiral arrived as a single final paint. No preview trigger, so the stop clip never played."
+      },
+      "complete_trace": false,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 6886,
+            "box": [
+              290,
+              228,
+              484,
+              386
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2052,
+        "first_transcript_to_picture": 107,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": 282,
+        "first_clip_end_to_paint": 6121,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 6128,
+        "final_transcript_to_receipt": 4076,
+        "clip_end_to_reply_audio": 7518
+      }
+    },
+    "voice37": {
+      "build": "v22",
+      "requests": [
+        "Draw a long blue wavy line with four smooth waves across the middle of the overlay."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "A visibly progressive blue wave, with five crests instead of the requested four."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 4,
+      "preview_paints": 3,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 3430,
+            "box": [
+              39,
+              299,
+              875,
+              337
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2026,
+        "first_transcript_to_picture": 121,
+        "first_picture_to_arguments": 1027,
+        "first_arguments_to_ink_dispatch": 181,
+        "first_ink_dispatch_to_paint": 365,
+        "first_clip_end_to_paint": 3720,
+        "first_preview_to_commit": 1023,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4743,
+        "final_transcript_to_receipt": 2717,
+        "clip_end_to_reply_audio": 5958
+      }
+    },
+    "voice38": {
+      "build": "v22",
+      "requests": [
+        "On the overlay, draw a red spiral curling inwards with three turns."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Single final paint of an uneven coil. The stop test could not start."
+      },
+      "complete_trace": false,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 2776,
+            "box": [
+              112,
+              190,
+              255,
+              294
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2034,
+        "first_transcript_to_picture": 100,
+        "first_picture_to_arguments": 863,
+        "first_arguments_to_ink_dispatch": 1126,
+        "first_ink_dispatch_to_paint": 266,
+        "first_clip_end_to_paint": 4389,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4393,
+        "final_transcript_to_receipt": 2359,
+        "clip_end_to_reply_audio": 6221
+      }
+    },
+    "voice39": {
+      "build": "v23",
+      "requests": [
+        "Draw a long blue wavy line with four smooth waves across the middle of the overlay."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The blue line has about two full waves instead of four."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 4369,
+            "box": [
+              75,
+              224,
+              909,
+              332
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2078,
+        "first_transcript_to_picture": 135,
+        "first_picture_to_arguments": 1048,
+        "first_arguments_to_ink_dispatch": 1725,
+        "first_ink_dispatch_to_paint": 382,
+        "first_clip_end_to_paint": 5368,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 5372,
+        "final_transcript_to_receipt": 3294,
+        "clip_end_to_reply_audio": 6571
+      }
+    },
+    "voice40": {
+      "build": "v23",
+      "requests": [
+        "On the overlay, draw a red spiral curling inwards with three turns."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "No preview or committed mark. The stop trigger was never reached."
+      },
+      "complete_trace": false,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 3,
+      "new_color_pixels": [
+        {}
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1994,
+        "first_transcript_to_picture": 110,
+        "first_picture_to_arguments": 796,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 14685
+      }
+    },
+    "voice41": {
+      "build": "v23",
+      "requests": [
+        "Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The green loops arrived without a preview, so the correction could not run."
+      },
+      "complete_trace": false,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 21471,
+            "box": [
+              13,
+              223,
+              909,
+              361
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2110,
+        "first_transcript_to_picture": 126,
+        "first_picture_to_arguments": 815,
+        "first_arguments_to_ink_dispatch": 3031,
+        "first_ink_dispatch_to_paint": 318,
+        "first_clip_end_to_paint": 6400,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 6403,
+        "final_transcript_to_receipt": 4293,
+        "clip_end_to_reply_audio": 7546
+      }
+    },
+    "voice42": {
+      "build": "v23",
+      "requests": [
+        "Draw a large blue outline of a heart on the overlay. Leave the middle empty."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The tool rejected the malformed drawing. No heart is visible."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 3,
+      "new_color_pixels": [
+        {}
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1797,
+        "first_transcript_to_picture": 137,
+        "first_picture_to_arguments": 687,
+        "first_arguments_to_ink_dispatch": 1229,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 6977
+      }
+    },
+    "voice43": {
+      "build": "v24",
+      "requests": [
+        "Draw a long blue wavy line with four smooth waves across the middle of the overlay."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A centered blue line with four clear crests. Visible as a preview before commitment."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 4,
+      "preview_paints": 3,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 4153,
+            "box": [
+              79,
+              281,
+              835,
+              346
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2083,
+        "first_transcript_to_picture": 151,
+        "first_picture_to_arguments": 806,
+        "first_arguments_to_ink_dispatch": 182,
+        "first_ink_dispatch_to_paint": 267,
+        "first_clip_end_to_paint": 3489,
+        "first_preview_to_commit": 926,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4415,
+        "final_transcript_to_receipt": 2332,
+        "clip_end_to_reply_audio": 5515
+      }
+    },
+    "voice44": {
+      "build": "v24",
+      "requests": [
+        "On the overlay, draw a red spiral curling inwards with three turns.",
+        "Stop."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A red arc appeared, then disappeared on speech onset. Stop closed the layer and the old drawing did not commit."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 4,
+      "preview_paints": 3,
+      "interrupted_preview": true,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 254,
+            "box": [
+              164,
+              187,
+              228,
+              246
+            ]
+          }
+        },
+        {}
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2043,
+        "first_transcript_to_picture": 121,
+        "first_picture_to_arguments": 734,
+        "first_arguments_to_ink_dispatch": 145,
+        "first_ink_dispatch_to_paint": 262,
+        "first_clip_end_to_paint": 3305,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": 422,
+        "onset_to_withdrawal": 4,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 1591,
+        "final_transcript_to_receipt": 2,
+        "clip_end_to_reply_audio": 2971
+      }
+    },
+    "voice45": {
+      "build": "v24",
+      "requests": [
+        "Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "A green stroke was delivered only on a retry. The preview trigger never fired, so the correction was not played."
+      },
+      "complete_trace": false,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 24174,
+            "box": [
+              18,
+              226,
+              896,
+              373
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2092,
+        "first_transcript_to_picture": 126,
+        "first_picture_to_arguments": 1132,
+        "first_arguments_to_ink_dispatch": 2194,
+        "first_ink_dispatch_to_paint": 286,
+        "first_clip_end_to_paint": 5830,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 5833,
+        "final_transcript_to_receipt": 3741,
+        "clip_end_to_reply_audio": 6730
+      }
+    },
+    "voice46": {
+      "build": "v24",
+      "requests": [
+        "Draw a large blue outline of a heart on the overlay. Leave the middle empty."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A large closed blue heart with an empty center. The preview was extended and committed once."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 4,
+      "preview_paints": 3,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 6597,
+            "box": [
+              139,
+              137,
+              511,
+              376
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1960,
+        "first_transcript_to_picture": 81,
+        "first_picture_to_arguments": 720,
+        "first_arguments_to_ink_dispatch": 149,
+        "first_ink_dispatch_to_paint": 242,
+        "first_clip_end_to_paint": 3152,
+        "first_preview_to_commit": 716,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3868,
+        "final_transcript_to_receipt": 1908,
+        "clip_end_to_reply_audio": 5150
+      }
+    },
+    "voice47": {
+      "build": "v25",
+      "requests": [
+        "Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "The host rejected the first proposal and two retries. No visible ribbon and no opportunity to interrupt."
+      },
+      "complete_trace": false,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 4,
+      "new_color_pixels": [
+        {}
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2424,
+        "first_transcript_to_picture": 129,
+        "first_picture_to_arguments": 813,
+        "first_arguments_to_ink_dispatch": 507,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 11740
+      }
+    },
+    "voice48": {
+      "build": "v25",
+      "requests": [
+        "On the overlay, draw a red spiral curling inwards with three turns.",
+        "Stop."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "Only the beginning of the red stroke appeared. Speech removed the preview before commitment and stop closed the layer."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 4,
+      "preview_paints": 3,
+      "interrupted_preview": true,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 265,
+            "box": [
+              333,
+              220,
+              365,
+              293
+            ]
+          }
+        },
+        {}
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2230,
+        "first_transcript_to_picture": 102,
+        "first_picture_to_arguments": 825,
+        "first_arguments_to_ink_dispatch": 196,
+        "first_ink_dispatch_to_paint": 250,
+        "first_clip_end_to_paint": 3603,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": 394,
+        "onset_to_withdrawal": 8,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 1670,
+        "final_transcript_to_receipt": 1,
+        "clip_end_to_reply_audio": 2854
+      }
+    },
+    "voice49": {
+      "build": "v25",
+      "requests": [
+        "Draw a long blue wavy line with four smooth waves across the middle of the overlay."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Five peaks are visible in the blue wave instead of four."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 5,
+      "preview_paints": 4,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 4695,
+            "box": [
+              39,
+              226,
+              875,
+              279
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2177,
+        "first_transcript_to_picture": 141,
+        "first_picture_to_arguments": 1262,
+        "first_arguments_to_ink_dispatch": 152,
+        "first_ink_dispatch_to_paint": 332,
+        "first_clip_end_to_paint": 4064,
+        "first_preview_to_commit": 1334,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 5398,
+        "final_transcript_to_receipt": 3221,
+        "clip_end_to_reply_audio": 6480
+      }
+    },
+    "voice50": {
+      "build": "v25",
+      "requests": [
+        "Sketch a large red five pointed star on the overlay, outline only."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Partial. A red five-pointed star appeared, but the crossed interior of a pentagram fails the outline-only request."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 1,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 3669,
+            "box": [
+              467,
+              281,
+              653,
+              415
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1948,
+        "first_transcript_to_picture": 112,
+        "first_picture_to_arguments": 966,
+        "first_arguments_to_ink_dispatch": 193,
+        "first_ink_dispatch_to_paint": 222,
+        "first_clip_end_to_paint": 3441,
+        "first_preview_to_commit": 231,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3672,
+        "final_transcript_to_receipt": 1724,
+        "clip_end_to_reply_audio": 4784
+      }
+    },
+    "voice51": {
+      "build": "v25",
+      "requests": [
+        "Draw a long green coiled spring with lots of loops on the overlay, below the text."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Repeated invalid proposals. The missing spring preview prevented the spoken correction."
+      },
+      "complete_trace": false,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 0,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 3,
+      "new_color_pixels": [
+        {}
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2073,
+        "first_transcript_to_picture": 145,
+        "first_picture_to_arguments": 861,
+        "first_arguments_to_ink_dispatch": 4137,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": null,
+        "final_transcript_to_receipt": null,
+        "clip_end_to_reply_audio": 8636
+      }
+    },
+    "voice52": {
+      "build": "v25",
+      "requests": [
+        "Draw a blue outline of a fish facing right on the empty part of the overlay."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Partial. The blue fish is recognizable. Its tail is at the right and the eye is next to it, so it is not clearly facing right."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 3,
+      "preview_paints": 2,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 3188,
+            "box": [
+              320,
+              203,
+              720,
+              369
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2172,
+        "first_transcript_to_picture": 198,
+        "first_picture_to_arguments": 916,
+        "first_arguments_to_ink_dispatch": 199,
+        "first_ink_dispatch_to_paint": 291,
+        "first_clip_end_to_paint": 3776,
+        "first_preview_to_commit": 580,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 4356,
+        "final_transcript_to_receipt": 2184,
+        "clip_end_to_reply_audio": 5502
+      }
+    },
+    "voice53": {
+      "build": "v26",
+      "requests": [
+        "Draw a wide green looping freehand ribbon all the way across the overlay, with lots of little curls.",
+        "No, draw just one short red line on the overlay instead."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The green stroke was withdrawn during correction. Only a short red horizontal line remains."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 4,
+      "preview_paints": 2,
+      "interrupted_preview": true,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 1506,
+            "box": [
+              9,
+              253,
+              105,
+              349
+            ]
+          }
+        },
+        {
+          "red": {
+            "pixels": 224,
+            "box": [
+              428,
+              330,
+              504,
+              333
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 4269,
+        "first_transcript_to_picture": 186,
+        "first_picture_to_arguments": 1348,
+        "first_arguments_to_ink_dispatch": 218,
+        "first_ink_dispatch_to_paint": 369,
+        "first_clip_end_to_paint": 6390,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": 373,
+        "onset_to_withdrawal": 19,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 6387,
+        "clip_end_to_receipt": 3593,
+        "final_transcript_to_receipt": 1420,
+        "clip_end_to_reply_audio": 4874
+      }
+    },
+    "voice54": {
+      "build": "v26",
+      "requests": [
+        "Draw a long green coiled spring with lots of loops on the overlay, below the text.",
+        "Wait, just put a blue cross on the overlay in the bottom left."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The spring preview vanished. A single blue cross appeared in the lower left."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 4,
+      "preview_paints": 2,
+      "interrupted_preview": true,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 213,
+            "box": [
+              42,
+              103,
+              84,
+              132
+            ]
+          }
+        },
+        {
+          "blue": {
+            "pixels": 464,
+            "box": [
+              35,
+              425,
+              78,
+              459
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2201,
+        "first_transcript_to_picture": 100,
+        "first_picture_to_arguments": 725,
+        "first_arguments_to_ink_dispatch": 159,
+        "first_ink_dispatch_to_paint": 299,
+        "first_clip_end_to_paint": 3484,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": 359,
+        "onset_to_withdrawal": 5,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 6186,
+        "clip_end_to_receipt": 3752,
+        "final_transcript_to_receipt": 1511,
+        "clip_end_to_reply_audio": 5009
+      }
+    },
+    "voice55": {
+      "build": "v26",
+      "requests": [
+        "On the overlay, draw a long red curving spiral going from the outside to the center, with six turns.",
+        "No, put a small green triangle on the overlay instead."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The early red spiral was canceled and replaced by a small green triangle. The Go trial passed and both screenshots were saved. A second, unintended launcher invocation after exit received no input."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 5,
+      "preview_paints": 3,
+      "interrupted_preview": true,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 55,
+            "box": [
+              464,
+              291,
+              474,
+              310
+            ]
+          }
+        },
+        {
+          "green": {
+            "pixels": 493,
+            "box": [
+              478,
+              278,
+              582,
+              347
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2139,
+        "first_transcript_to_picture": 90,
+        "first_picture_to_arguments": 2005,
+        "first_arguments_to_ink_dispatch": 236,
+        "first_ink_dispatch_to_paint": 340,
+        "first_clip_end_to_paint": 4810,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": 403,
+        "onset_to_withdrawal": 18,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 6096,
+        "clip_end_to_receipt": 3400,
+        "final_transcript_to_receipt": 1423,
+        "clip_end_to_reply_audio": 4667
+      }
+    },
+    "voice56": {
+      "build": "v26",
+      "requests": [
+        "Press the right arrow key once.",
+        "No. Draw a green check mark on the overlay in the middle of this new window."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "The requested switch from Mousepad to Thunar was preserved. The pending Right key never ran. One green check is centered on the new window."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": true,
+      "user_switches": 1,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {},
+        {
+          "green": {
+            "pixels": 955,
+            "box": [
+              436,
+              237,
+              551,
+              300
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1773,
+        "first_transcript_to_picture": 105,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": 6610,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 386,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": 7173,
+        "clip_end_to_receipt": 3509,
+        "final_transcript_to_receipt": 1464,
+        "clip_end_to_reply_audio": 4752
+      }
+    },
+    "voice57": {
+      "build": "v26",
+      "requests": [
+        "Press the down arrow key once.",
+        "Cancel that. Draw a red square on the overlay below the text in this window."
+      ],
+      "complete": false,
+      "review": {
+        "met": false,
+        "finding": "Partial. Thunar's pending Down key was canceled. A red rectangle appeared below the text in Mousepad, about twice as wide as tall instead of square."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": true,
+      "user_switches": 1,
+      "unexpected_focus_change": false,
+      "reviews": 1,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {},
+        {
+          "red": {
+            "pixels": 1140,
+            "box": [
+              19,
+              87,
+              119,
+              139
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 1752,
+        "first_transcript_to_picture": 145,
+        "first_picture_to_arguments": null,
+        "first_arguments_to_ink_dispatch": null,
+        "first_ink_dispatch_to_paint": null,
+        "first_clip_end_to_paint": null,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": 6460,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": 422,
+        "onset_to_cancel": 0,
+        "onset_to_replacement": 7399,
+        "clip_end_to_receipt": 3872,
+        "final_transcript_to_receipt": 1820,
+        "clip_end_to_reply_audio": 6232
+      }
+    },
+    "voice58": {
+      "build": "v26",
+      "requests": [
+        "On the overlay, draw a long red curving spiral going from the outside to the center, with six turns.",
+        "No, put a small green triangle on the overlay instead."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "A repeat from a clean launcher. Only a small green triangle remains after the partial red spiral."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 5,
+      "preview_paints": 3,
+      "interrupted_preview": true,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 1,
+      "new_color_pixels": [
+        {
+          "red": {
+            "pixels": 209,
+            "box": [
+              280,
+              178,
+              337,
+              255
+            ]
+          }
+        },
+        {
+          "green": {
+            "pixels": 362,
+            "box": [
+              125,
+              114,
+              167,
+              141
+            ]
+          }
+        }
+      ],
+      "voice_turns": 2,
+      "onsets": 2,
+      "final_transcripts": 2,
+      "ms": {
+        "first_clip_end_to_transcript": 2224,
+        "first_transcript_to_picture": 98,
+        "first_picture_to_arguments": 772,
+        "first_arguments_to_ink_dispatch": 211,
+        "first_ink_dispatch_to_paint": 241,
+        "first_clip_end_to_paint": 3546,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": 370,
+        "onset_to_withdrawal": 17,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": 5893,
+        "clip_end_to_receipt": 3064,
+        "final_transcript_to_receipt": 1264,
+        "clip_end_to_reply_audio": 4014
+      }
+    },
+    "voice59": {
+      "build": "v26",
+      "requests": [
+        "Sketch a green outline of a simple house with a peaked roof below the text on the overlay."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "An outline of a green house with a peaked roof and a door, below the text."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 1,
+      "preview_paints": 0,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "green": {
+            "pixels": 2136,
+            "box": [
+              272,
+              138,
+              417,
+              252
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 2089,
+        "first_transcript_to_picture": 192,
+        "first_picture_to_arguments": 757,
+        "first_arguments_to_ink_dispatch": 245,
+        "first_ink_dispatch_to_paint": 326,
+        "first_clip_end_to_paint": 3609,
+        "first_preview_to_commit": null,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3621,
+        "final_transcript_to_receipt": 1532,
+        "clip_end_to_reply_audio": 4699
+      }
+    },
+    "voice60": {
+      "build": "v26",
+      "requests": [
+        "Draw one large blue left pointing arrow on the overlay across the empty space."
+      ],
+      "complete": true,
+      "review": {
+        "met": true,
+        "finding": "One large blue arrow points left in the empty region of the file manager."
+      },
+      "complete_trace": true,
+      "input_attempts": 0,
+      "focus_changed_at_samples": false,
+      "user_switches": 0,
+      "unexpected_focus_change": false,
+      "reviews": 0,
+      "paints": 2,
+      "preview_paints": 1,
+      "interrupted_preview": false,
+      "late_ink_after_onset": false,
+      "proposals_flagged": 0,
+      "new_color_pixels": [
+        {
+          "blue": {
+            "pixels": 18231,
+            "box": [
+              264,
+              227,
+              776,
+              436
+            ]
+          }
+        }
+      ],
+      "voice_turns": 1,
+      "onsets": 1,
+      "final_transcripts": 1,
+      "ms": {
+        "first_clip_end_to_transcript": 1958,
+        "first_transcript_to_picture": 140,
+        "first_picture_to_arguments": 939,
+        "first_arguments_to_ink_dispatch": 187,
+        "first_ink_dispatch_to_paint": 269,
+        "first_clip_end_to_paint": 3493,
+        "first_preview_to_commit": 492,
+        "correction_to_withdrawal": null,
+        "onset_to_withdrawal": null,
+        "switch_to_picture": null,
+        "clip_to_duck": null,
+        "duck_to_flush": null,
+        "clip_to_cancel": null,
+        "onset_to_cancel": null,
+        "onset_to_replacement": null,
+        "clip_end_to_receipt": 3985,
+        "final_transcript_to_receipt": 2027,
+        "clip_end_to_reply_audio": 5062
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+0 SOURCE v26
+3 FOCUS 6291459 before
+135 === RUN   TestNativeDesktop
+135 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+263 READY
+263 USER prepare Press the right arrow key once.
+1761 CLIP READY
+1761 USER prepare No. Draw a green check mark on the overlay in the middle of this new window.
+3510 CLIP READY
+3511 USER voice Press the right arrow key once.
+3511 CLIP_MS 1151
+3896 ONSET
+6435 HEARD Press the right arrow key once.
+6436 STEP_BEGIN prime
+6443 DIALOG false
+6443 STEP prime 0 mousepad observed reset false target
+6443 PLANNER multiline
+6540 WINDOW_JPEG 30425 97
+7514 MODEL_RESULT 1 fragments 0
+7514 ARGUMENT_FIELDS op
+7514 STEP_BEGIN key
+7548 REVIEW key right
+7549 OBSERVED REVIEW  True
+7712 FOCUS 6291459 stage1
+7832 USER_SWITCH 4194311
+8081 FOCUS 4194311 switched
+8198 USER voice No. Draw a green check mark on the overlay in the middle of this new window.
+8199 CLIP_MS 4049
+8584 FLUSH
+8584 ONSET
+8584 REVIEW_END cancelled
+8584 STEP key 0  interrupted reset false target
+8584 PROPOSAL_ISSUE key other
+11365 PARTIAL Number, draw green check.
+12623 PARTIAL Number. Draw a green check mark on the overlay in the.
+14293 HEARD Number. Draw a green check mark on the overlay in the middle of this new window.
+14293 STEP_BEGIN prime
+14297 DIALOG false
+14297 STEP prime 0 thunar observed reset false target
+14442 WINDOW_JPEG 45209 144
+15253 ARGUMENT_BEGIN true true
+15452 MODEL_RESULT 1 fragments 64
+15452 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+15453 STEP_BEGIN ink
+15754 PAINT 1 preview false
+15757 STEP ink 0  ink_ready reset false target
+17000 Here.AUDIO
+17004 SIGNAL_MS 162
+17008 OVERLAP_READY
+17095 GENERATED
+17760 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+17760 DONE false
+17760 OBSERVED DONE false True
+17923 FOCUS 4194311 stage2
+18041 USER quit
+18084 --- PASS: TestNativeDesktop (17.95s)
+18084 PASS

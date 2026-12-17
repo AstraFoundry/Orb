@@ -1,0 +1,38 @@
+0 SOURCE v23
+3 FOCUS 4194311 before
+133 === RUN   TestNativeDesktop
+134 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+310 READY
+314 USER prepare Draw a long blue wavy line with four smooth waves across the middle of the overlay.
+1851 CLIP READY
+1852 USER voice Draw a long blue wavy line with four smooth waves across the middle of the overlay.
+1853 CLIP_MS 4151
+2270 ONSET
+4015 PARTIAL Draw a long blue.
+5157 PARTIAL Draw a long blue wavy line with.
+6474 PARTIAL Draw a long blue wavy line with four smooth waves across.
+8082 HEARD Draw a long blue wavy line with four smooth waves across the middle of the overlay.
+8082 STEP_BEGIN prime
+8086 DIALOG false
+8086 STEP prime 0 thunar observed reset false target
+8217 WINDOW_JPEG 45166 130
+9265 ARGUMENT_BEGIN true true
+9780 MODEL_RESULT 1 fragments 200
+9780 ARGUMENT_FIELDS id,seq,phase,tool,color,width,path,finish
+9780 PROPOSAL_ISSUE other mixed_ink
+10990 MODEL_RESULT 1 fragments 0
+10990 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path,finish
+10990 STEP_BEGIN ink
+11372 PAINT 1 preview false
+11376 STEP ink 0  ink_ready reset false target
+12575 Here.AUDIO
+12579 SIGNAL_MS 157
+12579 OVERLAP_READY
+12671 GENERATED
+13338 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+13340 DONE false
+13341 OBSERVED DONE false True
+13505 FOCUS 4194311 stage1
+13620 USER quit
+13686 --- PASS: TestNativeDesktop (13.55s)
+13686 PASS

@@ -1,7 +1,11 @@
 package macos
 
 /*
+#cgo LDFLAGS: -framework ScreenCaptureKit
 #include <stdlib.h>
+void *orb_clean_jpeg(unsigned int window, int *length);
+unsigned long long orb_overlay_revision(void);
+void orb_invalidate_ink(void);
 int orb_draw_mark(const char *raw);
 int orb_select_text(const char *raw);
 void orb_erase_marks(void);
@@ -21,6 +25,7 @@ import (
 	"fmt"
 	"unsafe"
 
+	"orb.local/core/ink"
 	"orb.local/core/protocol"
 	"orb.local/desktop/infrastructure/computer"
 )
@@ -97,4 +102,41 @@ func SelectText(ctx context.Context, w computer.Window, it computer.Item, old st
 		return errors.New("cannot verify selection")
 	}
 	return nil
+}
+
+func OverlayRevision() uint64 { return uint64(C.orb_overlay_revision()) }
+func InvalidateInk()          { C.orb_invalidate_ink() }
+
+func Paint(ctx context.Context, w computer.Window, scene ink.Scene, epoch uint64) error {
+	data, err := json.Marshal(map[string]any{
+		"op": "ink", "app": w.App, "id": w.ID, "window": []int{w.X, w.Y, w.W, w.H},
+		"epoch": epoch, "scene": scene,
+	})
+	if err != nil {
+		return fmt.Errorf("encode overlay: %w", err)
+	}
+	raw := C.CString(string(data))
+	defer C.free(unsafe.Pointer(raw))
+	if ctx.Err() != nil || C.orb_draw_mark(raw) == 0 {
+		return errors.New("drawing interrupted")
+	}
+	return nil
+}
+
+// WindowJPEG uses a single-window ScreenCaptureKit filter. The overlay and
+// review controls are separate windows even when they overlap the target.
+func WindowJPEG(ctx context.Context, w computer.Window) ([]byte, error) {
+	if w.ID == 0 || w.NoPreview || !FrontMatches(ctx, w) {
+		return nil, errors.New("window unavailable")
+	}
+	var length C.int
+	data := C.orb_clean_jpeg(C.uint(w.ID), &length)
+	if data == nil {
+		return nil, errors.New("window capture unavailable")
+	}
+	defer C.free(data)
+	if length <= 0 || length > 2<<20 || !FrontMatches(ctx, w) {
+		return nil, errors.New("window changed")
+	}
+	return C.GoBytes(data, length), nil
 }

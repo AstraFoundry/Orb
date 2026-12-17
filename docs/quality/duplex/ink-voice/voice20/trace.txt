@@ -1,0 +1,47 @@
+0 SOURCE v16
+5 FOCUS 4194307 before
+138 === RUN   TestNativeDesktop
+139 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+298 READY
+301 USER prepare Draw a red arch on the overlay below the text.
+1912 CLIP READY
+1913 USER prepare Stop.
+3209 CLIP READY
+3213 USER voice Draw a red arch on the overlay below the text.
+3221 CLIP_MS 2468
+3646 ONSET
+5111 PARTIAL Draw red arch.
+7702 HEARD Draw a red arch on the overlay below the text.
+7702 STEP_BEGIN prime
+7711 DIALOG false
+7711 STEP prime 0 mousepad observed reset false target
+7832 WINDOW_JPEG 30425 120
+9003 STEP_BEGIN ink
+9313 PAINT 1 preview false
+9317 STEP ink 0  ink_ready reset false target
+10540 Here.AUDIO
+10548 SIGNAL_MS 150
+10548 OVERLAP_READY
+10643 GENERATED
+11300 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+11300 DONE false
+11301 OBSERVED DONE false True
+11465 FOCUS 4194307 stage1
+11580 USER voice Stop.
+11581 CLIP_MS 473
+12030 ONSET
+13597 HEARD Stop.
+13598 STEP_BEGIN stop
+13599 LAYER CLEARED
+13599 STEP stop 0  stopped reset false target
+14667 Stopped.AUDIO
+14675 SIGNAL_MS 145
+14675 OVERLAP_READY
+14770 GENERATED
+15508 PLAYOUT samples=20160 stalls=0 dry_ms=0 span_ms=839
+15509 DONE false
+15509 OBSERVED DONE false True
+15675 FOCUS 4194307 stage2
+15795 USER quit
+15840 --- PASS: TestNativeDesktop (15.70s)
+15840 PASS

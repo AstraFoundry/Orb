@@ -35,7 +35,7 @@ func init() {
 		ControlSaved:           {"Saved to Downloads", "已保存至下载"},
 		"control.snapshot":     {"Save window screenshot", "保存窗口截图"},
 		"control.record":       {"Record window · 3s", "录制窗口 3 秒"},
-		ControlStream:          {"Share main screen with live voice", "向实时语音模型共享主屏幕"},
+		ControlStream:          {"Share active window with voice", "与语音助手共享前台窗口"},
 		ControlPace:            {"Action speed", "操作速度"},
 		ControlSlow:            {"Slow", "慢"},
 		ControlBalanced:        {"Balanced", "适中"},

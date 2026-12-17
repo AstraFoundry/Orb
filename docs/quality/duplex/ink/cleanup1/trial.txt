@@ -1,0 +1,79 @@
+=== RUN   TestNativeInk
+    ink_bench_test.go:37: interrupt check enabled
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 soffice observed reset false target
+WINDOW_JPEG 124362 466
+STEP_BEGIN ink
+PAINT 0 preview true
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:92: begin 664 ms, 1 paints
+STEP_BEGIN ink
+PAINT 0 preview true
+STEP ink 0  ink_delta reset false target
+    ink_bench_test.go:92: delta 775 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_pause reset false target
+    ink_bench_test.go:92: pause 261 ms, 2 paints
+STEP_BEGIN ink
+PAINT 0 preview true
+STEP ink 0  ink_resume reset false target
+    ink_bench_test.go:92: resume 619 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:92: ready 616 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:92: ready 336 ms, 3 paints
+STEP_BEGIN ink
+PAINT 2 preview false
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:92: ready 826 ms, 4 paints
+STEP_BEGIN ink
+PAINT 1 preview false
+STEP ink 0  ink_erase reset false target
+    ink_bench_test.go:92: erase 538 ms, 5 paints
+STEP_BEGIN ink
+PAINT 1 preview true
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:92: begin 776 ms, 6 paints
+STEP_BEGIN ink
+PAINT 1 preview false
+STEP ink 0  ink_cancel reset false target
+    ink_bench_test.go:92: cancel 288 ms, 7 paints
+    ink_bench_test.go:126: pointer X=559
+        Y=390
+        SCREEN=0
+        WINDOW=4194421, client 4194421
+STEP_BEGIN observe
+DIALOG false
+STEP observe 0 soffice observed reset false target
+WINDOW_JPEG 124362 405
+STEP_BEGIN ink
+PAINT 1 preview true
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:92: begin 732 ms, 8 paints
+    ink_bench_test.go:150: move "WINDOW=4194421\nX=62\nY=79\nWIDTH=1005\nHEIGHT=680\nSCREEN=0" to "WINDOW=4194421\nX=98\nY=99\nWIDTH=1005\nHEIGHT=680\nSCREEN=0"
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+    ink_bench_test.go:160: moved frame rejected after 301 ms
+STEP_BEGIN observe
+PAINT 1 preview false
+DIALOG false
+STEP observe 0 soffice observed reset false target
+WINDOW_JPEG 124362 490
+STEP_BEGIN ink
+PAINT 1 preview false
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:92: ready 724 ms, 10 paints
+    ink_bench_test.go:170: recovery observation through paint 1514 ms
+STEP_BEGIN ink
+PAINT 1 preview true
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:92: begin 717 ms, 11 paints
+PAINT 1 preview false
+    ink_bench_test.go:182: interrupt through discard 7 ms
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+--- PASS: TestNativeInk (14.35s)
+PASS

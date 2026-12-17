@@ -17,8 +17,8 @@ import (
 	"orb.local/core/domain"
 	"orb.local/core/protocol"
 	"orb.local/desktop/infrastructure/audio"
-	"orb.local/desktop/infrastructure/computer"
 	"orb.local/desktop/infrastructure/datapath"
+	"orb.local/desktop/infrastructure/macos"
 	"orb.local/desktop/infrastructure/orbclient"
 	"orb.local/desktop/infrastructure/voiceguard"
 )
@@ -50,6 +50,12 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 					return nil, fmt.Errorf("decode computer step: %w", err)
 				}
 				return notify.app.computerStep(ctx, step), nil
+			case protocol.ActionDiscardInk:
+				var req protocol.WindowPreview
+				if json.Unmarshal(action.Args, &req) == nil {
+					notify.app.computer.session.DiscardInk(ctx, req.Frame)
+				}
+				return struct{}{}, nil
 			case protocol.ActionWindowPreview:
 				cc := &notify.app.computer
 				lease := cc.frames.Load()
@@ -57,7 +63,7 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 				if lease%2 == 0 || json.Unmarshal(action.Args, &req) != nil {
 					return protocol.ScreenSnapshot{}, nil
 				}
-				data := cc.session.Preview(ctx, req.Frame, computer.WindowJPEG)
+				data := cc.session.Preview(ctx, req.Frame, macos.WindowJPEG)
 				if ctx.Err() != nil || lease != cc.frames.Load() || !cc.session.Active() {
 					return protocol.ScreenSnapshot{}, nil
 				}
@@ -68,9 +74,9 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 				if lease%2 == 0 || !cc.session.Active() {
 					return protocol.ScreenSnapshot{}, nil
 				}
-				data, err := captureScreen(ctx, protocol.Action{Args: json.RawMessage(`{"max_height":720}`)})
-				if err != nil || lease != cc.frames.Load() || !cc.session.Active() {
-					return protocol.ScreenSnapshot{}, err
+				data := cc.session.NextFrame(ctx)
+				if ctx.Err() != nil || lease != cc.frames.Load() || !cc.session.Active() {
+					return protocol.ScreenSnapshot{}, nil
 				}
 				return protocol.ScreenSnapshot{Image: data}, nil
 			case "screen.snapshot":

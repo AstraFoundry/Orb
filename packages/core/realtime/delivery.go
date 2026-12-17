@@ -109,6 +109,7 @@ func (c *conversation) onResponse(ev Event) {
 		} else {
 			c.pendingUntil = time.Time{}
 			c.origin = ""
+			c.discardPreview()
 		}
 		c.emit(ev)
 		if ev.Interrupted {

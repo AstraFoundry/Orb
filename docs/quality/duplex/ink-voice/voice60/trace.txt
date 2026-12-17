@@ -1,0 +1,38 @@
+0 SOURCE v26
+33 FOCUS 4194311 before
+166 === RUN   TestNativeDesktop
+166 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+289 READY
+289 USER prepare Draw one large blue left pointing arrow on the overlay across the empty space.
+2095 CLIP READY
+2095 USER voice Draw one large blue left pointing arrow on the overlay across the empty space.
+2097 CLIP_MS 4739
+2518 ONSET
+4153 PARTIAL Draw one large.
+5303 PARTIAL Draw one large blue left.
+6606 PARTIAL Draw one large blue left-pointing arrow on the over.
+8794 HEARD Draw one large blue left pointing arrow on the overlay across the empty space.
+8794 STEP_BEGIN prime
+8798 DIALOG false
+8798 STEP prime 0 thunar observed reset false target
+8934 WINDOW_JPEG 45162 134
+9873 ARGUMENT_BEGIN true true
+10060 STEP_BEGIN ink
+10105 MODEL_RESULT 1 fragments 85
+10106 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+10329 PAINT 0 preview true
+10332 STEP ink 0  ink_begin reset false target
+10332 STEP_BEGIN ink
+10817 PAINT 1 preview false
+10821 STEP ink 0  ink_ready reset false target
+11898 Here.AUDIO
+11898 SIGNAL_MS 120
+11902 OVERLAP_READY
+11995 GENERATED
+12659 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+12659 DONE false
+12659 OBSERVED DONE false True
+12853 FOCUS 4194311 stage1
+13032 USER quit
+13140 --- PASS: TestNativeDesktop (12.97s)
+13141 PASS

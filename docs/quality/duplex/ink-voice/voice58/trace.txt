@@ -1,0 +1,66 @@
+0 SOURCE v26
+3 FOCUS 4194307 before
+131 === RUN   TestNativeDesktop
+131 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+232 READY
+235 USER prepare On the overlay, draw a long red curving spiral going from the outside to the center, with six turns.
+2390 CLIP READY
+2390 USER prepare No, put a small green triangle on the overlay instead.
+4070 CLIP READY
+4070 USER voice On the overlay, draw a long red curving spiral going from the outside to the center, with six turns.
+4070 CLIP_MS 6149
+4456 ONSET
+5984 PARTIAL On the overlay.
+7053 PARTIAL On the overlay, draw a long.
+8405 PARTIAL On the overlay, draw a long red curving spiral.
+9621 PARTIAL On the overlay, draw a long red curving spiral going from the outside.
+10910 PARTIAL On the overlay, draw a long red curving spiral going from the outside to the center with.
+12443 HEARD On the overlay, draw a long red curving spiral going from the outside to the center with six turns.
+12443 STEP_BEGIN prime
+12447 DIALOG false
+12447 STEP prime 0 mousepad observed reset false target
+12541 WINDOW_JPEG 30425 93
+13313 ARGUMENT_BEGIN true true
+13524 STEP_BEGIN ink
+13765 PAINT 0 preview true
+13765 OBSERVED PAINT 0 preview true True
+13767 STEP ink 0  ink_begin reset false target
+13767 STEP_BEGIN ink
+13798 FOCUS 4194307 stage1
+13916 USER voice No, put a small green triangle on the overlay instead.
+13916 CLIP_MS 3182
+14020 PAINT 0 preview true
+14023 STEP ink 0  ink_delta reset false target
+14023 STEP_BEGIN ink
+14240 PAINT 0 preview true
+14243 STEP ink 0  ink_delta reset false target
+14244 STEP_BEGIN ink
+14269 FLUSH
+14269 ONSET
+14281 STEP ink 0  screen_changed: observe again before drawing reset false target
+14281 PROPOSAL_ISSUE ink ink_unconfirmed
+14286 PAINT 0 preview false
+16153 PARTIAL No. Put.
+17238 PARTIAL Now, put a small green tray.
+18898 HEARD No, put a small green triangle on the overlay instead.
+18898 STEP_BEGIN prime
+18901 DIALOG false
+18901 STEP prime 0 mousepad observed reset false target
+18985 WINDOW_JPEG 30425 83
+19690 ARGUMENT_BEGIN true true
+19920 MODEL_RESULT 1 fragments 74
+19920 ARGUMENT_FIELDS finish,op,id,seq,phase,tool,color,width,path
+19920 STEP_BEGIN ink
+20160 PAINT 1 preview false
+20162 STEP ink 0  ink_ready reset false target
+21112 Here.AUDIO
+21112 SIGNAL_MS 200
+21112 OVERLAP_READY
+21199 GENERATED
+21874 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+21876 DONE false
+21876 OBSERVED DONE false True
+22047 FOCUS 4194307 stage2
+22165 USER quit
+22281 --- PASS: TestNativeDesktop (22.15s)
+22281 PASS

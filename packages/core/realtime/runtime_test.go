@@ -2,6 +2,7 @@ package realtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -555,5 +556,36 @@ func TestResultsSinceKeepsOldWorkInFeed(t *testing.T) {
 	c.syncTasks()
 	if len(c.queue) != 3 || c.deliveries["result:old"] != nil || c.deliveries["result:legacy"] != nil {
 		t.Fatalf("queued results: %v", c.deliveries)
+	}
+}
+
+func TestInkDiscardAtTurnBoundary(t *testing.T) {
+	for _, end := range []string{"normal", "interrupted", "close"} {
+		t.Run(end, func(t *testing.T) {
+			p := newVoice()
+			discards := make(chan struct{}, 8)
+			r := openTest(t, p, nil, RuntimeOptions{OptionalTools: map[string]ToolHandler{
+				"computer_step": {
+					Tool:           Tool{Name: "computer_step"},
+					Run:            func(context.Context, json.RawMessage) (any, error) { return nil, nil },
+					DiscardPreview: func() { discards <- struct{}{} },
+				},
+			}})
+			events := p.Session.events
+			events <- Event{Kind: ResponseStarted, ResponseID: "part"}
+			events <- Event{Kind: ResponseDone, ResponseID: "part", AwaitingToolResponse: true}
+			kind(t, r, ResponseDone)
+			if len(discards) != 0 {
+				t.Fatal("preview removed between tool packets")
+			}
+			if end == "close" {
+				requireOK(t, r.Close())
+			} else {
+				events <- Event{Kind: ResponseStarted, ResponseID: "last"}
+				events <- Event{Kind: ResponseDone, ResponseID: "last", Interrupted: end == "interrupted"}
+				kind(t, r, ResponseDone)
+			}
+			readValue(t, discards)
+		})
 	}
 }

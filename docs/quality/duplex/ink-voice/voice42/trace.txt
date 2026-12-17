@@ -1,0 +1,49 @@
+0 SOURCE v23
+13 FOCUS 4194307 before
+143 === RUN   TestNativeDesktop
+144 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+293 READY
+293 USER prepare Draw a large blue outline of a heart on the overlay. Leave the middle empty.
+2082 CLIP READY
+2083 USER voice Draw a large blue outline of a heart on the overlay. Leave the middle empty.
+2083 CLIP_MS 3833
+2501 ONSET
+4028 PARTIAL Draw a large blue.
+5084 PARTIAL Draw a large blue outline of a heart on.
+6499 PARTIAL Draw a large blue outline of a heart on the overlay.
+7713 HEARD Draw a large blue outline of a heart on the overlay. Leave the middle empty.
+7713 STEP_BEGIN prime
+7738 DIALOG false
+7738 STEP prime 0 mousepad observed reset false target
+7850 WINDOW_JPEG 30425 112
+8537 ARGUMENT_BEGIN true true
+8805 MODEL_RESULT 1 fragments 99
+8805 ARGUMENT_FIELDS id,seq,phase,tool,color,width,path
+8805 PROPOSAL_ISSUE other mixed_ink
+9765 MODEL_RESULT 1 fragments 0
+9766 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+9766 STEP_BEGIN ink
+9768 STEP ink 0  invalid_ink: invalid drawing update reset false target
+9768 PROPOSAL_ISSUE ink ink_format
+10358 MODEL_RESULT 1 fragments 0
+10360 ARGUMENT_FIELDS op
+10360 STEP_BEGIN observe
+10376 DIALOG false
+10376 STEP observe 0 mousepad observed reset false target
+10506 WINDOW_JPEG 30425 127
+11553 MODEL_RESULT 1 fragments 0
+11553 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+11553 STEP_BEGIN ink
+11557 STEP ink 0  invalid_ink: invalid drawing update reset false target
+11557 PROPOSAL_ISSUE ink other
+12893 I paused the drawing.AUDIO
+12893 SIGNAL_MS 140
+12893 OVERLAP_READY
+13083 GENERATED
+14254 PLAYOUT samples=32640 stalls=0 dry_ms=0 span_ms=1359
+14255 DONE false
+14255 OBSERVED DONE false True
+14423 FOCUS 4194307 stage1
+14538 USER quit
+14597 --- PASS: TestNativeDesktop (14.45s)
+14597 PASS

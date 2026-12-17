@@ -12,7 +12,8 @@ import (
 // Resolve the concrete destination before asking the host for pixels.
 // Keep the attachment and its instructions local to this one request.
 func withWindowPreview(ctx context.Context, profile core.Profile, req core.Request) core.Request {
-	get, progress := req.WindowPreview, req.NavigationProgress
+	get, progress, fragments := req.WindowPreview, req.NavigationProgress, req.StreamArguments
+	req.StreamArguments = false
 	req.NavigationProgress = nil
 	req.WindowPreview = nil
 	if get == nil || ctx.Err() != nil || profile.Model != "deepseek-flash" || identify(profile) != "deepseek" {
@@ -34,6 +35,7 @@ func withWindowPreview(ctx context.Context, profile core.Profile, req core.Reque
 		if len(image) == 0 || ctx.Err() != nil {
 			return req
 		}
+		req.StreamArguments = fragments
 		req.Messages = slices.Clone(req.Messages)
 		count := 0
 		if progress != nil {

@@ -1,0 +1,36 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+DIALOG true
+STEP observe 0 xfce4-settings-manager observed reset false target
+WINDOW_JPEG 108618 189
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:113: begin 368 ms, 1 paints
+STEP_BEGIN ink
+STEP ink 0  ink_delta reset false target
+    ink_bench_test.go:113: delta 248 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_pause reset false target
+    ink_bench_test.go:113: pause 54 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_resume reset false target
+    ink_bench_test.go:113: resume 241 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:113: ready 230 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:113: ready 50 ms, 3 paints
+STEP_BEGIN ink
+
+(process:598721): dbind-WARNING **: 02:11:03.120: Couldn't connect to accessibility bus: Failed to connect to socket /home/agent/.cache/at-spi/bus: No such file or directory
+
+(process:598721): dbind-ERROR **: 02:11:03.120: AT-SPI: Couldn't connect to accessibility bus. Is at-spi-bus-launcher running?
+STEP ink 0  screen_changed: observe again before drawing reset false target
+    ink_bench_test.go:111: ready {"error":"Drawing not confirmed. Observe again before continuing."} <nil>
+
+(process:598746): dbind-WARNING **: 02:11:06.127: Couldn't register with accessibility bus: Did not receive a reply. Possible causes include: the remote application did not send a reply, the message bus security policy blocked the reply, the reply timeout expired, or the network connection was broken.
+
+(process:598746): dbind-ERROR **: 02:11:06.127: AT-SPI: Couldn't connect to accessibility bus. Is at-spi-bus-launcher running?
+--- FAIL: TestNativeInk (8.45s)
+FAIL

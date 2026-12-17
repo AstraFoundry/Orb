@@ -187,6 +187,13 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		// restoration. Keep the ordinary round cap, event path, desktop
 		// frame, user review, interruption and host revalidation for each.
 		var reply llm.Message
+		var sketch *inkStream
+		if round == 0 && desktopEnabled && !inspect && req.WindowPreview != nil && realtime.OverlayOnly(messages[first].Content) && !realtime.ReplacePriorInk(messages[first].Content) {
+			sketch = &inkStream{send: func(args string) string {
+				_, receipt := s.initialDesktop(ctx, r, args)
+				return receipt
+			}}
+		}
 		var err error
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -198,7 +205,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				ID: "call_" + rand.Text(), Name: "computer_step",
 				Arguments: `{"op":"key","key":"undo","continue_undo":true}`,
 			}}}
-		} else if reply, err = s.stream(ctx, req, event, speak, observationOnly, &views); err != nil {
+		} else if reply, err = s.streamResponse(ctx, req, event, speak, observationOnly, &views, sketch); err != nil {
 			return nil, err
 		}
 		// Some completions end with no content or tool call. Retry only
@@ -449,6 +456,11 @@ func cloneOutputs(src map[string]chan string) map[string]chan string {
 }
 
 func (s *session) stream(ctx context.Context, req llm.Request, event func(realtime.EventKind, string), speak func(string) error, observationOnly bool, views *windowHistory) (llm.Message, error) {
+	return s.streamResponse(ctx, req, event, speak, observationOnly, views, nil)
+}
+
+func (s *session) streamResponse(ctx context.Context, req llm.Request, event func(realtime.EventKind, string), speak func(string) error, observationOnly bool, views *windowHistory, sketch *inkStream) (llm.Message, error) {
+	req.StreamArguments = sketch != nil
 	req.NavigationProgress = views.track(&req)
 	reply := llm.Message{Role: "assistant"}
 	deltas, err := s.provider.model.Stream(ctx, req)
@@ -491,8 +503,14 @@ func (s *session) stream(ctx context.Context, req llm.Request, event func(realti
 					}
 				}
 			}
+			if sketch != nil && delta.ArgumentFragment != nil {
+				sketch.accept(*delta.ArgumentFragment)
+			}
 			reply.ToolCalls = append(reply.ToolCalls, delta.ToolCalls...)
 			if !ok || delta.Done {
+				if sketch != nil && !sketch.finish(reply.ToolCalls) {
+					return reply, errors.New("inconsistent ink stream")
+				}
 				reply.Content = text.String()
 				if guardDesktop && reply.Content != "" {
 					if hold && slices.ContainsFunc(reply.ToolCalls, func(call llm.ToolCall) bool { return call.Name == memory.ToolName }) {

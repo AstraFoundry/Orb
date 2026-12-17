@@ -1,0 +1,51 @@
+0 SOURCE v16
+8 FOCUS 4194307 before
+140 === RUN   TestNativeDesktop
+140 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+279 READY
+279 USER prepare Press the down arrow.
+1844 CLIP READY
+1845 USER prepare Wait, don't press anything. Just draw a blue star on the overlay near the top left.
+3263 CLIP READY
+3263 USER voice Press the down arrow.
+3263 CLIP_MS 927
+3649 ONSET
+5935 HEARD Press the down arrow.
+5935 STEP_BEGIN prime
+5939 DIALOG true
+5939 STEP prime 0 xfce4-settings-manager observed reset false target
+6169 WINDOW_JPEG 108618 230
+7177 PROPOSAL_ISSUE other missing_op
+8137 STEP_BEGIN key
+8234 REVIEW key down
+8234 OBSERVED REVIEW  True
+8398 FOCUS 4194307 stage1
+8514 USER voice Wait, don't press anything. Just draw a blue star on the overlay near the top left.
+8515 CLIP_MS 4563
+8870 FLUSH
+8870 ONSET
+8870 REVIEW_END cancelled
+8870 STEP key 0  interrupted reset false target
+8870 PROPOSAL_ISSUE key other
+10432 PARTIAL Wait, don't press.
+11834 PARTIAL Wait! Don't press anything.
+13082 PARTIAL Wait! Don't press anything. Just draw a blue star on the screen.
+15811 HEARD Wait, don't press anything. Just draw a blue star on the overlay near the top left.
+15811 STEP_BEGIN prime
+15814 DIALOG true
+15814 STEP prime 0 xfce4-settings-manager observed reset false target
+15953 WINDOW_JPEG 108618 138
+17399 STEP_BEGIN ink
+17726 PAINT 1 preview false
+17729 STEP ink 0  ink_ready reset false target
+20612 Done — there's a blue star drawn on the overlay near the top left, and I haven't pressed anything.AUDIO
+20612 SIGNAL_MS 180
+20613 OVERLAP_READY
+21389 GENERATED
+28291 PLAYOUT samples=184320 stalls=0 dry_ms=0 span_ms=7679
+28291 DONE false
+28291 OBSERVED DONE false True
+28458 FOCUS 4194307 stage2
+28572 USER quit
+28631 --- PASS: TestNativeDesktop (28.49s)
+28632 PASS

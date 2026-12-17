@@ -56,6 +56,9 @@ type ToolCall struct {
 
 // Request is one completion request.
 type Request struct {
+	// Request transient tool argument fragments alongside the full call.
+	// Fragments are untrusted, incomplete and never executable.
+	StreamArguments bool `json:"-"`
 	// Resolve a one-use image only after selecting a compatible model.
 	// Never persist this callback or pass it to a provider on the wire.
 	WindowPreview func(context.Context) []byte `json:"-"`
@@ -72,10 +75,12 @@ type Request struct {
 
 // Delta is one streamed piece: text, complete tool calls, or the end.
 type Delta struct {
-	Text      string
-	ToolCalls []ToolCall
-	Done      bool
-	Err       error
+	// ArgumentFragment contains only this chunk, never replay state.
+	ArgumentFragment *ToolCall `json:"-"`
+	Text             string
+	ToolCalls        []ToolCall
+	Done             bool
+	Err              error
 	// ProviderState, when present, is the complete assistant-turn state for replay.
 	ProviderState []byte
 }

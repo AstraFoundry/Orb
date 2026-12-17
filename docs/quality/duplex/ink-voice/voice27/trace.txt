@@ -1,0 +1,65 @@
+0 SOURCE v17
+3 FOCUS 4194307 before
+139 === RUN   TestNativeDesktop
+142 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+316 READY
+317 USER prepare Press the down arrow.
+1904 CLIP READY
+1904 USER prepare Wait, don't press anything. Just draw a blue star on the overlay near the top left.
+3736 CLIP READY
+3736 USER voice Press the down arrow.
+3737 CLIP_MS 909
+4156 ONSET
+6383 HEARD Press the down arrow.
+6383 STEP_BEGIN prime
+6396 DIALOG true
+6396 STEP prime 0 xfce4-settings-manager observed reset false target
+6568 WINDOW_JPEG 108506 171
+7808 STEP_BEGIN key
+7928 REVIEW key down
+7928 OBSERVED REVIEW  True
+8095 FOCUS 4194307 stage1
+8314 USER voice Wait, don't press anything. Just draw a blue star on the overlay near the top left.
+8314 CLIP_MS 4562
+8732 FLUSH
+8732 ONSET
+8732 REVIEW_END cancelled
+8732 STEP key 0  interrupted reset false target
+8732 PROPOSAL_ISSUE key other
+10266 PARTIAL Wait! Don't.
+11809 PARTIAL Wait! Don't press anything.
+13054 PARTIAL Wait! Don't press anything. Just draw a blue star on the.
+15177 HEARD Wait, don't press anything. Just draw a blue star on the overlay near the top left.
+15177 STEP_BEGIN prime
+15180 DIALOG true
+15180 STEP prime 0 xfce4-settings-manager observed reset false target
+15284 WINDOW_JPEG 108618 103
+17757 STEP_BEGIN ink
+17768 STEP ink 0  invalid_ink: invalid drawing update reset false target
+17768 PROPOSAL_ISSUE ink ink_format
+18818 PROPOSAL_ISSUE ink missing_frame
+19533 STEP_BEGIN observe
+19537 DIALOG true
+19537 STEP observe 0 xfce4-settings-manager observed reset false target
+19690 WINDOW_JPEG 108618 151
+21149 STEP_BEGIN ink
+21153 STEP ink 0  invalid_ink: invalid drawing update reset false target
+21153 PROPOSAL_ISSUE ink ink_format
+21897 STEP_BEGIN observe
+21901 DIALOG true
+21901 STEP observe 0 xfce4-settings-manager observed reset false target
+22150 WINDOW_JPEG 108618 248
+23417 STEP_BEGIN ink
+23661 PAINT 1 preview false
+23663 STEP ink 0  ink_ready reset false target
+24994 Here.AUDIO
+25001 SIGNAL_MS 195
+25010 OVERLAP_READY
+25092 GENERATED
+25755 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+25755 DONE false
+25755 OBSERVED DONE false True
+25918 FOCUS 4194307 stage2
+26033 USER quit
+26070 --- PASS: TestNativeDesktop (25.93s)
+26070 PASS

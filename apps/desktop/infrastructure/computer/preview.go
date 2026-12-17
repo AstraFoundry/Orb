@@ -30,7 +30,8 @@ func (s *Session) Preview(parent context.Context, frame string, capture func(con
 	defer s.lane.Unlock()
 	s.mu.Lock()
 	w, query, lease, observed := s.window, s.query, s.previewLease, s.observed
-	ok := s.ctx == session && s.frame == frame && s.pendingPreview()
+	epoch := s.frameRevision
+	ok := s.ctx == session && s.frame == frame && s.pendingPreview() && s.revision() == epoch && !s.InputChanged()
 	if ok {
 		s.previewLease = 0
 	}
@@ -70,10 +71,14 @@ func (s *Session) Preview(parent context.Context, frame string, capture func(con
 	} else if !matches() {
 		return nil
 	}
-	if ctx.Err() != nil || session.Err() != nil || s.Sharing() != lease {
+	if ctx.Err() != nil || session.Err() != nil || s.Sharing() != lease || s.revision() != epoch || s.InputChanged() {
 		return nil
 	}
-	data, err := capture(ctx, w)
+	data := s.recent(session, w)
+	var err error
+	if len(data) == 0 {
+		data, err = capture(ctx, w)
+	}
 	if err != nil || len(data) == 0 || len(data) > 2<<20 || ctx.Err() != nil || !matches() || s.Sharing() != lease {
 		return nil
 	}
@@ -82,11 +87,14 @@ func (s *Session) Preview(parent context.Context, frame string, capture func(con
 	// click. Exclude the generated icon strip from recognition.
 	digest, _ := pictureDigest(data)
 	proof := pictureProof{digest: digest, capture: capture}
+	if s.Paint != nil {
+		proof.tiles = tiles(data)
+	}
 	projected.Items = iconKeys(projected.Items)
 	data, icons := iconPreview(data, projected)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ctx != session || s.frame != frame || ctx.Err() != nil || s.Sharing() != lease {
+	if s.ctx != session || s.frame != frame || ctx.Err() != nil || s.Sharing() != lease || s.revision() != epoch || s.InputChanged() {
 		return nil
 	}
 	s.picturedLease, s.picturedIcons, s.picture = lease, icons, proof
@@ -145,7 +153,7 @@ func WindowJPEG(ctx context.Context, w Window) ([]byte, error) {
 			// FFmpeg to probe a stream of small frames wastes the lease.
 			// x11grab also paces the first frame. Request one short
 			// interval here, independently of the recording frame rate.
-			return exec.CommandContext(ctx, "/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-f", "x11grab", "-framerate", "120", "-window_id", id, "-probesize", "32", "-analyzeduration", "1", "-i", display, "-frames:v", "1", "-vf", "scale=1280:1280:force_original_aspect_ratio=decrease", "-q:v", "3", "-threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1").Output()
+			return exec.CommandContext(ctx, "/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-f", "x11grab", "-draw_mouse", "0", "-framerate", "120", "-window_id", id, "-probesize", "32", "-analyzeduration", "1", "-i", display, "-frames:v", "1", "-vf", "scale=1280:1280:force_original_aspect_ratio=decrease", "-q:v", "3", "-threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1").Output()
 		}
 	}
 	return nil, unavailable

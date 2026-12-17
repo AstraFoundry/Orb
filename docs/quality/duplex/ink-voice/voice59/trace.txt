@@ -1,0 +1,35 @@
+0 SOURCE v26
+4 FOCUS 4194307 before
+137 === RUN   TestNativeDesktop
+138 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+322 READY
+327 USER prepare Sketch a green outline of a simple house with a peaked roof below the text on the overlay.
+2039 CLIP READY
+2039 USER voice Sketch a green outline of a simple house with a peaked roof below the text on the overlay.
+2041 CLIP_MS 4629
+2467 ONSET
+4087 PARTIAL Sketchy green out.
+5389 PARTIAL Sketch a green outline of a symbol.
+6686 PARTIAL Sketch a green outline of a simple house with a peaked roof.
+8759 HEARD Sketch a green outline of a simple house with a peaked roof below the text on the overlay.
+8760 STEP_BEGIN prime
+8768 DIALOG false
+8768 STEP prime 0 mousepad observed reset false target
+8951 WINDOW_JPEG 30425 175
+9708 ARGUMENT_BEGIN true true
+9952 MODEL_RESULT 1 fragments 92
+9952 ARGUMENT_FIELDS id,seq,phase,tool,color,width,path
+9953 STEP_BEGIN ink
+10279 PAINT 1 preview false
+10291 STEP ink 0  ink_ready reset false target
+11369 Here.AUDIO
+11374 SIGNAL_MS 150
+11377 OVERLAP_READY
+11468 GENERATED
+12129 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+12129 DONE false
+12135 OBSERVED DONE false True
+12298 FOCUS 4194307 stage1
+12471 USER quit
+12649 --- PASS: TestNativeDesktop (12.51s)
+12649 PASS

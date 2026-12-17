@@ -49,5 +49,6 @@ Write an ADR when a decision:
 | [`033-goal-boards-and-editorial-reader.md`](033-goal-boards-and-editorial-reader.md) | Current work, owner decisions and independent illustrated reading | Accepted |
 | [`034-feed-preferences.md`](034-feed-preferences.md) | Personal instructions for scheduled Feed editions | Accepted |
 | [`035-front-window-control.md`](035-front-window-control.md) | Review computer input on the Mac | Proposed |
+| [`036-window-ink.md`](036-window-ink.md) | Separate freehand drawing and foreground pictures from reviewed input | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

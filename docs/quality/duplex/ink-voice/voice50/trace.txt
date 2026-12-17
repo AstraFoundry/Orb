@@ -1,0 +1,37 @@
+0 SOURCE v25
+4 FOCUS 4194307 before
+135 === RUN   TestNativeDesktop
+136 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+296 READY
+297 USER prepare Sketch a large red five pointed star on the overlay, outline only.
+1861 CLIP READY
+1861 USER voice Sketch a large red five pointed star on the overlay, outline only.
+1861 CLIP_MS 3791
+2279 ONSET
+3866 PARTIAL Sketch a large.
+5069 PARTIAL Sketch a large red five-pointed star.
+7600 HEARD Sketch a large red five-pointed star on the overlay, outline only.
+7601 STEP_BEGIN prime
+7604 DIALOG true
+7605 STEP prime 0 xfce4-settings-manager observed reset false target
+7712 WINDOW_JPEG 108618 107
+8678 ARGUMENT_BEGIN true true
+8871 STEP_BEGIN ink
+8903 MODEL_RESULT 1 fragments 76
+8903 ARGUMENT_FIELDS op,id,seq,phase,tool,color,width,path
+9093 PAINT 0 preview true
+9095 STEP ink 0  ink_begin reset false target
+9096 STEP_BEGIN ink
+9321 PAINT 1 preview false
+9324 STEP ink 0  ink_ready reset false target
+10436 Here.AUDIO
+10437 SIGNAL_MS 198
+10437 OVERLAP_READY
+10523 GENERATED
+11197 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+11197 DONE false
+11197 OBSERVED DONE false True
+11361 FOCUS 4194307 stage1
+11475 USER quit
+11526 --- PASS: TestNativeDesktop (11.39s)
+11526 PASS

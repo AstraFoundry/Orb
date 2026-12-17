@@ -91,3 +91,16 @@ def ring(x, y, w, h):
     if middle:
         for left in (x - radius, x + w + radius - 2):
             yield left, y - 3 + radius, 2, middle
+
+
+def unallocated_pane(role, screen, relative):
+    """Some hidden layout nodes use G_MININT for both coordinate systems.
+
+    Treat them like zero-size containers. The caller still descends into
+    children and checks protected controls. Never translate the sentinel.
+    """
+    missing = (-(1 << 31),) * 2
+    return (
+        role in ("panel", "filler", "section", "grouping")
+        and screen[:2] == relative[:2] == missing
+    )

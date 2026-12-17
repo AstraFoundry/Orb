@@ -1,6 +1,6 @@
 import unittest
 
-from desktop_geometry import layout_only, ring
+from desktop_geometry import layout_only, ring, unallocated_pane
 
 
 class Node:
@@ -33,6 +33,13 @@ class Node:
 
 
 class TestLayout(unittest.TestCase):
+    def test_unallocated_pane(self):
+        missing = (-(1 << 31), -(1 << 31), 1, 1)
+        self.assertTrue(unallocated_pane("panel", missing, missing))
+        self.assertFalse(unallocated_pane("entry", missing, missing))
+        self.assertFalse(unallocated_pane("panel", missing, (0, 0, 1, 1)))
+        self.assertFalse(unallocated_pane("filler", (-5, -5, 1, 1), missing))
+
     def test_layout_does_not_hide_content(self):
         self.assertTrue(
             layout_only(Node(Node(role="panel"), Node(role="filler")), Node)

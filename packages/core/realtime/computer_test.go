@@ -107,6 +107,11 @@ func TestGuidanceIsLimitedToTheCurrentUserRequest(t *testing.T) {
 		limited bool
 	}{
 		{"Just point to it.", true},
+		{"Show the options. Don't click anything.", true},
+		{"Add a freehand outline.", true},
+		{"Draw a line on the overlay.", true},
+		{"请手绘一条曲线。", true},
+		{"Open the freehand editor.", false},
 		{"Highlight the affected paragraph.", true},
 		{"Highlight the button and click it.", false},
 		{"请高亮那一段文字。", true},
@@ -266,5 +271,53 @@ func TestSaveIntentIsScopedToUserText(t *testing.T) {
 		if !requestedSave(text) {
 			t.Error(text)
 		}
+	}
+}
+
+func TestOverlayRequestRemovesPhysicalInput(t *testing.T) {
+	for _, text := range []string{
+		"Sketch a loop on the overlay.",
+		"Replace the previous sketch with a curve.",
+		"Write text on the overlay, don't type into the window.",
+		"在透明图层画条线，不要修改文件。",
+		"修改刚才的笔迹，换成红色。",
+	} {
+		if !OverlayOnly(text) || !GuidanceOnly(text) {
+			t.Error(text)
+		}
+	}
+	for _, text := range []string{
+		"Open the drawing editor.",
+		"Draw on the overlay then press Escape.",
+		"Change the drawing and save the file.",
+		"Replace this line with the word drawing.",
+		"先打开文档然后手绘一个圈。",
+	} {
+		if OverlayOnly(text) {
+			t.Error(text)
+		}
+	}
+}
+
+func TestReplaceDrawingIntentIsScoped(t *testing.T) {
+	for _, text := range []string{"Replace the previous sketch.", "Actually, replace this drawing with a circle.", "请替换刚才的笔迹。"} {
+		if !ReplacePriorInk(text) {
+			t.Fatal(text)
+		}
+	}
+	for _, text := range []string{"Don't replace this drawing.", "How do I replace that drawing?", "Open the drawing file.", "Replace that drawing then save the file.", "Add an overlay."} {
+		if ReplacePriorInk(text) {
+			t.Fatal(text)
+		}
+	}
+	c := &conversation{Runtime: &Runtime{}}
+	c.beginInput("")
+	c.addUserText("Replace my sketch.")
+	if !c.replacePriorInk || !c.guidanceOnly {
+		t.Fatal("missing correction scope")
+	}
+	c.beginInput("")
+	if c.replacePriorInk || c.overlayOnly {
+		t.Fatal("leaked across user turns")
 	}
 }

@@ -1,0 +1,48 @@
+=== RUN   TestNativeInk
+STEP_BEGIN observe
+DIALOG true
+STEP observe 0 xfce4-settings-manager observed reset false target
+WINDOW_JPEG 108618 252
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:113: begin 322 ms, 1 paints
+STEP_BEGIN ink
+STEP ink 0  ink_delta reset false target
+    ink_bench_test.go:113: delta 292 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_pause reset false target
+    ink_bench_test.go:113: pause 71 ms, 2 paints
+STEP_BEGIN ink
+STEP ink 0  ink_resume reset false target
+    ink_bench_test.go:113: resume 396 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:113: ready 296 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:113: ready 60 ms, 3 paints
+STEP_BEGIN ink
+STEP ink 0  ink_ready reset false target
+    ink_bench_test.go:113: ready 290 ms, 4 paints
+STEP_BEGIN ink
+STEP ink 0  ink_erase reset false target
+    ink_bench_test.go:113: erase 81 ms, 5 paints
+STEP_BEGIN ink
+STEP ink 0  ink_begin reset false target
+    ink_bench_test.go:113: begin 242 ms, 6 paints
+STEP_BEGIN ink
+STEP ink 0  ink_cancel reset false target
+    ink_bench_test.go:113: cancel 77 ms, 7 paints
+    ink_bench_test.go:147: pointer X=560
+        Y=390
+        SCREEN=0
+        WINDOW=4194307, client 4194307
+STEP_BEGIN observe
+DIALOG true
+STEP observe 0 xfce4-settings-manager observed reset false target
+WINDOW_JPEG 108947 253
+STEP_BEGIN ink
+STEP ink 0  screen_changed: observe again before drawing reset false target
+    ink_bench_test.go:111: begin {"error":"Drawing not confirmed. Observe again before continuing."} <nil>
+--- FAIL: TestNativeInk (6.30s)
+FAIL

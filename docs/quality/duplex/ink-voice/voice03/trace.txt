@@ -1,0 +1,48 @@
+0 SOURCE v12
+3 FOCUS 4194307 before
+134 === RUN   TestNativeDesktop
+134 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+248 READY
+248 USER prepare Open Appearance.
+1853 CLIP READY
+1853 USER prepare No, don't open anything. Just draw a blue check mark in the top right corner.
+3488 CLIP READY
+3488 USER voice Open Appearance.
+3488 CLIP_MS 842
+3842 ONSET
+6033 HEARD Open appearance.
+6033 STEP_BEGIN prime
+6037 DIALOG true
+6037 STEP prime 0 xfce4-settings-manager observed reset false target
+6130 WINDOW_JPEG 108618 92
+7308 STEP_BEGIN double_click
+7348 REVIEW double_click scroll pane
+7349 OBSERVED REVIEW  True
+7522 FOCUS 4194307 stage1
+7637 USER voice No, don't open anything. Just draw a blue check mark in the top right corner.
+7637 CLIP_MS 3974
+8023 FLUSH
+8023 ONSET
+8023 REVIEW_END cancelled
+8023 STEP double_click 7  interrupted reset false target
+8023 PROPOSAL_ISSUE double_click other
+9598 PARTIAL No, don't.
+10871 PARTIAL No, don't open anything.
+12249 PARTIAL No, don't open anything. Just draw a blue check mark.
+13720 HEARD No, don't open anything. Just draw a blue check mark in the top right corner.
+13724 STEP_BEGIN prime
+13727 DIALOG true
+13727 STEP prime 0 xfce4-settings-manager observed reset false target
+13833 WINDOW_JPEG 108618 104
+15104 PROPOSAL_ISSUE other other
+17193 I couldn't draw it because no current screen image came up. If you bring the shared screen back into view, I can add the blue check mark in the top right corner.AUDIO
+17193 SIGNAL_MS 160
+17193 OVERLAP_READY
+19136 GENERATED
+26474 PLAYOUT samples=222720 stalls=0 dry_ms=0 span_ms=9279
+26474 DONE false
+26474 OBSERVED DONE false True
+26637 FOCUS 4194307 stage2
+26752 USER quit
+26819 --- PASS: TestNativeDesktop (26.69s)
+26819 PASS

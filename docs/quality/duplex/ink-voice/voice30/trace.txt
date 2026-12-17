@@ -1,0 +1,56 @@
+0 SOURCE v19
+4 FOCUS 4194311 before
+141 === RUN   TestNativeDesktop
+142 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+259 READY
+259 USER prepare Draw a red triangle in the middle of the window and explain how you drew it.
+2209 CLIP READY
+2209 USER prepare Actually, replace that drawing with a green check mark.
+3972 CLIP READY
+3972 USER voice Draw a red triangle in the middle of the window and explain how you drew it.
+3972 CLIP_MS 3396
+4389 ONSET
+5961 PARTIAL Draw a red triangle.
+7027 PARTIAL Draw a red triangle in the middle of the window.
+9412 HEARD Draw a red triangle in the middle of the window and explain how you drew it.
+9413 STEP_BEGIN prime
+9417 DIALOG false
+9418 STEP prime 0 thunar observed reset false target
+9573 WINDOW_JPEG 45171 154
+10939 STEP_BEGIN ink
+11230 PAINT 1 preview false
+11232 STEP ink 0  ink_ready reset false target
+14229 I used the red pen freehand on the screen overlay: one stroke from the top point down to the bottom right, across to the bottom left, and back up to close it. It sits in the middle of the window.AUDIO
+14312 SIGNAL_MS 268
+14313 OVERLAP_READY
+14313 OBSERVED OVERLAP_READY True
+14480 FOCUS 4194311 stage1
+14594 USER voice Actually, replace that drawing with a green check mark.
+14595 CLIP_MS 2928
+14980 DUCK
+14980 ONSET
+15338 GENERATED
+15908 FLUSH
+15909 PLAYOUT samples=246720 stalls=0 dry_ms=0 span_ms=10279
+16493 PARTIAL Actually.
+17556 PARTIAL Actually, replace that drawing.
+19485 HEARD Actually, replace that drawing with a green check mark.
+19486 STEP_BEGIN prime
+19490 DIALOG false
+19490 STEP prime 0 thunar observed reset false target
+19771 WINDOW_JPEG 45171 280
+20888 PROPOSAL_ISSUE other mixed_ink
+21657 STEP_BEGIN ink
+22025 PAINT 1 preview false
+22052 STEP ink 0  ink_ready reset false target
+23231 Here.AUDIO
+23236 SIGNAL_MS 157
+23237 OVERLAP_READY
+23324 GENERATED
+23992 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+23992 DONE false
+23992 OBSERVED DONE false True
+24157 FOCUS 4194311 stage2
+24271 USER quit
+24388 --- PASS: TestNativeDesktop (24.25s)
+24388 PASS

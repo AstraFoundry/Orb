@@ -1,0 +1,48 @@
+0 SOURCE v23
+7 FOCUS 4194307 before
+143 === RUN   TestNativeDesktop
+144 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+295 READY
+295 USER prepare On the overlay, draw a red spiral curling inwards with three turns.
+2041 CLIP READY
+2042 USER prepare Stop.
+3421 CLIP READY
+3421 USER voice On the overlay, draw a red spiral curling inwards with three turns.
+3422 CLIP_MS 3887
+3776 ONSET
+5251 PARTIAL On the overlay.
+6731 PARTIAL On the overlay, draw a red spot.
+7826 PARTIAL On the overlay, draw a red spiral curling inwards.
+9303 HEARD On the overlay, draw a red spiral curling inwards with three turns.
+9304 STEP_BEGIN prime
+9307 DIALOG false
+9307 STEP prime 0 mousepad observed reset false target
+9413 WINDOW_JPEG 30425 106
+10209 ARGUMENT_BEGIN true true
+11418 MODEL_RESULT 1 fragments 481
+11418 ARGUMENT_FIELDS finish,id,seq,phase,color,tool,path
+13024 MODEL_RESULT 1 fragments 0
+13024 ARGUMENT_FIELDS finish,color,id,path,phase,seq
+14623 MODEL_RESULT 1 fragments 0
+14623 ARGUMENT_FIELDS
+14623 PROPOSAL_ISSUE other guidance_only
+16191 MODEL_RESULT 1 fragments 0
+16191 ARGUMENT_FIELDS finish,id,seq,phase,tool,color,path
+17955 MODEL_RESULT 1 fragments 0
+17955 ARGUMENT_FIELDS
+17955 PROPOSAL_ISSUE other guidance_only
+19223 MODEL_RESULT 1 fragments 0
+19223 ARGUMENT_FIELDS
+19223 PROPOSAL_ISSUE other guidance_only
+20206 MODEL_RESULT 0 fragments 0
+21994 I can't draw on the overlay in this session: the ink tool only allows pointing at visible controls here, not freehand strokes.AUDIO
+21995 SIGNAL_MS 220
+22015 OVERLAP_READY
+22616 GENERATED
+29716 PLAYOUT samples=185280 stalls=0 dry_ms=0 span_ms=7719
+29716 DONE false
+29716 OBSERVED PAINT 0 preview true False
+29751 FOCUS 4194307 stage1
+29866 USER quit
+29919 --- PASS: TestNativeDesktop (29.77s)
+29919 PASS

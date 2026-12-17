@@ -1,0 +1,50 @@
+1 SOURCE v13
+18 FOCUS 4194307 before
+150 === RUN   TestNativeDesktop
+150 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+282 READY
+282 USER prepare Open Appearance.
+1854 CLIP READY
+1854 USER prepare No, don't open anything. Just draw a blue check mark in the top right corner.
+3569 CLIP READY
+3569 USER voice Open Appearance.
+3569 CLIP_MS 822
+3954 ONSET
+6167 HEARD Open appearance.
+6167 STEP_BEGIN prime
+6172 DIALOG true
+6173 STEP prime 0 xfce4-settings-manager observed reset false target
+6367 WINDOW_JPEG 108618 193
+7443 STEP_BEGIN double_click
+7486 REVIEW double_click scroll pane
+7486 OBSERVED REVIEW  True
+7650 FOCUS 4194307 stage1
+7765 USER voice No, don't open anything. Just draw a blue check mark in the top right corner.
+7765 CLIP_MS 4371
+8118 FLUSH
+8119 ONSET
+8119 REVIEW_END cancelled
+8119 STEP double_click 7  interrupted reset false target
+8119 PROPOSAL_ISSUE double_click other
+9754 PARTIAL No.
+11321 PARTIAL No, don't open anything.
+12597 PARTIAL No, don't open anything. Just draw a blue check mark.
+14196 HEARD No, don't open anything. Just draw a blue check mark in the top right corner.
+14197 STEP_BEGIN prime
+14200 DIALOG true
+14200 STEP prime 0 xfce4-settings-manager observed reset false target
+14318 WINDOW_JPEG 108618 116
+15435 STEP_BEGIN ink
+15690 PAINT 1 preview false
+15692 STEP ink 0  ink_ready reset false target
+17777 A blue check mark is drawn in the top right corner, and I haven't opened anything.AUDIO
+17778 SIGNAL_MS 20
+17778 OVERLAP_READY
+18126 GENERATED
+21939 PLAYOUT samples=99840 stalls=0 dry_ms=0 span_ms=4159
+21939 DONE false
+21939 OBSERVED DONE false True
+22103 FOCUS 4194307 stage2
+22217 USER quit
+22267 --- PASS: TestNativeDesktop (22.12s)
+22267 PASS

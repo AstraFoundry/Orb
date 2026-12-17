@@ -1,0 +1,56 @@
+0 SOURCE v12
+10 FOCUS 4194307 before
+146 === RUN   TestNativeDesktop
+146 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+286 READY
+286 USER prepare Draw a blue wave across the bottom half of this window.
+1818 CLIP READY
+1828 USER voice Draw a blue wave across the bottom half of this window.
+1842 CLIP_MS 2587
+2226 ONSET
+3828 PARTIAL Draw blue wave.
+5019 PARTIAL Draw a blue wave across the bottom half.
+6333 HEARD Draw a blue wave across the bottom half of this window.
+6334 STEP_BEGIN prime
+6339 DIALOG false
+6339 STEP prime 0 mousepad observed reset false target
+6339 PLANNER multiline
+6429 WINDOW_JPEG 30425 90
+7741 PROPOSAL_ISSUE other other
+8669 PROPOSAL_ISSUE other other
+9323 STEP_BEGIN observe
+9339 DIALOG false
+9339 STEP observe 0 mousepad observed reset false target
+9339 PLANNER multiline
+9453 WINDOW_JPEG 30425 114
+10582 STEP_BEGIN ink
+10813 PAINT 0 preview true
+10820 STEP ink 0  ink_begin reset false target
+12364 STEP_BEGIN ink
+12368 STEP ink 0  invalid_ink: unexpected drawing ID or sequence reset false target
+12368 PROPOSAL_ISSUE other other
+13243 STEP_BEGIN observe
+13246 PAINT 0 preview false
+13251 DIALOG false
+13251 STEP observe 0 mousepad observed reset false target
+13251 PLANNER multiline
+13345 WINDOW_JPEG 30425 93
+14466 STEP_BEGIN ink
+14472 STEP ink 0  invalid_ink: unexpected drawing ID or sequence reset false target
+14473 PROPOSAL_ISSUE other other
+15228 STEP_BEGIN observe
+15231 DIALOG false
+15231 STEP observe 0 mousepad observed reset false target
+15231 PLANNER multiline
+15326 WINDOW_JPEG 30425 94
+17676 The wave didn't get drawn: the ink stroke started but the tool never let me continue it. Nothing has changed in the document.AUDIO
+17795 SIGNAL_MS 265
+17795 OVERLAP_READY
+19903 GENERATED
+25557 PLAYOUT samples=189120 stalls=0 dry_ms=0 span_ms=7879
+25557 DONE false
+25557 OBSERVED DONE false True
+25721 FOCUS 4194307 stage1
+25836 USER quit
+25883 --- PASS: TestNativeDesktop (25.74s)
+25884 PASS

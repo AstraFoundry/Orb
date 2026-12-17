@@ -73,6 +73,16 @@ type Driver interface {
 }
 
 type Session struct {
+	published       chan struct{}
+	reviewing       bool
+	invalidation    uint64
+	LiveCapture     func(context.Context, Window) ([]byte, error)
+	latest          livePicture
+	Paint           Painter
+	OverlayRevision func() uint64
+	frameRevision   uint64
+	board           board
+
 	// The host changes the generation on every toggle. Odd means sharing.
 	Sharing       func() uint64
 	Front         func(context.Context, Window) bool
@@ -96,8 +106,10 @@ type Session struct {
 
 	Driver Driver
 	Review func(context.Context, Review) bool
-	// Only one observation or action can issue a new frame. Stop never waits on IO.
-	lane    sync.Mutex
+	// Steps and one-shot previews own this lane exclusively. Sampling
+	// and withdrawing an unfinished layer can overlap each other. Neither
+	// issues a frame. The state mutex protects publication and withdrawal.
+	lane    sync.RWMutex
 	mu      sync.Mutex
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -173,6 +185,7 @@ func (s *Session) Start(live bool) {
 	defer s.mu.Unlock()
 	s.stop()
 	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.published = make(chan struct{})
 	s.last = time.Now()
 	s.live = live
 	if live {
@@ -185,6 +198,9 @@ func (s *Session) stop() {
 		s.cancel()
 	}
 	s.ctx = nil
+	s.reviewing = false
+	s.latest = livePicture{}
+	s.board = board{}
 	s.live = false
 	s.cancel = nil
 	s.frame = ""
@@ -239,26 +255,42 @@ func (s *Session) sample(ctx context.Context) {
 			// the lane would discard it before the capture even starts.
 			s.mu.Lock()
 			// Never block on the lane while holding the state lock.
-			acquired := s.ctx == ctx && !s.pendingPreview() && s.lane.TryLock()
+			lease := s.sharingLease()
+			fence := s.invalidation
+			reviewing := s.ctx == ctx && s.reviewing
+			acquired := s.ctx == ctx && !s.pendingPreview() && s.lane.TryRLock()
 			s.mu.Unlock()
 			if !acquired {
+				// A local approval can take seconds. Keep the visual feed alive on
+				// the read-only path. Never renew the action token or input baseline.
+				if reviewing && lease%2 == 1 && s.LiveCapture != nil && ctx.Err() == nil && s.Active() {
+					p := livePicture{lease: lease, epoch: s.revision(), input: s.inputGeneration(), fence: fence}
+					if w, err := s.Driver.Read(ctx); err == nil {
+						s.collect(ctx, w, p)
+					}
+					ticker.Reset(interval)
+				}
 				continue
 			}
+			var candidate Window
+			var sample livePicture
 			if ctx.Err() == nil && s.Active() {
 				started := time.Now()
 				input := s.inputGeneration()
+				sample = livePicture{fence: fence, lease: lease, epoch: s.revision(), input: input}
 				w, err := s.Driver.Read(ctx)
 				// A slow accessibility walk can outlive the tick. Drop any
 				// accumulated tick and leave room for an interactive request.
 				ticker.Reset(max(interval, min(time.Since(started), 5*time.Second)))
 				s.mu.Lock()
-				if s.ctx == ctx {
+				if s.ctx == ctx && fence == s.invalidation && sample.epoch == s.revision() && s.sharingLease() == lease {
 					s.cached = Window{}
 					s.sampled = time.Time{}
 					if err != nil || !s.edit.visible(s.window, w, s.sharingLease()) {
 						s.edit = editLocation{}
 					}
 					if err == nil {
+						candidate = w
 						s.cached = w
 						s.sampledInput = input
 						s.sampled = time.Now()
@@ -266,7 +298,8 @@ func (s *Session) sample(ctx context.Context) {
 				}
 				s.mu.Unlock()
 			}
-			s.lane.Unlock()
+			s.lane.RUnlock()
+			s.collect(ctx, candidate, sample)
 		}
 	}
 }
@@ -619,6 +652,9 @@ func project(w Window, query string) Window {
 }
 
 func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
+	if p.Ink != nil && !p.InkOnly() {
+		return Result{Status: "invalid_step: mixed drawing and input"}
+	}
 	caption := p.CaptionMark()
 	if p.VisibleText != "" && (!caption || !validCaption(p.VisibleText)) {
 		return Result{Status: "invalid_step: visible_text is only for a mark without a target ID"}
@@ -634,6 +670,13 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	}
 	s.lane.Lock()
 	defer s.lane.Unlock()
+	if p.Op == "ink" {
+		return s.draw(parent, session, p)
+	}
+	if p.Op == "observe" || p.Op == "prime" {
+		s.discardPreview(parent, session, "")
+	}
+	epoch := s.revision()
 	s.mu.Lock()
 	if s.ctx != session || parent.Err() != nil {
 		s.mu.Unlock()
@@ -646,6 +689,14 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			return Result{Status: "inactive"}
 		}
 		p = protocol.ComputerStep{Op: "observe"}
+	}
+	if p.Op != "observe" && (epoch != s.frameRevision || s.board.frame != "" && s.board.frame == s.frame) {
+		s.frame = ""
+		s.mu.Unlock()
+		return Result{Status: "screen_changed: observe again"}
+	}
+	if p.Op == "clear" || p.Reset || !Annotation(p.Op) && p.Op != "observe" {
+		s.board = board{}
 	}
 	query := s.query
 	var nextEdit, undoEdit, priorEdit editLocation
@@ -871,7 +922,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 					}
 				}
 			}
-			approved := !interrupted() && s.Review != nil && s.Review(ctx, display)
+			approved := !interrupted() && s.requestReview(ctx, session, display)
 			if interrupted() {
 				return Result{Status: "interrupted"}
 			}
@@ -885,9 +936,11 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		// Revalidate after review or a provisional speech hold. Never queue
 		// physical input behind an unresolved interruption.
 		fast := toggle.ID == 0 && p.Op != "type" && p.Op != "replace" && p.Op != "select_text"
-		for revalidate := physical || caption; ; revalidate = true {
+		for revalidate := physical || visual; ; revalidate = true {
 			if revalidate {
-				if cell.ID != 0 || caption {
+				// An unlabeled icon can change without changing its role, ID
+				// or bounds. Verify its actual picture after every hold too.
+				if visual {
 					if s.Sharing() != lease || interrupted() || s.Front != nil && !s.Front(ctx, full) {
 						return Result{Status: "user_takeover_or_screen_changed: stop"}
 					}
@@ -912,7 +965,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			if err != nil || interrupted() {
 				return Result{Status: "interrupted"}
 			}
-			if physical && s.InputChanged() {
+			if s.revision() != epoch || physical && (s.InputChanged() || lease%2 == 1 && s.Sharing() != lease) {
 				return Result{Status: "user_takeover_or_screen_changed: stop"}
 			}
 			if (visual || extended) && s.Sharing() != lease {
@@ -968,6 +1021,12 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 				}
 				s.edit = editLocation{}
 			}
+			s.mu.Unlock()
+		}
+		if physical {
+			s.mu.Lock()
+			s.invalidation++
+			s.latest = livePicture{}
 			s.mu.Unlock()
 		}
 		if err := s.Driver.Invoke(ctx, dispatch, p); err != nil {
@@ -1101,6 +1160,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	s.window = full
 	s.previewLease = lease
 	s.observed = sampled
+	s.frameRevision = epoch
 	s.frame = rand.Text()[:10]
 	items := s.edit.label(fieldHints(iconKeys(w.Items), styleBefore))
 	if s.sharingLease() != lease {

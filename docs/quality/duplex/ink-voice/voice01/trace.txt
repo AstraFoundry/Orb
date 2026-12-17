@@ -1,0 +1,34 @@
+0 SOURCE v12
+3 FOCUS 4194307 before
+145 === RUN   TestNativeDesktop
+146 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+348 READY
+348 USER prepare Draw a green freehand line just underneath July's percentage. Don't click anything.
+2397 CLIP READY
+2398 USER voice Draw a green freehand line just underneath July's percentage. Don't click anything.
+2398 CLIP_MS 4483
+2816 ONSET
+4442 PARTIAL Draw a green free.
+5645 PARTIAL Draw a green freehand line just under.
+8952 HEARD Draw a green freehand line just underneath July's percentage. Don't click anything.
+8952 STEP_BEGIN prime
+8958 DIALOG false
+8958 STEP prime 0 mousepad observed reset false target
+8958 PLANNER multiline
+9052 WINDOW_JPEG 30425 94
+10340 PROPOSAL_ISSUE other other
+12450 PROPOSAL_ISSUE other other
+13297 STEP_BEGIN ink
+13538 PAINT 1 preview false
+13541 STEP ink 0  ink_ready reset false target
+16131 I've drawn a green freehand line just under July's percentage, without clicking anything.AUDIO
+16214 SIGNAL_MS 271
+16215 OVERLAP_READY
+16661 GENERATED
+21171 PLAYOUT samples=120960 stalls=0 dry_ms=0 span_ms=5039
+21171 DONE false
+21172 OBSERVED DONE false True
+21335 FOCUS 4194307 stage1
+21449 USER quit
+21499 --- PASS: TestNativeDesktop (21.35s)
+21499 PASS

@@ -1,0 +1,33 @@
+0 SOURCE v14
+3 FOCUS 4194307 before
+140 === RUN   TestNativeDesktop
+141 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+294 READY
+294 USER prepare On the overlay draw a wide blue capital M in the blank area.
+1979 CLIP READY
+1979 USER voice On the overlay draw a wide blue capital M in the blank area.
+1980 CLIP_MS 3985
+2365 ONSET
+3923 PARTIAL On the overlaid.
+5312 PARTIAL On the overlay, draw a wide bar.
+6650 PARTIAL On the overlay, draw a wide blue capital M. In
+8198 HEARD On the overlay, draw a wide blue capital M in the blank area.
+8199 STEP_BEGIN prime
+8201 DIALOG false
+8201 STEP prime 0 mousepad observed reset false target
+8202 PLANNER multiline
+8296 WINDOW_JPEG 30425 94
+9297 STEP_BEGIN ink
+9515 PAINT 1 preview false
+9518 STEP ink 0  ink_ready reset false target
+11535 I've drawn a wide blue M in the blank area of the overlay.AUDIO
+11535 SIGNAL_MS 160
+11538 OVERLAP_READY
+11842 GENERATED
+15456 PLAYOUT samples=94080 stalls=0 dry_ms=0 span_ms=3919
+15457 DONE false
+15457 OBSERVED DONE false True
+15620 FOCUS 4194307 stage1
+15684 USER quit
+15723 --- PASS: TestNativeDesktop (15.58s)
+15723 PASS

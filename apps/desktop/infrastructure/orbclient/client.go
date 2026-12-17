@@ -279,10 +279,8 @@ func (c *Client) connect() error {
 		go c.watchStale(ctx, cancel, endpoint)
 	}
 	var workers sync.WaitGroup
-	actions := make(chan protocol.Envelope, 16)
-	workers.Go(func() { c.actions(p, actions) })
 	workers.Go(p.audio.publishLevels)
-	c.read(p, actions)
+	c.read(p, &workers)
 	cancel()
 	_ = conn.CloseNow()
 	workers.Wait()
@@ -297,7 +295,16 @@ func (c *Client) connect() error {
 	return nil
 }
 
-func (c *Client) read(p *connection, actions chan<- protocol.Envelope) {
+func (c *Client) read(p *connection, workers *sync.WaitGroup) {
+	// A permission prompt can take minutes. Keep a blocked capture off the
+	// microphone queue and never let it delay withdrawal of a preview.
+	// Neither operation owns the pending input review or its dispatch gate.
+	queue := func(size int) chan<- protocol.Envelope {
+		ch := make(chan protocol.Envelope, size)
+		workers.Go(func() { c.actions(p, ch) })
+		return ch
+	}
+	actions, pictures, discards := queue(16), queue(1), queue(4)
 	// Reviews cannot block the mic lane. Keep cancellation ordered with requests
 	// even when speech interrupts before the worker goroutine starts.
 	var activeID string
@@ -367,7 +374,8 @@ func (c *Client) read(p *connection, actions chan<- protocol.Envelope) {
 				cancelStep()
 			}
 		case protocol.ActionRequest:
-			if a, err := protocol.Decode[protocol.Action](e); err == nil && (a.Name == protocol.ActionComputer || a.Name == protocol.ActionWindowPreview) && c.opts.Action != nil {
+			a, err := protocol.Decode[protocol.Action](e)
+			if err == nil && (a.Name == protocol.ActionComputer || a.Name == protocol.ActionWindowPreview) && c.opts.Action != nil {
 				if cancelStep != nil {
 					cancelStep()
 				}
@@ -402,8 +410,15 @@ func (c *Client) read(p *connection, actions chan<- protocol.Envelope) {
 				}(e.ID)
 				continue
 			}
+			dst := actions
+			switch a.Name {
+			case protocol.ActionComputerFrame:
+				dst = pictures
+			case protocol.ActionDiscardInk:
+				dst = discards
+			}
 			select {
-			case actions <- e:
+			case dst <- e:
 			default:
 				return
 			}

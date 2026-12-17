@@ -33,6 +33,8 @@ type nativeTrial struct {
 	*exercise
 	decisions chan bool
 	target    string
+	discarded chan struct{}
+	overlay   *rpc
 }
 
 // Count inference calls separately from the reviewed inputs. Never log
@@ -48,7 +50,50 @@ func (n *nativeTrial) Stream(ctx context.Context, req llm.Request) (<-chan llm.D
 			break
 		}
 	}
-	return n.exercise.Stream(ctx, req)
+	in, err := n.exercise.Stream(ctx, req)
+	if err != nil || os.Getenv("ORB_BENCH_INK") != "1" {
+		return in, err
+	}
+	out := make(chan llm.Delta, 16)
+	go func() {
+		defer close(out)
+		chunks := 0
+		for d := range in {
+			if f := d.ArgumentFragment; f != nil {
+				if chunks == 0 {
+					fmt.Println("ARGUMENT_BEGIN", f.ID != "", f.Name == "computer_step")
+				}
+				chunks++
+			}
+			if d.Done || len(d.ToolCalls) > 0 {
+				fmt.Println("MODEL_RESULT", len(d.ToolCalls), "fragments", chunks)
+				for _, call := range d.ToolCalls {
+					if call.Name != "computer_step" {
+						continue
+					}
+					keys := []string{}
+					dec := json.NewDecoder(strings.NewReader(call.Arguments))
+					for {
+						v, e := dec.Token()
+						if e != nil {
+							break
+						}
+						switch v {
+						case "op", "seq", "phase", "width", "id", "tool", "color", "path", "anchor", "replace", "finish":
+							keys = append(keys, v.(string))
+						}
+					}
+					fmt.Println("ARGUMENT_FIELDS", strings.Join(keys, ","))
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case out <- d:
+			}
+		}
+	}()
+	return out, nil
 }
 
 func (n *nativeTrial) Read(ctx context.Context) (computer.Window, error) {
@@ -107,6 +152,16 @@ func (n *nativeTrial) Invoke(ctx context.Context, w computer.Window, p protocol.
 	return err
 }
 func (n *nativeTrial) Action(ctx context.Context, name string, a any) (json.RawMessage, error) {
+	if name == protocol.ActionDiscardInk {
+		n.desktop.DiscardInk(ctx, a.(protocol.WindowPreview).Frame)
+		if n.discarded != nil {
+			select {
+			case n.discarded <- struct{}{}:
+			case <-ctx.Done():
+			}
+		}
+		return json.RawMessage("{}"), nil
+	}
 	if name == protocol.ActionWindowPreview {
 		var data []byte
 		if os.Getenv("ORB_BENCH_PIXELS") == "1" {
@@ -120,6 +175,12 @@ func (n *nativeTrial) Action(ctx context.Context, name string, a any) (json.RawM
 	fmt.Println("STEP_BEGIN", p.Op)
 	n.target = ""
 	r := n.desktop.Step(ctx, p)
+	if n.overlay != nil && (r.Status == "stopped" || r.Status == "cleared" || r.Status == "highlighted" && p.Reset) {
+		if _, err := n.overlay.call(object{"clear": true}); err != nil {
+			return nil, err
+		}
+		fmt.Println("LAYER CLEARED")
+	}
 	if r.Frame != "" {
 		fmt.Println("DIALOG", r.Dialog)
 	}
@@ -162,6 +223,12 @@ func TestNativeDesktop(t *testing.T) {
 	n.desktop.Driver = n
 	if os.Getenv("ORB_BENCH_PIXELS") == "1" {
 		n.desktop.Sharing = func() uint64 { return 1 }
+		if os.Getenv("ORB_BENCH_INK") == "1" {
+			overlay := helper(ctx, "ink_linux.py")
+			defer overlay.close()
+			n.overlay = overlay
+			bindNativeInk(ctx, &n.desktop, overlay)
+		}
 	}
 	n.desktop.Front = func(ctx context.Context, w computer.Window) bool {
 		id, err := exec.CommandContext(ctx, "xdotool", "getactivewindow").Output()
@@ -175,6 +242,9 @@ func TestNativeDesktop(t *testing.T) {
 			fmt.Println("REVIEW_END cancelled")
 			return false
 		case ok := <-n.decisions:
+			if ok {
+				n.desktop.ApproveInput()
+			}
 			fmt.Println("REVIEW_END", ok)
 			return ok
 		}

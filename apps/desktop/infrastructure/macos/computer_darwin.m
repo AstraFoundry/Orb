@@ -13,7 +13,10 @@ static id localKeys, globalInput;
 static double previousEscape;
 static atomic_bool stopRequested, toggleVoice;
 int orb_voice_shortcut(void){return atomic_exchange(&toggleVoice,false);}
-static atomic_ullong generation;
+static atomic_ullong generation, overlayRevision;
+static id screenChange;
+unsigned long long orb_overlay_revision(void) { return atomic_load(&overlayRevision); }
+void orb_invalidate_ink(void);
 
 static void checkInput(NSEvent *event) {
     if (event.type == NSEventTypeKeyDown && event.keyCode == 53 && !event.isARepeat) {
@@ -29,7 +32,11 @@ void orb_watch_input(int enabled) {
     previousEscape = 0;
     atomic_store(&toggleVoice,false);
     atomic_store(&stopRequested, false);
+    if (screenChange) [NSNotificationCenter.defaultCenter removeObserver:screenChange];
+    screenChange=nil;
     if (!enabled) return;
+    screenChange=[NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification
+        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){orb_invalidate_ink();}];
     localKeys = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
         if (!e.isARepeat && e.keyCode==2 && (e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask)==NSEventModifierFlagCommand && e.window.level>=NSFloatingWindowLevel){
             atomic_store(&toggleVoice,true);return nil;
@@ -370,7 +377,7 @@ char *orb_front_controls(void) {
 // Marks are separate non-activating windows. Keep AppKit work on the main
 // queue and use AX global points, including displays left of the primary.
 static NSMutableArray<NSPanel *> *orbMarks;
-static NSPanel *orbDismissPanel;
+static NSPanel *orbDismissPanel, *orbCanvas;
 static NSTimer *orbHoverTimer;
 static NSDictionary *orbMarkOwner;
 
@@ -439,12 +446,21 @@ static NSColor *orbInk(NSString *key, NSColor *fallback) {
     NSWindow *mark = self.window;
     [orbDismissPanel orderOut:nil];
     [mark orderOut:nil];
+    atomic_fetch_add(&overlayRevision,1);
+    if (mark==orbCanvas) orbCanvas=nil;
     [orbMarks removeObject:mark];
-    if (!orbMarks.count) orb_erase_marks();
+    if (!orbMarks.count && !orbCanvas) orb_erase_marks();
 }
 @end
 
+void orb_invalidate_ink(void) {
+    atomic_fetch_add(&overlayRevision,1);
+    orb_erase_marks();
+}
+
 void orb_erase_marks(void) {
+    [orbCanvas orderOut:nil];
+    orbCanvas=nil;
     [orbHoverTimer invalidate];
     orbHoverTimer = nil;
     [orbDismissPanel orderOut:nil];
@@ -454,17 +470,125 @@ void orb_erase_marks(void) {
     [orbMarks removeAllObjects];
 }
 
+// A single, non-key window owns all paths for the current surface. Each
+// snapshot replaces its predecessor, including when a preview is committed.
+@interface OrbCanvasPanel : NSPanel
+@end
+@implementation OrbCanvasPanel
+- (BOOL)canBecomeKeyWindow { return NO; }
+- (BOOL)canBecomeMainWindow { return NO; }
+@end
+
+@interface OrbCanvasView : OrbInkView
+@property(nonatomic,copy) NSArray<NSDictionary *> *strokes;
+@end
+@implementation OrbCanvasView
+- (BOOL)isFlipped { return YES; }
+- (NSPoint)location:(NSDictionary *)p {
+    return NSMakePoint(NSWidth(self.bounds)*[p[@"X"] doubleValue]/1000,
+                       NSHeight(self.bounds)*[p[@"Y"] doubleValue]/1000);
+}
+- (void)drawRect:(NSRect)dirty {
+    NSRectFillUsingOperation(dirty,NSCompositingOperationClear);
+    for (NSDictionary *stroke in self.strokes) {
+        NSArray *points=stroke[@"Points"];
+        if (!points.count) continue;
+        NSPoint first=[self location:points.firstObject];
+        NSColor *color=orbInk(stroke[@"Color"],NSColor.systemBlueColor);
+        NSString *tool=stroke[@"Tool"];
+        if ([tool isEqual:@"text"]) {
+            NSString *text=stroke[@"Text"];
+            NSColor *back=([stroke[@"Color"] isEqual:@"black"] || [stroke[@"Color"] isEqual:@"blue"])
+                ? NSColor.whiteColor : NSColor.blackColor;
+            NSDictionary *attributes=@{NSFontAttributeName:[NSFont systemFontOfSize:15 weight:NSFontWeightMedium],
+                NSForegroundColorAttributeName:color, NSBackgroundColorAttributeName:[back colorWithAlphaComponent:0.9]};
+            CGFloat width=MIN(320,NSWidth(self.bounds));
+            NSRect box=[text boundingRectWithSize:NSMakeSize(width,NSHeight(self.bounds))
+                options:NSStringDrawingUsesLineFragmentOrigin attributes:attributes];
+            first.x=MAX(0,MIN(first.x,NSWidth(self.bounds)-ceil(NSWidth(box))));
+            first.y=MAX(0,MIN(first.y,NSHeight(self.bounds)-ceil(NSHeight(box))));
+            [text drawInRect:NSMakeRect(first.x,first.y,width,ceil(NSHeight(box))) withAttributes:attributes];
+            continue;
+        }
+        CGFloat width=[stroke[@"Width"] doubleValue];
+        if ([tool isEqual:@"marker"]) color=[color colorWithAlphaComponent:0.35];
+        [color set];
+        if (points.count==1) {
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(first.x-width/2,first.y-width/2,width,width)] fill];
+            continue;
+        }
+        NSBezierPath *path=[NSBezierPath bezierPath];
+        path.lineWidth=width;
+        path.lineJoinStyle=NSLineJoinStyleRound;
+        path.lineCapStyle=NSLineCapStyleRound;
+        [path moveToPoint:first];
+        for (NSUInteger i=1;i<points.count;i++) {
+            NSPoint p=[self location:points[i]];
+            if ([points[i][@"Move"] boolValue]) [path moveToPoint:p];
+            else [path lineToPoint:p];
+        }
+        [path stroke];
+    }
+}
+@end
+
+static BOOL paintCanvas(NSDictionary *d, NSDictionary *surface, CGFloat top) {
+    if ([d[@"epoch"] unsignedLongLongValue]!=orb_overlay_revision() || orb_escape_stop()) return NO;
+    NSDictionary *scene=d[@"scene"];
+    NSMutableArray *strokes=[NSMutableArray array];
+    if ([scene[@"Marks"] isKindOfClass:NSArray.class]) [strokes addObjectsFromArray:scene[@"Marks"]];
+    if ([scene[@"Preview"] isKindOfClass:NSDictionary.class]) [strokes addObject:scene[@"Preview"]];
+    if (!strokes.count) {
+        [orbDismissPanel orderOut:nil];
+        [orbCanvas orderOut:nil];
+        orbCanvas=nil;
+        if (!orbMarks.count) orb_erase_marks();
+        return YES;
+    }
+    NSArray *f=d[@"window"];
+    NSRect frame=NSMakeRect([f[0] doubleValue],top-[f[1] doubleValue]-[f[3] doubleValue],
+                            [f[2] doubleValue],[f[3] doubleValue]);
+    if (!orbCanvas) {
+        orbCanvas=[[OrbCanvasPanel alloc] initWithContentRect:frame
+            styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
+            backing:NSBackingStoreBuffered defer:NO];
+        orbCanvas.backgroundColor=NSColor.clearColor;
+        orbCanvas.opaque=NO;
+        orbCanvas.hasShadow=NO;
+        orbCanvas.ignoresMouseEvents=YES;
+        orbCanvas.hidesOnDeactivate=NO;
+        orbCanvas.level=NSPopUpMenuWindowLevel+1;
+        orbCanvas.collectionBehavior=NSWindowCollectionBehaviorFullScreenAuxiliary;
+        orbCanvas.contentView=[[OrbCanvasView alloc] initWithFrame:NSMakeRect(0,0,frame.size.width,frame.size.height)];
+    }
+    [orbCanvas setFrame:frame display:NO];
+    OrbCanvasView *view=(OrbCanvasView *)orbCanvas.contentView;
+    view.strokes=strokes;
+    view.needsDisplay=YES;
+    orbMarkOwner=surface;
+    [orbCanvas orderFrontRegardless];
+    return YES;
+}
+
 // The ink stays click-through. Only the small close button receives input,
 // even when the marked control is inside the circle.
 static void refreshMarks(void) {
     if (![frontMarkSurface() isEqual:orbMarkOwner]) {
-        orb_erase_marks();
+        orb_invalidate_ink();
         return;
     }
     NSPoint mouse = NSEvent.mouseLocation;
     if (orbDismissPanel.isVisible && NSPointInRect(mouse,orbDismissPanel.frame)) return;
-    for (NSPanel *mark in orbMarks.reverseObjectEnumerator) {
-        if (!NSPointInRect(mouse,NSInsetRect(mark.frame,-4,-4))) continue;
+    NSArray *panels=orbMarks ?: @[];
+    if (orbCanvas) panels=[panels arrayByAddingObject:orbCanvas];
+    for (NSPanel *mark in panels.reverseObjectEnumerator) {
+        NSRect hit=mark.frame;
+        if (mark==orbCanvas) {
+            OrbCanvasView *v=(OrbCanvasView *)mark.contentView;
+            NSPoint pt=[v location:[v.strokes.lastObject[@"Points"] firstObject]];
+            hit=NSMakeRect(NSMinX(hit)+pt.x-10,NSMaxY(hit)-pt.y-10,20,20);
+        }
+        if (!NSPointInRect(mouse,NSInsetRect(hit,-4,-4))) continue;
         if (!orbDismissPanel) {
             orbDismissPanel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,22,22)
                 styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
@@ -481,8 +605,8 @@ static void refreshMarks(void) {
         }
         ((NSButton *)orbDismissPanel.contentView).target = mark.contentView;
         NSRect area = mark.screen.visibleFrame;
-        [orbDismissPanel setFrameOrigin:NSMakePoint(MAX(NSMinX(area), NSMinX(mark.frame)-11),
-            MIN(NSMaxY(area)-22, NSMaxY(mark.frame)-11))];
+        [orbDismissPanel setFrameOrigin:NSMakePoint(MAX(NSMinX(area), NSMinX(hit)-11),
+            MIN(NSMaxY(area)-22, NSMaxY(hit)-11))];
         [orbDismissPanel orderFrontRegardless];
         return;
     }
@@ -498,11 +622,18 @@ int orb_draw_mark(const char *raw) {
             NSString *op=d[@"op"];
             if ([op isEqual:@"clear"]) { orb_erase_marks(); ok=1; return; }
             NSDictionary *surface = frontMarkSurface();
-            if (orbMarkOwner && ![orbMarkOwner isEqual:surface]) orb_erase_marks();
+            if (orbMarkOwner && ![orbMarkOwner isEqual:surface]) orb_invalidate_ink();
             if (!matchesMarkSurface(surface, d)) return;
             NSArray<NSScreen *> *screens=NSScreen.screens;
             if (!screens.count) return;
             CGFloat top=NSMaxY([screens.firstObject frame]);
+            if ([op isEqual:@"ink"]) {
+                ok=paintCanvas(d,surface,top);
+                if (ok && orbCanvas && !orbHoverTimer)
+                    orbHoverTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES
+                        block:^(NSTimer *timer){refreshMarks();}];
+                return;
+            }
             NSRect r=NSMakeRect([d[@"x"] doubleValue],top-[d[@"y"] doubleValue]-[d[@"h"] doubleValue],[d[@"w"] doubleValue],[d[@"h"] doubleValue]);
             NSScreen *display=nil;
             for (NSScreen *s in screens) if (NSPointInRect(NSMakePoint(NSMidX(r),NSMidY(r)),s.frame)) {display=s;break;}

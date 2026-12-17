@@ -1,0 +1,32 @@
+0 SOURCE v16
+16 FOCUS 4194311 before
+201 === RUN   TestNativeDesktop
+202 ASR deepseek-asr | TTS deepseek-tts | input deepseek-tts
+347 READY
+347 USER prepare Just draw a green plus sign in the center as an overlay.
+1884 CLIP READY
+1885 USER voice Just draw a green plus sign in the center as an overlay.
+1885 CLIP_MS 2723
+2271 ONSET
+3819 PARTIAL Just draw a green.
+4994 PARTIAL Just draw a green plus sign in the center.
+6564 HEARD Just draw a green plus sign in the center as an overlay.
+6564 STEP_BEGIN prime
+6567 DIALOG true
+6567 STEP prime 0 xfce4-mime-settings observed reset false target
+6708 WINDOW_JPEG 74385 137
+7921 PROPOSAL_ISSUE other mixed_ink
+8764 STEP_BEGIN ink
+9084 PAINT 1 preview false
+9087 STEP ink 0  ink_ready reset false target
+10393 Here.AUDIO
+10394 SIGNAL_MS 140
+10394 OVERLAP_READY
+10477 GENERATED
+11152 PLAYOUT samples=18240 stalls=0 dry_ms=0 span_ms=759
+11153 DONE false
+11153 OBSERVED DONE false True
+11317 FOCUS 4194311 stage1
+11431 USER quit
+11476 --- PASS: TestNativeDesktop (11.28s)
+11476 PASS
