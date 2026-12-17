@@ -21,16 +21,18 @@ import (
 )
 
 type query struct {
-	tools  []string
-	answer chan llm.Delta
+	tools   []string
+	schemas map[string]map[string]any
+	answer  chan llm.Delta
 }
 
 type model chan query
 
 func (m model) Stream(ctx context.Context, req llm.Request) (<-chan llm.Delta, error) {
-	q := query{tools: []string{}, answer: make(chan llm.Delta, 1)}
+	q := query{schemas: make(map[string]map[string]any), tools: []string{}, answer: make(chan llm.Delta, 1)}
 	for _, tool := range req.Tools {
 		q.tools = append(q.tools, tool.Name)
+		q.schemas[tool.Name] = tool.Parameters
 	}
 	select {
 	case m <- q:
@@ -93,7 +95,7 @@ func run(ctx context.Context, reader io.Reader, writer io.Writer) error {
 			case <-ctx.Done():
 				return ctx.Err()
 			case q := <-m:
-				if err := output.Encode(map[string]any{"kind": "model", "tools": q.tools}); err != nil {
+				if err := output.Encode(map[string]any{"kind": "model", "tools": q.tools, "schemas": q.schemas}); err != nil {
 					return err
 				}
 				reply, err := read("model")
