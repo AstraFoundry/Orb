@@ -399,3 +399,13 @@ func TestPlaybackDrainDuringHeldSpeechRestoresVolume(t *testing.T) {
 		t.Fatalf("gain still reduced after drain: %v", audio.gains)
 	}
 }
+
+func TestScreenRevocationDuringCall(t *testing.T) {
+	o := &settingsOrb{settings: application.Settings{Visual: "live"}}
+	e := &engine{Orb: o}
+	tool := e.optionalVoiceTools(nil, idleModel{}, o.settings)["look_at_screen"]
+	o.settings.Visual = "off"
+	if _, err := tool.Run(context.Background(), json.RawMessage(`{"question":"what is open?"}`)); err == nil || err.Error() != "screen viewing is off" {
+		t.Fatalf("revoked screen request: %v", err)
+	}
+}

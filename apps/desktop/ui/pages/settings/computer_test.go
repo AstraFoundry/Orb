@@ -19,18 +19,18 @@ func TestComputerAccessFlow(t *testing.T) {
 		store.ReadAccess = func() runtime.ComputerAccess { return grants }
 		store.ToggleComputer = func() { store.ComputerActive = !store.ComputerActive }
 		var request runtime.GuidePane
-		store.OpenGuide = func(p runtime.GuidePane) bool { request = p; return p != runtime.GuideComputer }
+		store.OpenGuide = func(p runtime.GuidePane) bool { request = p; return p != runtime.GuideAccessibility }
 		tt := ui.NewTester(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 640, 300)
 		tt.Frame()
-		if request != "" || !tt.HasText(cat.Text(copy.ComputerBoth)) {
+		if request != "" || !tt.HasText(cat.Text(copy.ComputerOpen)) {
 			t.Fatalf("initial access: %v", tt.Texts())
 		}
 		if err := tt.Click(cat.Format(copy.ComputerOnly, cat.Text(copy.ComputerScreen))); err != nil || request != runtime.GuideScreenRecording {
 			t.Fatalf("screen-only action: %v, %s", err, request)
 		}
 		tt.Frame()
-		if err := tt.Click(cat.Text(copy.ComputerOpen)); err != nil || request != runtime.GuideComputer {
-			t.Fatalf("paired action: %v, %s", err, request)
+		if err := tt.Click(cat.Format(copy.ComputerOnly, cat.Text(copy.ComputerControl))); err != nil || request != runtime.GuideAccessibility {
+			t.Fatalf("accessibility action: %v, %s", err, request)
 		}
 		tt.Frame()
 		if !tt.HasText(cat.Text(copy.ComputerFailed)) {
@@ -45,17 +45,17 @@ func TestComputerAccessFlow(t *testing.T) {
 		grants.Accessibility = true
 		store.Guide = runtime.Guide{Pane: runtime.GuideScreenRecording, Shown: 1}
 		tt.Frame()
-		if !tt.HasText(cat.Text(copy.ComputerOne)) || !tt.HasText(cat.Text(copy.ComputerGranted)) {
+		if !tt.HasText(cat.Text(copy.ComputerOpen)) || !tt.HasText(cat.Text(copy.ComputerGranted)) {
 			t.Fatalf("second step: %v", tt.Texts())
 		}
 		store.Guide = runtime.Guide{}
 		grants.ScreenRecording = true
 		tt.Frame()
-		if tt.HasText(cat.Text(copy.ComputerOpen)) || tt.HasText(cat.Text(copy.ComputerMissing)) {
+		if tt.HasText(cat.Text(copy.ComputerOpen)) {
 			t.Fatalf("completed: %v", tt.Texts())
 		}
-		if tt.HasText(cat.Text(copy.ComputerGranted)) || !tt.HasText(cat.Text(copy.ControlHint)) {
-			t.Fatalf("redundant grant rows or missing disclosure: %v", tt.Texts())
+		if !tt.HasText(cat.Text(copy.ComputerGranted)) || !tt.HasText(cat.Text(copy.ControlHint)) {
+			t.Fatalf("missing grant rows or missing disclosure: %v", tt.Texts())
 		}
 		if err := tt.Click(cat.Text(copy.ControlStart)); err != nil || !store.ComputerActive {
 			t.Fatalf("start: %v", err)
@@ -69,7 +69,7 @@ func TestComputerAccessFlow(t *testing.T) {
 		grants.Accessibility = false
 		tt.SetWindowActive(true)
 		tt.Frame()
-		if !tt.HasText(cat.Text(copy.ComputerOne)) {
+		if !tt.HasText(cat.Text(copy.ComputerOpen)) {
 			t.Fatalf("revocation: %v", tt.Texts())
 		}
 	}

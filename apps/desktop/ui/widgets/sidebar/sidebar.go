@@ -56,7 +56,6 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, props Props) ui
 		// The foot is the account; the pages a user visits rarely live in
 		// its menu (ADR 025).
 		ui.Column(c).PaddingX(10).PaddingY(10).Children(func() {
-			listen(c, t, store, cat)
 			account(c, t, store, cat, props)
 		})
 	})
@@ -175,33 +174,6 @@ func nav(c *ui.Context, t theme.Tokens, icon *ui.SVG, label, path, key string, p
 			kit.Keys(c, "⌘", key)
 		} else if badge != "" && !props.Hints {
 			ui.Text(c, badge).FontSize(theme.Caption).TextColor(t.Faint).FontFeatures("tnum")
-		}
-	})
-}
-
-// Keep the action and the global chord visible even when Home is hidden.
-// Reuse Sunbeam keycaps as in the composer, without requiring a modifier.
-func listen(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog) {
-	phase := store.State.Voice.Phase
-	active := phase != domain.VoiceOff && phase != ""
-	label := cat.Text(copy.TalkAnywhere)
-	if store.ShortcutUnavailable {
-		label = cat.Text(copy.TalkHere)
-	}
-	if active {
-		label = cat.Text(copy.MenuMute)
-	}
-	button := row(c, t, false).Label(label).OnClick(func() { store.ToggleVoice(!active) })
-	if !store.ShortcutUnavailable {
-		button.Tooltip(cat.Text(copy.TalkShortcut)).Description(cat.Text(copy.TalkShortcut))
-	} else if !active {
-		button.Tooltip(cat.Text(copy.TalkUnavailable))
-	}
-	button.Children(func() {
-		ui.Icon(c, pick(active, icons.MicOff, icons.Mic)).Size(16, 16).TextColor(t.Text)
-		ui.Text(c, label).FontSize(theme.Body).TextColor(t.Text).Grow(1)
-		if !store.ShortcutUnavailable {
-			kit.Keys(c, "Option", "Space")
 		}
 	})
 }

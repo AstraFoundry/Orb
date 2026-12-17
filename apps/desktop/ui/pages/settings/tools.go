@@ -47,17 +47,18 @@ func Tools(store *runtime.Store) runtime.PageDecl {
 	if len(prompts) == 0 {
 		prompts = defaultSuggestions(store.Copy())
 	}
-	return runtime.PageDecl{
+	d := runtime.PageDecl{
 		Title: store.Copy().Text(copy.SettingsTitle),
 		Context: map[string]any{"language": s.Language, "proactivity": s.Proactivity, "visual": visual,
 			"model": s.BrainModel, "voice": s.Voice, "appearance": s.Orb.Resolved(), "suggestions": prompts,
-			"self_improvement": self},
+			"approval": s.Approval, "theme": s.Theme,
+			"control_speed": store.ComputerSpeed, "auto_scroll": store.AutoScroll, "share_frames": store.ShareFrames, "self_improvement": self},
 		Actions: []runtime.PageAction{
 			set("set_language", "Change the language Orb shows and speaks.", []string{"en", "zh-Hans"},
 				func(x *application.Settings, v string) { x.Language = application.Language(v) }),
 			set("set_proactivity", "Change how freely Orb speaks up unprompted.", []string{"quiet", "balanced", "eager"},
 				func(x *application.Settings, v string) { x.Proactivity = application.Proactivity(v) }),
-			set("set_visual", "Change whether Orb may look at the screen: never, when asked, or all the time.", []string{"off", "on-demand", "live"},
+			set("set_visual", "Set screen viewing to off, on demand or live during calls. This does not grant macOS access or start sharing.", []string{"off", "on-demand", "live"},
 				func(x *application.Settings, v string) { x.Visual = v }),
 			lowerSelfImprove(store, self),
 			{
@@ -92,11 +93,13 @@ func Tools(store *runtime.Store) runtime.PageDecl {
 			},
 		},
 	}
+	d.Actions = append(d.Actions, preferenceActions(store)...)
+	return d
 }
 
 // lowerSelfImprove lets the user rein in how freely Orb changes itself by
 // voice ("stop changing yourself"), never loosen it: only the user, by hand
-// in Settings, lets Orb change itself more freely (ADR 031), so nothing Orb
+// in the window, lets Orb change itself more freely (ADR 031), so nothing Orb
 // reads or is told can raise its own reach.
 func lowerSelfImprove(store *runtime.Store, now domain.SelfImprove) runtime.PageAction {
 	rank := map[domain.SelfImprove]int{domain.SelfImproveOff: 0, domain.SelfImproveAsk: 1, domain.SelfImproveAuto: 2}

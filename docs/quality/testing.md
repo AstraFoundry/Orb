@@ -156,9 +156,9 @@ Repeat the [dialog takeover](duplex/dialogs/README.md) with an attached sheet th
 
 Repeat the [Writer properties exercise](duplex/fields/README.md) on the Mac with a fresh document. Record the front window at Save. Check a shortcut with the properties dialog still open and a toolbar save with it closed. Verify both metadata fields and the document body independently after reopening. Preserve the file before any recovery instruction.
 
-Run the signed bundle with AUV 0.0.44 and a disposable document. Avoid personal data. Record OS, app, language and input method.
+Run the signed bundle on an Apple silicon Mac without AUV on the system path. Verify that `Contents/Resources/auv` is executable and reports version 0.0.44. Use a disposable document. Avoid personal data. Record OS, app, language and input method.
 
-1. Start without grants. Check the existing drag guide and grant only Screen Recording. Control must remain unavailable. Complete Accessibility and choose **When asked**.
+1. Start with a new profile and verify **Always**. Grant only Screen Recording. Check that the guide closes without opening Accessibility and control stays unavailable. Grant Accessibility from its own row. Ask Orb to change to **When asked** from Home and verify after restart.
 2. Focus TextEdit, press **Option Shift Space** and type a request. Verify the front app stays in focus and only one floating panel appears. Ask for a highlight first. Confirm no input reached the document.
 3. Fill an empty plain field, then change one word. Inspect the whole proposal, accept once and verify the result. Decline a second change. Switch apps during a pending decision and confirm no input follows.
 4. Turn on the mic, ask for another edit and speak over the response. Verify audio continues during review and interruption cancels the obsolete step. Repeat with mouse takeover, double Escape, permission revocation and daemon loss.

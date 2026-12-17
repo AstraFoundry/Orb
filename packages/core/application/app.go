@@ -450,6 +450,7 @@ func defaultSettings() Settings {
 	return Settings{
 		Language:    systemLanguage(),
 		Proactivity: Balanced,
+		Visual:      "live",
 		Approval:    AllowReads,
 		Workspace:   ws,
 		Brain:       BrainDeepSeek,

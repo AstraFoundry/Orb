@@ -18,3 +18,6 @@ out/
 build/
 .mygo/
 apps/desktop/resources/darwin-arm64/orbd
+
+apps/desktop/resources/darwin-arm64/auv
+apps/desktop/resources/darwin-arm64/auv-LICENSE

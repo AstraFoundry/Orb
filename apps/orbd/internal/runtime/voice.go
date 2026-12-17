@@ -402,7 +402,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settings application.Settings) map[string]realtime.ToolHandler {
 	var tools map[string]realtime.ToolHandler
 	if settings.Visual == "on-demand" || settings.Visual == "live" {
-		tools = screenTools(screen.Screen{Host: host}, model)
+		tools = e.screenTools(screen.Screen{Host: host}, model)
 		if host != nil {
 			tools[computerTool] = computerSteps(host)
 		}
@@ -623,7 +623,7 @@ func pluginSkillText(ref plugins.SkillRef, file string) (string, bool, error) {
 	return string(data), true, nil
 }
 
-func screenTools(capture screen.Screen, model llm.Model) map[string]realtime.ToolHandler {
+func (e *engine) screenTools(capture screen.Screen, model llm.Model) map[string]realtime.ToolHandler {
 	visual := perception.Visual{Screen: capture, Model: model}
 	const name = "look_at_screen"
 	return map[string]realtime.ToolHandler{
@@ -638,6 +638,11 @@ func screenTools(capture screen.Screen, model llm.Model) map[string]realtime.Too
 				}
 				if err := json.Unmarshal(raw, &args); err != nil {
 					return nil, err
+				}
+				// A settings edit can revoke access while this call is still open.
+				mode := e.Orb.Snapshot().Settings.Visual
+				if mode != "live" && mode != "on-demand" {
+					return nil, errors.New("screen viewing is off")
 				}
 				return visual.Look(ctx, args.Question)
 			},

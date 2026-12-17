@@ -10,9 +10,7 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
-// Like Grok Bot's Computer settings, show both grants and one guided action.
-// Individual links let someone who only wants screen viewing skip control.
-// System consents are personal actions, never exposed as page tools.
+// Each action opens only its own macOS privacy pane.
 func computerAccess(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 	if store.ReadAccess == nil {
 		return
@@ -33,7 +31,6 @@ func computerAccess(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 		}
 		s.active = active
 		a := s.access
-		both := !a.ScreenRecording && !a.Accessibility
 		open := func(p runtime.GuidePane) {
 			store.GuideFailed = store.OpenGuide == nil || !store.OpenGuide(p)
 			s.loaded = false
@@ -51,10 +48,12 @@ func computerAccess(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 					ui.Icon(c, icons.CircleCheck).Size(15, 15).TextColor(t.Success)
 					ui.Text(c, cat.Text(copy.ComputerGranted)).FontSize(theme.Body).TextColor(t.Muted)
 				} else {
-					ui.Text(c, cat.Text(copy.ComputerMissing)).FontSize(theme.Body).TextColor(t.Muted)
-					if both {
-						kit.Ghost(c, t, icons.ArrowUpRight, cat.Format(copy.ComputerOnly, cat.Text(name))).OnClick(func() { open(pane) })
+					pending := store.Guide.Pane == pane && store.Guide.Shown == 0
+					key := copy.ComputerOpen
+					if pending {
+						key = copy.ComputerOpening
 					}
+					sunbeam.Button(c, cat.Text(key)).Label(cat.Format(copy.ComputerOnly, cat.Text(name))).Disabled(pending).OnClick(func() { open(pane) })
 				}
 			})
 		}
@@ -63,6 +62,8 @@ func computerAccess(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 				kit.Row(c).Children(func() { ui.Text(c, cat.Text(copy.ComputerBundle)).FontSize(theme.Body).TextColor(t.Muted) })
 				return
 			}
+			row(runtime.GuideScreenRecording, copy.ComputerScreen, copy.ComputerScreenHint, icons.Eye, a.ScreenRecording)
+			row(runtime.GuideAccessibility, copy.ComputerControl, copy.ComputerControlHint, icons.Hand, a.Accessibility)
 			if a.ScreenRecording && a.Accessibility && store.ToggleComputer != nil {
 				kit.Row(c).Children(func() {
 					ui.Icon(c, icons.CircleCheck).Size(17, 17).TextColor(t.Success)
@@ -109,27 +110,9 @@ func computerAccess(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 				}
 				return
 			}
-			row(runtime.GuideScreenRecording, copy.ComputerScreen, copy.ComputerScreenHint, icons.Eye, a.ScreenRecording)
-			row(runtime.GuideAccessibility, copy.ComputerControl, copy.ComputerControlHint, icons.Hand, a.Accessibility)
-			if a.ScreenRecording && a.Accessibility {
-				return
+			if store.GuideFailed {
+				kit.Row(c).Children(func() { ui.Text(c, cat.Text(copy.ComputerFailed)).FontSize(theme.Body).TextColor(t.Muted) })
 			}
-			kit.Row(c).Children(func() {
-				hint := copy.ComputerOne
-				if both {
-					hint = copy.ComputerBoth
-				}
-				if store.GuideFailed {
-					hint = copy.ComputerFailed
-				}
-				ui.Text(c, cat.Text(hint)).Grow(1).FontSize(theme.Body).LineHeight(1.4).TextColor(t.Muted)
-				key := copy.ComputerOpen
-				pending := store.Guide.Pane.Takes() && store.Guide.Shown == 0
-				if pending {
-					key = copy.ComputerOpening
-				}
-				sunbeam.PrimaryButton(c, cat.Text(key)).Disabled(pending).OnClick(func() { open(runtime.GuideComputer) })
-			})
 		})
 	})
 }

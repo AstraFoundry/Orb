@@ -86,7 +86,7 @@ func tray(c *ui.Context, t theme.Tokens, cat copy.Catalog, g runtime.Guide) {
 }
 
 // Grok Bot 1.11.1's PermissionDragGuideCardView puts a 48-point tile
-// across the panel edge, then centered instructions and two step dots.
+// across the panel edge, then centered instructions.
 // Keep the geometry but use Orb's own artwork and Sunbeam materials.
 func dragCard(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 	g, cat := store.Guide, store.Copy()
@@ -98,17 +98,6 @@ func dragCard(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 				ui.Text(c, title).FontSize(14).FontWeight(600).TextColor(t.Text).LineHeight(1.35)
 				ui.Text(c, detail).FontSize(12).TextColor(t.Muted).LineHeight(1.4)
 			})
-			if g.Total > 1 {
-				ui.Row(c).Gap(6).Margin(9, 0, 0, 0).Label(cat.Format(copy.GuideStep, g.Step, g.Total)).Children(func() {
-					for i := 1; i <= g.Total; i++ {
-						color := t.Faint.Alpha(.4)
-						if i == g.Step {
-							color = t.Text
-						}
-						kit.Dot(c, color, 6)
-					}
-				})
-			}
 		})
 		ui.Row(c).Absolute().Top(0).Left(0).Right(0).Justify(ui.Center).Children(func() {
 			ui.Box(c).Radius(13).Background(t.Subtle).Children(func() { appTile(c, t, g) })

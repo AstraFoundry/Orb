@@ -20,10 +20,10 @@ preview: ## Run the interface on the scripted preview Orb
 fresh: ## Run the preview from first-run onboarding
 	cd $(DESKTOP) && ORB_PREVIEW=1 ORB_FRESH=1 go run .
 
-app: orbd ## Build and open the development .app (needed for microphone permission)
+app: orbd auv ## Build and open the development .app (needed for microphone permission)
 	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo dev
 
-build: orbd ## Build the production .app and .dmg with orbd inside
+build: orbd auv ## Build the production .app and .dmg with orbd inside
 	cd $(DESKTOP) && CGO_ENABLED=1 go tool mygo build -platform darwin/arm64
 
 vet: ## Vet all modules
@@ -37,6 +37,10 @@ test: ## Unit and headless UI tests
 	cd $(ORBD) && go test ./...
 	cd $(DESKTOP) && go test ./...
 	cd $(QTA) && go test -tags orbqta ./...
+
+.PHONY: auv orbd
+auv: ## Stage the pinned computer driver and license
+	sh scripts/stage-auv.sh
 
 orbd: ## Build the always-on runtime into the app's resources
 	mkdir -p $(DESKTOP)/resources/darwin-arm64

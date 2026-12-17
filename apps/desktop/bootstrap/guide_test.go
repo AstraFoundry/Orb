@@ -1,7 +1,6 @@
 package bootstrap
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -28,20 +27,9 @@ func TestGuideBounds(t *testing.T) {
 	}
 }
 
-func TestComputerGuideSteps(t *testing.T) {
-	for _, tc := range []struct {
-		screen, control bool
-		want            []runtime.GuidePane
-	}{
-		{false, false, []runtime.GuidePane{runtime.GuideAccessibility, runtime.GuideScreenRecording}},
-		{true, false, []runtime.GuidePane{runtime.GuideAccessibility}},
-		{false, true, []runtime.GuidePane{runtime.GuideScreenRecording}},
-		{true, true, nil},
-	} {
-		access := runtime.ComputerAccess{ScreenRecording: tc.screen, Accessibility: tc.control}
-		if got := access.Missing(); !slices.Equal(got, tc.want) {
-			t.Errorf("%+v: got %v, want %v", access, got, tc.want)
-		}
+func TestIndependentPrivacyPanes(t *testing.T) {
+	if guidePanes[runtime.GuideScreenRecording] != "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture" || guidePanes[runtime.GuideAccessibility] != "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility" {
+		t.Fatal("wrong privacy pane")
 	}
 }
 

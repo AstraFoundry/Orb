@@ -27,6 +27,19 @@ type AUV struct {
 }
 
 func Find() string {
+	exe, _ := os.Executable()
+	return findDriver(exe)
+}
+
+func findDriver(exe string) string {
+	// As with orbd, a packaged Orb only runs its own bundled helper.
+	if dir := filepath.Dir(exe); filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" {
+		p := filepath.Join(filepath.Dir(dir), "Resources", "auv")
+		if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0111 != 0 {
+			return p
+		}
+		return ""
+	}
 	for _, p := range []string{"/opt/homebrew/bin/auv", "/usr/local/bin/auv"} {
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0111 != 0 {
 			return p

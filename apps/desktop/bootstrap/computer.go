@@ -133,9 +133,8 @@ func (a *App) toggleComputer() {
 		return
 	}
 	if !access.ScreenRecording || !access.Accessibility {
-		if !a.openGuide(runtime.GuideComputer) {
-			fail(copy.ComputerFailed)
-		}
+		a.showMain()
+		a.ui.Navigate("/settings")
 		return
 	}
 	cc.mode = a.store.State.Settings.Visual
@@ -160,6 +159,7 @@ func (a *App) toggleComputer() {
 	cc.panel.Status = ""
 	macos.WatchInput(true)
 	cc.session.Start(cc.mode == "live")
+	a.store.ComputerSession++
 	a.store.ComputerActive = true
 	cc.window.ShowInactive()
 	a.store.Apply(func() {})

@@ -369,35 +369,22 @@ func TestListeningControlsAndUnavailableShortcut(t *testing.T) {
 	frame := func() { a.Store.Refresh(); tt.Frame(); tt.Advance(time.Second); tt.Frame() }
 	frame()
 	cat := a.Store.Copy()
-	if _, ok := tt.Find(cat.Text(copy.TalkAnywhere)); !ok {
-		t.Fatal("missing global control")
-	}
-	r, ok := tt.Find(cat.Text(copy.MenuListen))
-	if !ok || r.X < 960-theme.DockReserve || r.Y > theme.TitleBar {
-		t.Fatalf("dock control unavailable at minimum width: %+v", r)
-	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	frame()
-	if o.Snapshot().Voice.Phase != domain.VoiceListening {
-		t.Fatal("dock did not start listening")
-	}
-	if err := tt.Click(cat.Text(copy.MenuMute)); err != nil {
-		t.Fatal(err)
-	}
-	frame()
-	if o.Snapshot().Voice.Phase != domain.VoiceOff {
-		t.Fatal("stop control did not close the mic")
-	}
-	a.Store.ShortcutUnavailable = true
-	frame()
-	if _, ok := tt.Find(cat.Text(copy.TalkAnywhere)); ok {
-		t.Fatal("unavailable global shortcut still advertised")
-	}
-	if err := tt.Click(cat.Text(copy.TalkHere)); err != nil {
-		t.Fatal(err)
-	}
-	if o.Snapshot().Voice.Phase != domain.VoiceListening {
-		t.Fatal("local fallback did not start listening")
+	for _, want := range []domain.VoicePhase{domain.VoiceListening, domain.VoiceOff, domain.VoiceListening} {
+		for _, key := range []copy.Key{copy.TalkAnywhere, copy.MenuListen, copy.MenuMute} {
+			if _, found := tt.Find(cat.Text(key)); found {
+				t.Fatalf("unexpected duplicate control %s", key)
+			}
+		}
+		r, ok := tt.Find(cat.Text(copy.OrbToggleListen))
+		if !ok || r.X+r.W/2 < 960-theme.DockReserve || r.Y > theme.TitleBar {
+			t.Fatalf("missing docked Orb: %+v", r)
+		}
+		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		frame()
+		if got := o.Snapshot().Voice.Phase; got != want {
+			t.Fatalf("docked Orb: got %s, want %s", got, want)
+		}
+		a.Store.ShortcutUnavailable = true
 	}
 }
 

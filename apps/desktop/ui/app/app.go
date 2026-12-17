@@ -342,6 +342,7 @@ func (a *App) declarePage() {
 		d = settings.Tools(store)
 	default:
 		d = home.Tools(store)
+		d.Actions = append(d.Actions, settings.Tools(store).Actions...)
 	}
 	d.Actions = append(d.Actions, pluginTools(store, path)...)
 	d.Actions = append(d.Actions, runtime.PageAction{
@@ -431,12 +432,6 @@ func (a *App) orb(c *ui.Context, t theme.Tokens, frame ui.Rect) {
 		props.Hover = nil
 		if p > 0.99 {
 			props.Moons = nil
-			active := props.Phase != domain.VoiceOff && props.Phase != ""
-			label := store.Copy().Text(pick(active, copy.MenuMute, copy.MenuListen))
-			ui.ButtonBase(c.Key("dock-mic")).Absolute().ZIndex(11).Right(14 + theme.DockOrb + 2).Top((top - 28) / 2).Height(28).PaddingX(6).Gap(4).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(label).Tooltip(label).OnClick(props.OnToggle).Children(func() {
-				ui.Icon(c, pick(active, icons.MicOff, icons.Mic)).Size(16, 16).TextColor(t.Text)
-				ui.Text(c, label).FontSize(theme.Body).TextColor(t.Text).SingleLine()
-			})
 		}
 	}
 	box.Children(func() { orb.Figure(c, t, props) })

@@ -211,13 +211,15 @@ Triggers (`domain.Trigger`, shipped) automate recurring checks and reactions:
 
 ## Computer permissions on macOS
 
-Open **Settings › Computer use** in Orb.app to check Screen Recording and Accessibility. Use **Open System Settings** to walk through the missing permissions. Drag Orb from the guide into the list, or turn on its existing switch. Orb advances when macOS confirms access. Follow any macOS request to reopen Orb.
+Open **Settings › Computer use** in Orb.app. Choose **Set up** beside Screen Recording or Accessibility. Drag Orb from the guide into that list, or turn on its existing switch. Orb returns when macOS confirms access. Follow any macOS request to reopen Orb.
 
-For screen viewing alone, use the arrow beside **Screen Recording** when both permissions are missing. Accessibility allows control of other apps and is optional for viewing. Granting either permission leaves the screen viewing preference and agent approval policy unchanged. The guide does not add an automation tool.
+For screen viewing alone, grant **Screen Recording**. Accessibility allows control of other apps. Each permission is independent. New profiles default to **Always** during calls. Existing profiles keep their saved choice. Screen viewing still requires macOS permission and sharing active-window images with voice requires a separate opt-in for each control session.
+
+Ask Orb to change settings from Home, including screen mode, action speed, language, workspace, appearance and starter prompts. Review changes to voice protection or broader permissions and click **Save** to approve. The user grants system access in macOS.
 
 ### Front-window control
 
-Install [AUV](https://github.com/moeru-ai/auv) with `brew install moeru-ai/tap/auv`. Select **When asked** or **Always** under **Seeing the screen**. Start in **Computer use** or press **Option Shift Space** with the target app in front. Type or turn on the microphone. The active session shares accessible window text with the configured model when it observes a window. Keep sensitive information out of the window.
+Orb.app includes [AUV](https://github.com/moeru-ai/auv/releases/tag/v0.0.44). Select **When asked** or **Always** under **Seeing the screen**. Start in **Computer use** or press **Option Shift Space** with the target app in front. Type or turn on the microphone. The active session shares accessible window text with the configured model when it observes a window. Keep sensitive information out of the window.
 
 Ask Orb to point to a control, circle it, add a colored note or clear the marks. With live window sharing, Orb can also mark a short, unique caption in the picture. A caption alone cannot be clicked. If the words are hard to distinguish, describe the location.
 

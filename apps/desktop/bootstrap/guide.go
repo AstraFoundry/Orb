@@ -44,7 +44,6 @@ var guidePanes = map[runtime.GuidePane]string{
 
 type guideSession struct {
 	pane     runtime.GuidePane
-	next     runtime.GuidePane
 	demo     *mygo.Window
 	window   *mygo.Window
 	returnTo *mygo.Window
@@ -99,8 +98,7 @@ func (g *guideSession) invalidate() {
 	}
 }
 
-// A permission check is passive. Only a click can start a sequence, and
-// only the OS can advance it. The microphone has its own first-run prompt.
+// Each click opens one pane. The microphone has its own first-run prompt.
 func (a *App) openGuide(pane runtime.GuidePane) bool {
 	if pane == runtime.GuideMicrophone && macos.MicrophoneStatus() == macos.MicNotDetermined {
 		go func() {
@@ -110,22 +108,10 @@ func (a *App) openGuide(pane runtime.GuidePane) bool {
 		}()
 		return true
 	}
-	steps := []runtime.GuidePane{pane}
-	if pane == runtime.GuideComputer {
-		access := readComputerAccess()
-		if access.Unbundled {
-			return false
-		}
-		steps = access.Missing()
-		if len(steps) == 0 {
-			return true
-		}
-	}
-	return a.startGuide(steps, 1, mygo.FocusedWindow())
+	return a.startGuide(pane, mygo.FocusedWindow())
 }
 
-func (a *App) startGuide(steps []runtime.GuidePane, step int, back *mygo.Window) bool {
-	pane := steps[0]
+func (a *App) startGuide(pane runtime.GuidePane, back *mygo.Window) bool {
 	url, ok := guidePanes[pane]
 	if !ok {
 		return false
@@ -158,12 +144,9 @@ func (a *App) startGuide(steps []runtime.GuidePane, step int, back *mygo.Window)
 	window := mygo.NewFlyout(mygo.FlyoutOptions{Tray: a.tray, Width: guide.Width, Height: guide.Height(pane),
 		Shadow: true, Hidden: true, Content: ui.View(func(c *ui.Context) { guide.Render(c, a.store) })})
 	g := &guideSession{pane: pane, window: window, returnTo: back, stop: make(chan struct{})}
-	if len(steps) > 1 {
-		g.next = steps[1]
-	}
 	a.guide = g
 	a.store.GuideFailed = false
-	state := runtime.Guide{Pane: pane, App: drag, Host: app == "" && listed != "", Step: step, Total: step + len(steps) - 1}
+	state := runtime.Guide{Pane: pane, App: drag, Host: app == "" && listed != ""}
 	if listed != "" {
 		state.Name = filepath.Base(listed)
 		if pane.Takes() {
@@ -292,13 +275,6 @@ func (a *App) updateGuide(g *guideSession, frame guideFrame) {
 	}
 	switch {
 	case frame.ready:
-		if g.next != "" && !guideReady(g.next) {
-			if !a.startGuide([]runtime.GuidePane{g.next}, 2, g.returnTo) {
-				a.store.GuideFailed = true
-				a.closeGuide(true)
-			}
-			return
-		}
 		if g.pane == runtime.GuideMicrophone {
 			// Let Orb see the consent now rather than at its next probe.
 			go func() {

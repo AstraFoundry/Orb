@@ -85,6 +85,7 @@ type Store struct {
 	ReadAccess        func() ComputerAccess
 	ToggleComputer    func()
 	ComputerActive    bool
+	ComputerSession   uint64 // Scopes local frame-sharing approvals to the current session.
 	ComputerSpeed     int
 	AutoScroll        bool
 	ShareFrames       bool

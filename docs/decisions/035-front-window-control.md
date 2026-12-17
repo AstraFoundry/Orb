@@ -10,7 +10,7 @@ People may switch between asking where a control is, asking Orb to use it and ch
 
 ## Decision
 
-Keep the session in Orb.app. Only the user starts it. Reuse the two-pane permission guide, the Sunbeam panel and Orb's existing voice pipeline. Give the realtime model one `computer_step` tool for current user turns. The daemon attaches a single-use observation token and strips it from model responses. An action cancellation travels over the same ordered connection as the request. A pending decision runs separately from microphone work.
+Keep the session in Orb.app. Only the user starts it. Reuse the drag guide independently for each permission, the Sunbeam panel and Orb's existing voice pipeline. Give the realtime model one `computer_step` tool for current user turns. The daemon attaches a single-use observation token and strips it from model responses. An action cancellation travels over the same ordered connection as the request. A pending decision runs separately from microphone work.
 
 For local voice, attach the active response ID to speech onset. The optional `InterruptResponse` method cancels just that response even if recognition has already started a new completion. Give the speech arbiter the recognized words before the stop event when no partial transcript arrived. A superseded decision disappears without recording a refusal or changing keyboard focus.
 

@@ -51,7 +51,7 @@ func init() {
 		ControlStop:            {"Stop control", "停止控制"},
 		ControlHint:            {"Share front window text with your model", "与模型共享前台窗口文字"},
 		ControlOff:             {"Enable screen viewing first.", "请先开启屏幕查看。"},
-		ControlInstall:         {"Install AUV with brew install moeru-ai/tap/auv.", "请先安装 AUV，运行 brew install moeru-ai/tap/auv。"},
+		ControlInstall:         {"The computer control helper is missing. Reinstall Orb.", "缺少电脑控制组件，请重新安装 Orb。"},
 		ControlPrompt:          {"Ask Orb…", "输入指令…"},
 		ControlAllow:           {"Allow once", "允许一次"},
 		ControlDecline:         {"Decline", "拒绝"},

@@ -74,8 +74,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 					set(func(x *application.Settings) { x.Approval = policies[i] })
 				}
 			})
-			// How freely Orb changes itself (ADR 031). Only the user sets it,
-			// here: no tool or plugin can.
+			// Increasing autonomy requires a local user action (ADR 031).
 			kit.Row(c).Children(func() {
 				kit.Label(c, t, cat.Text(copy.SelfImprove), cat.Text(copy.SelfImproveD))
 				v := string(s.SelfImprove)

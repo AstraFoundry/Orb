@@ -48,10 +48,6 @@ func TestGuideSnapshot(t *testing.T) {
 		if tc.pane.Takes() {
 			store.Guide.App = transfer.TextData("/Applications/Orb.app")
 			store.Guide.Name = "Orb"
-			store.Guide.Step, store.Guide.Total = 1, 2
-			if tc.pane == runtime.GuideScreenRecording {
-				store.Guide.Step = 2
-			}
 			store.Guide.Fallback = tc.name == "screen-fallback"
 			store.Guide.Dragging = tc.name == "screen-dragging"
 		}

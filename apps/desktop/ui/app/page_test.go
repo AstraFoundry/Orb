@@ -125,3 +125,13 @@ func TestPageTools(t *testing.T) {
 		t.Fatalf("reset suggestions: %+v %#v", res, orb.Snapshot().Settings.Suggestions)
 	}
 }
+
+func TestScreenPreferenceFromHome(t *testing.T) {
+	a, o := newApp(application.English, "/")
+	a.declarePage()
+	p := a.Store.Page()
+	res := a.Store.RunPageTool(domain.PageToolCall{Name: "set_visual", Version: p.Version, Args: json.RawMessage(`{"value":"on-demand"}`)})
+	if !res.OK || o.Snapshot().Settings.Visual != "on-demand" || a.Router.Path() != "/" {
+		t.Fatalf("Home screen setting: %+v", res)
+	}
+}

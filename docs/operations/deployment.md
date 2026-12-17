@@ -28,11 +28,13 @@ flowchart TB
     O -->|build daemon| D["Bundled darwin-arm64 daemon"]
     H["Desktop sources and assets"] -->|bundle inputs| M["MyGo build"]
     D -->|embed| M
+    U["make auv"] -->|verify SHA-256| R["AUV 0.0.44 and Apache license"]
+    R -->|embed| M
     M -->|package| A["Orb.app"]
     M -->|assemble| I["Distribution DMG"]
 ```
 
-The build stamps and embeds the daemon first. MyGo then packages the desktop and its resources.
+Both `make app` and `make build` stage the daemon and [AUV](../../scripts/stage-auv.sh). The first build downloads the pinned Apple silicon executable archive and license. Subsequent builds verify the local files before reuse. MyGo packages the driver at `Contents/Resources/auv` alongside `orbd` and `auv-LICENSE`. A packaged app requires its own executable and ignores other copies on the system.
 
 [`Makefile`](../../Makefile) · [`desktop/mygo.json`](../../apps/desktop/mygo.json)
 

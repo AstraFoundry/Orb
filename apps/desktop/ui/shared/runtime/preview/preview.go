@@ -52,7 +52,7 @@ func New(lang application.Language, fresh bool) *Orb {
 			Workspace: "~/code", Brain: application.BrainDeepSeek, BrainModel: "deepseek-flash", Voice: "vivian",
 			ASRSource: "local:qwen3-asr-1.7b", ASRModel: "qwen3-asr-1.7b",
 			TTSSource: "local:qwen3-tts-0.6b", TTSModel: "qwen3-tts-0.6b",
-			Realtime: "cascade", BrainProfile: "deepseek-flash", Visual: "on-demand", MemoryLibrary: "Personal",
+			Realtime: "cascade", BrainProfile: "deepseek-flash", Visual: "live", MemoryLibrary: "Personal",
 		},
 		BrainProfiles: []string{"deepseek-flash", "qwen3.6-plus", "claude-sonnet-5.5", "ollama · qwen3.5-14b"},
 		Libraries:     []string{"Personal", "Work"},
