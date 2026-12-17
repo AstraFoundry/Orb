@@ -2,6 +2,7 @@ package cascade
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"strings"
 
@@ -233,5 +234,9 @@ func (p *inkStream) finishGeometry(call *llm.ToolCall, path, text string) bool {
 	if p.attempted {
 		u.Tool, u.Color, u.Width, u.Seq, u.Square = "", "", 0, p.seq, false
 	}
-	return p.commit(call, inkPacket{Op: "ink", Ink: u})
+	if !p.commit(call, inkPacket{Op: "ink", Ink: u}) {
+		return false
+	}
+	p.pathDigest = sha256.Sum256([]byte(path))
+	return true
 }

@@ -47,7 +47,7 @@ func TestCanvasHistorySurvivesFailures(t *testing.T) {
 			if scenario == "generation_error" {
 				second = []llm.Delta{{Err: errors.New("injected generation error")}}
 			}
-			model := &scriptModel{script: [][]llm.Delta{choice(`{"mode":"ink","brush":"pen","color":"green","width":4}`), stroke("stroke1"), choice(`{"mode":"ink","brush":"pen","color":"red","edit":"replace_latest","width":4,"correction":true}`), second, choice(`{"mode":"conversation"}`), {{Text: "Probe complete.", Done: true}}}}
+			model := &scriptModel{script: [][]llm.Delta{choice(`{"mode":"ink","brush":"pen","color":"green","width":4}`), stroke("stroke1"), choice(`{"mode":"ink","brush":"pen","color":"red","edit":"replace_latest","width":4,"correction":true}`), second, choice(`{"mode":"conversation"}`), {{Text: "Probe complete.", Done: true}}, {{Text: `{"decision":"release"}`, Done: true}}}}
 			voice := &probeVoice{cached: scenario == "cached_cue"}
 			p := &Provider{model: model, ear: &fakeEar{}, voice: voice, close: func() {}}
 			s, err := p.Open(t.Context(), realtime.Config{Language: "en", Tools: []realtime.Tool{{Name: realtime.AnnotateScreen, Parameters: map[string]any{"type": "object"}}}})
@@ -103,7 +103,7 @@ func TestCanvasHistorySurvivesFailures(t *testing.T) {
 				}
 			}
 			requests := model.requests()
-			if len(requests) != 6 {
+			if len(requests) != 7 && !(scenario == "generation_error" && len(requests) == 6) {
 				t.Fatalf("requests=%d", len(requests))
 			}
 			for _, index := range []int{1, 3} {
@@ -177,7 +177,7 @@ func TestPublicSpeechExcludesPrivateRecords(t *testing.T) {
 	for _, raw := range []string{"A preamble. <｜｜DSML｜｜ calls>", "<tool_call>secret</tool_call>", `{"tool_calls":[]}`, "The host confirmed a drawing on the primary display overlay. Current visibility is unknown."} {
 		m := &scriptModel{script: [][]llm.Delta{{{Text: raw[:6]}, {Text: raw[6:], Done: true}}}}
 		s := &session{provider: &Provider{model: m}}
-		reply, err := s.streamResponse(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Content: "what happened?"}}}, func(realtime.EventKind, string) { t.Fatal("caption leaked") }, func(string) error { t.Fatal("speech leaked"); return nil }, true, &windowHistory{}, nil)
+		reply, err := s.streamResponse(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Content: "what happened?"}}}, func(realtime.EventKind, string) { t.Fatal("caption leaked") }, func(string) error { t.Fatal("speech leaked"); return nil }, true, &windowHistory{}, nil, false)
 		if err != nil || reply.Content != "" || len(reply.ToolCalls) > 0 {
 			t.Fatal("private output reached history")
 		}

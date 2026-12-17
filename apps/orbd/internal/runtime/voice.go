@@ -318,7 +318,15 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		},
 		OnPresence: e.requestPresence,
 		OnTool: func(name, args, summary string, ok bool) {
-			if e.plugins == nil || name == computerTool || name == realtime.AnnotateScreen || name == "look_at_screen" {
+			if name == realtime.AnnotateScreen {
+				if e.log != nil {
+					if op, status := annotationOutcome(args, summary, ok); status != "" {
+						e.log.Info("voice annotation finished", "operation", op, "status", status)
+					}
+				}
+				return
+			}
+			if e.plugins == nil || name == computerTool || name == "look_at_screen" {
 				return
 			}
 			e.plugins.Dispatch(context.Background(), "tool.after", map[string]any{"tool": name, "summary": summary})
@@ -1119,4 +1127,37 @@ func streamDesktop(ctx context.Context, host computerHost, r *realtime.Runtime) 
 			previous = digest
 		}
 	}
+}
+
+// Project only known operation and receipt codes. Both inputs can contain
+// private data. A truncated or unexpected result cannot confirm an action.
+func annotationOutcome(args, summary string, ok bool) (string, string) {
+	var call struct{ Op string }
+	if json.Unmarshal([]byte(args), &call) != nil {
+		return "unknown", "unconfirmed"
+	}
+	var receipt struct{ Status string }
+	confirmed := ok && json.Unmarshal([]byte(summary), &receipt) == nil
+	switch call.Op {
+	case "ink":
+		if confirmed {
+			switch receipt.Status {
+			case "ink_begin", "ink_delta", "ink_pause", "ink_resume":
+				return "", ""
+			case "ink_ready", "ink_cancel", "ink_erase":
+				return call.Op, receipt.Status
+			}
+		}
+	case "clear":
+		if confirmed && receipt.Status == "cleared" {
+			return call.Op, receipt.Status
+		}
+	case "object", "window", "text":
+		if confirmed && receipt.Status == "highlighted" {
+			return call.Op, receipt.Status
+		}
+	default:
+		return "unknown", "unconfirmed"
+	}
+	return call.Op, "unconfirmed"
 }

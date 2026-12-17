@@ -64,6 +64,8 @@ func (m *drawingModel) Stream(_ context.Context, r llm.Request) (<-chan llm.Delt
 	case 3:
 		out <- llm.Delta{Text: `{"mode":"feedback"}`, Done: true}
 	case 5:
+		out <- llm.Delta{Text: `{"decision":"release"}`, Done: true}
+	case 6:
 		out <- llm.Delta{Text: `{"mode":"clear"}`, Done: true}
 	default:
 		out <- llm.Delta{Text: "Understood.", Done: true}
@@ -126,14 +128,20 @@ func TestDisplayConversation(t *testing.T) {
 			if len(h.steps) != 4 || h.steps[0].Op != protocol.DisplayBegin || h.steps[1].Op != protocol.DisplayInk || h.steps[1].Ink.Color != "red" || h.steps[2].Op != protocol.DisplayBegin || h.steps[3].Op != protocol.DisplayClear {
 				t.Fatalf("unexpected steps %+v", h.steps)
 			}
-			if len(m.requests) != 6 {
+			if len(m.requests) != 7 {
 				t.Fatalf("model calls: %d", len(m.requests))
 			}
 			for i, req := range m.requests {
 				if req.WindowPreview != nil {
 					t.Fatal("unexpected window preview")
 				}
-				if i%2 == 0 {
+				if i == 4 {
+					if len(req.Tools) != 1 || req.Tools[0].Name != "review_draft" || !req.RequireTool {
+						t.Fatal("missing isolated speech review")
+					}
+					continue
+				}
+				if i == 0 || i == 2 || i == 5 {
 					if len(req.Tools) != 1 || req.Tools[0].Name != "select_context" {
 						t.Fatal("unexpected selection capability", i)
 					}

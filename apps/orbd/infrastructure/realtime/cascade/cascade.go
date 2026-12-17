@@ -485,19 +485,21 @@ func keepTail(text string, size int) string {
 }
 
 type response struct {
-	priorInk   string
-	contours   string
-	previous   *canvasPlan
-	drawing    *canvasPlan
-	canvasCall string // guarded by session.mu
-	nextInk    string
-	holdSave   bool
-	id         string
-	cancel     context.CancelFunc
-	verbatim   bool
-	correction *bool
-	intent     desktopIntent          // guarded by session.mu
-	outputs    map[string]chan string // guarded by session.mu
+	afterVisual bool
+	priorInk    string
+	pathDigest  [32]byte
+	contours    string
+	previous    *canvasPlan
+	drawing     *canvasPlan
+	canvasCall  string // guarded by session.mu
+	nextInk     string
+	holdSave    bool
+	id          string
+	cancel      context.CancelFunc
+	verbatim    bool
+	correction  *bool
+	intent      desktopIntent          // guarded by session.mu
+	outputs     map[string]chan string // guarded by session.mu
 }
 
 type responseSource uint8

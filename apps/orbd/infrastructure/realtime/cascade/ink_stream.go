@@ -54,6 +54,7 @@ type inkStream struct {
 	invalid, attempted   bool
 	connected            bool
 	display              *ink.Update
+	pathDigest           [32]byte
 	contours             string // validated model-only geometry for revision
 	last                 time.Time
 }

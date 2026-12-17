@@ -229,6 +229,10 @@ With **When asked** or **Always** selected, ask for a sketch such as “draw a h
 
 With Cascade you can add a separate object or revise a sketch by subject or creation order in the same session. Each independent drawing is one layer. A color-only edit to a single-color line drawing can reuse its original points. A request to change one part of a complex illustration can still redraw that illustration. If generation stops before submission, ask Orb to continue the unfinished drawing. A failed spoken acknowledgement does not undo a confirmed sketch. Canceling an unfinished change leaves the previous drawing intact. A simple continuation cannot authorize another screen capture or a save.
 
+If you challenge whether a drawing depicts the subject you named, Cascade can redraw it in place. A comment on taste alone leaves the drawing intact. Say “leave it as is” to keep it. Correcting a misplaced mark with a clear target requests a fresh lookup. A sentence that trails off does not. The previous target records what you asked for, without proving where a mark landed.
+
+Cascade checks for unsupported promises before speaking a tool-free reply to a background assignment or an ordinary follow-up immediately after a drawing or mark. This can add a model round trip. It can retry once within the same permissions before dispatch. An earlier spoken promise grants no permission to act.
+
 Switch apps or type under the drawing. On the same primary display, the drawing stays visible across macOS Spaces, including when you switch away from Orb in full screen mid-stroke. The bottom voice and control bar stays above the drawing when visible. After switching with **Control + Left Arrow** or **Control + Right Arrow**, a new display question reads the active Space. Orb cannot see all Spaces at once. Ask to clear the drawing, or hover near the start of the latest stroke and click the close control. Ending computer use, disabling visual tools, a daemon disconnect or a display configuration change also dismisses it.
 
 ### Front-window control

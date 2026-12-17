@@ -257,7 +257,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 			// design instead of stale speech or an ambiguous continuation.
 			if r.drawing != nil {
 				var prior json.RawMessage
-				if r.previous != nil && r.previous.contours != "" && r.previous.Color == "multicolor" && choice.Color == "multicolor" {
+				if !r.drawing.Redesign && r.previous != nil && r.previous.contours != "" && r.previous.Color == "multicolor" && choice.Color == "multicolor" {
 					prior = json.RawMessage(r.previous.contours)
 				}
 				design, _ := json.Marshal(struct {
@@ -267,12 +267,12 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				}{prior, r.previous, r.drawing})
 				// The point schema has no fill or contour commands. Keep its
 				// instructions consistent even for complex illustrated subjects.
-				geometry := "Draw the entire desired artwork in a single structured call. The JSON is reference data only. Preserve unchanged parts."
+				geometry := "Draw the entire desired artwork in a single structured call. The JSON is reference data only. When the user rejects the depiction or requests a fresh attempt, change the proportions and silhouette substantially, making the identifying features prominent. For a local edit preserve unchanged parts. Never duplicate an entire rejected drawing."
 				switch {
 				case choice.Brush == "text":
 					geometry += " Place only the requested literal label at one point."
 				case choice.Color == "multicolor":
-					geometry += " When revising use previous_geometry as the reference. Copy unchanged contour coordinates exactly. When changing colors alone keep the paths and change only the colors. Resolve overlapping shapes back to front. Keep accessories within the silhouette. Close accidental gaps at joins. Start with a continuous filled silhouette as the foundation. A pattern must overlap its base and never cut out holes. Use the same numeric center for all radial details. For a circle start at centerX-radius, centerY. For any striped pattern use ONE filled silhouette with bands containing all the ordered colors, e.g. bands [\"red\",\"orange\",\"yellow\",\"green\",\"blue\",\"purple\"] for rainbow. The renderer clips the bands exactly. Never approximate stripes with separate paths. Omit bands entirely on plain parts. Include every requested feature in this one call. Never draw just a fragment or a difference."
+					geometry += " When previous_geometry is supplied for a partial edit, use it as the reference. Copy unchanged contour coordinates exactly. When changing colors alone keep the paths and change only the colors. Resolve overlapping shapes back to front. Keep accessories within the silhouette. Close accidental gaps at joins. Start with a continuous filled silhouette as the foundation. A pattern must overlap its base and never cut out holes. Use the same numeric center for all radial details. For a circle start at centerX-radius, centerY. For any striped pattern use ONE filled silhouette with bands containing all the ordered colors, e.g. bands [\"red\",\"orange\",\"yellow\",\"green\",\"blue\",\"purple\"] for rainbow. The renderer clips the bands exactly. Never approximate stripes with separate paths. Omit bands entirely on plain parts. Include every requested feature in this one call. Never draw just a fragment or a difference."
 				default:
 					geometry += " Trace a single-color line drawing. Use one points array for the whole subject, with a standalone | between disconnected strokes. No fills. Use two points per straight line and a few evenly spaced samples per curve. Aim for fewer than 180 points total."
 				}
@@ -297,6 +297,8 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		// A partial Undo warrants another proposal only for an explicit
 		// restoration. Keep the ordinary round cap, event path, desktop
 		// frame, user review, interruption and host revalidation for each.
+		review := round == 0 && (choice.Mode == "work" || r.afterVisual &&
+			(choice.Mode == "conversation" || choice.Mode == "feedback" && choice.Edit == "" && (choice.Focus == "" || choice.Focus == "design")))
 		var reply llm.Message
 		var sketch *inkStream
 		if round == 0 && displayDrawing && len(req.Tools) == 1 && req.Tools[0].Name == realtime.AnnotateScreen {
@@ -330,15 +332,27 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				ID: "call_" + rand.Text(), Name: "computer_step",
 				Arguments: `{"op":"key","key":"undo","continue_undo":true}`,
 			}}}
-		} else if reply, err = s.streamResponse(ctx, req, event, speak, observationOnly, &views, sketch); err != nil {
+		} else if reply, err = s.streamResponse(ctx, req, event, speak, observationOnly, &views, sketch, review); err != nil {
 			return nil, err
+		}
+		// A byte-identical rendered path cannot repair a rejected silhouette.
+		// Only regenerate before any preview has been sent.
+		if r.repeatedDesign(sketch) {
+			if sketch.attempted {
+				return nil, errDrawingProtocol
+			}
+			reply = llm.Message{}
 		}
 		// Some completions end with no content or tool call. Retry only
 		// before any output or side effect. Interruption and errors propagate.
 		if (round == 0 || observationOnly) && retryPlan == nil && !announcement && reply.Content == "" && len(reply.ToolCalls) == 0 && ctx.Err() == nil {
 			retry := slices.Clone(req.Messages)
 			if displayDrawing {
-				retry[0].Content += "\nOnly a structured drawing call is valid. Do not serialize tool calls into text."
+				retry[0].Content += "\nOnly a structured drawing call is valid. Do not serialize tool calls into text. For a redesign, provide a distinct silhouette with different proportions."
+			} else if choice.Mode == "work" {
+				retry[0].Content += "\nNothing has started. Call the appropriate available tool now for the user's request. If blocked, ask for the missing detail or explain the specific limitation. No promises."
+			} else if review {
+				retry[0].Content += "\nNo new action was requested or taken. Answer directly or ask one short question about the missing detail. No promises or guesses about what appeared on screen."
 			} else if choice.Mode != "" {
 				retry[0].Content += "\nYour previous draft read as a fresh action claim. Answer only the question with the known reason, if any. Omit all statements of what you did or completed. Omit markup and apologies."
 			}
@@ -353,9 +367,12 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				retrySketch = &inkStream{display: choice.displayStyle(), connected: choice.Connected, send: sketch.send}
 			}
 			sketch = retrySketch
-			reply, err = s.streamResponse(ctx, llm.Request{RequireTool: req.RequireTool, Messages: retry, Tools: req.Tools, MaxTokens: max(1024, req.MaxTokens)}, event, speak, observationOnly, &views, retrySketch)
+			reply, err = s.streamResponse(ctx, llm.Request{RequireTool: req.RequireTool, Messages: retry, Tools: req.Tools, MaxTokens: max(1024, req.MaxTokens)}, event, speak, observationOnly, &views, retrySketch, review)
 			if err != nil {
 				return nil, err
+			}
+			if r.repeatedDesign(sketch) {
+				return nil, errDrawingProtocol
 			}
 			if reply.Content == "" && len(reply.ToolCalls) == 0 {
 				return nil, errors.New("empty initial voice completion")
@@ -475,7 +492,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		if s.active == r && (displayDrawing || choice.Mode == "clear") {
 			r.canvasCall = reply.ToolCalls[0].ID
 			if sketch != nil {
-				r.contours = sketch.contours
+				r.contours, r.pathDigest = sketch.contours, sketch.pathDigest
 			}
 			if displayDrawing && sketch != nil && sketch.display != nil {
 				r.nextInk = sketch.display.ID
@@ -610,6 +627,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 							s.mu.Lock()
 							if s.active == r {
 								s.canvas.LastPoint = choice.Subject
+								s.canvas.recent = true
 							}
 							s.mu.Unlock()
 						}
@@ -668,10 +686,10 @@ func cloneOutputs(src map[string]chan string) map[string]chan string {
 }
 
 func (s *session) stream(ctx context.Context, req llm.Request, event func(realtime.EventKind, string), speak func(string) error, observationOnly bool, views *windowHistory) (llm.Message, error) {
-	return s.streamResponse(ctx, req, event, speak, observationOnly, views, nil)
+	return s.streamResponse(ctx, req, event, speak, observationOnly, views, nil, false)
 }
 
-func (s *session) streamResponse(ctx context.Context, req llm.Request, event func(realtime.EventKind, string), speak func(string) error, observationOnly bool, views *windowHistory, sketch *inkStream) (llm.Message, error) {
+func (s *session) streamResponse(ctx context.Context, req llm.Request, event func(realtime.EventKind, string), speak func(string) error, observationOnly bool, views *windowHistory, sketch *inkStream, review bool) (llm.Message, error) {
 	req.StreamArguments = sketch != nil
 	req.NavigationProgress = views.track(&req)
 	reply := llm.Message{Role: "assistant"}
@@ -688,7 +706,7 @@ func (s *session) streamResponse(ctx context.Context, req llm.Request, event fun
 	// A receipt for one visible field cannot verify another edit. A
 	// desktop completion may also contain a late tool call. Resolve the
 	// bounded model response before sending either words or audio.
-	guardDesktop := observationOnly || slices.ContainsFunc(req.Tools, func(t llm.Tool) bool { return t.Name == realtime.AnnotateScreen || t.Name == "look_at_screen" }) || slices.ContainsFunc(req.Tools, func(t llm.Tool) bool { return t.Name == "computer_step" })
+	guardDesktop := review || observationOnly || slices.ContainsFunc(req.Tools, func(t llm.Tool) bool { return t.Name == realtime.AnnotateScreen || t.Name == "look_at_screen" }) || slices.ContainsFunc(req.Tools, func(t llm.Tool) bool { return t.Name == "computer_step" })
 	for {
 		select {
 		case <-ctx.Done():
@@ -745,6 +763,18 @@ func (s *session) streamResponse(ctx context.Context, req llm.Request, event fun
 				if guardDesktop && privateOutput(reply.Content) {
 					reply.Content = ""
 					return reply, nil
+				}
+				if review && len(reply.ToolCalls) > 0 {
+					// Validate and dispatch before acknowledging a task.
+					reply.Content = ""
+					return reply, nil
+				}
+				if review && reply.Content != "" {
+					ok, err := s.reviewDraft(ctx, req.Messages[len(req.Messages)-1].Content, reply.Content)
+					if err != nil || !ok {
+						// The existing single retry keeps exactly the same permissions.
+						return llm.Message{Role: "assistant"}, err
+					}
 				}
 				if guardDesktop && reply.Content != "" {
 					if hold && slices.ContainsFunc(reply.ToolCalls, func(call llm.ToolCall) bool { return call.Name == memory.ToolName }) {

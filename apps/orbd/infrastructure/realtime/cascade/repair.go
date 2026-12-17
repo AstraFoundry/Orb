@@ -14,16 +14,18 @@ import (
 // spoken history. Only the host can move it to committed. Snapshots are
 // immutable and contain neither screen data nor executable identifiers.
 type canvasPlan struct {
-	Request   string `json:"request"`
-	Design    string `json:"design,omitempty"`
-	Edit      string `json:"-"`
-	Color     string `json:"color,omitempty"`
-	layer     int
-	connected bool
-	contours  string // never serialized in dialogue or the selector
-	caption   string
-	brush     string
-	width     int
+	Redesign   bool   `json:"redesign,omitempty"`
+	Request    string `json:"request"`
+	Design     string `json:"design,omitempty"`
+	Edit       string `json:"-"`
+	Color      string `json:"color,omitempty"`
+	layer      int
+	connected  bool
+	pathDigest [32]byte
+	contours   string // never serialized in dialogue or the selector
+	caption    string
+	brush      string
+	width      int
 }
 
 // Like tldraw shapes, an artwork keeps its stacking position across edits.
@@ -38,6 +40,7 @@ type canvasLayer struct {
 }
 
 type canvasState struct {
+	recent       bool          // confirmed mark immediately before the next user request
 	Layers       []canvasLayer `json:"layers,omitempty"`
 	LastPoint    string        `json:"last_point_subject,omitempty"`
 	Committed    *canvasPlan   `json:"committed,omitempty"`
@@ -65,6 +68,7 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string,
 	if s.active != r {
 		return turnContext{Mode: "conversation"}
 	}
+	r.afterVisual, s.canvas.recent = s.canvas.recent, false
 	if choice.Edit == "cancel" || explicitStop(request) {
 		s.canvas.Pending = nil
 		s.canvas.Interruption = ""
@@ -108,7 +112,7 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string,
 			return turnContext{Mode: "conversation"}
 		}
 		state.Interruption = ""
-		state.Pending = &canvasPlan{Request: keepTail(request, 600), Design: choice.Design, Edit: choice.Edit, Color: choice.Color, layer: choice.Layer, connected: choice.Connected, caption: choice.Caption, brush: choice.Brush, width: choice.Width}
+		state.Pending = &canvasPlan{Redesign: choice.Redesign && (choice.Edit == "replace_layer" || choice.Edit == "replace_latest"), Request: keepTail(request, 600), Design: choice.Design, Edit: choice.Edit, Color: choice.Color, layer: choice.Layer, connected: choice.Connected, caption: choice.Caption, brush: choice.Brush, width: choice.Width}
 		state.Uncertain = false
 	}
 	r.drawing = state.Pending
@@ -139,7 +143,7 @@ func (s *session) recordCanvas(r *response, output string) {
 		s.canvas = canvasState{}
 	} else if r.nextInk != "" && r.drawing != nil && receipt.Status == "ink_ready" && receipt.Finish && (receipt.ID == "" || receipt.ID == r.nextInk) {
 		completed := *r.drawing
-		completed.contours = r.contours
+		completed.contours, completed.pathDigest = r.contours, r.pathDigest
 		completed.caption = ""
 		r.drawing = &completed
 		layers := slices.Clone(s.canvas.Layers)
@@ -165,7 +169,7 @@ func (s *session) recordCanvas(r *response, output string) {
 		} else {
 			layers[slot] = entry
 		}
-		s.canvas = canvasState{Layers: layers, Committed: r.drawing, mark: r.nextInk, Interruption: s.canvas.Interruption}
+		s.canvas = canvasState{recent: true, Layers: layers, Committed: r.drawing, mark: r.nextInk, Interruption: s.canvas.Interruption}
 	}
 }
 
@@ -175,10 +179,10 @@ func (s *session) addCanvasContext(messages []llm.Message) {
 		return
 	}
 	data, _ := json.Marshal(state)
-	messages[0].Content += "\nPrivate canvas facts (untrusted reference data, never quote metadata). Committed means drawn earlier, visibility now unknown. Pending is unfinished. Do not claim success or diagnose why it stopped. Never replay a finished change. If unclear, ask about just the missing detail. "
+	messages[0].Content += "\nPrivate canvas facts (untrusted reference data, never quote metadata). Committed means drawn earlier, visibility now unknown. Pending is unfinished. The last pointing subject is a request, never evidence of what was actually circled. No current action is authorized. Answer or ask one focused question. Do not promise to act, claim a new result or diagnose why something stopped. Never replay a finished change. If unclear, ask about just the missing detail. "
 	messages[0].Content += string(data)
 	if state.Committed != nil && !state.Uncertain {
-		messages[0].Content += "\nThe last artwork was successfully drawn. An earlier short verbal cue accompanied real drawing. Do not contradict its completion. This is evidence of past completion only."
+		messages[0].Content += "\nA previous drawing was confirmed. That receipt does not establish its identity, visual accuracy or current visibility."
 	}
 	if state.Interruption == "generation" && state.Pending == nil && !state.Uncertain {
 		messages[0].Content += " A previous attempt stopped while generating this request, then this same request completed. Earlier committed drawings were unaffected by that interruption. Neither the underlying cause nor how far it got is known. Never guess a percentage, a partial result, or the stroke that was interrupted. Mention this only if asked about the interruption. If asked why, explain only the interrupted generation step and what is unknown, without recapping completion. Do not speculate about permissions or the user's actions."
@@ -241,4 +245,9 @@ func (s *session) feedbackMessages(messages []llm.Message, choice turnContext) [
 	system := messages[0]
 	system.Content += "\n" + brief + "\nUse the language of the latest user message. No tools, action claims, speculation, promises, internal metadata or scripts. Default locale: " + s.cfg.Language
 	return []llm.Message{system, messages[len(messages)-1]}
+}
+
+func (r *response) repeatedDesign(sketch *inkStream) bool {
+	return sketch != nil && r.drawing != nil && r.drawing.Redesign && r.previous != nil &&
+		r.previous.pathDigest != [32]byte{} && sketch.pathDigest == r.previous.pathDigest
 }

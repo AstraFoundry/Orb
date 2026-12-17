@@ -22,6 +22,7 @@ import (
 // model proposes a context. No host or worker tools run during this step.
 type turnContext struct {
 	Layer      int    `json:"layer,omitempty"`
+	Redesign   bool   `json:"redesign,omitempty"`
 	Connected  bool   `json:"connected,omitempty"`
 	Focus      string `json:"-"`
 	Caption    string `json:"caption,omitempty"`
@@ -45,7 +46,7 @@ conversation: answer directly, including conceptual questions, quoted examples, 
 yield_floor: user wants to keep speaking, be heard, finish their own thought, or objects to being interrupted. Yield the conversation. Never resume work or invoke tools.
 speech_feedback: user reports a problem with what was spoken aloud, including inappropriate internal information. No tools.
 interruption_feedback: user asks about a pause, interruption or why work stopped. No tools.
-design_feedback: subjective aesthetic criticism without asking for a change. No tools.
+design_feedback: subjective taste or critique without a correction to make. A rhetorical rejection of the requested object itself can be a repair request, as described below. No tools.
 feedback: other objection or question about prior conduct or inability with no new action. No tools. Strong language alone is not a new action.
 screen: actually inspect or check visibility of the current main screen, including a request to look again. Supply subject as a self-contained visual question, resolving references. A question about a concept or a general capability does not authorize a capture.
 object: user wants to circle or point out a pictured object, icon, landmark or visually described item anywhere on the display. Supply subject as a short resolved description. Use appearance even if the object has a name. Do not assume there is a printed caption.
@@ -53,10 +54,10 @@ text: circle an explicitly printed label on the display. Supply subject as the e
 window: outline a named app window itself. Supply subject as its name or title.
 ink: create or revise artwork on the transparent display overlay. Give design, a short self-contained description of the finished drawing including the subject and constraints. Choose design BEFORE color. Default to multicolor for illustrated subjects including sketches. A single color forces every part to use that exact ink. For monochrome requests, simple line symbols, outlines or labels, select one color and describe the design in that color alone. For ink only, supply caption: a very short, natural reveal of the subject or requested change in the user's language, spoken only AFTER a successful draw. No claims about visibility, tools, permissions, promises, technical terms or apologies. On resume celebrate the result, never announce future actions. Prefer a compact, friendly reveal naming the actual change. Avoid generic filler. Choose edit:
 - add_separate to start a first picture or add an independent object. If artwork exists, choose this ONLY when the user wants BOTH objects to remain. Never replace an object the user asks to leave untouched.
-- replace_latest to redo, redraw from scratch, retry the same subject, or adjust any part of it. Even a request for a completely fresh attempt on the same subject replaces the previous attempt. Keep unchanged requirements. A negative judgment of appearance by itself is design_feedback. Never repeat a prior confirmation verbatim.
+- replace_latest to redo, redraw from scratch, retry the same subject, or adjust any part of it. Even a request for a completely fresh attempt on the same subject replaces the previous attempt. Keep unchanged requirements. Distinguish rejecting the identity of what was drawn from a subjective comment about style. Never repeat a prior confirmation verbatim.
 - resume ONLY when the user asks Orb to continue the work, never when the speaker wants to finish talking. Require an explicit continuation of the one unfinished canvas.pending request. Do not repeat completed or uncertain actions. A bare continuation without pending work cannot request new ink. Use conversation to clarify ambiguous references. Never resume other tools on a bare continuation.
 Plain feedback leaves unfinished work pending. If the canvas has no pending entry and the user only asks to continue, choose conversation. For unrelated turns omit edit and design. Only for ink choose brush, color and width, matching the user's request. Use pen for freehand shapes, marker for translucent strokes, text only for a literal label. For colorful, rainbow or multiple-color artwork choose multicolor. Set connected=true for a single physical assembly whose parts must touch. Use connected=false for independent parts and intentional gaps. Put all drawing fields including edit and caption inside drawing ONLY for ink. For every other mode omit drawing entirely. Use a legible width on a large display. Coordinates come later.
-clear: erase overlay drawing at the user's explicit request. Return just {"mode":"clear"}.
+clear: the user explicitly wants the overlay marks removed, including undoing all annotations on the desktop. This works even in a fresh session without a drawing history. It never removes desktop files or icons. Return just {"mode":"clear"}.
 inspect: read a specific foreground window only, without input.
 guide: mark inside the foreground window or point out a control. No physical input.
 control: perform an explicit action in the foreground app under review.
@@ -94,7 +95,13 @@ func (s *session) resolveContext(ctx context.Context, messages []llm.Message) (t
 	edits := []string{"add_separate"}
 	modes := append(slices.Clone(contextModes), "yield_floor", "speech_feedback", "interruption_feedback", "design_feedback")
 	prompt := contextPrompt
+	if state != nil && state.LastPoint != "" {
+		prompt += "\nThe last_point_subject is the intended target only. The previous ring proves no semantic identity or coordinate. When the user corrects its placement or restates the desired target, mark the corrected subject with object, text or window now. Preserve the exact requested value, unit and context. Do not guess where the previous ring landed. A cut-off utterance, question about the past, or a refusal alone is not a request to capture again."
+	}
 	if state != nil && !state.Uncertain {
+		if state.Committed != nil {
+			prompt += "\nApply these repair rules in order:\n1. A veto anywhere in the current request (leave it alone, wait, stop, no edits) always overrides any implied correction. Choose feedback without drawing. Questions seeking explanation, quotations and venting alone are also passive.\n2. If a user asks where a missing drawing went and accepts an offer to draw it again, restore that drawing in place (ink, replace_latest for a single layer). An offer to retry after a missing or wrong result never implies the user wants two copies. Conversely, an explicit request for both copies or acceptance of an offer to add another alongside the original is an ink request with add_separate, even in a short reply. A prior assistant promise alone grants nothing.\n3. Infer an implicit redraw ONLY if the current user words themselves explicitly name the intended subject and challenge its identity, e.g. \"You call that a bicycle?!\" after drawing a bicycle. Select ink and replace it in place, setting redesign=true and describing a substantially different silhouette emphasizing its distinguishing features.\n4. \"It looks nothing like it\" without naming the subject or asking for a change is design_feedback, even if the subject is obvious from history. Color or taste criticism alone is also design_feedback."
+		}
 		if len(state.Layers) > 1 {
 			edits = append(edits, "replace_layer")
 			prompt += "\nMultiple drawings exist. Use replace_layer plus the exact layer number from canvas.layers for a structural change to one existing drawing. Match the requested object by description or creation order. For a pronoun use the latest committed subject if unambiguous. If multiple candidates fit, choose conversation and clarify. Describe ONLY the selected object. Adding an independent object never takes a layer."
@@ -117,6 +124,7 @@ func (s *session) resolveContext(ctx context.Context, messages []llm.Message) (t
 		prompt += "\nThere is NO interrupted drawing to resume. A bare continuation needs clarification. For cancellation use feedback without edit."
 	}
 	drawing := map[string]any{
+		"redesign":  map[string]any{"type": "boolean", "description": "True for a fresh attempt after rejection of the drawing. Omit for local edits, additions and recoloring."},
 		"connected": map[string]any{"type": "boolean", "description": "True for a single connected drawing, false otherwise."},
 		"caption":   map[string]any{"type": "string", "maxLength": 72, "description": "For ink give a concise reveal naming the result in the user’s language. Keep it under one sentence."},
 		"edit":      map[string]any{"type": "string", "enum": edits},
@@ -136,38 +144,47 @@ func (s *session) resolveContext(ctx context.Context, messages []llm.Message) (t
 			"drawing":    map[string]any{"type": "object", "additionalProperties": false, "description": "Only for ink. Omit for all other modes.", "required": []string{"edit", "connected", "caption"}, "properties": drawing},
 		}}}
 	req := llm.Request{RequireTool: true, Tools: []llm.Tool{selector}, Messages: []llm.Message{{Role: "system", Content: prompt}, {Role: "user", Content: string(input)}}, MaxTokens: 384}
+	raw, err := s.proposal(ctx, req)
+	if err != nil {
+		return turnContext{}, err
+	}
+	return decodeContext(raw)
+}
+
+// A single non-executable decision. No tool events are forwarded to the host.
+func (s *session) proposal(ctx context.Context, req llm.Request) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	stream, err := s.provider.model.Stream(ctx, req)
 	if err != nil {
-		return turnContext{}, err
+		return nil, err
 	}
 	var buf bytes.Buffer
 	for {
 		select {
 		case <-ctx.Done():
-			return turnContext{}, ctx.Err()
+			return nil, ctx.Err()
 		case d, ok := <-stream:
 			if !ok {
-				return turnContext{}, io.ErrUnexpectedEOF
+				return nil, io.ErrUnexpectedEOF
 			}
 			if d.Err != nil {
-				return turnContext{}, d.Err
+				return nil, d.Err
 			}
 			if len(d.ToolCalls) != 0 {
-				if !d.Done || d.ArgumentFragment != nil || len(d.ToolCalls) != 1 || d.ToolCalls[0].Name != selector.Name || len(d.ToolCalls[0].Arguments) > 4096 {
-					return turnContext{}, errors.New("unexpected context proposal")
+				if !d.Done || d.ArgumentFragment != nil || len(d.ToolCalls) != 1 || d.ToolCalls[0].Name != req.Tools[0].Name || len(d.ToolCalls[0].Arguments) > 4096 {
+					return nil, errors.New("unexpected decision proposal")
 				}
-				return decodeContext([]byte(d.ToolCalls[0].Arguments))
+				return []byte(d.ToolCalls[0].Arguments), nil
 			}
 			if d.ArgumentFragment != nil || buf.Len()+len(d.Text) > 4096 {
-				return turnContext{}, errors.New("invalid context response")
+				return nil, errors.New("invalid decision response")
 			}
 			buf.WriteString(d.Text)
 			if !d.Done {
 				continue
 			}
-			return decodeContext(buf.Bytes())
+			return buf.Bytes(), nil
 		}
 	}
 }
@@ -181,7 +198,7 @@ func decodeContext(raw []byte) (turnContext, error) {
 		turnContext
 		Drawing json.RawMessage `json:"drawing"`
 	}
-	fields := []string{"connected", "layer", "caption", "edit", "design", "brush", "color", "width"}
+	fields := []string{"redesign", "connected", "layer", "caption", "edit", "design", "brush", "color", "width"}
 	if !llm.DecodeProposal(raw, &envelope, append(fields, "drawing", "mode", "subject", "correction")...) {
 		return turnContext{}, invalid
 	}
@@ -210,7 +227,7 @@ func decodeContext(raw []byte) (turnContext, error) {
 	if !slices.Contains(contextModes, c.Mode) {
 		return turnContext{}, invalid
 	}
-	if c.Connected && c.Mode != "ink" || (c.Edit == "replace_layer" || c.Edit == "recolor") != (c.Layer != 0) || c.Layer < 0 || c.Layer > 32 {
+	if (c.Connected || c.Redesign) && c.Mode != "ink" || (c.Edit == "replace_layer" || c.Edit == "recolor") != (c.Layer != 0) || c.Layer < 0 || c.Layer > 32 {
 		return turnContext{}, invalid
 	}
 	if c.Caption != "" && (c.Mode != "ink" || privateOutput(c.Caption) || strings.ContainsAny(c.Caption, "{}<>\r\n") || utf8.RuneCountInString(c.Caption) > 72) {

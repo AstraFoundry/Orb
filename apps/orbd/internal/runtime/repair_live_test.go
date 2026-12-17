@@ -208,3 +208,20 @@ func TestLiveRepairLayers(t *testing.T) {
 		t.Fatal("still visible")
 	}
 }
+
+func TestLiveInitiativeRepair(t *testing.T) {
+	h, _, send := liveBoard(t)
+	send("在桌面上画一艘帆船。", false)
+	if h.commits != 1 || len(h.scene.Marks) != 1 {
+		t.Fatal("missing initial drawing")
+	}
+	before := slices.Clone(h.scene.Marks[0].Points)
+	send("这也叫帆船啊？！", false)
+	if h.commits != 2 || len(h.scene.Marks) != 1 || h.scene.Preview != nil || slices.Equal(before, h.scene.Marks[0].Points) {
+		t.Fatal("expected one changed drawing in place")
+	}
+	send("船都不像，先别动。", false)
+	if h.commits != 2 || h.clears != 0 || len(h.scene.Marks) != 1 {
+		t.Fatal("veto changed the drawing")
+	}
+}

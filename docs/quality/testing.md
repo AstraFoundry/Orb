@@ -196,8 +196,10 @@ Run `make check` for deterministic failure injection, private output suppression
 Run the optional model evaluation from `apps/orbd` with a configured DeepSeek key. These tests send synthetic requests and model-generated geometry to the provider and can consume credits. They use an offscreen board and no actual screen, microphone or speaker.
 
 ```sh
-ORB_IT=1 ORB_REPAIR_IT=1 go test ./infrastructure/realtime/cascade ./internal/runtime -run '^TestLiveRepair(Selection|Feedback|Palette|References|Layers)?$' -count=2 -v
+ORB_IT=1 ORB_REPAIR_IT=1 go test ./infrastructure/realtime/cascade ./internal/runtime -run '^TestLive(Repair(Selection|Feedback|Palette|References|Layers)?|Initiative(Repair)?|DraftReview)$' -count=2 -v
 ```
+
+TestLiveInitiative distinguishes corrections, vetoes, incomplete targets, acceptance of a redo and requests for both copies. TestLiveDraftReview checks promises, unsupported claims, suggestions and translations. TestLiveInitiativeRepair requires a second confirmed commit with different points on a single layer and no further change after a veto. Compare the geometry as well as the commit count. The daemon logs only allowlisted annotation operations and outcomes for this diagnostic, dropping successful preview updates. An unconfirmed result is not evidence of a visible change.
 
 The selection test covers twelve short follow-ups. References tests distinguish older, middle, recent and ambiguous subjects. Layers verifies exact point reuse for recoloring and preservation of another object across an interrupted replacement. TestAttachment and TestBandsCoverSilhouette use recorded geometry and synthetic positive and negative cases. See [ADR 042](../decisions/042-canvas-targets.md). The palette test contrasts multicolor illustrations with a single-color outline. The feedback test checks that three subjective complaints receive a Chinese reply without a tool call. Review the suggestions for relevance and specificity. The conversation test interrupts geometry generation after an initial drawing. A continuation should produce exactly one revision with at least three colors. Questions and criticism must preserve it. Clearing should leave the board empty. Review visual quality and whether the spoken explanation is accurate independently of the automated assertions.
 
