@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted. Extends [ADR 033](033-goal-boards-and-editorial-reader.md). See the [research and historical control](../research/feed-preference-memory.md) and [current tests and measurements](../quality/feed-preferences.md).
+Accepted (amended by [ADR 045](045-proactive-feed-seeding.md)). Extends [ADR 033](033-goal-boards-and-editorial-reader.md). See the [research and historical control](../research/feed-preference-memory.md) and [current tests and measurements](../quality/feed-preferences.md).
+
+> **Amendment ([ADR 045](045-proactive-feed-seeding.md)):** When `Sources` is empty, not paused, and not opted out via `Reset` or `Forget`, Orb may deterministically auto-seed `Sources` and `Interests` from a curated, built-in public HTTPS catalog using local read-only `USER.md` and non-default `Instructions`. Raw `USER.md` and chat transcripts still never leave the device over HTTP, and explicit grants, mutes, pause, and opt-out continue to take precedence.
 
 ## Decision
 

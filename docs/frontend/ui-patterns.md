@@ -68,7 +68,7 @@ For You, Latest, Discussions and Saved share the same image requirement. Lead wi
 
 **Review** follows the [pinned Feed decision](https://github.com/AstraFoundry/Orb/commit/74c13e58cffac6f65f5a52ae10d970c6265c3697) above the composer and reuses the [plugin confirmation](../../apps/desktop/ui/entities/plugin/view.go#L444) button order. Center the [Sunbeam](https://github.com/AstraFoundry/design/blob/main/packages/web/skills/sunbeam/SKILL.md) panel at its content width, up to 460 DIP. Keep a short rule and its expiry together. Group Cancel and Apply at the trailing edge with an 8 DIP gap and 40 DIP targets. Wrap the pair together in narrow windows. Long rules and replacements scroll independently above the actions. Only Apply writes the change.
 
-The sliders control opens reading settings. Keep Cancel and Apply in the footer. Put reset with versions and files, and save and check now with sources and delivery. Both sections start collapsed. See [ADR 034](../decisions/034-feed-preferences.md).
+The sliders control opens reading preferences as one natural-language editor backed by `FEED.md` instructions; deterministic source grants, mutes, pause, and cadence stay intact and can be changed through Orb at the top right. Keep Cancel and Apply in the footer (plus Undo only when instruction history exists). See [ADR 034](../decisions/034-feed-preferences.md).
 
 The detail view includes source, exact supporting quote, interpretation, limits and discussion. Preserve drafts per article and reply. Sending a comment and delegating work have different controls. Only count a continuous second at 75% visibility, using the smaller of viewport height and story height. Reset on hiding, navigation and interruption.
 

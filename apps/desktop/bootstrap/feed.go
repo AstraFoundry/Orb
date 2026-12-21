@@ -430,7 +430,7 @@ func (a *App) startSurfaces() {
 func (a *App) mountSurfaceView(w *mygo.Window) {
 	// Load "/" rather than "/index.html": http.FileServerFS redirects
 	// "/index.html" with 301, which WKURLSchemeHandler does not follow.
-	if reader, err := w.NewWebView(mygo.WebViewOptions{URL: "/reader.html"}); err == nil {
+	if reader, err := w.NewWebView(mygo.WebViewOptions{URL: "/reader.html", BackgroundColor: "light-dark(#faf8f5, #090706)"}); err == nil {
 		a.store.ReaderView = reader
 	} else {
 		a.opts.Log.Warn("reader unavailable", "err", err)

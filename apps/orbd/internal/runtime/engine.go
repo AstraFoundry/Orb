@@ -299,7 +299,21 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		return nil, err
 	}
 	subscriptions.bind(scheduler)
-	reader := surface.Research{Store: surfaceStore, Model: slot, Fetch: proactiveDisk.ReadSource, Language: func() string { return string(base.Snapshot().Settings.Language) }}
+	reader := surface.Research{
+		Store: surfaceStore, Model: slot, Fetch: proactiveDisk.ReadSource,
+		Language: func() string { return string(base.Snapshot().Settings.Language) },
+		PreferencesText: func() string {
+			docs, err := (memory.Service{Store: libraries}).Read(ctx, "")
+			if err != nil {
+				log.Warn("feed preferences unavailable")
+				return ""
+			}
+			if len(docs) > 0 {
+				return docs[0].Markdown // USER.md in the selected library.
+			}
+			return ""
+		},
+	}
 	lookout, err := proactive.NewLookout(proactive.LookoutConfig{
 		Source: proactiveDisk.DaemonLookoutSource{
 			Tasks:           manager,

@@ -281,17 +281,20 @@ func (s *Store) searchStories(mode, cursor, query string) (editorial.Page, error
 func (s *Store) Preferences(p editorial.Profile, reset bool) (editorial.Profile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next, err := s.options.Journal.SetProfile(p, reset)
+	next, err := s.savePreferencesLocked(p, reset)
 	if err == nil {
-		s.cursors = nil
-		s.order = nil
-		s.publish(Update{Target: Target{Kind: contract.Post, ID: "preferences"}, Type: "feed.updated", Revision: next.Revision})
+		s.preferencesChanged(next)
 		select {
 		case s.research <- struct{}{}:
 		default:
 		}
 	}
 	return next, err
+}
+func (s *Store) preferencesChanged(next editorial.Profile) {
+	s.cursors = nil
+	s.order = nil
+	s.publish(Update{Target: Target{Kind: contract.Post, ID: "preferences"}, Type: "feed.updated", Revision: next.Revision})
 }
 func (s *Server) serveReader(w http.ResponseWriter, r *http.Request, route []string) {
 	db := s.Store.options.Journal

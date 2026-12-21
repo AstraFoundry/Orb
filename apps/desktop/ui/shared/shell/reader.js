@@ -24,7 +24,9 @@ let generation = 0,
   toastTimer,
   expiryTimer,
   target = "",
-  awake = false;
+  awake = false,
+  reasonStoryId = "",
+  lastReceipt = "";
 const drafts = new Map(),
   attempts = new Map(),
   decoded = new Map();
@@ -32,7 +34,15 @@ const T = (key) => labels[key] || key;
 const id = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
 const text = (tag, value, cls) => h(tag, { class: cls, text: value });
 const btn = (key, fn, cls) => h("button", { type: "button", class: cls, onclick: fn, text: T(key) });
-const ib = (key, glyph, fn) => h("button", { type: "button", title: T(key), "aria-label": T(key), onclick: fn }, icon(glyph));
+const ib = (key, glyph, fn, cls = "icon-button") =>
+  h("button", { type: "button", class: cls, "aria-label": T(key), "data-tip": T(key), onclick: fn }, icon(glyph));
+const hostOf = (raw) => {
+  try {
+    return new URL(raw).hostname;
+  } catch {
+    return "";
+  }
+};
 const relative = (at) => {
   const m = Math.round((new Date(at) - Date.now()) / 60000);
   if (Math.abs(m) < 1) return T("now");
@@ -43,9 +53,14 @@ const relative = (at) => {
       ? f.format(Math.round(m / 60), "hour")
       : f.format(Math.round(m / 1440), "day");
 };
+function formatShortDate(at) {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
 function notify(key, button, fn) {
   clearTimeout(toastTimer);
-  feedback.replaceChildren(T(key));
+  feedback.replaceChildren(text("span", T(key)));
   if (button)
     feedback.append(
       btn(button, () => {
@@ -56,18 +71,39 @@ function notify(key, button, fn) {
   toastTimer = setTimeout(() => feedback.replaceChildren(), 7000);
 }
 function fail(retry) {
-  statusLine.replaceChildren(T("failed"), btn("retry", retry));
+  statusLine.replaceChildren(
+    h(
+      "div",
+      { class: "status-pill" },
+      h("span", { class: "status-dot failed", "aria-hidden": "true" }),
+      text("span", T("failed")),
+      btn("retry", retry, "status-action"),
+    ),
+  );
 }
 function banner() {
   statusLine.replaceChildren();
   if (incoming)
     statusLine.append(
-      btn(incoming, () => {
-        active = null;
-        load(mode);
-      }),
+      h(
+        "div",
+        { class: "status-pill" },
+        h("span", { class: "status-dot", "aria-hidden": "true" }),
+        btn(incoming, () => {
+          active = null;
+          load(mode);
+        }),
+      ),
     );
-  else if (page.profile.paused) statusLine.append(btn("paused", settings));
+  else if (page.profile.paused)
+    statusLine.append(
+      h(
+        "div",
+        { class: "status-pill" },
+        h("span", { class: "status-dot paused", "aria-hidden": "true" }),
+        btn("paused", settings),
+      ),
+    );
 }
 function drawHead() {
   const tools = h(
@@ -84,6 +120,7 @@ function drawHead() {
       {},
       ["for-you", "latest", "discussions", "saved"].map((key) =>
         h("button", {
+          type: "button",
           "aria-pressed": String(mode === key && !active),
           text: T(key),
           onclick: () => {
@@ -98,16 +135,16 @@ function drawHead() {
 }
 let searchTimer;
 function toggleSearch() {
-  let input = head.querySelector("input");
-  if (input) {
-    input.remove();
+  const existing = head.querySelector(".search-slot");
+  if (existing) {
+    existing.remove();
     clearTimeout(searchTimer);
     query = "";
     load(mode);
     return;
   }
   if (active) back();
-  input = h("input", {
+  const input = h("input", {
     type: "search",
     placeholder: T("search"),
     "aria-label": T("search"),
@@ -117,16 +154,20 @@ function toggleSearch() {
       searchTimer = setTimeout(() => load(mode), 180);
     },
   });
-  head.append(input);
+  const slot = h(
+    "div",
+    { class: "search-slot" },
+    h("div", { class: "search-field-wrap" }, icon("search"), input),
+    ib("close", "x", toggleSearch),
+  );
+  head.append(slot);
   input.focus();
 }
-function byline(st) {
-  return h(
-    "div",
-    { class: "byline" },
-    text("b", st.author),
-    h("time", { datetime: st.at, text: relative(st.at), title: new Date(st.at).toLocaleString(lang) }),
-  );
+function byline(st, cls = "byline") {
+  const items = [text("b", st.author)];
+  if (st.topic) items.push(text("span", st.topic, "topic"));
+  items.push(h("time", { datetime: st.at, text: relative(st.at), title: new Date(st.at).toLocaleString(lang) }));
+  return h("div", { class: cls }, ...items);
 }
 async function decode(st) {
   const p = st.preview;
@@ -233,34 +274,52 @@ document.addEventListener("visibilitychange", () => {
   stopSeen();
   watch();
 });
-for (const dialog of [prefs, choices]) dialog.addEventListener("close", watch);
+for (const dialog of [prefs, choices]) {
+  dialog.addEventListener("close", watch);
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+}
 
 function reactions(st) {
   const f = st.feedback;
   const react = (key, glyph, value) =>
     h(
       "button",
-      { "aria-pressed": String(f.vote === value), onclick: () => mutate(st, { value: f.vote === value ? 0 : value }) },
+      {
+        type: "button",
+        "aria-label": T(key),
+        "data-tip": T(key),
+        "aria-pressed": String(f.vote === value),
+        onclick: () => mutate(st, { value: f.vote === value ? 0 : value }),
+      },
       icon(glyph),
-      T(key),
     );
-  const comments = h(
+  const count = st.comments || 0;
+  const commentsBtn = h(
     "button",
-    { "aria-label": T("comments"), onclick: () => (active ? join() : read(st, true)) },
+    {
+      type: "button",
+      "aria-label": T("comments"),
+      "data-tip": T("comments"),
+      onclick: () => (active ? join() : read(st, true)),
+    },
     icon("message-circle"),
-    String(st.comments || 0) + " " + T("comments"),
+    count > 0 && text("span", String(count), "comment-count"),
   );
   return h(
     "div",
     { class: "reactions", "data-reactions": st.id },
     react("like", "thumb-up", 1),
     react("dislike", "thumb-down", -1),
-    comments,
+    commentsBtn,
     h(
       "button",
       {
-        title: T(f.saved ? "remove" : "save"),
+        type: "button",
+        class: "save-btn",
         "aria-label": T(f.saved ? "remove" : "save"),
+        "data-tip": T(f.saved ? "remove" : "save"),
         "aria-pressed": String(f.saved),
         onclick: () => mutate(st, { saved: !f.saved }),
       },
@@ -268,6 +327,33 @@ function reactions(st) {
     ),
     ib("options", "more", () => options(st)),
   );
+}
+function closeInlineReasons() {
+  reasonStoryId = "";
+  for (const el of main.querySelectorAll(".inline-reasons")) el.remove();
+}
+function showInlineReasons(st) {
+  closeInlineReasons();
+  const anchor = main.querySelector('[data-reactions="' + CSS.escape(st.id) + '"]');
+  if (!anchor) return;
+  reasonStoryId = st.id;
+  const strip = h(
+    "div",
+    { class: "inline-reasons", role: "group", "aria-label": T("dislike") },
+    ["duplicate", "evidence", "source", "topic"].map((key) =>
+      btn(
+        key,
+        () => {
+          closeInlineReasons();
+          mutate(st, { value: -1, reason: key });
+        },
+        "reason-pill",
+      ),
+    ),
+    ib("close", "x", closeInlineReasons),
+  );
+  anchor.after(strip);
+  strip.querySelector("button")?.focus({ preventScroll: true });
 }
 async function mutate(st, intent, undo = false, requestId = id()) {
   const prior = st.feedback;
@@ -287,45 +373,69 @@ async function mutate(st, intent, undo = false, requestId = id()) {
     if (mode === "saved" && !next.saved && !active) drawList();
     if (!undo)
       notify("updated", "undo", () =>
-        mutate(st, intent.saved !== undefined ? { saved: prior.saved } : { value: prior.vote, reason: prior.reason || "" }, true),
+        mutate(
+          st,
+          intent.saved !== undefined ? { saved: prior.saved } : { value: prior.vote, reason: prior.reason || "" },
+          true,
+        ),
       );
-    if (intent.value === -1 && !intent.reason && !undo) options(st, true);
+    if (intent.value === -1 && !intent.reason && !undo) showInlineReasons(st);
+    else if (intent.value !== -1 && reasonStoryId === st.id) closeInlineReasons();
   } catch (err) {
     if (String(err).includes("conflict")) fail(() => load(mode));
     else fail(() => mutate(st, intent, undo, requestId));
   }
 }
-function options(st, reasons = false) {
+function options(st) {
   const form = h("form", { method: "dialog" });
-  const option = (key, fn) =>
-    form.append(
-      btn(key, () => {
-        choices.close();
-        fn();
-      }),
+  const closeBtn = ib("close", "x", () => choices.close());
+  const host = hostOf(st.source);
+  const metaParts = [];
+  if (st.why) metaParts.push(text("p", st.why));
+  const sigText = (st.signals || []).map(T).join(" · ");
+  if (sigText) metaParts.push(text("p", sigText));
+  if (host) metaParts.push(text("p", host, "mono-num"));
+  const row = (key, glyph, fn, destructive = false) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: destructive ? "choice-row is-destructive" : "choice-row",
+        onclick: () => {
+          choices.close();
+          fn();
+        },
+      },
+      icon(glyph),
+      text("span", T(key)),
     );
-  if (reasons) {
-    for (const key of ["duplicate", "evidence", "source", "topic"]) option(key, () => mutate(st, { value: -1, reason: key }));
-  } else {
-    form.append(
-      text("h2", T("why")),
-      text("p", st.why),
-      text("p", (st.signals || []).map(T).join(" · ")),
-      text("p", new URL(st.source).hostname),
-    );
-    option("read", () => call("OpenURL", st.source));
-    option("blockTopic", () => apply({ ...page.profile, mutedTopics: [...(page.profile.mutedTopics || []), st.topic] }));
-    option("blockSource", () => apply({ ...page.profile, mutedSources: [...(page.profile.mutedSources || []), st.source] }));
-    option("delete", async () => {
-      try {
-        await call("Delete", st.id, true);
-        load(mode);
-      } catch {
-        fail(() => options(st));
-      }
-    });
-  }
-  option("close", () => {});
+  form.append(
+    h("div", { class: "choice-head" }, text("h2", T("why")), closeBtn),
+    metaParts.length ? h("div", { class: "choice-meta" }, ...metaParts) : null,
+    h(
+      "div",
+      { class: "choice-list" },
+      host ? row("read", "arrow-up-right", () => call("OpenURL", st.source)) : null,
+      row("blockTopic", "tag", () => apply({ ...page.profile, mutedTopics: [...(page.profile.mutedTopics || []), st.topic] })),
+      row("blockSource", "bell-off", () =>
+        apply({ ...page.profile, mutedSources: [...(page.profile.mutedSources || []), st.source] }),
+      ),
+      h("div", { class: "choice-sep", role: "separator" }),
+      row(
+        "delete",
+        "trash",
+        async () => {
+          try {
+            await call("Delete", st.id, true);
+            load(mode);
+          } catch {
+            fail(() => options(st));
+          }
+        },
+        true,
+      ),
+    ),
+  );
   choices.replaceChildren(form);
   stopSeen();
   choices.showModal();
@@ -333,26 +443,33 @@ function options(st, reasons = false) {
 function drawList() {
   stopSeen();
   prefetch.disconnect();
+  closeInlineReasons();
   const rows = [];
   for (const st of page.stories) {
     if (!decoded.has(st.id) || (mode === "saved" && !st.feedback.saved)) continue;
-
+    const isLead = rows.length === 0;
     const img = decoded.get(st.id);
-    const headline = h("button", { class: "headline", text: st.title, onclick: () => read(st) });
+    const headline = h("button", { type: "button", class: "headline", text: st.title, onclick: () => read(st) });
+    const fig = h("figure", {}, img);
+    const copyCol = h("section", {}, byline(st), h("h2", {}, headline), text("p", st.summary), reactions(st));
     const row = h(
       "article",
-      { class: rows.length ? "standard" : "lead", "data-story": st.id },
-      h("figure", {}, img),
-      h("section", {}, byline(st), h("h2", {}, headline), text("p", st.summary), reactions(st)),
+      { class: isLead ? "lead" : "standard", "data-story": st.id },
+      isLead ? [fig, copyCol] : [copyCol, fig],
     );
     rows.push(row);
   }
   if (!rows.length) {
-    const empty = h("div", { class: "empty" }, text("h2", T("empty")));
-    if (!page.profile.sources?.length) empty.append(btn("setup", settings, "primary"));
+    const empty = h(
+      "div",
+      { class: "empty" },
+      h("div", { class: "empty-well" }, icon("book-open")),
+      text("h2", T("empty")),
+    );
+    if (mode === "for-you" && !query) empty.append(text("p", T("setup")));
     rows.push(empty);
   }
-  if (page.cursor) rows.push(btn("more", () => load(mode, true), "load-next primary"));
+  if (page.cursor) rows.push(btn("more", () => load(mode, true), "load-next"));
   main.replaceChildren(...rows);
   for (const row of main.querySelectorAll("article")) prefetch.observe(row);
   watch();
@@ -390,6 +507,7 @@ async function load(next, more = false) {
     mode = next;
     active = null;
     article = null;
+    lastReceipt = "";
     incoming = false;
     scheduleExpiry();
     for (const key of decoded.keys()) if (!page.stories.some((st) => st.id === key)) decoded.delete(key);
@@ -423,6 +541,7 @@ function back() {
   const old = active?.id;
   active = null;
   article = null;
+  lastReceipt = "";
   call("Select", "");
   drawHead();
   drawList();
@@ -438,6 +557,7 @@ async function read(st, discussion = false) {
     if (active?.id !== st.id) {
       replying = "";
       quote = null;
+      lastReceipt = "";
     }
     active = st;
     article = detail;
@@ -458,30 +578,55 @@ async function read(st, discussion = false) {
     fail(() => read(st, discussion));
   }
 }
+function sourceLinkButton(st) {
+  const host = hostOf(st.source);
+  const dateText = formatShortDate(st.sourceAt || st.at);
+  if (!host) return null;
+  return h(
+    "button",
+    {
+      type: "button",
+      class: "source-link",
+      onclick: () => call("OpenURL", st.source),
+    },
+    icon("globe"),
+    text("span", host),
+    dateText && h("span", { class: "sep", "aria-hidden": "true", text: "·" }),
+    dateText && text("span", dateText, "mono-num"),
+    icon("arrow-up-right"),
+  );
+}
 function showArticle() {
   const st = active,
-    p = st.preview;
+    p = st.preview || {};
   const img = decoded.get(st.id);
+  const captionParts = [];
+  if (p.kind === "illustration") captionParts.push(T("illustration"));
+  if (p.credit) captionParts.push(p.credit);
+  const captionText = captionParts.length ? captionParts.join(" · ") : p.alt || "";
+  const sourceBtn = sourceLinkButton(st);
   const body = h(
     "section",
     { class: "story" },
-    btn("back", back, "text-action"),
+    h("button", { type: "button", class: "text-action back-btn", onclick: back }, icon("arrow-left"), text("span", T("back"))),
+    byline(st, "byline story-kicker"),
     text("h1", st.title),
-    byline(st),
-    h("figure", {}, img),
-    text("small", (p.kind === "illustration" ? T("illustration") + " · " : "") + p.credit + " · " + p.alt),
-    text("p", st.summary),
-    text("aside", st.why),
-    reactions(st),
-    text("h2", T("fact")),
-    text("blockquote", st.quote),
-    h(
-      "button",
-      { class: "text-action", onclick: () => call("OpenURL", st.source) },
-      icon("globe"),
-      new URL(st.source).hostname + " · " + new Date(st.sourceAt).toLocaleString(lang),
-      icon("arrow-up-right"),
-    ),
+    st.summary && text("p", st.summary, "story-deck"),
+    sourceBtn && h("div", { class: "story-meta-strip" }, sourceBtn),
+    img && h("figure", { class: "story-hero" }, img),
+    captionText && text("figcaption", captionText, "story-caption"),
+    st.why && text("aside", st.why, "why-note"),
+    st.quote &&
+      h(
+        "div",
+        { class: "editorial-block evidence-block" },
+        text("h2", T("fact")),
+        text("blockquote", st.quote),
+        (() => {
+          const prov = sourceLinkButton(st);
+          return prov ? h("div", { class: "evidence-provenance" }, prov) : null;
+        })(),
+      ),
   );
   const parts = article.document.blocks.filter((b) => b.tag === "p");
   for (const [index, key] of [
@@ -490,32 +635,46 @@ function showArticle() {
   ])
     if (parts[index]) {
       const block = parts[index],
-        p = text("p", block.text);
-      body.append(text("h2", T(key)), p);
+        para = text("p", block.text);
+      const sec = h("div", { class: "editorial-block" }, text("h2", T(key)), para);
       if (block.id)
-        body.append(
-          btn(
-            "quote",
-            () => {
-              const range = window.getSelection();
-              const selection =
-                range && p.contains(range.anchorNode) && p.contains(range.focusNode) ? range.toString().trim() : "";
-              join("", { blockId: block.id, quote: (selection || block.text).slice(0, 1600) });
+        sec.append(
+          h(
+            "button",
+            {
+              type: "button",
+              class: "text-action quote-btn",
+              onclick: () => {
+                const range = window.getSelection();
+                const selection =
+                  range && para.contains(range.anchorNode) && para.contains(range.focusNode) ? range.toString().trim() : "";
+                join("", { blockId: block.id, quote: (selection || block.text).slice(0, 1600) });
+              },
             },
-            "text-action",
+            icon("message-circle"),
+            text("span", T("quote")),
           ),
         );
+      body.append(sec);
     }
   for (const thread of article.comments.threads || []) {
     const c = thread.comments[0];
     if (c?.id.startsWith("correction-") && c.role !== "human")
-      body.append(text("h2", T("correction")), text("blockquote", c.text));
+      body.append(
+        h(
+          "div",
+          { class: "editorial-block correction-block" },
+          h("h2", {}, h("span", { class: "correction-dot", "aria-hidden": "true" }), text("span", T("correction"))),
+          text("blockquote", c.text),
+        ),
+      );
   }
+  body.append(h("div", { class: "story-reactions-footer" }, reactions(st)));
   const discussion = h("div", { id: "discussion" });
   body.append(discussion);
   main.replaceChildren(body);
   comments();
-  body.querySelector("button")?.focus({ preventScroll: true });
+  body.querySelector(".back-btn")?.focus({ preventScroll: true });
 }
 let replying = "",
   quote = null;
@@ -523,26 +682,63 @@ function join(parent = "", anchor = null) {
   replying = parent;
   quote = anchor;
   comments();
-  main.querySelector("textarea")?.focus();
+  main.querySelector("#discussion textarea")?.focus();
+}
+function commentDepths(list) {
+  const byId = new Map(list.map((c) => [c.id, c]));
+  const depth = new Map();
+  const compute = (c) => {
+    if (depth.has(c.id)) return depth.get(c.id);
+    if (!c.parentId || !byId.has(c.parentId)) {
+      depth.set(c.id, 0);
+      return 0;
+    }
+    const d = Math.min(3, compute(byId.get(c.parentId)) + 1);
+    depth.set(c.id, d);
+    return d;
+  };
+  for (const c of list) compute(c);
+  return depth;
 }
 function comments() {
   const panel = main.querySelector("#discussion");
   if (!panel) return;
   const st = active;
-  const comment = (c) =>
-    h(
+  const threads = article.comments.threads || [];
+  const totalCount = threads.reduce((sum, t) => sum + (t.comments?.length || 0), 0);
+  const renderThread = (t) => {
+    const list = t.comments || [];
+    const depths = commentDepths(list);
+    return h(
       "div",
-      { class: c.parentId ? "response" : "" },
-      h(
-        "div",
-        { class: "byline" },
-        text("b", c.role === "human" ? T("you") : c.agentId || st.author),
-        text("time", relative(c.createdAt)),
-      ),
-      text("p", c.text),
-      btn("reply", () => join(c.id), "text-action"),
-      c.role === "human" && btn("reviewRequest", () => editFeed(c.text), "text-action"),
+      { class: "thread" },
+      t.quote && text("blockquote", t.quote, "thread-quote"),
+      list.map((c) => {
+        const d = depths.get(c.id) || (c.parentId ? 1 : 0);
+        return h(
+          "div",
+          {
+            class: d > 0 ? "comment-item response" : "comment-item",
+            "data-depth": d > 0 ? String(d) : null,
+          },
+          h(
+            "div",
+            { class: "byline" },
+            text("b", c.role === "human" ? T("you") : c.agentId || st.author),
+            h("time", { datetime: c.createdAt, text: relative(c.createdAt) }),
+            c.id?.startsWith("correction-") && text("span", T("correction"), "topic"),
+          ),
+          text("p", c.text),
+          h(
+            "div",
+            { class: "comment-actions" },
+            btn("reply", () => join(c.id), "text-action"),
+            c.role === "human" && btn("reviewRequest", () => editFeed(c.text), "text-action"),
+          ),
+        );
+      }),
     );
+  };
   const key = JSON.stringify([st.id, replying, quote]);
   const input = h("textarea", {
     placeholder: T("draft"),
@@ -551,22 +747,32 @@ function comments() {
       drafts.set(key, input.value);
       attempts.delete(key);
     },
+    onkeydown: (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        send(false);
+      }
+    },
   });
   input.value = drafts.get(key) || "";
-  const threads = article.comments.threads || [];
   const parent = threads.flatMap((t) => t.comments).find((c) => c.id === replying);
+  const contextText = parent?.text || quote?.quote || "";
   const compose = h(
     "div",
-    {},
-    parent && text("blockquote", parent.text),
-    quote && text("blockquote", quote.quote),
+    { class: "composer" },
+    contextText &&
+      h(
+        "div",
+        { class: "compose-context" },
+        text("blockquote", contextText),
+        ib("close", "x", () => join()),
+      ),
     input,
     h(
       "div",
       { class: "read-actions" },
+      btn("delegate", () => send(true), "secondary-pill"),
       btn("send", () => send(false), "primary"),
-      btn("delegate", () => send(true)),
-      (parent || quote) && btn("close", () => join()),
     ),
   );
   async function send(delegate) {
@@ -588,18 +794,29 @@ function comments() {
     }
   }
   panel.replaceChildren(
-    text("h2", T("comments")),
-    ...threads.map((t) => h("div", { class: "thread" }, t.quote && text("blockquote", t.quote), t.comments.map(comment))),
+    h(
+      "div",
+      { class: "discussion-head" },
+      text("h2", T("comments")),
+      totalCount > 0 && text("span", String(totalCount), "mono-num"),
+    ),
+    ...threads.map(renderThread),
     compose,
   );
   const snapshot = article.comments.snapshot;
   st.comments = snapshot;
-  if (snapshot > 0 && awake && !document.hidden)
+  const receiptKey = st.id + ":" + snapshot;
+  if (snapshot > (st.feedback.readThrough || 0) && receiptKey !== lastReceipt && awake && !document.hidden) {
+    lastReceipt = receiptKey;
     call("Receipts", [], { [st.id]: snapshot })
       .then(() => {
         st.feedback.readThrough = snapshot;
       })
-      .catch(() => fail(() => comments()));
+      .catch(() => {
+        lastReceipt = "";
+        fail(() => comments());
+      });
+  }
 }
 async function refreshThread(st) {
   const seq = generation;
@@ -647,229 +864,147 @@ async function editFeed(suggestion = "") {
   }
 }
 
-function readingControls(form, profile, values) {
-  const status = h("div", { role: "status" });
-  const rules = h("div", { class: "rule-list" });
-  const box = h("section", { class: "reading-controls" }, rules, status);
-  let draft = profile.instructions || "",
+function settings() {
+  const profile = { ...page.profile };
+  const initial = profile.instructions || "";
+  let draft = initial,
     undo = false,
-    seq = 0;
-  const actions = form.querySelector(".read-actions");
-  const submit = actions.querySelector("[type=submit]");
-  const refresh = btn("checkNow", () => {
-    if (form.reportValidity()) apply({ ...values(), instructions: draft, action: "refresh" });
+    conflicted = false,
+    seq = 0,
+    validateTimer;
+  const status = h("div", { role: "status" });
+  const submit = h("button", { type: "submit", class: "primary", text: T("apply") });
+  const input = h("textarea", {
+    name: "instructions",
+    class: "prefs-editor",
+    placeholder: labels.prefsPlaceholder || "",
+    "aria-label": T("controls"),
+    oninput: () => {
+      draft = input.value;
+      undo = false;
+      clearTimeout(validateTimer);
+      validateTimer = setTimeout(() => validate(draft), 180);
+    },
+    onkeydown: (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        if (!submit.disabled && !conflicted) form.requestSubmit();
+      }
+    },
   });
-  async function preview(markdown, restore = false) {
+  input.value = initial;
+
+  async function validate(markdown, isUndo = false) {
     const current = ++seq;
-    submit.disabled = refresh.disabled = true;
-    try {
-      const result = await call("Preview", markdown);
-      if (current !== seq) return;
-      draft = markdown;
-      undo = restore;
-      submit.disabled = false;
-      refresh.disabled = submit.disabled || undo || form.elements.pause.checked;
-      rules.replaceChildren();
-      for (const r of result.rules || []) {
-        rules.append(
-          h(
-            "div",
-            { class: "preference" },
-            text("span", T("rule_" + r.kind)),
-            text("b", r.value),
-            r.until && text("small", T("until") + " " + new Date(r.until).toLocaleDateString(lang)),
-          ),
-        );
-      }
-      status.textContent = restore || markdown !== (profile.instructions || "") ? T("reviewHint") : "";
-    } catch {
-      if (current === seq) status.textContent = T("ruleInvalid");
-    }
-  }
-  preview(draft);
-  const files = h("details", {}, text("summary", T("manage")));
-  if (profile.history?.length) files.append(btn("restore", () => preview(profile.history[0], true)));
-  const input = h("input", { type: "file", accept: ".md,text/markdown,text/plain", hidden: true });
-  input.onchange = async () => {
-    try {
-      const file = input.files[0];
-      if (!file) return;
-      submit.disabled = refresh.disabled = true;
-      ++seq;
-      if (file.size > 8192) {
-        status.textContent = T("ruleInvalid");
-        return;
-      }
-      await preview(await file.text());
-    } catch {
-      status.textContent = T("failed");
-    }
-  };
-  files.append(
-    input,
-    btn("import", () => input.click()),
-    btn("export", () => {
-      const url = URL.createObjectURL(new Blob([draft], { type: "text/markdown" }));
-      h("a", { href: url, download: "FEED.md" }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    }),
-  );
-  if (draft || profile.history?.length)
-    files.append(
-      btn("forget", () => {
-        status.replaceChildren(btn("forgetConfirm", () => apply({ ...profile, action: "forget" })));
-      }),
-    );
-  files.append(
-    btn("reset", () => {
-      status.replaceChildren(btn("resetConfirm", () => apply(profile, true), "text-action"));
-    }),
-  );
-  const signals = h("details", { hidden: true }, text("summary", T("recentSignals")));
-  const schedule = text("small", "");
-  function populate(fresh) {
-    if (fresh.profile.revision !== profile.revision) {
-      ++seq;
-      submit.disabled = refresh.disabled = true;
-      status.textContent = T("conflict");
+    if (conflicted) {
+      submit.disabled = true;
       return;
     }
-    for (const s of fresh.signals || []) {
-      if (new Date(s.expires) < new Date()) continue;
-      const row = h(
-        "div",
-        { class: "signal" },
-        text("b", (s.weight > 0 ? "+ " : "− ") + s.value),
-        text("small", T("until") + " " + new Date(s.expires).toLocaleDateString(lang)),
-        btn("clearVote", async () => {
-          try {
-            const next = await call("Vote", s.id, { requestId: id(), value: 0, base: s.revision });
-            const st = page.stories.find((x) => x.id === s.id);
-            if (st) {
-              st.feedback = next;
-              if (!active) drawList();
-              else if (st === active) showArticle();
-            }
-            row.remove();
-            incoming = "adjusted";
-            banner();
-          } catch {
-            status.textContent = T("conflict");
-          }
-        }),
-      );
-      if (s.kind === "topic")
-        row.append(btn("pin", () => editFeed(T(s.weight > 0 ? "rule_focus" : "rule_less") + " " + s.value)));
-      signals.append(row);
-      signals.hidden = false;
+    try {
+      await call("Preview", markdown);
+      if (current !== seq || conflicted) return;
+      draft = markdown;
+      undo = isUndo;
+      submit.disabled = false;
+      status.textContent = "";
+    } catch {
+      if (current !== seq || conflicted) return;
+      submit.disabled = true;
+      status.textContent = T("ruleInvalid");
     }
-    const e = fresh.edition;
-    schedule.textContent = profile.paused
-      ? T("paused")
-      : e?.next
-        ? [
-            T("edition") + " " + (new Date(e.next) <= new Date() ? T("checkDue") : new Date(e.next).toLocaleString(lang)),
-            e.outcome && T(e.outcome === "failed" ? "checkFailed" : e.outcome),
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        : "";
   }
-  box.append(signals, files);
-  form.insertBefore(box, form.children[1]);
-  form.querySelector(".delivery").append(h("div", { class: "schedule" }, schedule, refresh));
-  form.elements.pause.onchange = () => {
-    refresh.disabled = submit.disabled || undo || form.elements.pause.checked;
-  };
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    if (!submit.disabled) apply(undo ? { ...profile, action: "undo" } : { ...values(), instructions: draft });
-  };
-  call("Page", mode, "", query)
-    .then(populate)
-    .catch(() => {
-      status.textContent = T("failed");
-    });
-}
 
-function settings() {
-  const p = { ...page.profile };
+  const actions = h(
+    "div",
+    { class: "read-actions" },
+    profile.history?.length > 0 &&
+      btn(
+        "undo",
+        () => {
+          const prev = profile.history[0];
+          clearTimeout(validateTimer);
+          input.value = prev;
+          draft = prev;
+          validate(prev, true);
+          input.focus();
+        },
+        "text-action prefs-undo",
+      ),
+    h("div", { class: "prefs-spacer" }),
+    btn("cancel", () => prefs.close(), "prefs-cancel"),
+    submit,
+  );
   const form = h(
     "form",
-    {},
+    {
+      onsubmit: (e) => {
+        e.preventDefault();
+        if (submit.disabled || conflicted) return;
+        if (undo) {
+          apply({ ...profile, action: "undo" });
+          return;
+        }
+        const next = { ...profile, instructions: input.value };
+        delete next.action;
+        delete next.history;
+        apply(next);
+      },
+    },
     h(
       "div",
       { class: "preference-title" },
-      text("h2", T("controls")),
-      btn("edit", () => editFeed(), "feed-edit"),
+      h(
+        "div",
+        { class: "prefs-title-group" },
+        text("h2", T("controls")),
+        labels.prefsHint &&
+          h(
+            "button",
+            {
+              type: "button",
+              class: "prefs-info",
+              "aria-label": T("prefsHint"),
+              "data-tip": T("prefsHint"),
+            },
+            icon("info"),
+          ),
+      ),
+      ib("close", "x", () => prefs.close()),
     ),
-  );
-  function field(key, type = "text", min, max) {
-    const el = h(type === "urls" ? "textarea" : "input", { name: key, type: type === "urls" ? null : type, min, max });
-    const value = p[key];
-    if (type === "checkbox") el.checked = !!value;
-    else el.value = Array.isArray(value) ? value.join(type === "urls" ? "\n" : ", ") : (value ?? "");
-    return h("label", {}, type === "checkbox" ? [el, " ", T(key)] : [T(key), el]);
-  }
-  const map = {
-    sources: "sources",
-    interests: "interests",
-    pause: "paused",
-    alerts: "alerts",
-    interval: "intervalMinutes",
-    start: "quietStart",
-    end: "quietEnd",
-    mutedTopics: "mutedTopics",
-    mutedSources: "mutedSources",
-  };
-  for (const [key, property] of Object.entries(map)) if (key !== property) p[key] = p[property];
-  form.append(
-    field("interests"),
-    field("sources", "urls"),
-    field("interval", "number", 5, 1440),
-    field("pause", "checkbox"),
-    field("alerts", "checkbox"),
-    h("div", { class: "hours" }, field("start", "number", 0, 23), field("end", "number", 0, 23)),
-    field("mutedTopics"),
-    field("mutedSources", "urls"),
-  );
-  const out = () =>
-    Object.fromEntries(
-      Object.keys(map).map((key) => {
-        const input = form.elements.namedItem(key);
-        const v =
-          input.type === "checkbox"
-            ? input.checked
-            : input.type === "number"
-              ? input.valueAsNumber
-              : input.value
-                  .split(input.tagName === "TEXTAREA" ? /\n/ : /[,，]/)
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-        return [map[key], v];
-      }),
-    );
-  form.append(
     h(
       "div",
-      { class: "read-actions" },
-      btn("cancel", () => prefs.close()),
-      h("button", { type: "submit", class: "primary", text: T("apply") }),
+      { class: "prefs-body" },
+      input,
+      profile.paused && text("p", T("paused"), "prefs-hint"),
+      status,
     ),
+    actions,
   );
-  const delivery = h("details", { class: "delivery", open: !p.sources?.length }, text("summary", T("delivery")));
-  delivery.append(...form.querySelectorAll(":scope > label, :scope > .hours"));
-  form.insertBefore(delivery, form.querySelector(".read-actions"));
-  delivery.append(text("p", T("privacy")));
-  readingControls(form, page.profile, () => ({ ...out(), revision: p.revision }));
   prefs.replaceChildren(form);
   stopSeen();
   prefs.showModal();
+  input.focus({ preventScroll: true });
+  input.setSelectionRange(input.value.length, input.value.length);
+  if (initial) validate(initial);
+  call("Page", mode, "", query)
+    .then((fresh) => {
+      if (!prefs.open) return;
+      if (fresh.profile.revision !== profile.revision) {
+        conflicted = true;
+        ++seq;
+        submit.disabled = true;
+        status.textContent = T("conflict");
+      }
+    })
+    .catch(() => {
+      if (prefs.open && !status.textContent) status.textContent = T("failed");
+    });
 }
 function invalidatePermissions() {
   clearTimeout(expiryTimer);
   ++generation;
   active = article = null;
+  lastReceipt = "";
   pending = false;
   target = "";
   decoded.clear();
@@ -910,6 +1045,20 @@ function focus(key) {
     target = key;
     load("latest");
   }
+}
+function isTyping(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+function moveStoryFocus(delta) {
+  const headlines = [...main.querySelectorAll("article .headline")];
+  if (!headlines.length) return;
+  const cur = document.activeElement?.closest?.("article")?.querySelector(".headline");
+  const idx = cur ? headlines.indexOf(cur) : -1;
+  const next = idx < 0 ? 0 : Math.max(0, Math.min(headlines.length - 1, idx + delta));
+  headlines[next].focus();
+  headlines[next].closest("article")?.scrollIntoView({ block: "nearest" });
 }
 async function boot() {
   const paths = {
@@ -983,10 +1132,42 @@ async function boot() {
     if (e.metaKey && e.key === "f") {
       e.preventDefault();
       toggleSearch();
+      return;
     }
-    if (e.key === "Escape" && !choices.open && !prefs.open) {
-      if (active) back();
-      else if (head.querySelector("input")) toggleSearch();
+    if (e.key === "Escape") {
+      if (reasonStoryId && !choices.open && !prefs.open) {
+        const sid = reasonStoryId;
+        closeInlineReasons();
+        main
+          .querySelector('[data-reactions="' + CSS.escape(sid) + '"] button[aria-pressed="true"]')
+          ?.focus({ preventScroll: true });
+        return;
+      }
+      if (!choices.open && !prefs.open) {
+        if (active) back();
+        else if (head.querySelector("input")) toggleSearch();
+      }
+      return;
+    }
+    if (choices.open || prefs.open || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      if (!head.querySelector("input")) toggleSearch();
+      else head.querySelector("input").focus();
+      return;
+    }
+    if (!active && (e.key === "j" || e.key === "k")) {
+      e.preventDefault();
+      moveStoryFocus(e.key === "j" ? 1 : -1);
+      return;
+    }
+    if (active && e.key === "r") {
+      const box = main.querySelector("#discussion textarea");
+      if (box) {
+        e.preventDefault();
+        box.focus();
+        box.scrollIntoView({ block: "nearest" });
+      }
     }
   });
   target = await call("Focus");

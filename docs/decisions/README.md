@@ -47,7 +47,7 @@ Write an ADR when a decision:
 | [`031-plugins-everything-orb-can-change.md`](031-plugins-everything-orb-can-change.md) | Plugins are everything Orb can change about itself: one spec, hot swap, micro-frontends, self-improvement | Accepted |
 | [`032-local-voice-protection.md`](032-local-voice-protection.md) | Verify trusted voices and wake phrases on the microphone host | Accepted |
 | [`033-goal-boards-and-editorial-reader.md`](033-goal-boards-and-editorial-reader.md) | Current work, owner decisions and independent illustrated reading | Accepted |
-| [`034-feed-preferences.md`](034-feed-preferences.md) | Personal instructions for scheduled Feed editions | Accepted |
+| [`034-feed-preferences.md`](034-feed-preferences.md) | Personal instructions for scheduled Feed editions | Accepted (amended by 045) |
 | [`035-front-window-control.md`](035-front-window-control.md) | Review computer input on the Mac | Proposed |
 | [`036-window-ink.md`](036-window-ink.md) | Separate freehand drawing and foreground pictures from reviewed input | Proposed |
 | [`037-display-ink.md`](037-display-ink.md) | Draw standalone sketches on the primary display and scope visual reads | Proposed |
@@ -56,5 +56,6 @@ Write an ADR when a decision:
 | [`040-progressive-display-ink.md`](040-progressive-display-ink.md) | Stream freehand strokes and play unshown geometry on the primary display | Proposed |
 | [`041-drawing-repair.md`](041-drawing-repair.md) | Track pending and committed artwork independently of speech | Proposed |
 | [`042-canvas-targets.md`](042-canvas-targets.md) | Select canvas layers and ground spoken feedback | Proposed |
+| [`045-proactive-feed-seeding.md`](045-proactive-feed-seeding.md) | Proactive Feed seeding from a curated catalog | Accepted |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.
