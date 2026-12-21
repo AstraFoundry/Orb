@@ -152,7 +152,7 @@ func (h *movingWindow) Action(_ context.Context, _ string, arg any) (json.RawMes
 	h.clicks++
 	return json.RawMessage(`{"status":"screen_changed: observe again"}`), nil
 }
-func TestUnstableInputStopsButReadbackRemains(t *testing.T) {
+func TestUnboundInputStopsButReadbackRemains(t *testing.T) {
 	h := &movingWindow{}
 	tool := computerSteps(h)
 	for id := uint64(1); id <= 2; id++ {
@@ -167,7 +167,9 @@ func TestUnstableInputStopsButReadbackRemains(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if h.clicks != 2*int(id) {
+		// This legacy host supplies neither app nor window identity.
+		// Do not retry even once when the binding cannot be verified.
+		if h.clicks != int(id) {
 			t.Fatalf("tried %d inputs", h.clicks)
 		}
 	}

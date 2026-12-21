@@ -17,6 +17,8 @@ import (
 
 const ScreenSnapshot = "screen.snapshot"
 
+var ErrRecordingRequired = errors.New("screen recording permission required")
+
 type Host interface {
 	Action(context.Context, string, any) (json.RawMessage, error)
 }
@@ -38,6 +40,9 @@ func (s Screen) Snapshot(ctx context.Context, opts perception.CaptureOptions) ([
 	var snapshot protocol.ScreenSnapshot
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		return nil, fmt.Errorf("decode screen snapshot: %w", err)
+	}
+	if snapshot.Reason == protocol.ScreenRecordingRequired && len(snapshot.Image) == 0 {
+		return nil, ErrRecordingRequired
 	}
 	if len(snapshot.Image) == 0 {
 		return nil, errors.New("screen capture returned no image")

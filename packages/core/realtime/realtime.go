@@ -56,6 +56,8 @@ type WindowPreview func(ctx context.Context, responseID, callID string) []byte
 
 // Config opens a session.
 type Config struct {
+	// ScreenOff enables setup routing when screen tools are absent by choice.
+	ScreenOff bool `json:"-"`
 	// PrimeDesktop permits the cascade to ask for a current view before
 	// inference. The desktop independently checks its live sharing lease.
 	PrimeDesktop  bool          `json:"-"`

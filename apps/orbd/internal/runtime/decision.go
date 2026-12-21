@@ -296,11 +296,12 @@ func (d *decisions) raise(goal domain.Goal, branch domain.GoalTask, session doma
 }
 
 func (d *decisions) noteAllowed(goal domain.Goal, branch domain.GoalTask, session domain.SessionID, perm *task.Permission) {
-	_, shown, _, _ := describe(d.lang(), perm)
-	text := allowedNote(d.lang(), perm.Kind, shown)
+	lang := d.lang()
+	_, shown, _, readOnly := describe(lang, perm)
+	text := allowedNote(lang, perm.Kind, shown, readOnly)
 	target := surface.Target{Kind: contract.Goal, ID: string(goal.ID)}
 	_ = d.addComment(target, domain.FeedComment{
-		ID: "d-" + sanitizePerm(perm.ID) + "-read", AgentID: branch.AgentID, Role: domain.CommentExecutor,
+		ID: "d-" + sanitizePerm(perm.ID) + "-allowed", AgentID: branch.AgentID, Role: domain.CommentExecutor,
 		Text: text,
 		EvidenceRefs: []domain.EvidenceRef{{
 			GoalID: goal.ID, SessionID: session, EntryStart: 0, EntryEnd: 0,
@@ -637,7 +638,10 @@ func runCopy(zh bool, shown, intent string) string {
 	}
 }
 
-func allowedNote(lang application.Language, kind, shown string) string {
+func allowedNote(lang application.Language, kind, shown string, readOnly bool) string {
+	if !readOnly {
+		return application.Phrase(lang, "Allowed under this goal’s permission", "已按此目标的授权允许操作") + " `" + shown + "`"
+	}
 	zh := lang == application.SimplifiedChinese
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "execute", "other", "":

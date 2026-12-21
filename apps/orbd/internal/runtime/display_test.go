@@ -322,3 +322,65 @@ func TestLiveMulticolorDrawing(t *testing.T) {
 		})
 	}
 }
+
+type movingPicture struct {
+	regions, looks int
+	receipt        string
+	discarded      string
+}
+
+func (m *movingPicture) Action(_ context.Context, name string, arg any) (json.RawMessage, error) {
+	if name == protocol.ActionDiscardInk {
+		m.discarded = arg.(protocol.WindowPreview).Frame
+		return nil, nil
+	}
+	p := arg.(protocol.ComputerStep)
+	switch p.Op {
+	case protocol.DisplayBegin:
+		return json.RawMessage(`{"status":"canvas","frame":"A"}`), nil
+	case protocol.DisplaySnapshot:
+		if p.Frame != string(rune('A'+m.regions)) {
+			return nil, fmt.Errorf("token reused")
+		}
+		return json.Marshal(protocol.ScreenSnapshot{Image: []byte(p.Frame)})
+	case protocol.DisplayRegion:
+		m.regions++
+		if p.Region.Left != m.regions*100 {
+			return nil, fmt.Errorf("stale region")
+		}
+		if m.regions == 1 {
+			return json.RawMessage(m.receipt), nil
+		}
+		return json.RawMessage(`{"status":"highlighted"}`), nil
+	}
+	return nil, fmt.Errorf("unexpected step %s", p.Op)
+}
+
+func (m *movingPicture) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	m.looks++
+	if len(req.Tools) != 0 || string(req.Messages[1].Images[0]) != string(rune('A'+m.looks-1)) {
+		return nil, fmt.Errorf("missing new picture")
+	}
+	out := make(chan llm.Delta, 1)
+	out <- llm.Delta{Done: true, Text: fmt.Sprintf(`{"status":"located","box":[%d,100,400,400]}`, m.looks*100)}
+	close(out)
+	return out, nil
+}
+
+func TestRelocateOnlyWhenHostRenewsUnpaintedRegion(t *testing.T) {
+	for _, tc := range []struct {
+		receipt string
+		renewed bool
+	}{
+		{`{"status":"display_changed: drawing cancelled","diagnostic":"region_moved","frame":"B"}`, true},
+		{`{"status":"display_changed: drawing cancelled","diagnostic":"region_moved","frame":"A"}`, false},
+		{`{"status":"display_changed: drawing cancelled"}`, false},
+		{`{"status":"display_unconfirmed","frame":"B"}`, false},
+	} {
+		m := &movingPicture{receipt: tc.receipt}
+		result, err := locateDisplay(t.Context(), m, m, "tower")
+		if err != nil || m.looks != m.regions || (m.looks == 2) != tc.renewed || strings.Contains(fmt.Sprint(result), "highlighted") != tc.renewed || (m.discarded == "A") == tc.renewed {
+			t.Fatal(tc, m, result, err)
+		}
+	}
+}

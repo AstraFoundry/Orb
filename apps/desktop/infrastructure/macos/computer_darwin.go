@@ -71,10 +71,34 @@ func frontControls(ctx context.Context, passive C.int) (computer.Window, error) 
 		return w, errors.New("no accessible foreground window")
 	}
 	defer C.free(unsafe.Pointer(raw))
-	if err := json.Unmarshal([]byte(C.GoString(raw)), &w); err != nil {
-		return w, fmt.Errorf("decode controls: %w", err)
+	w, err := decodeFrontControls([]byte(C.GoString(raw)))
+	if err != nil {
+		return computer.Window{}, err
 	}
 	return w, ctx.Err()
+}
+
+func decodeFrontControls(raw []byte) (computer.Window, error) {
+	var frame struct {
+		computer.Window
+		Items []struct {
+			computer.Item
+			Destination string
+		}
+	}
+	if err := json.Unmarshal(raw, &frame); err != nil {
+		return computer.Window{}, fmt.Errorf("decode controls: %w", err)
+	}
+	w := frame.Window
+	w.Items = make([]computer.Item, 0, len(frame.Items))
+	for _, control := range frame.Items {
+		it := control.Item
+		if protocol.BrowserApp(w.App) && it.Role == "AXLink" {
+			it.LinkURL = control.Destination
+		}
+		w.Items = append(w.Items, it)
+	}
+	return w, nil
 }
 
 func FrontMatches(ctx context.Context, w computer.Window) bool {
@@ -194,10 +218,11 @@ func PressButton(ctx context.Context, w computer.Window, it computer.Item) error
 	generation := InputGeneration()
 	pointer := InputActivity().Pointer
 	pane := w.App == "com.apple.systempreferences" && (it.Role == "AXRow" && it.Sidebar || it.Role == "AXMenuItem" && !it.Sidebar) && it.NativeSelect && !it.Selected && !w.Dialog && !w.NoPreview
-	if ctx.Err() != nil || EscapeStop() || (!pane && it.Role != "AXButton") || it.VisualOnly || !AccessibilityGranted() || !ScreenRecordingGranted() {
+	link := protocol.BrowserApp(w.App) && it.BrowsableLink() && !w.Dialog && !w.NoPreview
+	if ctx.Err() != nil || EscapeStop() || (!pane && !link && !it.Searchable(w) && it.Role != "AXButton") || it.VisualOnly || !AccessibilityGranted() || !ScreenRecordingGranted() {
 		return errors.New("button unavailable")
 	}
-	payload, err := json.Marshal(map[string]any{"app": w.App, "id": w.ID, "title": w.Title, "item": it})
+	payload, err := json.Marshal(map[string]any{"app": w.App, "id": w.ID, "title": w.Title, "item": it, "url": it.LinkURL})
 	if err != nil {
 		return fmt.Errorf("encode button: %w", err)
 	}
@@ -205,7 +230,14 @@ func PressButton(ctx context.Context, w computer.Window, it computer.Item) error
 	defer C.free(unsafe.Pointer(raw))
 	call := cgo.NewHandle(ctx)
 	defer call.Delete()
-	if ctx.Err() != nil || C.orb_press_button(raw, C.ulonglong(generation), C.ulonglong(pointer), C.uintptr_t(call)) == 0 {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	result := C.orb_press_button(raw, C.ulonglong(generation), C.ulonglong(pointer), C.uintptr_t(call))
+	if result == 0 && (link || it.Searchable(w)) {
+		return computer.ErrTargetChanged
+	}
+	if result != 1 {
 		return errors.New("button press unconfirmed")
 	}
 	return nil

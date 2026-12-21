@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/jpeg"
 	"testing"
@@ -42,5 +43,17 @@ func TestScreenSnapshotHostActionAndLiveBounds(t *testing.T) {
 	}
 	if _, err := capture.Snapshot(t.Context(), perception.CaptureOptions{MaxHeight: 40}); err == nil {
 		t.Fatal("accepted live capture above requested height")
+	}
+}
+
+func TestOnlyMissingGrantRequestsRecordingSetup(t *testing.T) {
+	for _, reason := range []string{"", "capture_failed", protocol.ScreenRecordingRequired} {
+		capture := Screen{Host: hostFunc(func(context.Context, string, any) (json.RawMessage, error) {
+			return json.Marshal(protocol.ScreenSnapshot{Reason: reason})
+		})}
+		_, err := capture.Snapshot(t.Context(), perception.CaptureOptions{})
+		if err == nil || errors.Is(err, ErrRecordingRequired) != (reason == protocol.ScreenRecordingRequired) {
+			t.Fatal(reason, err)
+		}
 	}
 }

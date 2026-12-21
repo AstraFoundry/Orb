@@ -31,6 +31,7 @@ type Panel struct {
 	Status                 copy.Key
 	Op, App, Detail, Draft string
 	Decide                 func(bool)
+	AllowNavigation        func()
 	Submit                 func(string)
 	Interrupt              func()
 	Compact                bool
@@ -147,7 +148,15 @@ func (p *Panel) review(c *ui.Context, t theme.Tokens, cat copy.Catalog) int {
 	if width(title, theme.Caption) > available {
 		title = action + " · " + p.App
 	}
-	inline := max(width(title, theme.Caption), width(p.Detail, theme.Body)) <= available && !strings.ContainsAny(p.Detail, "\n\r")
+	browse := p.AllowNavigation
+	if browse != nil {
+		// Keep the application and scope visible even for a long URL.
+		ui.Row(c.Key("scope")).FillWidth().AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Text(c, title).Margin(0, 0, 0, theme.GapRelated).Grow(1).MinWidth(0).FontSize(theme.Caption).TextColor(t.Muted).SingleLine().Ellipsis("…")
+			p.stop(c, cat)
+		})
+	}
+	inline := browse == nil && max(width(title, theme.Caption), width(p.Detail, theme.Body)) <= available && !strings.ContainsAny(p.Detail, "\n\r")
 	extra := 0
 	if !inline {
 		height := textHeight(c, p.Detail, 112)
@@ -157,15 +166,24 @@ func (p *Panel) review(c *ui.Context, t theme.Tokens, cat copy.Catalog) int {
 		})
 	}
 	ui.Row(c.Key("decision")).FillWidth().Gap(theme.GapRelated).AlignItems(ui.Center).DragWindow().Children(func() {
-		ui.Column(c).Margin(0, 0, 0, theme.GapRelated).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, title).FontSize(theme.Caption).TextColor(t.Muted).SingleLine().Ellipsis("…")
-			if inline {
-				ui.Text(c, p.Detail).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine()
-			}
-		})
-		sunbeam.PrimaryButton(c, allow).Label(allow).OnClick(func() { decide(true) })
+		if browse != nil {
+			extra += 40 + theme.GapRelated
+			label := cat.Text(copy.ControlBrowse)
+			sunbeam.PrimaryButton(c, label).Label(label).OnClick(browse)
+			sunbeam.GhostButton(c, allow).Label(allow).OnClick(func() { decide(true) })
+		} else {
+			ui.Column(c).Margin(0, 0, 0, theme.GapRelated).Grow(1).MinWidth(0).Children(func() {
+				ui.Text(c, title).FontSize(theme.Caption).TextColor(t.Muted).SingleLine().Ellipsis("…")
+				if inline {
+					ui.Text(c, p.Detail).FontSize(theme.Body).FontWeight(500).TextColor(t.Text).SingleLine()
+				}
+			})
+			sunbeam.PrimaryButton(c, allow).Label(allow).OnClick(func() { decide(true) })
+		}
 		sunbeam.GhostButton(c, deny).Label(deny).OnClick(func() { decide(false) })
-		p.stop(c, cat)
+		if browse == nil {
+			p.stop(c, cat)
+		}
 	})
 	return extra
 }

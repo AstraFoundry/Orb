@@ -33,6 +33,33 @@ type computerControl struct {
 	timer         *time.Timer
 	mode          string
 	review        uint64
+	browsing      browserGrant
+}
+
+// Like ChatGPT's app policy, check every command but reuse the person's
+// decision. Orb grants a single browser for one daemon-issued user turn on
+// this Mac. The main thread owns the grant alongside the review callbacks.
+type browserGrant struct {
+	scope, bundle string
+	until         time.Time
+}
+
+func canBrowse(r computer.Review) bool {
+	return r.Browse && r.Scope != "" && protocol.BrowserApp(r.Bundle)
+}
+
+func (g *browserGrant) allow(r computer.Review, now time.Time) {
+	if canBrowse(r) {
+		*g = browserGrant{r.Scope, r.Bundle, now.Add(3 * time.Minute)}
+	}
+}
+
+func (g *browserGrant) covers(r computer.Review, now time.Time) bool {
+	if r.Scope != g.scope || r.Bundle != g.bundle || !now.Before(g.until) {
+		*g = browserGrant{}
+		return false
+	}
+	return canBrowse(r)
 }
 
 func (a *App) mountComputer() {
@@ -201,6 +228,7 @@ func (a *App) startComputer(interactive bool) {
 	a.sizePill(cc.width, cc.height)
 	cc.panel.Compact = false
 	cc.panel.Started = time.Now()
+	cc.browsing = browserGrant{}
 	cc.panel.Status = ""
 	macos.WatchInput(true)
 	cc.session.Start(cc.mode == "live")
@@ -236,6 +264,7 @@ func (a *App) endComputer() {
 	}
 	a.store.ShareFrames = false
 	cc.session.Stop()
+	cc.browsing = browserGrant{}
 	macos.ClearDisplayInk()
 	if !a.store.ComputerActive {
 		return
@@ -249,6 +278,7 @@ func (a *App) endComputer() {
 	macos.WatchInput(false)
 	cc.review++
 	cc.panel.Decide = nil
+	cc.panel.AllowNavigation = nil
 	cc.panel.Detail, cc.panel.Draft, cc.panel.App = "", "", ""
 	a.hud.Blur()
 	a.sizePill(hud.Width, hud.Height)
@@ -257,33 +287,45 @@ func (a *App) endComputer() {
 
 func (a *App) reviewComputer(ctx context.Context, r computer.Review) bool {
 	cc := &a.computer
-	if r.Navigation && cc.automatic.Load() || (r.Op == "scroll_up" || r.Op == "scroll_down") && cc.scroll.Load() {
-		// The session checks the original observation after this callback.
-		// Only an explicit local decision can renew that generation.
-		return ctx.Err() == nil
-	}
 	answer := make(chan bool, 1)
 	mygo.RunOnMain(func() {
 		if ctx.Err() != nil || !a.store.ComputerActive {
+			answer <- false
+			return
+		}
+		if cc.browsing.covers(r, time.Now()) || r.Navigation && cc.automatic.Load() || (r.Op == "scroll_up" || r.Op == "scroll_down") && cc.scroll.Load() {
+			// Only an explicit local decision can renew the input generation.
+			answer <- true
 			return
 		}
 		cc.review++
 		id := cc.review
 
 		cc.panel.App, cc.panel.Op, cc.panel.Detail = r.App, r.Op, r.Detail
-		cc.panel.Decide = func(allow bool) {
+		decide := func(allow, browse bool) {
 			if ctx.Err() != nil || cc.review != id || cc.panel.Decide == nil {
 				return
 			}
 			cc.panel.Decide = nil
+			cc.panel.AllowNavigation = nil
 			cc.panel.Status = copy.ControlWorking
 			cc.panel.Detail = ""
 			a.hud.Blur()
 			if allow {
+				if browse {
+					cc.browsing.allow(r, time.Now())
+				}
 				cc.session.ApproveInput()
+			} else {
+				cc.browsing = browserGrant{}
 			}
 			a.hud.Invalidate()
 			answer <- allow
+		}
+		cc.panel.Decide = func(allow bool) { decide(allow, false) }
+		cc.panel.AllowNavigation = nil
+		if canBrowse(r) {
+			cc.panel.AllowNavigation = func() { decide(true, true) }
 		}
 		a.hud.Invalidate()
 		context.AfterFunc(ctx, func() {
@@ -292,6 +334,8 @@ func (a *App) reviewComputer(ctx context.Context, r computer.Review) bool {
 					// A new utterance withdrew this request. Leave keyboard
 					// focus and the new turn's status untouched.
 					cc.panel.Decide = nil
+					cc.panel.AllowNavigation = nil
+					cc.browsing = browserGrant{}
 					cc.panel.Detail = ""
 					a.hud.Invalidate()
 				}

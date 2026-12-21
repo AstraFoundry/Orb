@@ -44,10 +44,12 @@ type DisplayRegionBox struct {
 // ComputerStep addresses host-issued controls or a visible caption for ink only.
 // Only an isolated ink packet may supply normalized drawing points.
 type ComputerStep struct {
-	ExpectedApp string            `json:"expected_app,omitempty"` // Daemon-only binding for observations after launch or skipped input.
-	PriorInk    string            `json:"prior_ink,omitempty"`    // host-only display revision target
-	Region      *DisplayRegionBox `json:"region,omitempty"`
-	Ink         *ink.Update       `json:"ink,omitempty"`
+	ReviewScope     string            `json:"review_scope,omitempty"`      // Daemon-issued user turn. Never a model-supplied permission.
+	UserTextMatched bool              `json:"user_text_matched,omitempty"` // Text supplied in this turn, checked again against native field evidence.
+	ExpectedApp     string            `json:"expected_app,omitempty"`      // Daemon-only binding for observations after launch or skipped input.
+	PriorInk        string            `json:"prior_ink,omitempty"`         // host-only display revision target
+	Region          *DisplayRegionBox `json:"region,omitempty"`
+	Ink             *ink.Update       `json:"ink,omitempty"`
 	// Restrict a follow-up proposal to an unfinished, verified Undo.
 	ContinueUndo bool   `json:"continue_undo,omitempty"`
 	Reset        bool   `json:"reset,omitempty"`

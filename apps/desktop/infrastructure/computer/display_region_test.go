@@ -149,6 +149,9 @@ func TestDisplayRegionRejectsStaleOrMixedRequest(t *testing.T) {
 			if !strings.HasPrefix(got.Status, "display_changed") && !strings.HasPrefix(got.Status, "invalid_ink") && got.Status != "display_unavailable" {
 				t.Fatal("unexpected result", got)
 			}
+			if renewed := got.Diagnostic == "region_moved" && got.Frame != "" && got.Frame != p.Frame; renewed != (scenario == "region changed") {
+				t.Fatal("incorrect relocation scope", scenario, got)
+			}
 			if scenario == "cancelled during paint" {
 				if len(f.painted) != 2 || len(f.painted[1].Marks) != 0 {
 					t.Fatal("interrupted ring not rolled back")

@@ -16,6 +16,8 @@ In page conversations, ask the agent to navigate to the advertised destination w
 
 In Cascade, a structured `off` receipt for launch or the initial observation has a narrower path. If the turn permits both page tools, request `look_at_page` with `navigation_only`. This returns only the read-only `go_to` declaration and limits subsequent use to that tool until the normal page is read again. Request `computer_use` only if advertised. Neither the page contents nor the navigation exchange enters the desktop model's inputs. A positive response allows a location-specific cue. Only resumable requests offer continuation.
 
+[ADR 048](048-desktop-task-approval.md) extends this path to disabled screen viewing, missing Screen Recording access and known unavailable agents.
+
 ## Consequences
 
 The user retains control over permissions and switches. A missing or changed page, an older client without the destination, or an unavailable host leaves the ordinary setup cue intact. Navigation alone cannot resume a task.

@@ -129,15 +129,16 @@ type voiceRun struct {
 	announcement bool
 	// refs are the goals and posts a response talks about, by response ID,
 	// for a delivery accepted before its response began (ADR 027).
-	refs       map[string][]domain.TurnAction
-	playing    bool
-	playDone   chan playbackResult
-	dialogue   []llm.Message
-	cascade    bool
-	started    time.Time
-	firstAudio time.Duration
-	correction *bool
-	audioNoted bool
+	refs         map[string][]domain.TurnAction
+	playing      bool
+	playDone     chan playbackResult
+	dialogue     []llm.Message
+	cascade      bool
+	started      time.Time
+	firstAudio   time.Duration
+	correction   *bool
+	audioNoted   bool
+	speechFailed bool
 }
 
 func (c *voiceRun) Close() error {
@@ -660,9 +661,12 @@ func (e *engine) screenTools(capture screen.Screen, model llm.Model) map[string]
 				// A settings edit can revoke access while this call is still open.
 				mode := e.Orb.Snapshot().Settings.Visual
 				if mode != "live" && mode != "on-demand" {
-					return nil, errors.New("screen viewing is off")
+					return nil, realtime.ErrScreenOff
 				}
 				answer, err := visual.Look(ctx, args.Question)
+				if errors.Is(err, screen.ErrRecordingRequired) {
+					return recordingSetup(), nil
+				}
 				if e.trace != nil {
 					turn, _ := realtime.ToolTurnFrom(ctx)
 					e.trace.log.Info("display_analysis", "response", traceID(turn.ResponseID), "call", traceID(turn.CallID), "answered", err == nil && answer != "")
@@ -766,6 +770,12 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		e.changed()
 	case realtime.Error:
 		e.log.Warn("realtime provider reported an error", "stage", event.FailureStage)
+		if event.FailureStage == "speech_synthesis" && !call.announcement && event.ResponseID == call.response && !call.progress && call.reply.Text != "" {
+			// Keep the completed caption. A partial audio drain cannot
+			// establish that the full answer was heard.
+			call.speechFailed = true
+			return
+		}
 		e.setVoice(domain.VoiceOff, "", "The voice provider could not finish the turn.")
 	}
 }
@@ -788,6 +798,7 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	call.announcement = event.DeliveryID != ""
 	call.started = time.Now()
 	call.audioNoted = false
+	call.speechFailed = false
 	call.firstAudio = 0
 	call.correction = nil
 	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), ResultTaskID: event.ResultTaskID(), Speaker: domain.SpeakerOrb, At: time.Now()}
@@ -911,7 +922,7 @@ func (e *engine) finishReply(call *voiceRun, heard, interrupted bool) {
 		}
 		turn.Done = true
 		turn.Interrupted = interrupted
-		if heard {
+		if heard && !call.speechFailed {
 			turn.Spoken = len(turn.Text)
 		}
 		e.addTurn(turn)
@@ -1083,6 +1094,7 @@ func voiceProfile(st application.State, page bool) realtime.Profile {
 	p := realtime.Profile{Language: string(st.Settings.Language), Model: st.Settings.BrainModel, Screen: st.Settings.Visual, Page: page}
 	for _, a := range st.Agents {
 		if !a.Enabled {
+			p.Unavailable = append(p.Unavailable, a.Name)
 			continue
 		}
 		switch a.Availability {
@@ -1092,6 +1104,8 @@ func voiceProfile(st application.State, page bool) realtime.Profile {
 			p.Hands = append(p.Hands, a.Name)
 		case domain.AgentNeedsAuth:
 			p.SigningIn = append(p.SigningIn, a.Name)
+		default:
+			p.Unavailable = append(p.Unavailable, a.Name)
 		}
 	}
 	return p

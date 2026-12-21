@@ -245,10 +245,19 @@ func undoLastEdit(text string) bool {
 // calls on the ordinary turn-bound AG-UI path, including version checks.
 func (s *session) controlSetup(ctx context.Context, r *response, limits realtime.TurnLimits, request string, choice turnContext, result string) string {
 	r.block(request, choice)
-	fallback := s.launchCue(result)
+	if !s.openSetup(ctx, r, limits, "computer_use") || r.blocked.request == "" {
+		return s.launchCue(result)
+	}
+	return application.Phrase(application.Language(s.cfg.Language), "Enable computer control here, then say “continue”.", "请在这里开启电脑控制，然后说“继续”。")
+}
+
+func (s *session) openSetup(ctx context.Context, r *response, limits realtime.TurnLimits, section string) bool {
+	if ctx.Err() != nil || (section != "computer_use" && section != "agents") {
+		return false
+	}
 	for _, name := range []string{"look_at_page", "use_page"} {
 		if !limits.Allows(name) || !slices.ContainsFunc(s.cfg.Tools, func(t realtime.Tool) bool { return t.Name == name }) {
-			return fallback
+			return false
 		}
 	}
 	_, raw := s.localTool(ctx, r, realtime.Event{Tool: "look_at_page", Arguments: `{"navigation_only":true}`})
@@ -261,18 +270,19 @@ func (s *session) controlSetup(ctx context.Context, r *response, limits realtime
 		}
 	}
 	if ctx.Err() != nil || json.Unmarshal([]byte(raw), &page) != nil || len(page.Tools) != 1 {
-		return fallback
+		return false
 	}
 	nav := page.Tools[0]
-	if nav.Name != "go_to" || nav.Risk != "read" || !slices.Contains(nav.Parameters.Properties["section"].Enum, "computer_use") {
-		return fallback
+	if nav.Name != "go_to" || nav.Risk != "read" || !slices.Contains(nav.Parameters.Properties["section"].Enum, section) {
+		return false
 	}
-	_, raw = s.localTool(ctx, r, realtime.Event{Tool: "use_page", Arguments: `{"tool":"go_to","args":{"section":"computer_use"}}`})
+	args, _ := json.Marshal(struct {
+		Tool string            `json:"tool"`
+		Args map[string]string `json:"args"`
+	}{"go_to", map[string]string{"section": section}})
+	_, raw = s.localTool(ctx, r, realtime.Event{Tool: "use_page", Arguments: string(args)})
 	var receipt struct{ OK bool }
-	if json.Unmarshal([]byte(raw), &receipt) != nil || !receipt.OK || r.blocked.request == "" {
-		return fallback
-	}
-	return application.Phrase(application.Language(s.cfg.Language), "Enable computer control here, then say “continue”.", "请在这里开启电脑控制，然后说“继续”。")
+	return ctx.Err() == nil && json.Unmarshal([]byte(raw), &receipt) == nil && receipt.OK
 }
 
 func (s *session) launchCue(result string) string {
@@ -288,7 +298,7 @@ func (s *session) launchCue(result string) string {
 			return application.Phrase(lang, "I couldn't identify a unique installed app with that name.", "没找到唯一匹配这个名称的应用。")
 		case "off":
 			return application.Phrase(lang, "Start computer control first.", "请先开启电脑控制。")
-		case "declined_or_expired", "user_takeover_or_screen_changed", "manual_input", "unexpected_app", "window_not_ready":
+		case "declined_or_expired", "user_takeover_or_screen_changed", "manual_input", "unexpected_app", "window_not_ready", "target_unverified", "view_changed":
 			return s.desktopStopCue(result, nil)
 		}
 	}
@@ -321,9 +331,6 @@ func (s *session) desktopStopCue(result string, turn []llm.Message) string {
 			return application.Phrase(lang, "Change applied. Save requested.", "已修改，已请求保存。")
 		}
 		return s.saveCue(receipt.Status == protocol.ChangeMarkCleared)
-	}
-	if strings.HasPrefix(receipt.Error, "Changing window.") {
-		return application.Phrase(lang, "The controls changed twice. I stopped before sending either input.", "两次操作前控件都变了，我已停下。这两次操作都没有发出。")
 	}
 	if receipt.Status == "stopped" {
 		return application.Phrase(lang, "Stopped.", "已停止。")
@@ -368,8 +375,10 @@ func (s *session) desktopStopCue(result string, turn []llm.Message) string {
 		return application.Phrase(lang, "A different app is in front, so I stopped.", "前台切到了其他应用，我已停下。")
 	case "window_not_ready":
 		return application.Phrase(lang, "I couldn't verify the target window, so I stopped.", "我没能确认目标窗口，已停下。")
+	case "view_changed":
+		return application.Phrase(lang, "The display or sharing settings changed. I need a fresh view of the window.", "显示或共享状态已变化，需要重新查看目标窗口。")
 	case "user_takeover_or_screen_changed":
-		return application.Phrase(lang, "The screen changed, so I stopped.", "画面有变化，我已停下。")
+		return application.Phrase(lang, "I couldn’t verify the original target. I haven’t sent any further input.", "无法核对原来的操作目标，我没有继续点击或输入。")
 	case "repeated_input_limit":
 		return application.Phrase(lang, "I stopped to avoid repeating that step.", "为了避免重复操作，我已停下。")
 	case "invalid_step_limit":
@@ -402,7 +411,7 @@ func windowReadFailure(hostError string) string {
 }
 
 func (s *session) unverifiedCue() string {
-	return application.Phrase(application.Language(s.cfg.Language), "I cannot verify the result.", "我无法确认结果。")
+	return application.Phrase(application.Language(s.cfg.Language), "I cannot verify the change from the current window.", "当前窗口的信息不足以判断请求的操作是否生效。")
 }
 
 func singleRead(calls []llm.ToolCall) bool {
@@ -569,7 +578,7 @@ func unsupportedConclusion(messages []llm.Message, reply string, progress func()
 	if transactionReport.MatchString(reply) || wholeTask.MatchString(reply) || deniesInput.MatchString(reply) || closedViewInference.MatchString(reply) {
 		return true
 	}
-	return strings.HasPrefix(status, "input_delivered but no visible change") && !navigationReadback(progress, reply)
+	return strings.HasPrefix(status, "input_delivered but no visible change") && !verifiedReadback(messages) && !navigationReadback(progress, reply)
 }
 
 // Only the most recent successful single desktop tool call can supply

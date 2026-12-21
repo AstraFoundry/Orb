@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"orb.local/core/inputgate"
+	"orb.local/core/protocol"
 )
 
 // FocusTarget stays on the host. The window title is for local review only.
@@ -111,7 +112,7 @@ type AppTarget struct {
 	Front              int
 }
 
-func (s *Session) openApp(ctx, session context.Context, epoch, lease uint64, name string) Result {
+func (s *Session) openApp(ctx, session context.Context, epoch, lease uint64, name, scope string) Result {
 	if s.ResolveApp == nil || s.OpenApp == nil || name == "" || strings.TrimSpace(name) != name || utf8.RuneCountInString(name) > 100 || strings.ContainsAny(name, "/:\\") || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return Result{Status: "app_not_found"}
 	}
@@ -133,7 +134,8 @@ func (s *Session) openApp(ctx, session context.Context, epoch, lease uint64, nam
 	if target.Front <= 0 {
 		return Result{Status: focusChanged}
 	}
-	review := Review{Op: "open_app", Navigation: true, App: target.Name, Detail: target.Path}
+	review := Review{Op: "open_app", Navigation: true, App: target.Name, Detail: target.Path,
+		Browse: scope != "" && protocol.BrowserApp(target.Bundle), Scope: scope, Bundle: target.Bundle}
 	if status := s.reviewFocus(ctx, session, epoch, lease, review, func() bool { return s.ResolveApp(ctx, name) == target }); status != "" {
 		return Result{Status: status}
 	}

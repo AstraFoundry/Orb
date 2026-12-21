@@ -156,6 +156,38 @@ func TestDecisionTapAlwaysVoiceAndExpiry(t *testing.T) {
 	}
 }
 
+func TestGoalGrantReportsActualOperation(t *testing.T) {
+	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
+		store, book, goalID := decisionFixture(t)
+		perms := &fakePerms{}
+		d := newDecisions(book, store, perms)
+		d.language = func() application.Language { return lang }
+		d.approval = func() application.ApprovalPolicy { return application.AskAlways }
+		target := surface.Target{Kind: contract.Goal, ID: string(goalID)}
+		d.Handle(t.Context(), permissionEvent("first", "sess-1", "first", "execute", "make install"))
+		if _, err := d.Answer(t.Context(), target, "first", "allow-always"); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			id, kind, detail string
+			read             bool
+		}{
+			{"commit", "execute", "git commit -m x", false}, {"edit", "edit", "README.md", false}, {"status", "execute", "git status", true},
+		} {
+			id := c.id
+			_, skip := d.Handle(t.Context(), permissionEvent(id, "sess-1", id, c.kind, c.detail))
+			detail, err := store.Detail(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			note := findComment(detail, "d-"+id+"-allowed").Text
+			if !skip || !strings.Contains(note, c.detail) || (strings.Contains(note, "read-only") || strings.Contains(note, "只读")) != c.read {
+				t.Fatalf("language=%s operation=%s auto=%v note=%q", lang, c.detail, skip, note)
+			}
+		}
+	}
+}
+
 func TestAllowReadsLeavesANote(t *testing.T) {
 	ctx := context.Background()
 	store, book, goalID := decisionFixture(t)

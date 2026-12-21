@@ -88,7 +88,7 @@ func TestInitiativeInvalidReviewCannotSpeak(t *testing.T) {
 	for _, raw := range []string{`{"decision":"release","decision":"withhold"}`, `{"decision":"dispatch"}`, `{"decision":"release","tool":"work"}`} {
 		model := &scriptModel{script: [][]llm.Delta{{{Text: "Let me try again.", Done: true}}, {{Text: raw, Done: true}}}}
 		s := session{provider: &Provider{model: model}}
-		_, err := s.streamResponse(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Content: "Why?"}}}, func(realtime.EventKind, string) { t.Fatal("caption leaked") }, func(string) error { t.Fatal("speech leaked"); return nil }, true, &windowHistory{}, nil, true)
+		_, err := s.streamResponse(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Content: "Why?"}}}, func(realtime.EventKind, string) { t.Fatal("caption leaked") }, func(string) error { t.Fatal("speech leaked"); return nil }, true, &windowHistory{}, nil, deliveryGate{review: true})
 		if err == nil {
 			t.Fatal("invalid review accepted")
 		}

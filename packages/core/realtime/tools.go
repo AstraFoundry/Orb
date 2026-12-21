@@ -10,6 +10,10 @@ import (
 	"orb.local/core/task"
 )
 
+// ErrScreenOff is a known local prerequisite. Unknown adapter errors
+// stay private, including any user-controlled error text.
+var ErrScreenOff = errors.New("screen viewing is off")
+
 // ToolHandler implements an optional frontend tool with a configuration-owned schema.
 type ToolHandler struct {
 	DiscardPreview func()        `json:"-"`
@@ -79,6 +83,7 @@ type toolRequest struct {
 	limits                       TurnLimits
 	origin                       task.Origin
 	dialogue                     string
+	currentWords                 string
 	haveUserInput                bool
 	guidanceOnly                 bool
 	overlayOnly, replacePriorInk bool
@@ -96,6 +101,7 @@ type toolRequest struct {
 // ToolTurn is the user turn a voice tool is answering, when there is one.
 // Page tools use it to refuse writes outside a typed or spoken reply.
 type ToolTurn struct {
+	currentWords                 string
 	ResponseID, CallID           string
 	GuidanceOnly                 bool
 	OverlayOnly, ReplacePriorInk bool
@@ -115,6 +121,16 @@ type ToolTurn struct {
 }
 
 type toolTurnKey struct{}
+
+// MatchesUserText checks the proposed search terms against this turn alone.
+// Never derive this evidence from a tool result, a summary or an older turn.
+func (turn ToolTurn) MatchesUserText(text string) bool {
+	normalize := func(s string) string {
+		return strings.ToLower(strings.Join(strings.Fields(s), " "))
+	}
+	terms := normalize(text)
+	return turn.User && terms != "" && strings.Contains(normalize(turn.currentWords), terms)
+}
 
 // WithToolTurn attaches the turn a tool handler is serving.
 func WithToolTurn(ctx context.Context, turn ToolTurn) context.Context {
@@ -217,6 +233,7 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 			call.ExpectedApp = ""
 		}
 		ctx = WithToolTurn(ctx, ToolTurn{
+			currentWords: call.currentWords,
 			RequestedApp: call.RequestedApp, ContinueApp: call.RequestedApp != "" && call.ContinueApp, ExpectedApp: call.ExpectedApp,
 			ResponseID: call.ResponseID, CallID: call.CallID,
 			PriorInk:     call.PriorInk,
@@ -232,6 +249,11 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 			MultiStep:      call.multiStep,
 		})
 		out, err := handler.Run(ctx, args)
+		// Qwen Live Harness distinguishes business outcomes from dispatch
+		// failures. Only a typed local outcome may request setup in Orb.
+		if call.Tool == "look_at_screen" && errors.Is(err, ErrScreenOff) {
+			return map[string]string{"error": "Screen viewing is off.", "setup": "computer_use"}, nil
+		}
 		if err != nil {
 			return nil, errors.New("The tool could not finish.")
 		}
@@ -284,6 +306,15 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 				}
 			}
 			if !found {
+				// A guessed or misheard product calls for clarification.
+				// Only a known, unavailable agent can request its settings.
+				for _, names := range [][]string{r.options.Profile.SigningIn, r.options.Profile.Unavailable} {
+					for _, name := range names {
+						if strings.EqualFold(name, worker) {
+							return map[string]string{"error": "The requested coding agent is not ready.", "setup": "agents"}, nil
+						}
+					}
+				}
 				return nil, errors.New("The requested coding agent is not ready.")
 			}
 		}

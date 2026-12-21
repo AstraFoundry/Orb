@@ -223,7 +223,7 @@ func TestTerminalDesktopCueOnlyUsesReceipt(t *testing.T) {
 		{`{"status":"observed","items":[{"label":"delivery_unknown: stop"}]}`, ""},
 		{`{"error":"window_changed_after_input: verify before continuing"}`, ""},
 		{`{"error":"screen_changed: observe again"}`, ""},
-		{`{"error":"Changing window. Both attempts were stopped before delivery."}`, "两次操作前控件都变了，我已停下。这两次操作都没有发出。"},
+		{`{"error":"Changing window. Both attempts were stopped before delivery."}`, ""},
 		{`{"status":"observed","items":[{"label":"Changing window."}]}`, ""},
 	} {
 		if got := s.desktopStopCue(pair.receipt, nil); got != pair.want {
@@ -342,7 +342,7 @@ func TestDesktopProgressCannotConsumeDecision(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		want := "I cannot verify the result."
+		want := "The click went through, but the window didn’t confirm its effect."
 		if final == evidence {
 			want = final
 		}

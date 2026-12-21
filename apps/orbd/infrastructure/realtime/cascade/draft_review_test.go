@@ -142,3 +142,64 @@ func TestRepairHasNoOtherDesktopAuthority(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftReviewRepairsBeforeDispatch(t *testing.T) {
+	proposal := func(id, args string) []llm.Delta {
+		return []llm.Delta{{Done: true, ToolCalls: []llm.ToolCall{{ID: id, Name: "computer_step", Arguments: args}}}}
+	}
+	review := func(decision string) []llm.Delta {
+		return []llm.Delta{{Done: true, ToolCalls: []llm.ToolCall{{ID: "check", Name: reviewDraft, Arguments: `{"decision":"` + decision + `"}`}}}}
+	}
+	for _, tc := range []struct{ why, second, want string }{
+		{"incomplete", "ready", ""}, {"unrelated", "unrelated", "unrelated details"}, {"incomplete", "incomplete", "missed part"}, {"bogus", "", "invalid result"},
+	} {
+		t.Run(tc.why+"-"+tc.second, func(t *testing.T) {
+			model := &scriptModel{script: [][]llm.Delta{proposal("bad", replaceBoth), review(tc.why)}}
+			if tc.second != "" {
+				model.script = append(model.script, proposal("fixed", strings.Replace(replaceBoth, "1st", "First", 1)), review(tc.second))
+			}
+			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+			defer p.Close()
+			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{editableTool()}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err := s.SendText("Rewrite both lines."); err != nil {
+				t.Fatal(err)
+			}
+			prime := waitEvent(t, s, realtime.ToolCall)
+			if err := s.RespondTool(prime.CallID, viewReceipt("first\nsecond", 0)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.want != "" {
+				if got := waitEvent(t, s, realtime.ResponseText); !strings.Contains(got.Text, tc.want) {
+					t.Fatal(got)
+				}
+			} else {
+				ev := waitEvent(t, s, realtime.ToolCall)
+				if ev.CallID != "fixed" || ev.Arguments != `{"op":"replace","old":"first","text":"First"}` {
+					t.Fatal(ev)
+				}
+				if err := s.RespondTool(ev.CallID, `{"error":"declined_or_expired"}`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			waitEvent(t, s, realtime.ResponseDone)
+			reqs := model.requests()
+			if tc.second == "" {
+				if len(reqs) != 2 {
+					t.Fatal("retried invalid review")
+				}
+				return
+			}
+			if len(reqs) != 4 || len(reqs[3].Tools) != 1 || reqs[3].Tools[0].Name != reviewDraft {
+				t.Fatal("repair skipped review")
+			}
+			msgs := reqs[2].Messages
+			if msgs[len(msgs)-1].ToolCallID != "bad" || !strings.Contains(msgs[len(msgs)-1].Content, draftRepair(tc.why)) {
+				t.Fatal("missing paired reason")
+			}
+		})
+	}
+}

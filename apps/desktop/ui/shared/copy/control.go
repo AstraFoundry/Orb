@@ -23,6 +23,7 @@ const (
 	ControlOff             Key = "control.off"
 	ControlInstall         Key = "control.install"
 	ControlPrompt          Key = "control.prompt"
+	ControlBrowse          Key = "control.browse"
 	ControlAllow           Key = "control.allow"
 	ControlDecline         Key = "control.decline"
 	ControlWorking         Key = "control.working"
@@ -63,6 +64,7 @@ func init() {
 		ControlOff:             {"Enable screen viewing first.", "请先在电脑使用设置中开启「查看屏幕」。"},
 		ControlInstall:         {"The computer control helper is missing. Reinstall Orb.", "缺少电脑控制组件，请重新安装 Orb。"},
 		ControlPrompt:          {"Ask Orb…", "输入指令…"},
+		ControlBrowse:          {"Browse for this task", "本次允许浏览"},
 		ControlAllow:           {"Allow once", "允许一次"},
 		ControlDecline:         {"Decline", "拒绝"},
 		ControlWorking:         {"Working…", "正在操作…"},

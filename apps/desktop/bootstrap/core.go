@@ -53,6 +53,9 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 					return nil, fmt.Errorf("decode computer step: %w", err)
 				}
 				if step.Op == protocol.DisplaySnapshot {
+					if !macos.ScreenRecordingGranted() {
+						return protocol.ScreenSnapshot{Reason: protocol.ScreenRecordingRequired}, nil
+					}
 					return notify.app.computer.canvas.Snapshot(ctx, step)
 				}
 				if step.Region != nil && step.Op != protocol.DisplayRegion {
@@ -103,7 +106,11 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 				}
 				return protocol.ScreenSnapshot{Image: data}, nil
 			case "screen.snapshot":
-				// perception.Screen decodes protocol.ScreenSnapshot.
+				// A missing grant is actionable. A transport or capture error
+				// alone cannot diagnose a permission problem.
+				if !macos.ScreenRecordingGranted() {
+					return protocol.ScreenSnapshot{Reason: protocol.ScreenRecordingRequired}, nil
+				}
 				data, err := notify.app.computer.session.TrackScreen(ctx, func() ([]byte, error) {
 					return captureScreen(ctx, action)
 				})

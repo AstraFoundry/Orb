@@ -20,6 +20,8 @@ import (
 )
 
 type Item struct {
+	LinkURL        string `json:"-"` // Private native destination for stale checks. Never expose URL parameters to the model.
+	SearchField    bool   `json:"search_field,omitempty"`
 	AddressBar     bool   `json:"address_bar,omitempty"`
 	Sidebar        bool   `json:"sidebar,omitempty"`
 	NativeSelect   bool   `json:"native_select,omitempty"`
@@ -73,6 +75,8 @@ type Result struct {
 
 type Review struct {
 	Navigation      bool // Determined from native evidence, never from a model label.
+	Browse          bool // Eligible for explicit task-scoped browsing only.
+	Scope, Bundle   string
 	App, Op, Detail string
 }
 
@@ -126,20 +130,20 @@ type Session struct {
 	// Steps and one-shot previews own this lane exclusively. Sampling
 	// and withdrawing an unfinished layer can overlap each other. Neither
 	// issues a frame. The state mutex protects publication and withdrawal.
-	lane         sync.RWMutex
-	mu           sync.Mutex
-	ctx          context.Context
-	cancel       context.CancelFunc
-	last         time.Time
-	live         bool
-	frame        string
-	addressReady bool // One verified homepage edit, bound to the next frame.
-	query        string
-	window       Window
-	pointed      Item
-	edit         editLocation
-	cached       Window
-	sampled      time.Time
+	lane        sync.RWMutex
+	mu          sync.Mutex
+	ctx         context.Context
+	cancel      context.CancelFunc
+	last        time.Time
+	live        bool
+	frame       string
+	searchScope string // One verified search or homepage edit, bound to this user turn.
+	query       string
+	window      Window
+	pointed     Item
+	edit        editLocation
+	cached      Window
+	sampled     time.Time
 }
 
 func (s *Session) inputGeneration() uint64 {
@@ -224,7 +228,7 @@ func (s *Session) stop() {
 	s.live = false
 	s.cancel = nil
 	s.frame = ""
-	s.addressReady = false
+	s.searchScope = ""
 	s.previewLease, s.picturedLease, s.picturedIcons = 0, 0, 0
 	s.picture = pictureProof{}
 	s.observed = time.Time{}
@@ -745,8 +749,8 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	}
 	query := s.query
 	var nextEdit, undoEdit, priorEdit editLocation
-	addressReady := s.addressReady
-	s.addressReady = false
+	searchScope := s.searchScope
+	s.searchScope = ""
 	previous, token, cached, sampled := s.window, s.frame, s.cached, s.sampled
 	cachedInput := s.sampledInput
 	lease := s.sharingLease()
@@ -766,14 +770,28 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	detach := context.AfterFunc(session, cancel)
 	defer detach()
 	interrupted := func() bool { return ctx.Err() != nil || session.Err() != nil }
+	// A pre-dispatch miss can retire a frame before Return. Retain only
+	// evidence of the verified edit across a bound read of the same field,
+	// never the skipped command or its one-shot approval.
+	skipped := func(fresh Window, reason string) Result {
+		if p.Op == "key" && p.Key == "return" && p.ReviewScope != "" &&
+			searchScope == p.ReviewScope && sameSearchTarget(previous, fresh) {
+			s.mu.Lock()
+			if s.ctx == session && !interrupted() {
+				s.searchScope = searchScope
+			}
+			s.mu.Unlock()
+		}
+		return skippedStep(fresh, reason)
+	}
 	if interrupted() {
 		return Result{Status: "interrupted"}
 	}
 	if p.Op == "open_app" {
-		if p != (protocol.ComputerStep{Op: "open_app", Query: p.Query}) {
+		if p != (protocol.ComputerStep{Op: "open_app", Query: p.Query, ReviewScope: p.ReviewScope}) {
 			return Result{Status: "invalid_step"}
 		}
-		return s.openApp(ctx, session, epoch, lease, p.Query)
+		return s.openApp(ctx, session, epoch, lease, p.Query, p.ReviewScope)
 	}
 	var w Window
 	var err error
@@ -859,7 +877,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	w = project(w, query)
 	if len(w.Items) == 0 {
 		if p.Op != "observe" && token != "" && p.Frame == token && s.staleControls(p.Op, previous, full, epoch, lease) {
-			return skippedStep(full, "no_match")
+			return skipped(full, "no_match")
 		}
 		return Result{Diagnostic: "no_match", Total: len(full.Items), App: full.App, Status: "screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query."}
 	}
@@ -868,7 +886,8 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	if p.Op != "observe" {
 		// A mark has no physical input. It can survive unrelated layout
 		// changes outside the issued controls, but never a changed focus,
-		// title, search result or window. Input keeps the full preflight.
+		// title, search result or window. Browser input can tolerate a
+		// distant static label changing while its target remains stable.
 		// Native pane navigation is bound to a row or menu command.
 		var pane Item
 		if p.Op == "click" && p.Target > 0 && p.Target <= len(w.Items) && w.App == "com.apple.systempreferences" {
@@ -885,7 +904,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			if Annotation(p.Op) && !same(a, b) {
 				return matchesPreview(a, b, query)
 			}
-			return sameSurface(a, b) && same(a, b)
+			return sameSurface(a, b) && same(a, b) || stableBrowserTarget(a, b, p, query)
 		}
 		if (p.Op == "record" || p.Op == "snapshot") && (previous.NoPreview || full.NoPreview) {
 			return Result{Status: "capture_unavailable: protected or unsupported window"}
@@ -895,9 +914,13 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			if token == "" || p.Frame != token {
 				reason = "invalid_frame"
 			} else if s.staleControls(p.Op, previous, full, epoch, lease) {
-				return skippedStep(full, reason)
+				return skipped(full, reason)
+			} else if pointerAction(p.Op) && s.approvedPointer.Load() != s.pointerGeneration() {
+				return Result{Diagnostic: "manual_input", Status: focusChanged}
 			}
-			return Result{App: full.App, Diagnostic: reason, Status: "screen_changed: observe again"}
+			// This change did not qualify for same-window recovery. Keep it
+			// distinct from the old generic browser redraw response.
+			return Result{App: full.App, Diagnostic: reason, Status: "screen_changed: observation invalidated"}
 		}
 		// The document shortcut belongs to the document window.
 		// Explicit buttons in a dialog still follow ordinary review.
@@ -1018,7 +1041,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 				}
 			}
 			display := review
-			display.Navigation = navigationReview(full, p, pane, review.Detail, addressReady)
+			display.Navigation = navigationReview(full, p, pane, review.Detail, searchScope != "" && searchScope == p.ReviewScope)
+			display.Scope, display.Bundle = p.ReviewScope, full.App
+			display.Browse = !visual && browserReview(full, w, p, review.Detail, searchScope, display.Navigation)
 			if cell.ID != 0 {
 				display.Detail += " · " + cell.Label
 			}
@@ -1078,7 +1103,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 						return Result{Status: "user_takeover_or_screen_changed: stop"}
 					}
 					if data, _ := proof.check(ctx, full); len(data) == 0 {
-						return Result{Status: "user_takeover_or_screen_changed: stop"}
+						return Result{Status: focusChanged, Diagnostic: "target_changed"}
 					}
 				}
 				start := time.Now()
@@ -1103,7 +1128,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 					} else if fresh.App != "" && full.App != fresh.App {
 						return unexpectedApp()
 					} else if physical && !visual && !extended && !interrupted() && s.staleControls(p.Op, full, fresh, epoch, lease) {
-						return skippedStep(fresh, reason)
+						return skipped(fresh, reason)
 					}
 					return Result{Diagnostic: reason, Status: "user_takeover_or_screen_changed: stop"}
 				}
@@ -1122,7 +1147,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 				return Result{Diagnostic: reason, Status: "user_takeover_or_screen_changed: stop"}
 			}
 			if (visual || extended) && s.Sharing() != lease {
-				return Result{Status: "user_takeover_or_screen_changed: stop"}
+				return Result{Status: focusChanged, Diagnostic: "session_changed"}
 			}
 			if p.ContinueUndo {
 				s.mu.Lock()
@@ -1185,6 +1210,16 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		if err := s.Driver.Invoke(ctx, dispatch, p); err != nil {
 			if !physical {
 				return Result{Status: "mark_unconfirmed: no input requested"}
+			}
+			if errors.Is(err, ErrTargetChanged) && p.Op == "click" && protocol.BrowserApp(full.App) && !interrupted() {
+				fresh, failed := s.readExpected(ctx, full.App, s.approvedInput.Load(), epoch)
+				if failed.Status != "" {
+					return failed
+				}
+				if s.staleControls(p.Op, full, fresh, epoch, lease) {
+					return skipped(fresh, "target_changed")
+				}
+				return Result{Status: focusChanged, Diagnostic: "target_changed"}
 			}
 			return Result{Status: "delivery_unknown: stop and check the app"}
 		}
@@ -1268,7 +1303,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 				status = protocol.DialogClosed
 			} else if w.ID != previous.ID {
 				status = "input_delivered: new window in same app. Verify using these new items"
-			} else if same(full, previous) {
+			} else if same(full, previous) || stableBrowserTarget(previous, full, p, query) {
 				status = "input_delivered but no visible change: do not claim success or repeat"
 				if p.Op == "key" || cell.ID != 0 {
 					status = "input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success."
@@ -1328,7 +1363,12 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		s.approvedInput.Store(input)
 		s.approvedPointer.Store(pointer)
 	}
-	s.addressReady = status == "edit_verified" && focusedField(previous).AddressBar && focusedField(full).AddressBar && homepage.MatchString(focusedField(full).Value)
+	if status == "edit_verified" && verifiedSearch(previous, full, p) {
+		s.searchScope = p.ReviewScope
+	}
+	if p.Op == "observe" && p.ExpectedApp != "" && !prime && !s.InputChanged() && sameSearchTarget(previous, full) {
+		s.searchScope = searchScope
+	}
 	s.window = full
 	s.previewLease = lease
 	s.observed = sampled

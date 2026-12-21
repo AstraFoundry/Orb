@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"orb.local/core/application"
 	"orb.local/core/llm"
 )
 
@@ -52,6 +53,9 @@ func (s *session) reviewRewrite(ctx context.Context, request string, view *edito
 	for {
 		select {
 		case <-check.Done():
+			if ctx.Err() == nil {
+				return nil, "unavailable"
+			}
 			return nil, "cancelled"
 		case part, ok := <-stream:
 			if part.Err != nil {
@@ -83,5 +87,33 @@ func checkedDraft(plan *editPlan, raw string) (*editPlan, string) {
 		return nil, result.Decision
 	default:
 		return nil, "invalid"
+	}
+}
+
+// Return only a trusted reason to the planner. The independent reviewer
+// has no authority to supply replacement content or tool calls.
+func draftRepair(reason string) string {
+	switch reason {
+	case "incomplete":
+		return "The draft omitted a requested change or broke a dependency. Check the complete request and adjust the affected lines."
+	case "unrelated":
+		return "The draft changed unrelated facts. Restore them and limit the draft to the requested changes."
+	}
+	return ""
+}
+
+func (s *session) draftFailure(reason string) string {
+	lang := application.Language(s.cfg.Language)
+	switch reason {
+	case "incomplete":
+		return application.Phrase(lang, "The revised draft still missed part of your request. I left it unapplied.", "修订后的草稿仍有遗漏，未写入。")
+	case "unrelated":
+		return application.Phrase(lang, "The draft changed unrelated details. I left it unapplied.", "草稿改动了无关内容，未写入。")
+	case "structure":
+		return application.Phrase(lang, "I couldn’t fit the draft to the editable lines. I left it unapplied.", "草稿无法匹配可编辑的行，未写入。")
+	case "invalid":
+		return application.Phrase(lang, "The draft check returned an invalid result. I left the draft unapplied.", "草稿检查结果无效，未写入。")
+	default:
+		return application.Phrase(lang, "The draft check was unavailable. I left the draft unapplied.", "暂时无法检查草稿，未写入。")
 	}
 }

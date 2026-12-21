@@ -61,7 +61,12 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 		if len(b.picture.hashes) != 0 {
 			result := b.markRegion(ctx, p)
 			b.picture = tileMap{}
-			if result.Status != "highlighted" {
+			if result.Diagnostic == "region_moved" {
+				// The host rejected this crop before paint. Renew only the
+				// snapshot token, preserving the display and revision.
+				b.frame, b.canSnapshot = rand.Text(), true
+				result.Frame = b.frame
+			} else if result.Status != "highlighted" {
 				b.frame = ""
 			}
 			return result
@@ -112,6 +117,7 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 	}
 	var next ink.Scene
 	var ring displayMatch
+	var relocated bool
 	paint, status := true, "cleared"
 	switch {
 	case p == (protocol.ComputerStep{Op: protocol.DisplayClear, Frame: p.Frame}):
@@ -179,6 +185,11 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 		}
 		if !ring.Empty() {
 			if box != ring {
+				if !relocated && box.window == ring.window {
+					// A layout shift may settle before the next lookup.
+					ring, relocated = box, true
+					continue
+				}
 				return stale
 			}
 			held, err = inputgate.BeforeDispatch(ctx)

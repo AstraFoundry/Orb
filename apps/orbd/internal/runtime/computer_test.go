@@ -743,3 +743,33 @@ func TestSaveAfterEditRequiresCurrentRequest(t *testing.T) {
 		}
 	}
 }
+
+type lostCapture struct{ sent int }
+
+func (h *lostCapture) Action(_ context.Context, _ string, arg any) (json.RawMessage, error) {
+	if arg.(protocol.ComputerStep).Op == "observe" {
+		return json.RawMessage(`{"frame":"frame","surface":1,"app":"Editor","status":"observed","items":[{"id":1,"label":"Text"}]}`), nil
+	}
+	h.sent++
+	return json.RawMessage(`{}`), nil
+}
+
+func TestLostCaptureCannotBeRepeated(t *testing.T) {
+	for op, request := range map[string]string{"snapshot": "Take a screenshot.", "record": "Record the window."} {
+		h := new(lostCapture)
+		tool := computerSteps(h)
+		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true, Capture: realtime.RequestedCapture(request)})
+		for i, step := range []string{"observe", op, "observe", op} {
+			result, err := tool.Run(ctx, json.RawMessage(`{"op":"`+step+`"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 1 && !strings.HasPrefix(result.(map[string]string)["error"], "capture_failed:") {
+				t.Fatal(result)
+			}
+		}
+		if h.sent != 1 {
+			t.Fatal("unconfirmed capture replayed", op, h.sent)
+		}
+	}
+}

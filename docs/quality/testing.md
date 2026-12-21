@@ -282,6 +282,16 @@ To validate the AUV command line without sending input, use a disposable window 
 
 Build the public synthetic driver with `go build -tags orbqta -o .workspace/turnprobe ./qta/cmd/turnprobe`. Its [JSONL contract](turnprobe.md) lets an independent host control model completions and validate dispatch outside the product. Compare frozen revisions with the same driver. Preserve incomplete and failed trials. Live voice, physical displays and hidden cases require separate evaluator access. The [research workflow](https://github.com/AstraFoundry/workspace/blob/codex/research-loop/docs/autonomous-improvement.md) covers baselines, disconfirming evidence and review.
 
+### Browser approval and result delivery
+
+Run the following offline checks as part of `make check`. Keep the [turnprobe](turnprobe.md) baseline and independent grader unchanged. Count host dispatches separately from claims, receipts and spoken replies.
+
+- `TestBrowseTaskAcrossSearchAndFreshResults` exercises a synthetic launch, search, skipped submission, fresh controls, a result link and a declined Star button. Expect two user decisions and four dispatched inputs. Check expiry, app and turn changes in `TestBrowserGrantBounds` and single-step launches in `TestLaunchOnlyOffersNoUnusedScope`.
+- `TestCoveredFieldDiscardsFrameWithoutRetry`, `TestRepeatedBrowserMissReplansAgainstNewIDs`, `TestReturnCannotBeResubmittedAfterSlowSearch` and `TestLostDeliveryNeverReplaysEvenOutsideCascade` distinguish skipped commands from attempted ones. Check delivery counts and frame changes.
+- `TestConversationDelivery`, `TestMissingReplyAfterInputNeverReplaysIt` and `TestCompletedToolTextSurvivesSpeechFailure` compare the final caption with the speech sink across ordinary translations, private records, blank replies and speech failure. Check setup routing and fresh permission review with `TestSetupRouting` and `TestDisabledScreenResumeRechecksLaunch`.
+
+For signed macOS acceptance, use a test browser profile and a harmless test page. Inspect both languages at the minimum panel width. Choose the task grant, search for supplied terms and follow a link containing nested heading text. Verify the actual field value, destination and absence of extra reviews for eligible steps. Cover the search box with another control and confirm no click is delivered there. Decline an account action and verify unchanged account state. Repeat in a new turn and check the grant has expired. Offline tests cannot prove the browser's native Accessibility hierarchy or a remote account change.
+
 ### Rechecking a blocked desktop request
 
 Run the offline Cascade continuation tests, the desktop sidebar tests and the daemon trace tests. Exercise an initial control-off receipt, a fresh user continuation, a changed target, a selection with a stale detail pane, missing images, and trace redaction and rotation. On a signed Mac, verify a launch through the normal review and then open a different Settings pane. Check that a single reviewed row selection changes the pane title and that a navigation request leaves every switch unchanged. Verify the saved reply against [desktop diagnostics](../operations/local-dev.md#desktop-diagnostics). Keep synthetic test output separate from actual host observations.

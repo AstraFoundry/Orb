@@ -61,5 +61,6 @@ Write an ADR when a decision:
 | [`045-proactive-feed-seeding.md`](045-proactive-feed-seeding.md) | Proactive Feed seeding from a curated catalog | Accepted |
 | [`046-desktop-recovery.md`](046-desktop-recovery.md) | Refresh skipped desktop commands without replaying input | Proposed |
 | [`047-setup-navigation.md`](047-setup-navigation.md) | Open the relevant Orb settings group for blocked requests | Proposed |
+| [`048-desktop-task-approval.md`](048-desktop-task-approval.md) | Reuse browser approval within one request and recover from skipped input | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

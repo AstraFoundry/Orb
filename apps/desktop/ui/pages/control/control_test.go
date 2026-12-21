@@ -130,12 +130,29 @@ func TestControlSnapshot(t *testing.T) {
 			panel.Detail = "周日下午四点在公园见，期待见到你！"
 		}
 		tt = draw("review")
+		if _, ok := tt.Find(store.Copy().Text(copy.ControlBrowse)); ok {
+			t.Fatal("unsupported navigation approval offered")
+		}
 		label := store.Copy().Text(copy.ControlAllow)
 		if r, ok := tt.Find(label); !ok || r.Y+r.H > float32(height) {
 			t.Fatalf("approval outside panel: %+v", r)
 		}
 		if err := tt.Click(label); err != nil || !approved {
 			t.Fatalf("approve: %v", err)
+		}
+		approved = false
+		browsed := false
+		panel.Op, panel.App, panel.Detail = "open_app", "Safari", "/Applications/Safari.app"
+		panel.AllowNavigation = func() { browsed = true }
+		tt = draw("browse")
+		for _, key := range []copy.Key{copy.ControlBrowse, copy.ControlAllow, copy.ControlDecline, copy.ControlStop} {
+			rect, ok := tt.Find(store.Copy().Text(key))
+			if !ok || rect.X < 0 || rect.X+rect.W > float32(Width-inset) || rect.Y+rect.H > float32(height) {
+				t.Fatalf("%s outside review: %+v", key, rect)
+			}
+		}
+		if err := tt.Click(store.Copy().Text(copy.ControlBrowse)); err != nil || !browsed || approved {
+			t.Fatalf("incorrect navigation scope: %v", err)
 		}
 	}
 }

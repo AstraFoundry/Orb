@@ -177,7 +177,7 @@ func TestPublicSpeechExcludesPrivateRecords(t *testing.T) {
 	for _, raw := range []string{"A preamble. <｜｜DSML｜｜ calls>", "<tool_call>secret</tool_call>", `{"tool_calls":[]}`, "The host confirmed a drawing on the primary display overlay. Current visibility is unknown."} {
 		m := &scriptModel{script: [][]llm.Delta{{{Text: raw[:6]}, {Text: raw[6:], Done: true}}}}
 		s := &session{provider: &Provider{model: m}}
-		reply, err := s.streamResponse(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Content: "what happened?"}}}, func(realtime.EventKind, string) { t.Fatal("caption leaked") }, func(string) error { t.Fatal("speech leaked"); return nil }, true, &windowHistory{}, nil, false)
+		reply, err := s.streamResponse(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Content: "what happened?"}}}, func(realtime.EventKind, string) { t.Fatal("caption leaked") }, func(string) error { t.Fatal("speech leaked"); return nil }, true, &windowHistory{}, nil, deliveryGate{})
 		if err != nil || reply.Content != "" || len(reply.ToolCalls) > 0 {
 			t.Fatal("private output reached history")
 		}

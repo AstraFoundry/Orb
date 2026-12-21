@@ -219,7 +219,8 @@ func TestLaunchFollowupStopsForSpecificHostDecision(t *testing.T) {
 		{"manual_input", "I detected manual input and stopped."},
 		{"unexpected_app", "A different app is in front, so I stopped."},
 		{"window_not_ready", "I couldn't verify the target window, so I stopped."},
-		{"user_takeover_or_screen_changed", "The screen changed, so I stopped."},
+		{"view_changed", "The display or sharing settings changed. I need a fresh view of the window."},
+		{"user_takeover_or_screen_changed", "I couldn’t verify the original target. I haven’t sent any further input."},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
 			m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"control","subject":"Safari"}`}}}}
@@ -253,5 +254,41 @@ func TestLaunchFollowupStopsForSpecificHostDecision(t *testing.T) {
 				t.Fatal("planner ran after a terminal desktop receipt")
 			}
 		})
+	}
+}
+
+func TestPointAndExplainKeepsTheQuestion(t *testing.T) {
+	const answer = "The address bar accepts either a URL or search terms."
+	model := &scriptModel{script: [][]llm.Delta{
+		{{Done: true, Text: `{"mode":"text","subject":"Address","explain":true}`}},
+		{{Done: true, Text: answer}},
+	}}
+	p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	defer p.Close()
+	s, err := p.Open(t.Context(), realtime.Config{TextOnly: true, Language: "en", Tools: []realtime.Tool{{Name: realtime.AnnotateScreen}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SendText("Mark Address and explain what it does."); err != nil {
+		t.Fatal(err)
+	}
+	ev := waitEvent(t, s, realtime.ToolCall)
+	if ev.Tool != realtime.AnnotateScreen || strings.Contains(ev.Arguments, "explain") {
+		t.Fatal(ev)
+	}
+	if err := s.RespondTool(ev.CallID, `{"status":"highlighted","finish":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitEvent(t, s, realtime.ResponseText); got.Text != answer {
+		t.Fatal(got)
+	}
+	waitEvent(t, s, realtime.ResponseDone)
+	reqs := model.requests()
+	if snapshot := s.(*session).canvasSnapshot(); snapshot == nil || snapshot.LastPoint != "Address" {
+		t.Fatal("lost the marked subject")
+	}
+	if len(reqs) != 2 || len(reqs[1].Tools) != 0 || reqs[1].WindowPreview != nil {
+		t.Fatal("unexpected authority in explanation")
 	}
 }

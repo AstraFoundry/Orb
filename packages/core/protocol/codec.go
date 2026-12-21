@@ -52,6 +52,9 @@ type ScreenOptions struct {
 	MaxHeight int `json:"max_height,omitempty"`
 }
 
+// ScreenRecordingRequired is a host permission check, never inferred from a failed frame.
+const ScreenRecordingRequired = "screen_recording_required"
+
 // ScreenSnapshot carries the JPEG produced by the host.
 type ScreenSnapshot struct {
 	Reason string `json:"reason,omitempty"` // Local preview diagnostics only.

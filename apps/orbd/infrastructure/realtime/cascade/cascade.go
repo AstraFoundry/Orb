@@ -110,7 +110,7 @@ func (p *Provider) Open(ctx context.Context, cfg realtime.Config) (realtime.Sess
 	// Leave speech recognition intact. The model distinguishes an assignee
 	// from the subject of a request. The runtime validates the worker name.
 	if !cfg.TextOnly && len(cfg.Hands) > 0 {
-		cfg.Instructions += "\nInterpret a spoken name in the whole request. A product being discussed, displayed or reviewed need not be the worker. Never infer an assignee from a shared prefix or similar sound. If a named assignee is unclear or does not match a ready worker, ask which one the user means before dispatch. Do not substitute another worker, any or auto."
+		cfg.Instructions += "\nInterpret a spoken name in the whole request. A product being discussed, displayed or reviewed need not be the worker. Never infer an assignee from a shared prefix or similar sound. For an explicit assignment to a known worker awaiting sign-in, use its exact name in spawn_thinking to check setup. If the assignee is unclear or unknown, ask which one the user means before dispatch. Do not substitute another worker, any or auto."
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	s := &session{ctx: ctx, cancel: cancel, provider: p, cfg: cfg,
@@ -526,7 +526,7 @@ const (
 )
 
 func (s *session) selectsContext() bool {
-	return slices.ContainsFunc(s.cfg.Tools, func(t realtime.Tool) bool { return t.Name == realtime.AnnotateScreen })
+	return s.cfg.ScreenOff || slices.ContainsFunc(s.cfg.Tools, func(t realtime.Tool) bool { return t.Name == realtime.AnnotateScreen })
 }
 
 func (s *session) pageContext() string {

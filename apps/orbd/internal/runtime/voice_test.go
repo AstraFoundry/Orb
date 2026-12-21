@@ -409,3 +409,22 @@ func TestScreenRevocationDuringCall(t *testing.T) {
 		t.Fatalf("revoked screen request: %v", err)
 	}
 }
+
+func TestSpeechOutagePreservesCompletedCaption(t *testing.T) {
+	e := &engine{log: slog.Default(), voice: domain.Voice{Phase: domain.VoiceSpeaking}}
+	call := &voiceRun{ctx: t.Context(), audio: true}
+	e.beginResponse(call, realtime.Event{ResponseID: "reply"})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.ResponseText, ResponseID: "reply", Text: "The task is queued."})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.Error, ResponseID: "reply", FailureStage: "speech_synthesis"})
+	if !call.speechFailed || e.voice.Phase != domain.VoiceSpeaking || e.voice.Problem != "" {
+		t.Fatal("speech outage discarded caption", e.voice)
+	}
+	e.finishReply(call, true, false)
+	if len(e.turns) != 1 || !e.turns[0].Done || e.turns[0].Interrupted || e.turns[0].Spoken != 0 || e.turns[0].Text != "The task is queued." {
+		t.Fatal(e.turns)
+	}
+	e.beginResponse(call, realtime.Event{ResponseID: "next"})
+	if call.speechFailed {
+		t.Fatal("speech failure persisted into next turn")
+	}
+}

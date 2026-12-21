@@ -2,9 +2,7 @@ package cascade
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
-	"strings"
 
 	"orb.local/core/llm"
 	"orb.local/core/realtime"
@@ -190,15 +188,6 @@ func (s *session) addCanvasContext(messages []llm.Message) {
 	if state.Interruption == "speech" {
 		messages[0].Content += " A previous drawing completed, but its speech synthesis failed. No further drawing is pending."
 	}
-}
-
-// Reject protocol records even when a provider mislabels them as plain
-// text. Never recover executable calls from the speech channel. Include
-// the old receipt format for sessions restored across upgrades.
-var privateRecord = regexp.MustCompile("(?i)<[/]?(?:[|｜]+DSML|tool_call[s]?\\b|function_call\\b)|The host confirmed a drawing on the primary display overlay\\.|\\\"(?:tool_calls|reasoning_content)\\\"\\s*:")
-
-func privateOutput(text string) bool {
-	return privateRecord.MatchString(text) || strings.HasPrefix(strings.TrimSpace(text), "{\"committed\":")
 }
 
 // Adapt the dialogue-act separation in Fang et al. (ADR 042). Supply

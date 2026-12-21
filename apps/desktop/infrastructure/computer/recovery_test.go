@@ -164,3 +164,90 @@ func TestWindowPendingBetweenObservationAndDispatch(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowserTargetPreflight(t *testing.T) {
+	for _, tc := range []struct {
+		change string
+		edit   func(*Window)
+		send   bool
+	}{
+		{"clock", func(w *Window) { w.Items[2].Label = "12:01" }, true},
+		{"title", func(w *Window) { w.Title = "Project" }, false},
+		{"focus", func(w *Window) { w.Items[0].Focused = true }, false},
+		{"destination", func(w *Window) { w.Items[1].LinkURL = "https://example.org/other" }, false},
+		{"nearby text", func(w *Window) { w.Items[3].Label = "Delete" }, false},
+		{"selection", func(w *Window) { w.Items[2].Selected = true }, false},
+		{"movement", func(w *Window) { w.Items[1].X++ }, false},
+		{"new control", func(w *Window) { w.Items = append(w.Items, Item{ID: 5, Role: "AXButton", Label: "Send"}) }, false},
+	} {
+		for _, phase := range []string{"before", "review"} {
+			t.Run(tc.change+"/"+phase, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					d := fixture()
+					d.w.App = "com.apple.Safari"
+					d.w.Items[1].Role, d.w.Items[1].Label, d.w.Items[1].LinkURL = "AXLink", "Project", "https://example.org/project"
+					d.w.Items = append(d.w.Items, Item{ID: 3, Role: "AXStaticText", Label: "12:00", X: 440, Y: 400, W: 60, H: 20}, Item{ID: 4, Role: "AXStaticText", Label: "Info", X: 320, Y: 110, W: 100, H: 20})
+					s := Session{Driver: d, Review: func(context.Context, Review) bool {
+						if phase == "review" {
+							tc.edit(&d.w)
+						}
+						return true
+					}}
+					s.Start(false)
+					defer s.Stop()
+					old := s.Step(t.Context(), step{Op: "observe"})
+					if phase == "before" {
+						tc.edit(&d.w)
+					}
+					got := s.Step(t.Context(), step{Op: "click", Target: 2, Frame: old.Frame})
+					if tc.send && d.actions != 1 || !tc.send && (d.actions != 0 || !skippedControls(got)) {
+						t.Fatalf("actions=%d result=%+v", d.actions, got)
+					}
+				})
+			})
+		}
+	}
+}
+
+func TestBrowserTitleCannotReviveAnotherDocument(t *testing.T) {
+	for _, tc := range []struct {
+		app     string
+		refresh bool
+	}{{"com.apple.Safari", true}, {"Editor", false}} {
+		d := fixture()
+		d.w.App = tc.app
+		s := Session{Driver: d, Review: func(context.Context, Review) bool { t.Fatal("old target reached review"); return true }}
+		s.Start(false)
+		defer s.Stop()
+		r := s.Step(t.Context(), step{Op: "observe"})
+		d.w.Title = "Changed"
+		result := s.Step(t.Context(), step{Op: "click", Target: 2, Frame: r.Frame})
+		if skippedControls(result) != tc.refresh || d.actions != 0 || result.Diagnostic != "title" {
+			t.Fatal(result)
+		}
+	}
+}
+
+type coveredField struct{ *desktop }
+
+func (d *coveredField) Invoke(context.Context, Window, step) error {
+	d.actions++
+	return ErrTargetChanged
+}
+
+func TestCoveredFieldDiscardsFrameWithoutRetry(t *testing.T) {
+	d := &coveredField{fixture()}
+	d.w.App = "com.apple.Safari"
+	d.w.Items[0].SearchField = true
+	s := Session{Driver: d, Review: func(context.Context, Review) bool { return true }}
+	s.Start(false)
+	defer s.Stop()
+	old := s.Step(t.Context(), step{Op: "observe"})
+	click := step{Op: "click", Target: 1, Frame: old.Frame}
+	if got := s.Step(t.Context(), click); !skippedControls(got) || got.Diagnostic != "target_changed" {
+		t.Fatal(got)
+	}
+	if got := s.Step(t.Context(), click); got.Diagnostic != "invalid_frame" || d.actions != 1 {
+		t.Fatal(got, d.actions)
+	}
+}

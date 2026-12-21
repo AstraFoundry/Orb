@@ -118,20 +118,24 @@ func (d AUV) Invoke(parent context.Context, w Window, p protocol.ComputerStep) e
 	// Orca's foreground click path prefers AXPress on identified buttons.
 	// A dispatched action can have uncertain effects, so never follow it
 	// with a second coordinate click. Unlabelled icons still need AUV.
-	if p.Op == "click" && d.PressButton != nil && p.Target > 0 && p.Target <= len(w.Items) {
+	if p.Op == "click" && p.Target > 0 && p.Target <= len(w.Items) {
 		item := w.Items[p.Target-1]
 		if item.NativeSelect && (!item.paneTarget() || item.Selected || w.App != "com.apple.systempreferences" || w.Dialog || w.NoPreview) {
 			return errors.New("invalid settings pane")
 		}
-		if (item.Role == "AXButton" || item.NativeSelect) && !item.VisualOnly && item.Label != "" && item.Label != item.Role {
+		link := protocol.BrowserApp(w.App) && !w.Dialog && !w.NoPreview && item.BrowsableLink()
+		// The center of a covered search field may hit an unrelated control.
+		// Never turn a failed native focus or link press into a coordinate click.
+		bound := link || item.Searchable(w) || item.NativeSelect
+		if bound && d.PressButton == nil {
+			return errors.New("native selection unavailable")
+		}
+		if bound || d.PressButton != nil && item.Role == "AXButton" && !item.VisualOnly && item.Label != "" && item.Label != item.Role {
 			if parent.Err() != nil || d.Takeover != nil && d.Takeover() {
 				return errors.New("interrupted button press")
 			}
 			return d.PressButton(parent, w, item)
 		}
-	}
-	if p.Op == "click" && p.Target > 0 && w.Items[p.Target-1].NativeSelect {
-		return errors.New("native selection unavailable")
 	}
 	// Use the same local mark layer for color, reset and dismissal. A
 	// headless integration can still use AUV's unstyled click target.

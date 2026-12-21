@@ -298,13 +298,13 @@ static BOOL visibleDocument(AXUIElementRef node, NSString *value) {
 
 // A SwiftUI sidebar can put the title on a nested cell instead of the row.
 // Use a single, visible local caption. Never derive it from an editable value.
-static NSString *rowCaption(AXUIElementRef node, CGRect rect, int depth) {
+static NSString *visibleCaption(AXUIElementRef node, CGRect rect, int depth, BOOL link) {
     if (secure(node)) return @"";
     NSString *role = text(attribute(node,kAXRoleAttribute));
     if ([role isEqual:@"AXStaticText"]) {
         NSString *value = text(attribute(node,kAXValueAttribute));
         if (value.length) return value;
-    } else if (![role isEqual:@"AXRow"] && ![role isEqual:@"AXCell"] && ![role isEqual:@"AXGroup"]) return @"";
+    } else if (![role isEqual:@"AXRow"] && ![role isEqual:@"AXCell"] && ![role isEqual:@"AXGroup"] && !(link && ([role isEqual:@"AXHeading"] || (depth == 3 && [role isEqual:@"AXLink"])))) return @"";
     NSString *label = text(attribute(node,kAXTitleAttribute));
     if (!label.length) label = text(attribute(node,kAXDescriptionAttribute));
     if (label.length || !depth) return label;
@@ -315,12 +315,24 @@ static NSString *rowCaption(AXUIElementRef node, CGRect rect, int depth) {
         AXUIElementRef sub = (__bridge AXUIElementRef)child;
         CGRect frame;
         if (!rectOf(sub,&frame) || !CGRectIntersectsRect(rect,frame)) continue;
-        NSString *candidate = rowCaption(sub,rect,depth-1);
+        NSString *candidate = visibleCaption(sub,rect,depth-1,link);
         if (!candidate.length) continue;
         if (found.length && ![found isEqual:candidate]) return @"";
         found = candidate;
     }
     return found;
+}
+
+static NSString *rowCaption(AXUIElementRef node, CGRect rect, int depth) {
+    return visibleCaption(node,rect,depth,NO);
+}
+
+// As in Orca's AXLink snapshot, collect the destination independently of
+// descendant text. Keep it on this Mac and compare it again at dispatch.
+static NSString *linkDestination(AXUIElementRef node) {
+    id url = attribute(node,kAXURLAttribute);
+    NSString *value = [url isKindOfClass:NSURL.class] ? [url absoluteString] : text(url);
+    return value.length <= 1024 ? value : @"";
 }
 
 // Adapt Orca's VisibleRowSelection and RowSelectionClick. Only the left
@@ -396,6 +408,13 @@ static int pressSettingsPane(NSRunningApplication *front, NSDictionary *args, un
     return AXUIElementPerformAction((__bridge AXUIElementRef)object,kAXPressAction)==kAXErrorSuccess;
 }
 
+static BOOL nativeAddressField(AXUIElementRef node);
+
+static BOOL searchBox(AXUIElementRef node) {
+    return [text(attribute(node,kAXSubroleAttribute)) isEqual:@"AXSearchField"] ||
+        [text(attribute(node,CFSTR("AXARIARole"))) isEqual:@"searchbox"];
+}
+
 // Hit-test the reviewed center in global points. A web button may wrap
 // its own icon and text. Only its exact bounds, label and window qualify.
 int orb_press_button(const char *raw, unsigned long long expected, unsigned long long pointer, uintptr_t call) {
@@ -403,6 +422,8 @@ int orb_press_button(const char *raw, unsigned long long expected, unsigned long
         NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
         NSDictionary *args = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         NSDictionary *item = args[@"item"];
+        BOOL field = [item[@"search_field"] boolValue] || [item[@"address_bar"] boolValue];
+        BOOL link = [item[@"role"] isEqual:@"AXLink"] && [args[@"url"] length] > 0;
         BOOL row = [item[@"native_select"] boolValue] && [item[@"sidebar"] boolValue] &&
             [item[@"role"] isEqual:@"AXRow"] && [args[@"app"] isEqual:@"com.apple.systempreferences"];
         NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
@@ -425,17 +446,18 @@ int orb_press_button(const char *raw, unsigned long long expected, unsigned long
             AXUIElementSetMessagingTimeout(node, 0.15);
             if (AXUIElementGetPid(node, &pid) != kAXErrorSuccess || pid != front.processIdentifier || secure(node)) return 0;
             NSString *role = text(attribute(node,kAXRoleAttribute));
-            if ([role isEqual:(row ? @"AXRow" : @"AXButton")]) break;
+            if ([role isEqual:(row ? @"AXRow" : link ? @"AXLink" : field ? item[@"role"] : @"AXButton")]) break;
             if (row && [role isEqual:@"AXCell"]) {
                 object = attribute(node,kAXParentAttribute);
                 node = NULL;
                 continue;
             }
-            if (![role isEqual:@"AXGroup"] && ![role isEqual:@"AXStaticText"] && ![role isEqual:@"AXImage"]) return 0;
+            if (![role isEqual:@"AXGroup"] && ![role isEqual:@"AXStaticText"] && ![role isEqual:@"AXImage"] &&
+                !(link && [role isEqual:@"AXHeading"])) return 0;
             object = attribute(node,kAXParentAttribute);
             node = NULL;
         }
-        if (!node || (row ? [attribute(node,kAXEnabledAttribute) isEqual:@NO] : ![attribute(node,kAXEnabledAttribute) isEqual:@YES])) return 0;
+        if (!node || ((row || link || field) ? [attribute(node,kAXEnabledAttribute) isEqual:@NO] : ![attribute(node,kAXEnabledAttribute) isEqual:@YES])) return 0;
         id window = attribute(node,kAXWindowAttribute);
         CGRect bounds, rect;
         if (!window || !rectOf((__bridge AXUIElementRef)window,&bounds) || !rectOf(node,&rect) ||
@@ -458,9 +480,28 @@ int orb_press_button(const char *raw, unsigned long long expected, unsigned long
         NSString *label = text(attribute(node,kAXTitleAttribute));
         if (!label.length) label = text(attribute(node,kAXDescriptionAttribute));
         if (!label.length) label = text(attribute(node,kAXPlaceholderValueAttribute));
+        if (field) {
+            if ([item[@"address_bar"] boolValue] && !nativeAddressField(node)) return 0;
+            if ([item[@"search_field"] boolValue] && !searchBox(node)) return 0;
+            if (![attribute(node,kAXValueAttribute) isEqual:(item[@"value"] ?: @"")]) return 0;
+            if (!label.length) {
+                id title = attribute(node,kAXTitleUIElementAttribute);
+                if (title) label = visibleCaption((__bridge AXUIElementRef)title,bounds,0,NO);
+                if (!label.length) label = item[@"role"];
+            }
+            if (label.length>72) label = [label substringWithRange:[label rangeOfComposedCharacterSequencesForRange:NSMakeRange(0,71)]];
+        }
+        if (link) {
+            if (!label.length) label = visibleCaption(node,rect,3,YES);
+            if (label.length>72) label = [label substringWithRange:[label rangeOfComposedCharacterSequencesForRange:NSMakeRange(0,71)]];
+            if (![linkDestination(node) isEqual:args[@"url"]]) return 0;
+        }
         if (!label.length || ![label isEqual:item[@"label"]] || !orb_front_matches([args[@"id"] unsignedIntValue]) ||
             interrupted(call,expected) || atomic_load(&pointerAt) != pointer) return 0;
-        return AXUIElementPerformAction(node,kAXPressAction)==kAXErrorSuccess;
+        // A negative result means dispatch was attempted and must never be replayed.
+        AXError result = field ? AXUIElementSetAttributeValue(node,kAXFocusedAttribute,kCFBooleanTrue)
+                               : AXUIElementPerformAction(node,kAXPressAction);
+        return result == kAXErrorSuccess ? 1 : -1;
     }
 }
 
@@ -547,14 +588,16 @@ static NSArray *controlChildren(AXUIElementRef node, NSString *role, BOOL settin
 }
 
 // Only the native browser toolbar can establish address field provenance.
-// Page content, including a web search input, cannot opt into auto approval.
+// Web search inputs have their own narrower user-turn policy.
 static BOOL nativeAddressField(AXUIElementRef node) {
+    BOOL toolbar = NO;
     id ancestor = attribute(node,kAXParentAttribute);
     for (int depth=0; ancestor && depth<10; depth++) {
         AXUIElementRef parent = (__bridge AXUIElementRef)ancestor;
         NSString *role = text(attribute(parent,kAXRoleAttribute));
-        if ([role isEqual:@"AXWebArea"] || [role isEqual:@"AXWindow"] || [role isEqual:@"AXSheet"]) return NO;
-        if ([role isEqual:@"AXToolbar"]) return YES;
+        if (!role.length || [role isEqual:@"AXWebArea"] || [role isEqual:@"AXSheet"]) return NO;
+        if ([role isEqual:@"AXWindow"]) return toolbar;
+        if ([role isEqual:@"AXToolbar"]) toolbar = YES;
         ancestor = attribute(parent,kAXParentAttribute);
     }
     return NO;
@@ -659,6 +702,12 @@ char *orb_front_controls(int *own, int *pending, int passive, const char *expect
             if (!label.length) label = text(attribute(node,kAXPlaceholderValueAttribute));
             NSString *value = @"", *selectedText = @"", *scrollY = @"";
             BOOL truncated = NO, readOnly = NO, visualOnly = NO, rangeEditable = NO;
+            BOOL searchField = NO;
+            NSString *destination = @"";
+            if (contained && [role isEqual:@"AXLink"] && ![attribute(node,kAXEnabledAttribute) isEqual:@NO]) {
+                if (!label.length) label = visibleCaption(node,rect,3,YES);
+                destination = linkDestination(node);
+            }
             BOOL sidebar = NO, nativeSelect = NO;
             if (list) {
                 if (!label.length) label = rowCaption(node,rect,3);
@@ -700,6 +749,9 @@ char *orb_front_controls(int *own, int *pending, int passive, const char *expect
                 Boolean writable = false;
                 readOnly = [attribute(node,kAXEnabledAttribute) isEqual:@NO] ||
                     (AXUIElementIsAttributeSettable(node,kAXValueAttribute,&writable) == kAXErrorSuccess && !writable);
+                if (contained && !readOnly && ![role isEqual:@"AXTextArea"]) {
+                    searchField = searchBox(node);
+                }
                 id raw = attribute(node,kAXValueAttribute);
                 value = text(raw);
                 truncated = ![raw isKindOfClass:NSString.class] || value.length > 1024;
@@ -723,7 +775,8 @@ char *orb_front_controls(int *own, int *pending, int passive, const char *expect
             if (label.length>72) label = [label substringWithRange:[label rangeOfComposedCharacterSequencesForRange:NSMakeRange(0,71)]];
             BOOL addressBar = [front.bundleIdentifier isEqual:@"com.apple.Safari"] &&
                 [object isEqual:focused] && [role isEqual:@"AXTextField"] && nativeAddressField(node);
-            [items addObject:@{@"address_bar":@(addressBar),@"sidebar":@(sidebar),@"native_select":@(nativeSelect),@"id":@(items.count+1),@"label":label,@"value":value,@"truncated":@(truncated),@"visual_only":@(visualOnly),@"read_only":@(readOnly),@"range_editable":@(rangeEditable),@"selected_text":selectedText,@"scroll_y":scrollY,
+            [items addObject:@{@"address_bar":@(addressBar),@"search_field":@(searchField),@"destination":destination,
+                @"sidebar":@(sidebar),@"native_select":@(nativeSelect),@"id":@(items.count+1),@"label":label,@"value":value,@"truncated":@(truncated),@"visual_only":@(visualOnly),@"read_only":@(readOnly),@"range_editable":@(rangeEditable),@"selected_text":selectedText,@"scroll_y":scrollY,
                 @"selection_style":(selectedText.length ? selectionStyle(node,selectedText) : @""),@"role":role,@"focused":@([object isEqual:focused]),
                 @"selected":@([attribute(node,kAXSelectedAttribute) isEqual:@YES]),
                 @"X":@(lround(rect.origin.x)),@"Y":@(lround(rect.origin.y)),@"W":@(lround(rect.size.width)),@"H":@(lround(rect.size.height))}];

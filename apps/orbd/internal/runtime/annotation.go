@@ -123,30 +123,53 @@ func locateDisplay(ctx context.Context, host computerHost, model llm.Model, subj
 			_, _ = host.Action(cleanup, protocol.ActionDiscardInk, protocol.WindowPreview{Frame: token})
 		}
 	}()
-	raw, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplaySnapshot, Frame: token})
-	var snapshot protocol.ScreenSnapshot
-	if err != nil || json.Unmarshal(raw, &snapshot) != nil || len(snapshot.Image) == 0 || ctx.Err() != nil {
-		return map[string]string{"error": "display_unavailable: no picture available"}, nil
+	// A stale pre-paint crop can be reacquired once. The host issues
+	// the replacement frame only while the original lease remains valid.
+	for attempt := 0; ; attempt++ {
+		raw, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplaySnapshot, Frame: token})
+		var snapshot protocol.ScreenSnapshot
+		if err == nil {
+			err = json.Unmarshal(raw, &snapshot)
+		}
+		if err == nil && len(snapshot.Image) == 0 && snapshot.Reason == protocol.ScreenRecordingRequired && ctx.Err() == nil {
+			return recordingSetup(), nil
+		}
+		if err != nil || len(snapshot.Image) == 0 || ctx.Err() != nil {
+			return map[string]string{"error": "display_unavailable: no picture available"}, nil
+		}
+		box, status, err := perception.Locate(ctx, model, snapshot.Image, subject)
+		if err != nil || ctx.Err() != nil {
+			return map[string]string{"error": "display_unverified: could not determine the location. No ring drawn."}, nil
+		}
+		switch status {
+		case "missing":
+			return map[string]string{"error": "display_missing: subject not clearly visible. No ring drawn."}, nil
+		case "ambiguous":
+			return map[string]string{"error": "display_ambiguous: multiple candidates. No ring drawn."}, nil
+		case "located":
+		default:
+			return displayFailure(""), nil
+		}
+		region := protocol.DisplayRegionBox{Left: box[0], Top: box[1], Right: box[2], Bottom: box[3]}
+		raw, err = host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplayRegion, Frame: token, Region: &region})
+		var receipt struct{ Status, Diagnostic, Frame string }
+		if err != nil || json.Unmarshal(raw, &receipt) != nil || ctx.Err() != nil {
+			return displayFailure(""), nil
+		}
+		if receipt.Diagnostic == "region_moved" && strings.HasPrefix(receipt.Status, "display_changed:") && receipt.Frame != "" && receipt.Frame != token {
+			token = receipt.Frame
+			if attempt == 0 {
+				continue
+			}
+		}
+		if receipt.Status != "highlighted" {
+			return displayFailure(receipt.Status), nil
+		}
+		committed = true
+		return map[string]any{"status": "highlighted", "finish": true}, nil
 	}
-	box, status, err := perception.Locate(ctx, model, snapshot.Image, subject)
-	if err != nil || ctx.Err() != nil {
-		return map[string]string{"error": "display_unverified: could not determine the location. No ring drawn."}, nil
-	}
-	switch status {
-	case "missing":
-		return map[string]string{"error": "display_missing: subject not clearly visible. No ring drawn."}, nil
-	case "ambiguous":
-		return map[string]string{"error": "display_ambiguous: multiple candidates. No ring drawn."}, nil
-	case "located":
-	default:
-		return displayFailure(""), nil
-	}
-	region := protocol.DisplayRegionBox{Left: box[0], Top: box[1], Right: box[2], Bottom: box[3]}
-	raw, err = host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplayRegion, Frame: token, Region: &region})
-	var receipt struct{ Status string }
-	if err != nil || json.Unmarshal(raw, &receipt) != nil || ctx.Err() != nil || receipt.Status != "highlighted" {
-		return displayFailure(receipt.Status), nil
-	}
-	committed = true
-	return map[string]any{"status": "highlighted", "finish": true}, nil
+}
+
+func recordingSetup() map[string]string {
+	return map[string]string{"error": "Screen Recording permission required.", "setup": "computer_use", "reason": protocol.ScreenRecordingRequired}
 }

@@ -129,6 +129,8 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 	}
 	options.OptionalTools = handlers
 	_, computerEnabled := handlers["computer_step"]
+	_, canNavigate := handlers["use_page"]
+	cfg.ScreenOff = profile.Screen == "off" && canNavigate && !computerEnabled
 	cfg.PrimeDesktop = computerEnabled && profile.Screen == "live"
 	cfg.WindowPreview = nil
 	if cfg.PrimeDesktop && !cfg.TextOnly && provider.ID() == "cascade" {
@@ -143,7 +145,7 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 	}
 	r := &Runtime{cancel: cancel, done: make(chan struct{}), commands: make(chan command), output: make(chan Event, 128), session: s, caps: provider.Capabilities(), tasks: tasks, options: options, claimant: rand.Text(), textOnly: cfg.TextOnly}
 	_, annotation := handlers[AnnotateScreen]
-	r.contextSelector = annotation && provider.ID() == "cascade"
+	r.contextSelector = (annotation || cfg.ScreenOff) && provider.ID() == "cascade"
 	go r.run(ctx)
 	return r, nil
 }
@@ -332,6 +334,7 @@ type conversation struct {
 	turn                         uint64
 	origin                       task.Origin
 	userInput                    bool
+	currentWords                 string
 	limits                       TurnLimits
 	viewedScreen                 bool
 	guidanceOnly                 bool
@@ -476,6 +479,7 @@ func (c *conversation) beginInput(origin task.Origin) {
 	c.turn++
 	c.origin = origin
 	c.userInput = false
+	c.currentWords = ""
 	c.limits = TurnLimits{}
 	c.guidanceOnly = false
 	c.overlayOnly, c.replacePriorInk = false, false
@@ -501,6 +505,7 @@ func (c *conversation) beginInput(origin task.Origin) {
 func (c *conversation) addUserText(text string) {
 	if strings.TrimSpace(text) != "" {
 		c.userInput = true
+		c.currentWords = text
 		if c.contextSelector {
 			c.limits = ContextLimits(text)
 		} else {
@@ -658,6 +663,7 @@ func (c *conversation) interrupt(notifyProvider bool) error {
 	c.turn++
 	c.origin = ""
 	c.userInput = false
+	c.currentWords = ""
 	c.limits = TurnLimits{}
 	c.guidanceOnly = false
 	c.overlayOnly, c.replacePriorInk = false, false
@@ -856,6 +862,9 @@ func (c *conversation) nextTool() {
 		return // Native transcription can arrive after the function call.
 	}
 	req.haveUserInput = c.userInput
+	if req.Tool == "computer_step" {
+		req.currentWords = c.currentWords
+	}
 	req.limits = c.limits
 	req.guidanceOnly = c.guidanceOnly
 	req.overlayOnly, req.replacePriorInk = c.overlayOnly, c.replacePriorInk

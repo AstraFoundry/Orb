@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"orb.local/core/protocol"
 )
 
 // ErrWindowPending is limited to transient AX readiness. Access denial,
@@ -12,6 +14,9 @@ var ErrWindowPending = errors.New("foreground window is not ready")
 
 // ErrUnexpectedApp reports a foreground switch inside a native read.
 var ErrUnexpectedApp = errors.New("foreground application changed")
+
+// ErrTargetChanged means native hit testing failed before any input was sent.
+var ErrTargetChanged = errors.New("native target changed before dispatch")
 
 type expectedAppKey struct{}
 
@@ -91,12 +96,64 @@ func (s *Session) staleControls(op string, before, after Window, epoch, lease ui
 	if !canRefresh(op, before) || pointerAction(op) && s.approvedPointer.Load() != s.pointerGeneration() {
 		return false
 	}
+	// A browser title may change while a page loads. This permits only
+	// reporting a skipped step and requesting a new bound observation.
+	// The old command and its approval still fail the full title check.
+	if protocol.BrowserApp(before.App) {
+		before.Title = after.Title
+	}
 	if !sameSurface(before, after) || s.InputChanged() || s.revision() != epoch {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.sharingLease() == lease
+}
+
+// Browser clocks and counters can tick during review. Only disregard text
+// changes on distant, inert labels for a stable native link or field. Keep
+// the full focus, geometry, projection and interactive control checks.
+func stableBrowserTarget(a, b Window, p protocol.ComputerStep, query string) bool {
+	if !protocol.BrowserApp(a.App) || a.Dialog || a.NoPreview || !sameSurface(a, b) ||
+		(a.Edited == nil) != (b.Edited == nil) || a.Edited != nil && *a.Edited != *b.Edited || len(a.Items) != len(b.Items) ||
+		a.X != b.X || a.Y != b.Y || a.W != b.W || a.H != b.H {
+		return false
+	}
+	var target Item
+	switch p.Op {
+	case "click":
+		old, fresh := project(a, query), project(b, query)
+		if p.Target <= 0 || p.Target > len(old.Items) || p.Target > len(fresh.Items) || old.Items[p.Target-1] != fresh.Items[p.Target-1] {
+			return false
+		}
+		target = old.Items[p.Target-1]
+	case "type", "replace", "key":
+		if p.Op == "key" && p.Key != "return" || query != "" {
+			return false
+		}
+		target = focusedField(a)
+	default:
+		return false
+	}
+	if target.VisualOnly || target.Truncated || target.W <= 0 || target.H <= 0 ||
+		(!target.Searchable(a) && (p.Op != "click" || !target.BrowsableLink())) {
+		return false
+	}
+	for i, old := range a.Items {
+		fresh := b.Items[i]
+		if old == fresh {
+			continue
+		}
+		if old.Role != "AXStaticText" || old.Focused || old.Selected || old.SelectedText != "" ||
+			old.VisualOnly || old.H <= 0 || old.W <= 0 || old.Y < target.Y+2*target.H && old.Y+old.H > target.Y-target.H {
+			return false
+		}
+		old.Label, old.Value = fresh.Label, fresh.Value
+		if old != fresh {
+			return false
+		}
+	}
+	return true
 }
 
 func skippedStep(w Window, reason string) Result {

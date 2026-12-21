@@ -18,6 +18,8 @@ type Profile struct {
 	// user to sign in first.
 	Hands     []string
 	SigningIn []string
+	// Unavailable contains known disabled or unavailable agents for local setup routing only.
+	Unavailable []string
 	// Screen is how Orb may see the screen: "off", "on-demand" or "live".
 	Screen string
 	// Tasks reports that work can be handed to the Main Agent.
@@ -115,7 +117,7 @@ func contextSection(p Profile) string {
 		b.WriteString("- No coding agent is ready right now; work you hand off waits until one is. Say so if it matters.\n")
 	}
 	if len(p.SigningIn) > 0 {
-		fmt.Fprintf(&b, "- Waiting for the user to sign in: %s.\n", strings.Join(p.SigningIn, ", "))
+		fmt.Fprintf(&b, "- Waiting for the user to sign in: %s. For an explicit assignment, pass that exact worker to spawn_thinking to request setup. Do not substitute another worker.\n", strings.Join(p.SigningIn, ", "))
 	}
 	switch p.Screen {
 	case "on-demand", "live":

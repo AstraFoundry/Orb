@@ -97,8 +97,11 @@ func (b *DisplayBoard) markRegion(ctx context.Context, p protocol.ComputerStep) 
 	if err != nil && !errors.Is(err, errDisplayChanged) && b.valid(ctx) {
 		return Result{Status: "display_unavailable"}
 	}
-	if err != nil || !b.picture.matchesRegion(current, r) || !b.valid(ctx) {
+	if err != nil || current.size != b.picture.size || !b.valid(ctx) {
 		return Result{Status: "display_changed: drawing cancelled"}
+	}
+	if !b.picture.matchesRegion(current, r) {
+		return Result{Status: "display_changed: drawing cancelled", Diagnostic: "region_moved"}
 	}
 	box := regionRect(r, b.screen.bounds())
 	return b.commit(ctx, p.Op, displayRing(b.scene, b.screen, box), true, "highlighted")

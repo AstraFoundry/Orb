@@ -32,10 +32,48 @@ func refreshAfter(call llm.ToolCall, output string) bool {
 }
 
 func (s *session) progressCue(messages []llm.Message) string {
-	if progress := s.verifiedProgress(messages); progress != "" {
+	if progress := s.receiptProgress(messages); progress != "" {
 		return progress
 	}
 	return s.unverifiedCue()
+}
+
+func currentToolTurn(messages []llm.Message) []llm.Message {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == "user" {
+			return messages[i:]
+		}
+	}
+	return nil
+}
+
+func (s *session) receiptProgress(messages []llm.Message) string {
+	messages = currentToolTurn(messages)
+	if progress := s.verifiedProgress(messages); progress != "" {
+		return progress
+	}
+	// Summarize a delivered physical input without inferring its effect.
+	// A later read cannot certify the outcome or undo the dispatch.
+	lang := application.Language(s.cfg.Language)
+	for i := len(messages) - 1; i > 0 && messages[i].Role != "user"; i-- {
+		r, ok := pairedReceipt(messages[i-1], messages[i])
+		if !ok || r.step.Op == "observe" {
+			continue
+		}
+		if r.result.Recovery == "verify" && r.result.Error != "" {
+			return application.Phrase(lang, "The last input may have gone through. I haven't repeated it.", "上一步可能已生效，为避免重复，我没有再次操作。")
+		}
+		if r.result.Error == "" && strings.HasPrefix(r.result.Status, "input_delivered") {
+			switch r.step.Op {
+			case "click", "double_click", "right_click":
+				return application.Phrase(lang, "The click went through, but the window didn’t confirm its effect.", "已发出点击，但窗口没有显示明确结果。")
+			case "key":
+				return application.Phrase(lang, "The keystroke went through, but the window didn’t confirm its effect.", "已发出按键，但窗口没有显示明确结果。")
+			}
+		}
+		break
+	}
+	return ""
 }
 
 // Match a tool result to the one desktop command that requested it.
@@ -44,9 +82,26 @@ type desktopReceipt struct {
 	call   llm.ToolCall
 	step   struct{ Op, Key string }
 	result struct {
-		Status, Error   string
-		Dialog, Expired bool
+		Status, Error, Recovery string
+		Dialog, Expired         bool
 	}
+}
+
+// This permits describing the current view only. Neither a repeated
+// search nor a forged label can serve as the host's bound readback.
+func verifiedReadback(messages []llm.Message) bool {
+	n := len(messages)
+	if n < 4 {
+		return false
+	}
+	action, ok := pairedReceipt(messages[n-4], messages[n-3])
+	if !ok || action.step.Op == "observe" || action.result.Recovery != "verify" &&
+		!(action.result.Recovery == "navigate" && action.step.Op == "key" && action.step.Key == "return") {
+		return false
+	}
+	read, ok := pairedReceipt(messages[n-2], messages[n-1])
+	return ok && read.call.ID != action.call.ID && read.step.Op == "observe" &&
+		read.result.Status == "observed" && read.result.Error == "" && !read.result.Expired
 }
 
 func pairedReceipt(request, result llm.Message) (desktopReceipt, bool) {
