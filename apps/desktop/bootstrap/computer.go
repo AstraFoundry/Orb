@@ -18,6 +18,8 @@ import (
 )
 
 type computerControl struct {
+	preference    string
+	automatic     atomic.Bool
 	frames        atomic.Uint64
 	session       computer.Session
 	canvas        computer.DisplayBoard
@@ -68,8 +70,12 @@ func (a *App) mountComputer() {
 	}
 	updateCanvas()
 	a.store.Watch(updateCanvas)
+	a.mountControlPolicy()
 	a.store.ToggleComputer = a.toggleComputer
 	a.store.SetShareFrames = func(on bool) {
+		if on && !a.store.ComputerActive && a.store.ComputerEnabled && a.store.State.Settings.Visual == "live" {
+			a.startComputer(true)
+		}
 		if !a.store.ComputerActive || cc.mode != "live" || on == a.store.ShareFrames {
 			return
 		}
@@ -84,11 +90,16 @@ func (a *App) mountComputer() {
 	a.store.ComputerSpeed = 1
 	cc.pace.Store(int64(160 * time.Millisecond))
 	cc.session.Sharing = cc.frames.Load
+	cc.session.BackgroundRead = macos.BackgroundControls
 	cc.session.LiveCapture = macos.WindowJPEG
 	cc.session.Paint = macos.Paint
 	cc.session.OverlayRevision = macos.OverlayRevision
 	cc.session.InputGeneration = macos.InputGeneration
+	cc.session.Activity = macos.InputActivity
+	cc.session.ForegroundApp = macos.ForegroundApp
 	cc.session.Front = macos.FrontMatches
+	cc.session.ResolveApp = macos.ResolveApp
+	cc.session.OpenApp = macos.OpenApp
 	cc.session.Visible = macos.VisibleTarget
 	cc.session.Activate = macos.ActivateTarget
 	cc.session.Pace = func() time.Duration { return time.Duration(cc.pace.Load()) }
@@ -137,17 +148,30 @@ func (a *App) mountComputer() {
 }
 
 func (a *App) toggleComputer() {
-	cc := &a.computer
 	if a.store.ComputerActive {
 		a.endComputer()
 		a.orb.Interrupt()
 		return
 	}
-	if !a.store.State.Onboarded || a.store.State.Daemon.State != application.Ready {
+	if !a.store.ComputerEnabled {
+		a.store.SetComputerPolicy(true, false)
+	}
+	a.startComputer(true)
+}
+func (a *App) startComputer(interactive bool) {
+	cc := &a.computer
+	if !a.store.ComputerEnabled || !a.store.State.Onboarded || a.store.State.Daemon.State != application.Ready {
 		return
 	}
 	fail := func(k copy.Key) {
+		if !interactive {
+			return
+		}
 		a.showMain()
+		if k == copy.ControlOff || k == copy.ComputerBundle {
+			a.ui.Navigate("/settings/computer_use")
+			a.invalidateMain()
+		}
 		a.store.Notice(runtime.Notice{Text: a.store.Copy().Text(k), Type: "error"})
 	}
 	access := readComputerAccess()
@@ -156,8 +180,12 @@ func (a *App) toggleComputer() {
 		return
 	}
 	if !access.ScreenRecording || !access.Accessibility {
+		if !interactive {
+			return
+		}
 		a.showMain()
-		a.ui.Navigate("/settings")
+		a.ui.Navigate("/settings/computer_use")
+		a.invalidateMain()
 		return
 	}
 	cc.mode = a.store.State.Settings.Visual
@@ -229,7 +257,7 @@ func (a *App) endComputer() {
 
 func (a *App) reviewComputer(ctx context.Context, r computer.Review) bool {
 	cc := &a.computer
-	if (r.Op == "scroll_up" || r.Op == "scroll_down") && cc.scroll.Load() {
+	if r.Navigation && cc.automatic.Load() || (r.Op == "scroll_up" || r.Op == "scroll_down") && cc.scroll.Load() {
 		// The session checks the original observation after this callback.
 		// Only an explicit local decision can renew that generation.
 		return ctx.Err() == nil
@@ -306,6 +334,10 @@ func (a *App) computerStep(ctx context.Context, p protocol.ComputerStep) compute
 		}
 		return result
 	}
+	// A bound follow-up must never restart control after the user stopped.
+	if (p.Op == "open_app" || p.Op == "observe" && p.ExpectedApp == "") && !cc.session.Active() && !a.ensureControl(ctx) {
+		return computer.Result{Status: "off: computer control is unavailable"}
+	}
 	id := cc.stepID.Add(1)
 	update := func(key copy.Key) {
 		mygo.RunOnMain(func() {
@@ -321,8 +353,10 @@ func (a *App) computerStep(ctx context.Context, p protocol.ComputerStep) compute
 	}
 	r := cc.session.Step(ctx, p)
 	switch {
-	case ctx.Err() != nil || r.Status == "interrupted" || r.Status == "observed" || r.Status == "cleared":
+	case ctx.Err() != nil || r.Status == "interrupted" || r.Status == "app_frontmost" || r.Status == "app_not_found" || r.Status == "app_unverified" || r.Status == "observed" || r.Status == "cleared":
 		update("")
+	case strings.HasPrefix(r.Status, "stale_context:"):
+		update(copy.ControlWorking)
 	case strings.HasPrefix(r.Status, "saved:"):
 		update(copy.ControlSaved)
 	case r.Status == "edit_verified":

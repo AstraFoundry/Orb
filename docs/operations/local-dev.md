@@ -120,3 +120,29 @@ The command uses `ORB_DATA_DIR` or the default Orb directory. It checks the reco
 | `ORB_SNAPSHOT_ONLY` | Filter a single snapshot name in `ui/app/app_test.go` (such as `home` or `home-dark`). |
 | `ORB_ICON` | Output file path for `TestAppIcon` in `ui/widgets/orb/icon_test.go`. |
 | `ORB_IT` | Set to `1` to enable live integration tests against real local ACP agents or APIs. |
+
+### Desktop diagnostics
+
+The daemon records redacted JSON lines in `~/Library/Application Support/Orb/computer.jsonl`, with one rotated file named `computer.jsonl.1`. Each file is limited to 2 MiB with mode 0600. The asynchronous writer reports queue overflow or write failures in the daemon log.
+
+Join a saved Orb turn's `turns.id` to the `reply_id` of a reply record. Filter the other events by its `response`. A call ID links a step to its optional picture. Reply and routing events may arrive in either order. A missing picture event means there is no recorded acquisition attempt. An available picture means a local capture returned data. It cannot prove provider delivery or understanding.
+
+A `stale_context` step means input was skipped. Look for a new `observe` and a separate proposal before counting another action. `window_pending` indicates that the window did not become ready within the retry budget. `read_failed` can include denied access. Check `manual_input` and `unexpected_app` separately. An app recorded as `other` may be absent from the result.
+
+A rejected input proposal can have a host response without delivering input. Check `blocked_before_input`, `host`, `status` and `reason` together. In particular, `screen_changed` fails preflight and `unstable` marks a subsequent retry blocked by the daemon. A false flag alone does not prove delivery. Compare the normalized `scroll_y` of corresponding observed scroll areas. Treat a changed percentage as evidence about the viewport, never proof of who moved it. Native Settings navigation appears as a selectable row or menu command with `native_select`.
+
+```sh
+cd "$HOME/Library/Application Support/Orb"
+reply=$(sqlite3 -readonly orb.db "SELECT id FROM turns WHERE speaker='orb' ORDER BY at DESC LIMIT 1")
+python3 - "$reply" <<'PY'
+import json, pathlib, sys
+events = [json.loads(line) for name in ("computer.jsonl.1", "computer.jsonl")
+          if (path := pathlib.Path(name)).is_file() for line in path.read_text().splitlines()]
+ids = {e["response"] for e in events if e.get("reply_id") == sys.argv[1]}
+for e in events:
+    if e.get("response") in ids:
+        print(json.dumps(e, ensure_ascii=False))
+PY
+```
+
+A step includes the previous target, host status, duration, control count and projected roles, selection, focus and switch states. Only a fixed list of system labels can appear. Queries, free-form labels, values, speech, image bytes, tokens and paths stay outside this trace. A filtered observation can omit a control even when it exists in the full tree. A shared frame can be rejected during revalidation.

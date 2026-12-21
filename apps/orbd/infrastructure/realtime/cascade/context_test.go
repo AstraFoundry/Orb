@@ -13,7 +13,7 @@ func TestContextProposalModes(t *testing.T) {
 	for _, mode := range contextModes {
 		c := turnContext{Mode: mode}
 		switch mode {
-		case "object", "window", "text", "screen":
+		case "object", "window", "text", "screen", "launch":
 			c.Subject = "the tower"
 		}
 		raw, _ := json.Marshal(c)
@@ -90,5 +90,168 @@ func TestContextRejectsUnsolicitedAuthority(t *testing.T) {
 			c.allowsCall(llm.ToolCall{Name: realtime.AnnotateScreen, Arguments: `{"op":"display_snapshot"}`}) {
 			t.Fatal("scope escape", mode)
 		}
+	}
+}
+
+func TestOpenApplicationBeforeAnyWindowRead(t *testing.T) {
+	for _, tc := range []struct{ request, name, receipt, want string }{
+		{"打开系统设置。", "系统设置", `{"status":"app_frontmost"}`, "The app is in front."},
+		{"打开Safari。", "Safari", `{"error":"declined_or_expired"}`, "That step wasn't approved, so I stopped."},
+		{"Open Safari.", "Safari", `{"error":"off"}`, "Start computer control first."},
+		{"Open Safari.", "Safari", `{"status":"app_frontmost","error":"interrupted"}`, "I couldn't confirm the app opened."},
+		{"Open it.", "Safari", "", "Which app should I open?"},
+	} {
+		t.Run(tc.request+tc.name, func(t *testing.T) {
+			model := &scriptModel{script: [][]llm.Delta{{{Done: true, ToolCalls: []llm.ToolCall{{Name: "select_context", Arguments: `{"mode":"launch","subject":"` + tc.name + `"}`}}}}}}
+			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+			defer p.Close()
+			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: realtime.AnnotateScreen}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err = s.SendText(tc.request); err != nil {
+				t.Fatal(err)
+			}
+			if tc.receipt != "" {
+				ev := waitEvent(t, s, realtime.ToolCall)
+				if ev.Tool != "computer_step" || ev.Arguments != `{"op":"open_app"}` || ev.RequestedApp != tc.name {
+					t.Fatal(ev)
+				}
+				if err = s.RespondTool(ev.CallID, tc.receipt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := waitEvent(t, s, realtime.ResponseText).Text; got != tc.want {
+				t.Fatal(got)
+			}
+			waitEvent(t, s, realtime.ResponseDone)
+			if len(model.requests()) != 1 {
+				t.Fatal("unexpected follow-up")
+			}
+		})
+	}
+}
+
+// A hidden Orb dashboard and stale conversation can disagree with the
+// current desktop. Inspect what the model actually gets, not just its reply.
+func TestDesktopEvidenceExcludesOrbDashboard(t *testing.T) {
+	for _, result := range []string{`"A green document on the Mac display."`, `{"error":"screen unavailable"}`} {
+		model := &scriptModel{script: [][]llm.Delta{
+			{{Text: `{"mode":"screen","subject":"What is on the Mac display now?"}`, Done: true}},
+			{{Text: "Answer.", Done: true}},
+		}}
+		p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+		defer p.Close()
+		p.SetPageLine(func() string { t.Error("read Orb dashboard during a screen turn"); return "red dashboard" })
+		sess, err := p.Open(t.Context(), realtime.Config{TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{
+			{Name: realtime.AnnotateScreen}, {Name: "look_at_screen"}, {Name: "look_at_page"}, {Name: "use_page"}, {Name: "computer_step"},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sess.Close()
+		s := sess.(*session)
+		s.history = []llm.Message{{Role: "user", Content: "Which Orb page?"}, {Role: "assistant", Content: "blue dashboard"}}
+		if err := s.InjectContext("yesterday's orange dashboard"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SendText("What is on my screen?"); err != nil {
+			t.Fatal(err)
+		}
+		call := waitEvent(t, s, realtime.ToolCall)
+		if call.Tool != "look_at_screen" {
+			t.Fatal(call)
+		}
+		if err := s.RespondTool(call.CallID, result); err != nil {
+			t.Fatal(err)
+		}
+		waitEvent(t, s, realtime.ResponseDone)
+		requests := model.requests()
+		if len(requests) != 2 {
+			t.Fatal(len(requests))
+		}
+		last := requests[1]
+		for _, m := range last.Messages {
+			if strings.Contains(m.Content, "dashboard") {
+				t.Error("page data in visual answer", m.Role)
+			}
+		}
+		if len(last.Tools) != 0 || last.Messages[len(last.Messages)-1].Content != result {
+			t.Error("lost screen result")
+		}
+	}
+}
+
+func TestOrbDashboardIsItsOwnSource(t *testing.T) {
+	for _, mode := range contextModes {
+		c := turnContext{Mode: mode}
+		if c.allows("look_at_page") != (mode == "orb_page") || c.allows("use_page") != (mode == "orb_page") {
+			t.Fatal(mode)
+		}
+	}
+	m := &scriptModel{script: [][]llm.Delta{{{Text: `{"mode":"orb_page"}`, Done: true}}, {{Text: "On the Goals page.", Done: true}}}}
+	p := NewCustom(m, &fakeEar{}, fakeSpeech{})
+	defer p.Close()
+	p.SetPageLine(func() string { return "internal route 937" })
+	s, err := p.Open(t.Context(), realtime.Config{TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{{Name: "look_at_page"}, {Name: "use_page"}, {Name: "computer_step"}, {Name: "look_at_screen"}, {Name: realtime.AnnotateScreen}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SendText("Which page is selected inside Orb?"); err != nil {
+		t.Fatal(err)
+	}
+	waitEvent(t, s, realtime.ResponseDone)
+	calls := m.requests()
+	if len(calls) != 2 || !strings.Contains(calls[1].Messages[0].Content, "internal route 937") || len(calls[1].Tools) != 2 {
+		t.Fatal("lost Orb context")
+	}
+	for _, tool := range calls[1].Tools {
+		if !pageTool(tool.Name) {
+			t.Fatal(tool.Name)
+		}
+	}
+}
+
+func TestLaunchFollowupStopsForSpecificHostDecision(t *testing.T) {
+	for _, tc := range []struct{ reason, want string }{
+		{"manual_input", "I detected manual input and stopped."},
+		{"unexpected_app", "A different app is in front, so I stopped."},
+		{"window_not_ready", "I couldn't verify the target window, so I stopped."},
+		{"user_takeover_or_screen_changed", "The screen changed, so I stopped."},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"control","subject":"Safari"}`}}}}
+			p := NewCustom(m, &fakeEar{}, fakeSpeech{})
+			defer p.Close()
+			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: realtime.AnnotateScreen}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err := s.SendText("Open Safari and click Bookmarks."); err != nil {
+				t.Fatal(err)
+			}
+			for _, step := range []struct{ args, receipt string }{
+				{`{"op":"open_app"}`, `{"status":"app_frontmost","app":"com.apple.Safari"}`},
+				{`{"op":"observe"}`, `{"error":"` + tc.reason + `: stop"}`},
+			} {
+				ev := waitEvent(t, s, realtime.ToolCall)
+				if ev.Arguments != step.args {
+					t.Fatal(ev)
+				}
+				if err := s.RespondTool(ev.CallID, step.receipt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := waitEvent(t, s, realtime.ResponseText).Text; got != tc.want {
+				t.Fatal(got)
+			}
+			waitEvent(t, s, realtime.ResponseDone)
+			if len(m.requests()) != 1 {
+				t.Fatal("planner ran after a terminal desktop receipt")
+			}
+		})
 	}
 }

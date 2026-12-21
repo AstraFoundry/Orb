@@ -20,6 +20,9 @@ import (
 )
 
 type Item struct {
+	AddressBar     bool   `json:"address_bar,omitempty"`
+	Sidebar        bool   `json:"sidebar,omitempty"`
+	NativeSelect   bool   `json:"native_select,omitempty"`
 	Empty          bool   `json:"empty,omitempty"`
 	StyleBefore    string `json:"style_before,omitempty"`
 	LeftLabel      string `json:"left_label,omitempty"`
@@ -55,16 +58,21 @@ type Window struct {
 }
 
 type Result struct {
-	Dialog    bool   `json:"dialog,omitempty"`
-	Status    string `json:"status"`
-	LastPoint int    `json:"last_point,omitempty"`
-	Surface   uint32 `json:"surface,omitempty"`
-	App       string `json:"app,omitempty"`
-	Frame     string `json:"frame,omitempty"`
-	Items     []Item `json:"items,omitempty"`
+	// Local diagnostics are consumed by orbd, never by the model.
+	Diagnostic string `json:"diagnostic,omitempty"`
+	Total      int    `json:"total,omitempty"`
+	Sharing    bool   `json:"sharing,omitempty"`
+	Dialog     bool   `json:"dialog,omitempty"`
+	Status     string `json:"status"`
+	LastPoint  int    `json:"last_point,omitempty"`
+	Surface    uint32 `json:"surface,omitempty"`
+	App        string `json:"app,omitempty"`
+	Frame      string `json:"frame,omitempty"`
+	Items      []Item `json:"items,omitempty"`
 }
 
 type Review struct {
+	Navigation      bool // Determined from native evidence, never from a model label.
 	App, Op, Detail string
 }
 
@@ -74,9 +82,12 @@ type Driver interface {
 }
 
 type Session struct {
+	ActivityGuard
+	ForegroundApp   func() string
 	published       chan struct{}
 	reviewing       bool
 	invalidation    uint64
+	BackgroundRead  func(context.Context) (Window, error)
 	LiveCapture     func(context.Context, Window) ([]byte, error)
 	latest          livePicture
 	Paint           Painter
@@ -105,27 +116,30 @@ type Session struct {
 	Pace    func() time.Duration
 	Capture func(context.Context, Window, bool) (string, error)
 
-	Visible  func(context.Context) FocusTarget
-	Activate func(context.Context, FocusTarget) bool
-	screen   screenTarget
-	Driver   Driver
-	Review   func(context.Context, Review) bool
+	ResolveApp func(context.Context, string) AppTarget
+	OpenApp    func(context.Context, AppTarget, uint64) bool
+	Visible    func(context.Context) FocusTarget
+	Activate   func(context.Context, FocusTarget) bool
+	screen     screenTarget
+	Driver     Driver
+	Review     func(context.Context, Review) bool
 	// Steps and one-shot previews own this lane exclusively. Sampling
 	// and withdrawing an unfinished layer can overlap each other. Neither
 	// issues a frame. The state mutex protects publication and withdrawal.
-	lane    sync.RWMutex
-	mu      sync.Mutex
-	ctx     context.Context
-	cancel  context.CancelFunc
-	last    time.Time
-	live    bool
-	frame   string
-	query   string
-	window  Window
-	pointed Item
-	edit    editLocation
-	cached  Window
-	sampled time.Time
+	lane         sync.RWMutex
+	mu           sync.Mutex
+	ctx          context.Context
+	cancel       context.CancelFunc
+	last         time.Time
+	live         bool
+	frame        string
+	addressReady bool // One verified homepage edit, bound to the next frame.
+	query        string
+	window       Window
+	pointed      Item
+	edit         editLocation
+	cached       Window
+	sampled      time.Time
 }
 
 func (s *Session) inputGeneration() uint64 {
@@ -138,12 +152,13 @@ func (s *Session) inputGeneration() uint64 {
 // ApproveInput records explicit consent at the UI event, before the
 // review callback returns. An automatic action must keep the old baseline.
 func (s *Session) ApproveInput() {
+	s.approvedPointer.Store(s.pointerGeneration())
 	s.approvedInput.Store(s.inputGeneration())
 }
 
 // InputChanged is safe to poll during a driver invocation.
 func (s *Session) InputChanged() bool {
-	return s.approvedInput.Load() != s.inputGeneration()
+	return s.approvedInput.Load() != s.inputGeneration() || s.activityChanged()
 }
 
 // The local pacing preference is a chance to take over before dispatch.
@@ -209,6 +224,7 @@ func (s *Session) stop() {
 	s.live = false
 	s.cancel = nil
 	s.frame = ""
+	s.addressReady = false
 	s.previewLease, s.picturedLease, s.picturedIcons = 0, 0, 0
 	s.picture = pictureProof{}
 	s.observed = time.Time{}
@@ -246,6 +262,15 @@ func (s *Session) sharingLease() uint64 {
 	return 0
 }
 
+// The Mac can decline a passive observation before asking a lazy list
+// for any controls. Never retry that decision with an interactive read.
+func (s *Session) backgroundWindow(ctx context.Context) (Window, error) {
+	if s.BackgroundRead != nil {
+		return s.BackgroundRead(ctx)
+	}
+	return s.Driver.Read(ctx)
+}
+
 // Coalesce local live reads. Never queue stale samples behind an action.
 func (s *Session) sample(ctx context.Context) {
 	const interval = 500 * time.Millisecond
@@ -270,7 +295,7 @@ func (s *Session) sample(ctx context.Context) {
 				// the read-only path. Never renew the action token or input baseline.
 				if reviewing && lease%2 == 1 && s.LiveCapture != nil && ctx.Err() == nil && s.Active() {
 					p := livePicture{lease: lease, epoch: s.revision(), input: s.inputGeneration(), fence: fence}
-					if w, err := s.Driver.Read(ctx); err == nil {
+					if w, err := s.backgroundWindow(ctx); err == nil {
 						s.collect(ctx, w, p)
 					}
 					ticker.Reset(interval)
@@ -283,7 +308,7 @@ func (s *Session) sample(ctx context.Context) {
 				started := time.Now()
 				input := s.inputGeneration()
 				sample = livePicture{fence: fence, lease: lease, epoch: s.revision(), input: input}
-				w, err := s.Driver.Read(ctx)
+				w, err := s.backgroundWindow(ctx)
 				// A slow accessibility walk can outlive the tick. Drop any
 				// accumulated tick and leave room for an interactive request.
 				ticker.Reset(max(interval, min(time.Since(started), 5*time.Second)))
@@ -291,6 +316,9 @@ func (s *Session) sample(ctx context.Context) {
 				if s.ctx == ctx && fence == s.invalidation && sample.epoch == s.revision() && s.sharingLease() == lease {
 					s.cached = Window{}
 					s.sampled = time.Time{}
+					if err != nil {
+						s.latest = livePicture{}
+					}
 					if err != nil || !s.edit.visible(s.window, w, s.sharingLease()) {
 						s.edit = editLocation{}
 					}
@@ -344,7 +372,7 @@ func validColor(v string) bool {
 }
 
 var keys = map[string][]string{
-	"new": {"cmd", "n"}, "new_tab": {"cmd", "t"}, "open": {"cmd", "o"}, "save": {"cmd", "s"}, "undo": {"cmd", "z"},
+	"address_bar": {"cmd", "l"}, "new": {"cmd", "n"}, "new_tab": {"cmd", "t"}, "open": {"cmd", "o"}, "save": {"cmd", "s"}, "undo": {"cmd", "z"},
 	"zoom_in": {"cmd", "plus"}, "zoom_out": {"cmd", "-"}, "home": {"home"}, "end": {"end"},
 	"page_up": {"pageup"}, "page_down": {"pagedown"},
 	"document_start": {"cmd", "up"}, "document_end": {"cmd", "down"},
@@ -374,7 +402,16 @@ func proposal(w Window, p protocol.ComputerStep) (Review, bool) {
 	if r.App == "" {
 		r.App = w.App
 	}
-	item := func(id int) bool { return id > 0 && id <= len(w.Items) && w.Items[id-1].ID == id }
+	item := func(id int) bool {
+		if id <= 0 || id > len(w.Items) || w.Items[id-1].ID != id {
+			return false
+		}
+		it := w.Items[id-1]
+		if it.Role == "AXMenuItem" && it.NativeSelect {
+			return p.Op == "click" && it.paneMenu() && w.App == "com.apple.systempreferences" && !w.Dialog && !w.NoPreview
+		}
+		return true
+	}
 	if p.VisibleText != "" || p.Pages < 0 || p.Pages > 4 || p.Pages != 0 && p.Op != "scroll_down" && p.Op != "scroll_up" {
 		return r, false
 	}
@@ -420,6 +457,9 @@ func proposal(w Window, p protocol.ComputerStep) (Review, bool) {
 		}
 		return r, false
 	case "key":
+		if p.Key == "address_bar" && (!protocol.BrowserApp(w.App) || w.Dialog || w.NoPreview) {
+			return r, false
+		}
 		if documentKey(p) && focusedField(w).Role != "AXTextArea" {
 			return r, false
 		}
@@ -624,7 +664,7 @@ func verifiedEdit(before, after Window, target int, value string) bool {
 		if !it.Focused {
 			continue
 		}
-		if match || it.Role != field.Role || it.Label != field.Label || it.InsertOnly != field.InsertOnly ||
+		if match || it.Role != field.Role || it.AddressBar != field.AddressBar || it.Label != field.Label || it.InsertOnly != field.InsertOnly ||
 			!sameFieldBounds(field, it) ||
 			it.Truncated || (it.Value != value && (it.Role != "AXSpinButton" || !sameDecimal(it.Value, value))) {
 			return false
@@ -641,10 +681,10 @@ func project(w Window, query string) Window {
 		w.Items = visibleItems(w.Items)
 		return w
 	}
-	query = strings.ToLower(query)
+	needle := searchLabel(query)
 	items := make([]Item, 0, 64)
 	for _, it := range w.Items {
-		if strings.Contains(strings.ToLower(it.Label), query) {
+		if needle != "" && strings.Contains(searchLabel(it.Label), needle) || strings.Contains(strings.ToLower(it.Label), strings.ToLower(query)) {
 			it.ID = len(items) + 1
 			items = append(items, it)
 			if len(items) == 64 {
@@ -695,7 +735,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		}
 		p = protocol.ComputerStep{Op: "observe"}
 	}
-	if p.Op != "observe" && (epoch != s.frameRevision || s.board.frame != "" && s.board.frame == s.frame) {
+	if p.Op != "observe" && p.Op != "open_app" && (epoch != s.frameRevision || s.board.frame != "" && s.board.frame == s.frame) {
 		s.frame = ""
 		s.mu.Unlock()
 		return Result{Status: "screen_changed: observe again"}
@@ -705,6 +745,8 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	}
 	query := s.query
 	var nextEdit, undoEdit, priorEdit editLocation
+	addressReady := s.addressReady
+	s.addressReady = false
 	previous, token, cached, sampled := s.window, s.frame, s.cached, s.sampled
 	cachedInput := s.sampledInput
 	lease := s.sharingLease()
@@ -727,10 +769,16 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	if interrupted() {
 		return Result{Status: "interrupted"}
 	}
+	if p.Op == "open_app" {
+		if p != (protocol.ComputerStep{Op: "open_app", Query: p.Query}) {
+			return Result{Status: "invalid_step"}
+		}
+		return s.openApp(ctx, session, epoch, lease, p.Query)
+	}
 	var w Window
 	var err error
 	var target FocusTarget
-	if p.Op == "observe" {
+	if p.Op == "observe" && p.ExpectedApp == "" {
 		var status string
 		target, status = s.focusForObservation(ctx, session, epoch, lease, prime)
 		if status != "" {
@@ -740,7 +788,31 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	// A focus review establishes its own input baseline. Capture the
 	// generation for the fresh observation only after it has settled.
 	input := s.inputGeneration()
-	if target.ID == 0 && p.Op == "observe" && cachedInput == input && time.Since(sampled) < 600*time.Millisecond {
+	pointer := s.pointerGeneration()
+	if p.ExpectedApp != "" && p.Op != "observe" {
+		return Result{Status: "invalid_step"}
+	}
+	// A just-opened window can disappear briefly again between the first
+	// successful observation and preflight. Only retry reads of the bound
+	// app. The normal frame and full control comparison still follow.
+	expected := p.ExpectedApp
+	if token != "" && p.Frame == token && canRefresh(p.Op, previous) && s.ForegroundApp != nil {
+		expected = previous.App
+	}
+	if expected != "" {
+		var failed Result
+		w, failed = s.readExpected(ctx, expected, input, epoch)
+		if failed.Status != "" {
+			s.mu.Lock()
+			if s.ctx == session {
+				s.edit = editLocation{}
+			}
+			s.mu.Unlock()
+			return failed
+		}
+		sampled = time.Now()
+	} else if target.ID == 0 && p.Op == "observe" && cachedInput == input && time.Since(sampled) < 600*time.Millisecond &&
+		(s.Front == nil || s.Front(ctx, cached) && input == s.inputGeneration()) {
 		w = cached
 	} else {
 		w, err = s.Driver.Read(ctx)
@@ -760,7 +832,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		return Result{Status: "undo_unverified: stop and check the editor"}
 	}
 	if errors.Is(err, ErrOwnWindow) {
-		return Result{Status: "own_window: Orb is in front. No other app was inspected."}
+		return Result{Status: "own_window: Orb has focus. No other app was inspected. Window overlap is unknown."}
 	}
 	if err != nil || w.ID == 0 || len(w.Items) == 0 {
 		return Result{Status: "no_accessible_window: the foreground app returned no usable window controls"}
@@ -774,17 +846,42 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		return Result{Status: "invalid_step: query only applies to observe"}
 	}
 	full := w
+	// A changed app or real intervention must not be downgraded to a
+	// recoverable lookup miss, even when the old query now returns nothing.
+	if p.Op != "observe" && token != "" && p.Frame == token && !Annotation(p.Op) {
+		if previous.App != full.App {
+			return unexpectedApp()
+		}
+		if s.InputChanged() {
+			return Result{Status: focusChanged, Diagnostic: "manual_input"}
+		}
+	}
 	w = project(w, query)
 	if len(w.Items) == 0 {
-		return Result{Status: "screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query."}
+		if p.Op != "observe" && token != "" && p.Frame == token && s.staleControls(p.Op, previous, full, epoch, lease) {
+			return skippedStep(full, "no_match")
+		}
+		return Result{Diagnostic: "no_match", Total: len(full.Items), App: full.App, Status: "screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query."}
 	}
 	status := "observed"
-	var styleBefore string
+	var diagnostic, styleBefore string
 	if p.Op != "observe" {
 		// A mark has no physical input. It can survive unrelated layout
 		// changes outside the issued controls, but never a changed focus,
 		// title, search result or window. Input keeps the full preflight.
+		// Native pane navigation is bound to a row or menu command.
+		var pane Item
+		if p.Op == "click" && p.Target > 0 && p.Target <= len(w.Items) && w.App == "com.apple.systempreferences" {
+			it := w.Items[p.Target-1]
+			if it.paneTarget() {
+				pane = it
+			}
+		}
 		matches := func(a, b Window) bool {
+			if pane.NativeSelect && sameSidebar(a, b) {
+				projected := project(a, query)
+				return len(projected.Items) >= p.Target && projected.Items[p.Target-1] == pane
+			}
 			if Annotation(p.Op) && !same(a, b) {
 				return matchesPreview(a, b, query)
 			}
@@ -794,7 +891,13 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			return Result{Status: "capture_unavailable: protected or unsupported window"}
 		}
 		if token == "" || p.Frame != token || !matches(previous, full) {
-			return Result{Status: "screen_changed: observe again"}
+			reason := changedReason(previous, full)
+			if token == "" || p.Frame != token {
+				reason = "invalid_frame"
+			} else if s.staleControls(p.Op, previous, full, epoch, lease) {
+				return skippedStep(full, reason)
+			}
+			return Result{App: full.App, Diagnostic: reason, Status: "screen_changed: observe again"}
 		}
 		// The document shortcut belongs to the document window.
 		// Explicit buttons in a dialog still follow ordinary review.
@@ -915,6 +1018,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 				}
 			}
 			display := review
+			display.Navigation = navigationReview(full, p, pane, review.Detail, addressReady)
 			if cell.ID != 0 {
 				display.Detail += " · " + cell.Label
 			}
@@ -948,8 +1052,12 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			if !approved {
 				return Result{Status: "declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry."}
 			}
+			defer s.endActivity()
+			if status := s.guardActivity(ctx, p.Op); status != "" {
+				return Result{Diagnostic: "manual_input", Status: status}
+			}
 			if status := s.waitForInput(ctx); status != "" {
-				return Result{Status: status}
+				return Result{Diagnostic: "manual_input", Status: status}
 			}
 		}
 		// Revalidate after review or a provisional speech hold. Never queue
@@ -974,10 +1082,30 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 					}
 				}
 				start := time.Now()
-				fresh, err := s.Driver.Read(ctx)
+				var fresh Window
+				var err error
+				if expected != "" && !visual && !extended {
+					var failed Result
+					fresh, failed = s.readExpected(ctx, expected, s.approvedInput.Load(), epoch)
+					if failed.Status != "" {
+						return failed
+					}
+				} else {
+					fresh, err = s.Driver.Read(ctx)
+				}
 				fast = fast && time.Since(start) < 25*time.Millisecond
 				if err != nil || !matches(full, fresh) {
-					return Result{Status: "user_takeover_or_screen_changed: stop"}
+					reason := changedReason(full, fresh)
+					if s.InputChanged() {
+						reason = "manual_input"
+					} else if err != nil {
+						reason = "read_failed"
+					} else if fresh.App != "" && full.App != fresh.App {
+						return unexpectedApp()
+					} else if physical && !visual && !extended && !interrupted() && s.staleControls(p.Op, full, fresh, epoch, lease) {
+						return skippedStep(fresh, reason)
+					}
+					return Result{Diagnostic: reason, Status: "user_takeover_or_screen_changed: stop"}
 				}
 			}
 			again, err := inputgate.BeforeDispatch(ctx)
@@ -985,7 +1113,13 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 				return Result{Status: "interrupted"}
 			}
 			if s.revision() != epoch || physical && (s.InputChanged() || lease%2 == 1 && s.Sharing() != lease) {
-				return Result{Status: "user_takeover_or_screen_changed: stop"}
+				reason := "session_changed"
+				if s.InputChanged() {
+					reason = "manual_input"
+				} else if s.revision() != epoch {
+					reason = "display_changed"
+				}
+				return Result{Diagnostic: reason, Status: "user_takeover_or_screen_changed: stop"}
 			}
 			if (visual || extended) && s.Sharing() != lease {
 				return Result{Status: "user_takeover_or_screen_changed: stop"}
@@ -1061,11 +1195,23 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		if physical {
 			status = protocol.InputDelivered
 			beforeEdit := w
-			w, err = s.readback(ctx, previous, fast, unstable && time.Now().Before(unstableUntil))
+			if pane.paneTarget() {
+				var ready bool
+				w, ready = s.readPane(ctx, previous, pane)
+				if interrupted() {
+					return Result{Status: "interrupted"}
+				}
+				if !ready {
+					return Result{Diagnostic: "pane_pending", Status: "pane_unverified: no further input"}
+				}
+				diagnostic = "pane_open"
+			} else {
+				w, err = s.readback(ctx, previous, fast, unstable && time.Now().Before(unstableUntil))
+			}
 			// The fast path already compares two reads. A slow control
 			// walk can finish with a new selection and the old detail
 			// pane. Sample once more before issuing IDs for live vision.
-			if !fast && p.Op == "click" && err == nil && !interrupted() &&
+			if !pane.paneTarget() && !fast && p.Op == "click" && err == nil && !interrupted() &&
 				lease%2 == 1 && s.Sharing() == lease && newSelection(previous, w) {
 				w, err = s.Driver.Read(ctx)
 			}
@@ -1083,7 +1229,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			if p.Op == "click" && toggle.ID == 0 {
 				change = switchChange(previous, full, beforeEdit.Items[p.Target-1])
 			}
-			if toggle.ID != 0 {
+			if pane.paneTarget() {
+				status = protocol.PaneOpened
+			} else if toggle.ID != 0 {
 				if !switchedSelection(previous, full, toggle) {
 					return Result{Status: "toggle_unverified: stop and check formatting on the selection"}
 				}
@@ -1178,7 +1326,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	}
 	if p.Op == "observe" {
 		s.approvedInput.Store(input)
+		s.approvedPointer.Store(pointer)
 	}
+	s.addressReady = status == "edit_verified" && focusedField(previous).AddressBar && focusedField(full).AddressBar && homepage.MatchString(focusedField(full).Value)
 	s.window = full
 	s.previewLease = lease
 	s.observed = sampled
@@ -1188,5 +1338,5 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	if s.sharingLease() != lease {
 		lease = 0
 	}
-	return Result{Status: status, App: w.App, Dialog: w.Dialog, LastPoint: lastPoint, Surface: w.ID, Frame: s.frame, Items: documentView(full, items, lease)}
+	return Result{Diagnostic: diagnostic, Sharing: lease%2 == 1, Total: len(full.Items), Status: status, App: w.App, Dialog: w.Dialog, LastPoint: lastPoint, Surface: w.ID, Frame: s.frame, Items: documentView(full, items, lease)}
 }

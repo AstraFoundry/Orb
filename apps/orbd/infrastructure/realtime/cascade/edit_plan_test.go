@@ -122,6 +122,7 @@ func TestPlannedReplacementsAreOrdinaryReviewedCalls(t *testing.T) {
 		{"complete", viewReceipt("1st\nsecond", 1)},
 		{"drift", viewReceipt("1st\nsecond\nmore", 1)},
 		{"refusal", `{"error":"declined_or_expired"}`},
+		{"stale", `{"error":"stale_context: input skipped"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := &scriptModel{script: [][]llm.Delta{
@@ -153,6 +154,12 @@ func TestPlannedReplacementsAreOrdinaryReviewedCalls(t *testing.T) {
 			send(`{"op":"prime"}`, viewReceipt("first\nsecond", 0))
 			id := send(`{"op":"replace","old":"first","text":"1st"}`, tc.receipt)
 			want := 1
+			if tc.name == "stale" {
+				if id == send(`{"op":"observe"}`, viewReceipt("changed\nsecond", 0)) {
+					t.Fatal("reused the rejected edit ID")
+				}
+				want = 2
+			}
 			if tc.name == "complete" {
 				if id == send(`{"op":"replace","old":"second","text":"2nd"}`, viewReceipt("1st\n2nd", 2)) {
 					t.Fatal("reused ID")

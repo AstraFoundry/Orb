@@ -59,18 +59,20 @@ func captureReceipt(call llm.ToolCall, status string) string {
 // Use the same turn-bound worker, cancellation and output limits as a
 // model-requested observation. No extra model round trip on a live desktop.
 func (s *session) initialDesktop(ctx context.Context, r *response, args string) (string, string) {
-	return s.localTool(ctx, r, "computer_step", args)
+	return s.localTool(ctx, r, realtime.Event{Tool: "computer_step", Arguments: args})
 }
 
 // The generated call ID routes the receipt locally. Provisional points never
 // become model-issued tools or conversation history.
-func (s *session) localTool(ctx context.Context, r *response, tool, args string) (string, string) {
+func (s *session) localTool(ctx context.Context, r *response, call realtime.Event) (string, string) {
 	id := "call_" + rand.Text()
 	pending := make(chan string, 1)
 	s.mu.Lock()
 	r.outputs = map[string]chan string{id: pending}
 	s.mu.Unlock()
-	s.emit(ctx, realtime.Event{Kind: realtime.ToolCall, ResponseID: r.id, CallID: id, Tool: tool, Arguments: args, PriorInk: r.priorInk, InkPreview: tool == realtime.AnnotateScreen})
+	call.Kind, call.ResponseID, call.CallID = realtime.ToolCall, r.id, id
+	call.PriorInk, call.InkPreview = r.priorInk, call.Tool == realtime.AnnotateScreen
+	s.emit(ctx, call)
 	select {
 	case <-ctx.Done():
 		return id, ""
@@ -129,7 +131,7 @@ func dialogueHistory(turn []llm.Message) []llm.Message {
 		}
 		if len(m.ToolCalls) > 0 {
 			calls := slices.DeleteFunc(slices.Clone(m.ToolCalls), func(call llm.ToolCall) bool {
-				hidden[call.ID] = call.Name == "computer_step" || call.Name == realtime.AnnotateScreen
+				hidden[call.ID] = call.Name == "computer_step" || call.Name == realtime.AnnotateScreen || pageTool(call.Name)
 				return hidden[call.ID]
 			})
 			if len(calls) == 0 {
@@ -238,6 +240,61 @@ func undoLastEdit(text string) bool {
 	return found
 }
 
+// A confirmed prerequisite can request navigation without exposing Orb
+// page content or arbitrary page actions to a desktop planner. Keep both
+// calls on the ordinary turn-bound AG-UI path, including version checks.
+func (s *session) controlSetup(ctx context.Context, r *response, limits realtime.TurnLimits, request string, choice turnContext, result string) string {
+	r.block(request, choice)
+	fallback := s.launchCue(result)
+	for _, name := range []string{"look_at_page", "use_page"} {
+		if !limits.Allows(name) || !slices.ContainsFunc(s.cfg.Tools, func(t realtime.Tool) bool { return t.Name == name }) {
+			return fallback
+		}
+	}
+	_, raw := s.localTool(ctx, r, realtime.Event{Tool: "look_at_page", Arguments: `{"navigation_only":true}`})
+	var page struct {
+		Tools []struct {
+			Name, Risk string
+			Parameters struct {
+				Properties map[string]struct{ Enum []string }
+			}
+		}
+	}
+	if ctx.Err() != nil || json.Unmarshal([]byte(raw), &page) != nil || len(page.Tools) != 1 {
+		return fallback
+	}
+	nav := page.Tools[0]
+	if nav.Name != "go_to" || nav.Risk != "read" || !slices.Contains(nav.Parameters.Properties["section"].Enum, "computer_use") {
+		return fallback
+	}
+	_, raw = s.localTool(ctx, r, realtime.Event{Tool: "use_page", Arguments: `{"tool":"go_to","args":{"section":"computer_use"}}`})
+	var receipt struct{ OK bool }
+	if json.Unmarshal([]byte(raw), &receipt) != nil || !receipt.OK || r.blocked.request == "" {
+		return fallback
+	}
+	return application.Phrase(application.Language(s.cfg.Language), "Enable computer control here, then say “continue”.", "请在这里开启电脑控制，然后说“继续”。")
+}
+
+func (s *session) launchCue(result string) string {
+	lang := application.Language(s.cfg.Language)
+	var receipt struct{ Status, Error string }
+	if json.Unmarshal([]byte(result), &receipt) == nil {
+		if receipt.Status == "app_frontmost" && receipt.Error == "" {
+			return application.Phrase(lang, "The app is in front.", "已切到这个应用。")
+		}
+		code, _, _ := strings.Cut(receipt.Error, ":")
+		switch code {
+		case "app_not_found":
+			return application.Phrase(lang, "I couldn't identify a unique installed app with that name.", "没找到唯一匹配这个名称的应用。")
+		case "off":
+			return application.Phrase(lang, "Start computer control first.", "请先开启电脑控制。")
+		case "declined_or_expired", "user_takeover_or_screen_changed", "manual_input", "unexpected_app", "window_not_ready":
+			return s.desktopStopCue(result, nil)
+		}
+	}
+	return application.Phrase(lang, "I couldn't confirm the app opened.", "我无法确认应用是否已打开。")
+}
+
 // Report terminal host decisions directly. A failed read does not tell us
 // which permission is missing. A delivery error does not prove no input was
 // sent. Never interpret words from an accessible label as a status.
@@ -264,6 +321,9 @@ func (s *session) desktopStopCue(result string, turn []llm.Message) string {
 			return application.Phrase(lang, "Change applied. Save requested.", "已修改，已请求保存。")
 		}
 		return s.saveCue(receipt.Status == protocol.ChangeMarkCleared)
+	}
+	if strings.HasPrefix(receipt.Error, "Changing window.") {
+		return application.Phrase(lang, "The controls changed twice. I stopped before sending either input.", "两次操作前控件都变了，我已停下。这两次操作都没有发出。")
 	}
 	if receipt.Status == "stopped" {
 		return application.Phrase(lang, "Stopped.", "已停止。")
@@ -300,6 +360,14 @@ func (s *session) desktopStopCue(result string, turn []llm.Message) string {
 		if receipt.Status == "" && lostViewAfterClick(turn) {
 			return application.Phrase(lang, "Click sent. I can't see the result.", "已点击，看不到结果。")
 		}
+	case "pane_unverified":
+		return application.Phrase(lang, "I couldn't verify the settings pane opened.", "我没能确认设置页面是否已打开。")
+	case "manual_input":
+		return application.Phrase(lang, "I detected manual input and stopped.", "检测到手动操作，我已停下。")
+	case "unexpected_app":
+		return application.Phrase(lang, "A different app is in front, so I stopped.", "前台切到了其他应用，我已停下。")
+	case "window_not_ready":
+		return application.Phrase(lang, "I couldn't verify the target window, so I stopped.", "我没能确认目标窗口，已停下。")
 	case "user_takeover_or_screen_changed":
 		return application.Phrase(lang, "The screen changed, so I stopped.", "画面有变化，我已停下。")
 	case "repeated_input_limit":

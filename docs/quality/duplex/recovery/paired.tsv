@@ -1,0 +1,16 @@
+case	baseline_elapsed	baseline_reads	baseline_launches	baseline_input_reviews	baseline_effects	candidate_elapsed	candidate_reads	candidate_launches	candidate_input_reviews	candidate_effects
+ready	92.230375ms	5	1	1	org.example.Glider/Open	91.421709ms	5	1	1	org.example.Glider/Open
+pending-then-ready	16.916µs	1	1	0		213.610958ms	7	1	1	org.example.Glider/Open
+controls-then-ready	9.209µs	1	1	0		213.846792ms	7	1	1	org.example.Glider/Open
+pending-forever	4.083µs	1	1	0		1.484841625s	9	1	0	
+reader-denied	3.875µs	1	1	0		25µs	1	1	0	
+wrong-window-app	3.834µs	1	1	0		13.667µs	1	1	0	
+input-after-launch	3.834µs	1	1	0		12.75µs	0	1	0	
+input-during-read	3.458µs	1	1	0		17.584µs	1	1	0	
+input-while-pending	3.5µs	1	1	0		14µs	1	1	0	
+input-at-review	12.125µs	2	1	1		32.791µs	2	1	1	
+decline	7µs	2	1	1		19.209µs	2	1	1	
+window-swapped	5.792µs	3	1	1		37.875µs	3	1	1	
+same-window-stale	5.375µs	3	1	1		20.958µs	3	1	1	
+same-window-replan	92.024084ms	8	1	2	org.example.Glider/Open	92.165084ms	8	1	2	org.example.Glider/Open
+lost-receipt	41.625µs	4	1	1	org.example.Glider/Open	37.416µs	4	1	1	org.example.Glider/Open

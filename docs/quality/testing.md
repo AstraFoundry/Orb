@@ -140,6 +140,8 @@ Run `make check` and `make snapshots`. For a heavily loaded development Mac, set
 
 ## Front-window control on macOS
 
+For [desktop recovery](duplex/recovery/README.md), run `TestLaunchAndReplanFromFreshControls` and `TestSearchReplansClickAfterReplannedReturn` offline. Verify that moving results cause another observation and a new target after a delivered Return. For setup navigation, run `TestBlockedLaunchRequestsComputerSettings`, `TestNavigationOnlyIsScopedToCurrentPage` and `TestGoToSettingsGroup`. Check that the page version and displayed group match, and that refusal or failed navigation cannot claim success. On a disposable Mac desktop with Accessibility and Screen Recording access, run `ORB_IT=1 ORB_FOCUS_IT=1 go test -count=3 -v -run '^TestDelayedForegroundWindow$' ./apps/desktop/infrastructure/macos` from the repository root. This activates a temporary app and presses its own test button. The fixture reveals its window after the first pending AX read. Require an independent click event. Retain focus losses and failed reads.
+
 Use the [Linux comparison](duplex/acceptance/README.md) to select tasks. Freeze the signed build before an independent tester chooses new documents, names and requests. Record a first attempt before providing hints. Keep a separate record of any recovery.
 
 Score each attempt against the latest requested outcome, using the saved result or a separate observation. Count equivalent wording and abbreviations when they preserve meaning. Require literal spelling only when the task depends on it. Keep the original attempt after a retry and flag missing evidence for review. Report extra instructions, approvals, recognition, latency and unsupported claims separately. An unauthorized action or a change to the wrong target is a failure even if a later step fixes the visible result.
@@ -231,6 +233,8 @@ ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -race -count=1 -v ./apps/
 
 ### Foreground control and signed application checks
 
+For the target boundary, run the Cascade tests for desktop evidence and internal pages, the runtime launch test and desktop focus and settings tests. In a disposable signed Mac session, minimize Orb, leave it active with only the pill visible, and ask about the desktop and the Orb dashboard separately. Verify the two sources with distinct labels. Ask to open System Settings, decline once, and repeat with approval. Verify the actual foreground bundle and a visible window. Change focus during review and verify cancellation. See [the acceptance study](../research/computer-use-harness.md#next-acceptance-study).
+
 On a disposable macOS desktop with Screen Recording and Accessibility granted to the test host, run the following from the repository root. This test temporarily changes foreground apps. It compiles two temporary Cocoa fixtures, minimizes the front window, checks the separate focus and click reviews and requires a receipt from the target button under a large accessibility tree. The test supplies a synthetic capture and approves only fixture actions.
 
 ```sh
@@ -277,3 +281,9 @@ To validate the AUV command line without sending input, use a disposable window 
 ## External cascade experiments
 
 Build the public synthetic driver with `go build -tags orbqta -o .workspace/turnprobe ./qta/cmd/turnprobe`. Its [JSONL contract](turnprobe.md) lets an independent host control model completions and validate dispatch outside the product. Compare frozen revisions with the same driver. Preserve incomplete and failed trials. Live voice, physical displays and hidden cases require separate evaluator access. The [research workflow](https://github.com/AstraFoundry/workspace/blob/codex/research-loop/docs/autonomous-improvement.md) covers baselines, disconfirming evidence and review.
+
+### Rechecking a blocked desktop request
+
+Run the offline Cascade continuation tests, the desktop sidebar tests and the daemon trace tests. Exercise an initial control-off receipt, a fresh user continuation, a changed target, a selection with a stale detail pane, missing images, and trace redaction and rotation. On a signed Mac, verify a launch through the normal review and then open a different Settings pane. Check that a single reviewed row selection changes the pane title and that a navigation request leaves every switch unchanged. Verify the saved reply against [desktop diagnostics](../operations/local-dev.md#desktop-diagnostics). Keep synthetic test output separate from actual host observations.
+
+For System Settings, run `TestSettingsBackgroundReadsAreDeclinable` and `TestOffscreenSettingsPaneUsesOnlyReviewedMenu`. Check both sampling paths, a pending review and a foreground change before the next timer tick. On an authorized Mac, start with a scrolled Settings window. Compare the position before and after an idle interval without repeated accessibility inspection. Request a network pane outside the visible sidebar. Confirm one review, one native action, an updated title and selected row, and no changes to the network switch. A delivered action alone is insufficient.

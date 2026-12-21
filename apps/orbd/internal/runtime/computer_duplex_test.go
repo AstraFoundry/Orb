@@ -188,3 +188,150 @@ func testComputerRedirect(t *testing.T, playing bool) {
 		}
 	}
 }
+
+// The selected name must survive the real cascade and runtime without
+// granting a foreground read, even when the profile allows priming.
+type launchTrial struct{ redirectTrial }
+
+func (*launchTrial) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	if len(req.Tools) != 1 || req.Tools[0].Name != "select_context" {
+		return nil, errors.New("unexpected planning call")
+	}
+	ch := make(chan llm.Delta, 1)
+	ch <- llm.Delta{Done: true, ToolCalls: []llm.ToolCall{{Name: "select_context", Arguments: `{"mode":"launch","subject":"系统设置"}`}}}
+	close(ch)
+	return ch, nil
+}
+
+func TestComputerLaunchFromOrb(t *testing.T) {
+	d := &launchTrial{}
+	approved := make(chan computer.Review, 1)
+	opened := make(chan computer.AppTarget, 1)
+	target := computer.AppTarget{Front: 42, Name: "System Settings", Path: "/System/Applications/System Settings.app", Bundle: "com.apple.systempreferences"}
+	d.desktop.ResolveApp = func(_ context.Context, name string) computer.AppTarget {
+		if name == "系统设置" {
+			return target
+		}
+		return computer.AppTarget{}
+	}
+	d.desktop.Review = func(_ context.Context, r computer.Review) bool { approved <- r; return true }
+	d.desktop.OpenApp = func(_ context.Context, a computer.AppTarget, _ uint64) bool { opened <- a; return true }
+	d.desktop.Start(false)
+	defer d.desktop.Stop()
+	p := cascade.NewCustom(d, d, d)
+	defer p.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	tool := computerSteps(d)
+	r, err := realtime.OpenRuntime(ctx, p, realtime.Config{Language: "zh-Hans", TextOnly: true}, nil, realtime.RuntimeOptions{
+		Profile:       realtime.Profile{Screen: "live", Language: "zh-Hans"},
+		OptionalTools: map[string]realtime.ToolHandler{computerTool: tool, realtime.AnnotateScreen: annotationTool(d, d, tool)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err = r.SendText("打开系统设置。"); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case ev, ok := <-r.Events():
+			if !ok || ev.Kind == realtime.Error {
+				t.Fatal("failed launch", ev)
+			}
+			if ev.Kind == realtime.ResponseText {
+				if ev.Text != "已切到这个应用。" || len(approved) != 1 || len(opened) != 1 {
+					t.Fatalf("unexpected result %q, reviews %d, opens %d", ev.Text, len(approved), len(opened))
+				}
+				if review := <-approved; review.Op != "open_app" || review.App != target.Name || review.Detail != target.Path || <-opened != target {
+					t.Fatal(review)
+				}
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal("no verified launch")
+		}
+	}
+}
+
+func TestBlockedLaunchRequestsComputerSettings(t *testing.T) {
+	for _, mode := range []string{"enabled route", "closed", "declined", "missing route", "navigation failed"} {
+		t.Run(mode, func(t *testing.T) {
+			page := setupPage()
+			if mode == "missing route" {
+				page = samplePage(7)
+			}
+			tools, host := openPageTools(t, page)
+			host.connected = mode != "closed"
+			host.result.OK = mode != "navigation failed"
+			d := &launchTrial{}
+			if mode == "declined" {
+				d.desktop.ResolveApp = func(context.Context, string) computer.AppTarget {
+					return computer.AppTarget{Front: 42, Name: "System Settings", Path: "/System/Applications/System Settings.app", Bundle: "com.apple.systempreferences"}
+				}
+				d.desktop.OpenApp = func(context.Context, computer.AppTarget, uint64) bool {
+					t.Error("launched after refusal")
+					return false
+				}
+				d.desktop.Review = func(context.Context, computer.Review) bool { return false }
+				d.desktop.Start(false)
+				defer d.desktop.Stop()
+			}
+			p := cascade.NewCustom(d, d, d)
+			defer p.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			tools[computerTool] = computerSteps(d)
+			tools[realtime.AnnotateScreen] = annotationTool(d, d, tools[computerTool])
+			r, err := realtime.OpenRuntime(ctx, p, realtime.Config{Language: "zh-Hans", TextOnly: true}, nil, realtime.RuntimeOptions{
+				Profile: realtime.Profile{Screen: "live", Language: "zh-Hans", Page: true}, OptionalTools: tools,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			if err = r.SendText("打开系统设置。"); err != nil {
+				t.Fatal(err)
+			}
+			var line string
+			for {
+				select {
+				case ev, ok := <-r.Events():
+					if !ok || ev.Kind == realtime.Error {
+						t.Fatal("incomplete", ev)
+					}
+					if ev.Kind == realtime.ResponseText {
+						line += ev.Text
+					}
+					if ev.Kind == realtime.ResponseDone {
+						if mode == "enabled route" || mode == "navigation failed" {
+							if len(host.calls) != 1 || host.action != protocol.ActionPageTool || host.calls[0].Name != "go_to" || string(host.calls[0].Args) != `{"section":"computer_use"}` || host.calls[0].Version != 7 {
+								t.Fatalf("%+v %q", host.calls, line)
+							}
+						} else if len(host.calls) > 0 {
+							t.Fatal(host.calls)
+						}
+						switch mode {
+						case "enabled route":
+							if line != "请在这里开启电脑控制，然后说“继续”。" {
+								t.Fatal(line)
+							}
+						case "declined":
+							if line != "这一步没有获批，我已停下。" {
+								t.Fatal(line)
+							}
+						default:
+							if line != "请先开启电脑控制。" {
+								t.Fatal(line)
+							}
+						}
+						return
+					}
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+			}
+		})
+	}
+}

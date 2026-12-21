@@ -7,6 +7,7 @@
 #include <stdatomic.h>
 #include <math.h>
 #include <unistd.h>
+#include <time.h>
 #include <string.h>
 
 // Track physical input without suppressing, recording or replaying events.
@@ -16,6 +17,43 @@ static double previousEscape;
 static atomic_bool stopRequested, toggleVoice;
 int orb_voice_shortcut(void){return atomic_exchange(&toggleVoice,false);}
 static atomic_ullong generation, overlayRevision;
+static atomic_ullong pointerAt, keyboardAt, clickAt;
+static atomic_bool monitorReady;
+static unsigned long long inputTime(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
+
+// Skydive separates physical pointer motion from keyboard and click input.
+// AUV posts from a process, so exclude those events from manual activity.
+static void physicalInput(NSEvent *event) {
+    CGEventRef cg = event.CGEvent;
+    if (cg && CGEventGetIntegerValueField(cg,kCGEventSourceUnixProcessID) != 0) return;
+    switch (event.type) {
+        case NSEventTypeMouseMoved:
+            atomic_store(&pointerAt,inputTime());
+            return;
+        case NSEventTypeKeyDown:
+        case NSEventTypeFlagsChanged:
+            atomic_store(&keyboardAt,inputTime());
+            break;
+        default:
+            atomic_store(&clickAt,inputTime());
+            break;
+    }
+    atomic_fetch_add(&generation,1);
+}
+
+int orb_input_activity(unsigned long long *out) {
+    out[0] = atomic_load(&pointerAt);
+    out[1] = atomic_load(&keyboardAt);
+    out[2] = atomic_load(&clickAt);
+    out[3] = inputTime();
+    CGEventSourceStateID hid = kCGEventSourceStateHIDSystemState;
+    CGEventFlags mask = kCGEventFlagMaskShift | kCGEventFlagMaskControl |
+        kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand | kCGEventFlagMaskSecondaryFn;
+    return !atomic_load(&monitorReady) || (CGEventSourceFlagsState(hid) & mask) ||
+        CGEventSourceButtonState(hid,kCGMouseButtonLeft) ||
+        CGEventSourceButtonState(hid,kCGMouseButtonRight) ||
+        CGEventSourceButtonState(hid,kCGMouseButtonCenter);
+}
 static id screenChange;
 unsigned long long orb_overlay_revision(void) { return atomic_load(&overlayRevision); }
 void orb_invalidate_ink(void);
@@ -28,10 +66,14 @@ static void checkInput(NSEvent *event) {
     }
 }
 void orb_watch_input(int enabled) {
+    atomic_store(&monitorReady,false);
     if (localKeys) [NSEvent removeMonitor:localKeys];
     if (globalInput) [NSEvent removeMonitor:globalInput];
     localKeys = globalInput = nil;
     previousEscape = 0;
+    atomic_store(&pointerAt,0);
+    atomic_store(&keyboardAt,0);
+    atomic_store(&clickAt,0);
     atomic_store(&toggleVoice,false);
     atomic_store(&stopRequested, false);
     if (screenChange) [NSNotificationCenter.defaultCenter removeObserver:screenChange];
@@ -39,21 +81,27 @@ void orb_watch_input(int enabled) {
     if (!enabled) return;
     screenChange=[NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification
         object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){orb_invalidate_ink();}];
-    localKeys = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
+    localKeys = [NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskKeyDown | NSEventMaskFlagsChanged) handler:^NSEvent *(NSEvent *e) {
+        if (e.type == NSEventTypeFlagsChanged) {
+            physicalInput(e);
+            return e;
+        }
         if (!e.isARepeat && e.keyCode==2 && (e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask)==NSEventModifierFlagCommand && e.window.level>=NSFloatingWindowLevel){
             atomic_store(&toggleVoice,true);return nil;
         }
         checkInput(e);
         return e;
     }];
-    NSEventMask mask = NSEventMaskKeyDown | NSEventMaskMouseMoved | NSEventMaskLeftMouseDown |
-        NSEventMaskRightMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskScrollWheel;
+    NSEventMask mask = NSEventMaskKeyDown | NSEventMaskFlagsChanged | NSEventMaskMouseMoved |
+        NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown |
+        NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp | NSEventMaskOtherMouseUp |
+        NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged |
+        NSEventMaskScrollWheel;
     globalInput = [NSEvent addGlobalMonitorForEventsMatchingMask:mask handler:^(NSEvent *e) {
         checkInput(e);
-        CGEventRef cg = e.CGEvent;
-        if (cg && CGEventGetIntegerValueField(cg, kCGEventSourceUnixProcessID) == 0)
-            atomic_fetch_add(&generation, 1);
+        physicalInput(e);
     }];
+    atomic_store(&monitorReady,globalInput && localKeys);
 }
 int orb_escape_stop(void) { return atomic_load(&stopRequested); }
 unsigned long long orb_input_generation(void) { return atomic_load(&generation); }
@@ -248,15 +296,121 @@ static BOOL visibleDocument(AXUIElementRef node, NSString *value) {
         range.location == 0 && range.length == (CFIndex)value.length;
 }
 
+// A SwiftUI sidebar can put the title on a nested cell instead of the row.
+// Use a single, visible local caption. Never derive it from an editable value.
+static NSString *rowCaption(AXUIElementRef node, CGRect rect, int depth) {
+    if (secure(node)) return @"";
+    NSString *role = text(attribute(node,kAXRoleAttribute));
+    if ([role isEqual:@"AXStaticText"]) {
+        NSString *value = text(attribute(node,kAXValueAttribute));
+        if (value.length) return value;
+    } else if (![role isEqual:@"AXRow"] && ![role isEqual:@"AXCell"] && ![role isEqual:@"AXGroup"]) return @"";
+    NSString *label = text(attribute(node,kAXTitleAttribute));
+    if (!label.length) label = text(attribute(node,kAXDescriptionAttribute));
+    if (label.length || !depth) return label;
+    CFArrayRef children = NULL;
+    if (AXUIElementCopyAttributeValues(node,kAXChildrenAttribute,0,8,&children)!=kAXErrorSuccess || !children) return @"";
+    NSString *found = @"";
+    for (id child in CFBridgingRelease(children)) {
+        AXUIElementRef sub = (__bridge AXUIElementRef)child;
+        CGRect frame;
+        if (!rectOf(sub,&frame) || !CGRectIntersectsRect(rect,frame)) continue;
+        NSString *candidate = rowCaption(sub,rect,depth-1);
+        if (!candidate.length) continue;
+        if (found.length && ![found isEqual:candidate]) return @"";
+        found = candidate;
+    }
+    return found;
+}
+
+// Adapt Orca's VisibleRowSelection and RowSelectionClick. Only the left
+// list of System Settings can use this path. Choose a single supported
+// selection attribute before review, never follow a write with a click.
+static id settingsList(AXUIElementRef node, CGRect rect, CGRect bounds) {
+    if (CGRectGetMidX(rect)>=CGRectGetMidX(bounds) || !CGRectContainsRect(bounds,rect)) return nil;
+    id parent = attribute(node,kAXParentAttribute);
+    if (!parent) return nil;
+    AXUIElementRef list = (__bridge AXUIElementRef)parent;
+    NSString *role = text(attribute(list,kAXRoleAttribute));
+    if (![@[@"AXOutline",@"AXTable",@"AXList"] containsObject:role]) return nil;
+    id area = attribute(list,kAXParentAttribute);
+    CGRect viewport;
+    if (!area || ![text(attribute((__bridge AXUIElementRef)area,kAXRoleAttribute)) isEqual:@"AXScrollArea"] ||
+        !rectOf((__bridge AXUIElementRef)area,&viewport) || !CGRectContainsPoint(viewport,CGPointMake(CGRectGetMidX(rect),CGRectGetMidY(rect)))) return nil;
+    return parent;
+}
+
+static CFStringRef selectionKey(AXUIElementRef row, AXUIElementRef list) {
+    Boolean writable = false;
+    if (AXUIElementIsAttributeSettable(list,kAXSelectedRowsAttribute,&writable)==kAXErrorSuccess && writable) return kAXSelectedRowsAttribute;
+    if (AXUIElementIsAttributeSettable(list,kAXSelectedChildrenAttribute,&writable)==kAXErrorSuccess && writable) return kAXSelectedChildrenAttribute;
+    if (AXUIElementIsAttributeSettable(row,kAXSelectedAttribute,&writable)==kAXErrorSuccess && writable) return kAXSelectedAttribute;
+    return NULL;
+}
+
+// Settings exposes pane navigation in View even when its sidebar is
+// scrolled away. Read only these native menu commands. Never reveal a
+// hidden row, construct a deep link or change a network switch.
+static NSArray *menuChildren(id object) {
+    if (!object || CFGetTypeID((__bridge CFTypeRef)object)!=AXUIElementGetTypeID()) return @[];
+    CFArrayRef children = NULL;
+    if (AXUIElementCopyAttributeValues((__bridge AXUIElementRef)object,kAXChildrenAttribute,0,96,&children)!=kAXErrorSuccess || !children)
+        return @[];
+    return CFBridgingRelease(children);
+}
+
+static NSDictionary *settingsViewPanes(AXUIElementRef app) {
+    NSArray *allowed = @[@"Wi‑Fi",@"Wi-Fi",@"Bluetooth",@"Network",@"VPN",@"蓝牙",@"网络"];
+    NSMutableDictionary *panes = [NSMutableDictionary dictionary];
+    for (id barItem in menuChildren(attribute(app,kAXMenuBarAttribute))) {
+        AXUIElementRef entry = (__bridge AXUIElementRef)barItem;
+        NSString *title = text(attribute(entry,kAXTitleAttribute));
+        if (!([title isEqual:@"View"] || [title isEqual:@"显示"])) continue;
+        NSArray *menus = menuChildren(barItem);
+        if (menus.count!=1 || ![attribute((__bridge AXUIElementRef)menus[0],kAXRoleAttribute) isEqual:@"AXMenu"]) continue;
+        for (id object in menuChildren(menus[0])) {
+            AXUIElementRef item = (__bridge AXUIElementRef)object;
+            NSString *name = text(attribute(item,kAXTitleAttribute));
+            if (![allowed containsObject:name] || ![attribute(item,kAXRoleAttribute) isEqual:@"AXMenuItem"] ||
+                ![attribute(item,kAXEnabledAttribute) isEqual:@YES]) continue;
+            if (panes[name]) return @{};
+            panes[name] = object;
+        }
+    }
+    return panes;
+}
+
+static BOOL dialogWindow(AXUIElementRef window);
+
+static int pressSettingsPane(NSRunningApplication *front, NSDictionary *args, unsigned long long expected, unsigned long long pointer, uintptr_t call) {
+    AXUIElementRef app = AXUIElementCreateApplication(front.processIdentifier);
+    AXUIElementSetMessagingTimeout(app,0.15);
+    id object = settingsViewPanes(app)[args[@"item"][@"label"]];
+    id window = attribute(app,kAXFocusedWindowAttribute);
+    CFRelease(app);
+    AXUIElementRef win = (__bridge AXUIElementRef)window;
+    if (!object || !window || dialogWindow(win) || ![text(attribute(win,kAXTitleAttribute)) isEqual:args[@"title"]] ||
+        !orb_front_matches([args[@"id"] unsignedIntValue]) ||
+        NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != front.processIdentifier ||
+        interrupted(call,expected) || atomic_load(&pointerAt) != pointer) return 0;
+    return AXUIElementPerformAction((__bridge AXUIElementRef)object,kAXPressAction)==kAXErrorSuccess;
+}
+
 // Hit-test the reviewed center in global points. A web button may wrap
 // its own icon and text. Only its exact bounds, label and window qualify.
-int orb_press_button(const char *raw, unsigned long long expected, uintptr_t call) {
+int orb_press_button(const char *raw, unsigned long long expected, unsigned long long pointer, uintptr_t call) {
     @autoreleasepool {
         NSData *data = [NSData dataWithBytes:raw length:strlen(raw)];
         NSDictionary *args = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         NSDictionary *item = args[@"item"];
+        BOOL row = [item[@"native_select"] boolValue] && [item[@"sidebar"] boolValue] &&
+            [item[@"role"] isEqual:@"AXRow"] && [args[@"app"] isEqual:@"com.apple.systempreferences"];
         NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
         if (!front || front.processIdentifier == getpid() || ![front.bundleIdentifier isEqual:args[@"app"]]) return 0;
+        if ([item[@"role"] isEqual:@"AXMenuItem"]) {
+            if (![item[@"native_select"] boolValue] || ![front.bundleIdentifier isEqual:@"com.apple.systempreferences"]) return 0;
+            return pressSettingsPane(front,args,expected,pointer,call);
+        }
         CGRect r = CGRectMake([item[@"X"] doubleValue], [item[@"Y"] doubleValue],
                               [item[@"W"] doubleValue], [item[@"H"] doubleValue]);
         AXUIElementRef system = AXUIElementCreateSystemWide(), hit = NULL;
@@ -266,17 +420,22 @@ int orb_press_button(const char *raw, unsigned long long expected, uintptr_t cal
         __attribute__((objc_precise_lifetime)) id object = CFBridgingRelease(hit);
         AXUIElementRef node = NULL;
         pid_t pid = 0;
-        for (int depth = 0; object && depth < 4; depth++) {
+        for (int depth = 0; object && depth < (row ? 7 : 4); depth++) {
             node = (__bridge AXUIElementRef)object;
             AXUIElementSetMessagingTimeout(node, 0.15);
             if (AXUIElementGetPid(node, &pid) != kAXErrorSuccess || pid != front.processIdentifier || secure(node)) return 0;
             NSString *role = text(attribute(node,kAXRoleAttribute));
-            if ([role isEqual:@"AXButton"]) break;
+            if ([role isEqual:(row ? @"AXRow" : @"AXButton")]) break;
+            if (row && [role isEqual:@"AXCell"]) {
+                object = attribute(node,kAXParentAttribute);
+                node = NULL;
+                continue;
+            }
             if (![role isEqual:@"AXGroup"] && ![role isEqual:@"AXStaticText"] && ![role isEqual:@"AXImage"]) return 0;
             object = attribute(node,kAXParentAttribute);
             node = NULL;
         }
-        if (!node || ![attribute(node,kAXEnabledAttribute) isEqual:@YES]) return 0;
+        if (!node || (row ? [attribute(node,kAXEnabledAttribute) isEqual:@NO] : ![attribute(node,kAXEnabledAttribute) isEqual:@YES])) return 0;
         id window = attribute(node,kAXWindowAttribute);
         CGRect bounds, rect;
         if (!window || !rectOf((__bridge AXUIElementRef)window,&bounds) || !rectOf(node,&rect) ||
@@ -285,11 +444,22 @@ int orb_press_button(const char *raw, unsigned long long expected, uintptr_t cal
         rect = CGRectIntersection(bounds,rect);
         if (CGRectIsNull(rect) || lround(rect.origin.x)!=r.origin.x || lround(rect.origin.y)!=r.origin.y ||
             lround(rect.size.width)!=r.size.width || lround(rect.size.height)!=r.size.height) return 0;
+        if (row) {
+            id parent = settingsList(node,rect,bounds);
+            if (!parent || ![rowCaption(node,rect,3) isEqual:item[@"label"]] ||
+                ![attribute(node,kAXSelectedAttribute) isEqual:@NO]) return 0;
+            AXUIElementRef list = (__bridge AXUIElementRef)parent;
+            CFStringRef key = selectionKey(node,list);
+            if (!key || !orb_front_matches([args[@"id"] unsignedIntValue]) || interrupted(call,expected) || atomic_load(&pointerAt) != pointer) return 0;
+            if (CFEqual(key,kAXSelectedAttribute))
+                return AXUIElementSetAttributeValue(node,key,kCFBooleanTrue)==kAXErrorSuccess;
+            return AXUIElementSetAttributeValue(list,key,(__bridge CFArrayRef)@[object])==kAXErrorSuccess;
+        }
         NSString *label = text(attribute(node,kAXTitleAttribute));
         if (!label.length) label = text(attribute(node,kAXDescriptionAttribute));
         if (!label.length) label = text(attribute(node,kAXPlaceholderValueAttribute));
         if (!label.length || ![label isEqual:item[@"label"]] || !orb_front_matches([args[@"id"] unsignedIntValue]) ||
-            interrupted(call,expected)) return 0;
+            interrupted(call,expected) || atomic_load(&pointerAt) != pointer) return 0;
         return AXUIElementPerformAction(node,kAXPressAction)==kAXErrorSuccess;
     }
 }
@@ -360,24 +530,81 @@ static BOOL dialogWindow(AXUIElementRef window) {
     return [sheets isKindOfClass:NSArray.class] && [sheets count] > 0;
 }
 
-char *orb_front_controls(int *own) {
+// Adapt Orca's VisibleRowSelection. In Settings, AXChildren on a list can
+// materialize offscreen rows. Unlike an ordinary table, never fall back to
+// enumerating every row. Descend from the window so focus cannot skip a clip.
+static NSArray *controlChildren(AXUIElementRef node, NSString *role, BOOL settings, NSUInteger remaining) {
+    if (!remaining) return @[];
+    CFIndex limit = MIN(80,remaining);
+    CFArrayRef children = NULL;
+    BOOL list = settings && [@[@"AXOutline",@"AXList",@"AXTable"] containsObject:role];
+    if (list && AXUIElementCopyAttributeValues(node,kAXVisibleRowsAttribute,0,limit,&children)==kAXErrorSuccess && children)
+        return CFBridgingRelease(children);
+    CFStringRef key = list ? kAXVisibleChildrenAttribute : kAXChildrenAttribute;
+    if (AXUIElementCopyAttributeValues(node,key,0,limit,&children)==kAXErrorSuccess && children)
+        return CFBridgingRelease(children);
+    return @[];
+}
+
+// Only the native browser toolbar can establish address field provenance.
+// Page content, including a web search input, cannot opt into auto approval.
+static BOOL nativeAddressField(AXUIElementRef node) {
+    id ancestor = attribute(node,kAXParentAttribute);
+    for (int depth=0; ancestor && depth<10; depth++) {
+        AXUIElementRef parent = (__bridge AXUIElementRef)ancestor;
+        NSString *role = text(attribute(parent,kAXRoleAttribute));
+        if ([role isEqual:@"AXWebArea"] || [role isEqual:@"AXWindow"] || [role isEqual:@"AXSheet"]) return NO;
+        if ([role isEqual:@"AXToolbar"]) return YES;
+        ancestor = attribute(parent,kAXParentAttribute);
+    }
+    return NO;
+}
+
+char *orb_foreground_app(void) {
+    @autoreleasepool {
+        NSString *bundle = NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier;
+        return bundle.length ? strdup(bundle.UTF8String) : NULL;
+    }
+}
+
+// Never classify a denied, unsupported or protected AX read as a window
+// that is still opening. Launching processes can also miss the AX deadline.
+static id focusedAttribute(AXUIElementRef app, CFStringRef key, int *pending) {
+    CFTypeRef value = NULL;
+    AXError err = AXUIElementCopyAttributeValue(app,key,&value);
+    if (err == kAXErrorNoValue || err == kAXErrorCannotComplete || (err == kAXErrorSuccess && !value))
+        *pending = 1;
+    return err == kAXErrorSuccess ? CFBridgingRelease(value) : nil;
+}
+
+char *orb_front_controls(int *own, int *pending, int passive, const char *expected, int *mismatch) {
     @autoreleasepool {
         NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        if (expected && ![front.bundleIdentifier isEqualToString:[NSString stringWithUTF8String:expected]]) {
+            *mismatch = 1;
+            return NULL;
+        }
         *own = front && front.processIdentifier == getpid();
         if (!front || *own || !front.bundleIdentifier) return NULL;
+        // Resolving rows in a virtualized Settings list can move the viewport.
+        // Decide on the same process we will inspect, before the first AX call.
+        BOOL settings = [front.bundleIdentifier isEqual:@"com.apple.systempreferences"];
+        if (settings && passive) return NULL;
         AXUIElementRef app = AXUIElementCreateApplication(front.processIdentifier);
         AXUIElementSetMessagingTimeout(app, 0.15);
-        id window = attribute(app, kAXFocusedWindowAttribute);
-        id focused = attribute(app, kAXFocusedUIElementAttribute);
+        id window = focusedAttribute(app,kAXFocusedWindowAttribute,pending);
+        id focused = window ? focusedAttribute(app,kAXFocusedUIElementAttribute,pending) : nil;
         CFRelease(app);
         if (!window || !focused || secure((__bridge AXUIElementRef)focused)) return NULL;
         CGRect bounds;
         if (!rectOf((__bridge AXUIElementRef)window, &bounds)) return NULL;
         NSNumber *number = windowNumber(front.processIdentifier, bounds);
-        if (!number) return NULL;
+        if (!number) { *pending = 1; return NULL; }
         NSString *title = text(attribute((__bridge AXUIElementRef)window,kAXTitleAttribute));
         BOOL dialog = dialogWindow((__bridge AXUIElementRef)window);
-        NSMutableArray *queue = [NSMutableArray arrayWithObjects:focused, window, nil];
+        NSMutableArray *queue = settings ? [NSMutableArray arrayWithObject:window] :
+            [NSMutableArray arrayWithObjects:focused, window, nil];
+        NSMapTable *clips = settings ? [NSMapTable strongToStrongObjectsMapTable] : nil;
         NSMutableArray *items = [NSMutableArray array];
         NSMutableSet *seen = [NSMutableSet set];
         // Only reuse short static text included in this frame. A title
@@ -398,21 +625,47 @@ char *orb_front_controls(int *own) {
             if (secure(node)) { sensitive = YES; continue; }
             NSString *role = text(attribute(node, kAXRoleAttribute));
             if (!role.length) continue;
-            CFArrayRef children = NULL;
-            if (queue.count < nodeBudget && AXUIElementCopyAttributeValues(node,kAXChildrenAttribute,0,
-                    MIN(80,nodeBudget-queue.count),&children)==kAXErrorSuccess && children)
-                [queue addObjectsFromArray:CFBridgingRelease(children)];
+            NSValue *clip = [clips objectForKey:object];
+            CGRect viewport = clip ? clip.rectValue : bounds;
+            CGRect rect = CGRectZero;
+            BOOL hasFrame = settings && rectOf(node,&rect);
+            BOOL row = settings && [role isEqual:@"AXRow"];
+            BOOL area = settings && [role isEqual:@"AXScrollArea"];
+            if (settings) {
+                if ((row || area) && !hasFrame) continue;
+                if (hasFrame && !CGRectIntersectsRect(rect,viewport)) continue;
+                if (row && !CGRectContainsPoint(viewport,CGPointMake(CGRectGetMidX(rect),CGRectGetMidY(rect)))) continue;
+                if (area) {
+                    viewport = CGRectIntersection(viewport,rect);
+                    clip = [NSValue valueWithRect:viewport];
+                }
+            }
+            BOOL contained = hasFrame && CGRectContainsRect(bounds,rect);
+            id list = row && contained && !dialog ? settingsList(node,rect,bounds) : nil;
+            // The sidebar caption belongs to its row. Do not issue a
+            // separate clickable AXStaticText for the same pane.
+            if (!list && queue.count < nodeBudget) {
+                NSArray *children = controlChildren(node,role,settings,nodeBudget-queue.count);
+                if (clip) for (id child in children) [clips setObject:clip forKey:child];
+                [queue addObjectsFromArray:children];
+            }
             if ([role isEqualToString:@"AXWindow"] || [role isEqualToString:@"AXGroup"] || [role isEqualToString:@"AXWebArea"]) continue;
-            CGRect rect;
-            if (!rectOf(node,&rect)) continue;
-            BOOL contained = CGRectContainsRect(bounds,rect);
-            rect = CGRectIntersection(rect,bounds);
+            if (!hasFrame && !rectOf(node,&rect)) continue;
+            contained = CGRectContainsRect(bounds,rect);
+            rect = CGRectIntersection(rect,viewport);
             if (CGRectIsNull(rect) || rect.size.width<3 || rect.size.height<3) continue;
             NSString *label = text(attribute(node,kAXTitleAttribute));
             if (!label.length) label = text(attribute(node,kAXDescriptionAttribute));
             if (!label.length) label = text(attribute(node,kAXPlaceholderValueAttribute));
             NSString *value = @"", *selectedText = @"", *scrollY = @"";
             BOOL truncated = NO, readOnly = NO, visualOnly = NO, rangeEditable = NO;
+            BOOL sidebar = NO, nativeSelect = NO;
+            if (list) {
+                if (!label.length) label = rowCaption(node,rect,3);
+                sidebar = label.length && label.length<=72 && ![attribute(node,kAXEnabledAttribute) isEqual:@NO];
+                nativeSelect = sidebar && [attribute(node,kAXSelectedAttribute) isEqual:@NO] &&
+                    selectionKey(node,(__bridge AXUIElementRef)list)!=NULL;
+            }
             BOOL popup = contained && [role isEqualToString:@"AXPopUpButton"];
             if (!label.length && (popup || [role isEqualToString:@"AXButton"]) && [attribute(node,kAXEnabledAttribute) isEqual:@YES]) {
                 visualOnly = YES;
@@ -468,7 +721,9 @@ char *orb_front_controls(int *own) {
             if (!label.length && ![object isEqual:focused]) continue;
             if (!label.length) label = role;
             if (label.length>72) label = [label substringWithRange:[label rangeOfComposedCharacterSequencesForRange:NSMakeRange(0,71)]];
-            [items addObject:@{@"id":@(items.count+1),@"label":label,@"value":value,@"truncated":@(truncated),@"visual_only":@(visualOnly),@"read_only":@(readOnly),@"range_editable":@(rangeEditable),@"selected_text":selectedText,@"scroll_y":scrollY,
+            BOOL addressBar = [front.bundleIdentifier isEqual:@"com.apple.Safari"] &&
+                [object isEqual:focused] && [role isEqual:@"AXTextField"] && nativeAddressField(node);
+            [items addObject:@{@"address_bar":@(addressBar),@"sidebar":@(sidebar),@"native_select":@(nativeSelect),@"id":@(items.count+1),@"label":label,@"value":value,@"truncated":@(truncated),@"visual_only":@(visualOnly),@"read_only":@(readOnly),@"range_editable":@(rangeEditable),@"selected_text":selectedText,@"scroll_y":scrollY,
                 @"selection_style":(selectedText.length ? selectionStyle(node,selectedText) : @""),@"role":role,@"focused":@([object isEqual:focused]),
                 @"selected":@([attribute(node,kAXSelectedAttribute) isEqual:@YES]),
                 @"X":@(lround(rect.origin.x)),@"Y":@(lround(rect.origin.y)),@"W":@(lround(rect.size.width)),@"H":@(lround(rect.size.height))}];
@@ -483,6 +738,33 @@ char *orb_front_controls(int *own) {
         if (dialog != dialogWindow((__bridge AXUIElementRef)window) ||
             ![title isEqualToString:text(attribute((__bridge AXUIElementRef)window,kAXTitleAttribute))] ||
             NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != front.processIdentifier) return NULL;
+        if (settings && !dialog && !sensitive && CGRectContainsRect(CGDisplayBounds(CGMainDisplayID()), bounds)) {
+            AXUIElementRef owner = AXUIElementCreateApplication(front.processIdentifier);
+            AXUIElementSetMessagingTimeout(owner,0.15);
+            NSMutableDictionary *panes = [settingsViewPanes(owner) mutableCopy];
+            CFRelease(owner);
+            [panes removeObjectForKey:title];
+            for (NSDictionary *item in items) {
+                if ([item[@"sidebar"] boolValue]) [panes removeObjectForKey:item[@"label"]];
+            }
+            // These commands have no coordinates. Assign stable IDs ahead
+            // of the detail pane, which can change during a network scan.
+            NSUInteger index = 0;
+            for (NSString *name in [panes.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+                [items insertObject:@{@"role":@"AXMenuItem",@"native_select":@YES,@"label":name} atIndex:index++];
+            }
+            if (index) {
+                while (items.count>192) [items removeLastObject];
+                for (NSUInteger i=0; i<items.count; i++) {
+                    NSMutableDictionary *item = [items[i] mutableCopy];
+                    item[@"id"] = @(i+1);
+                    items[i] = item;
+                }
+            }
+            if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier!=front.processIdentifier ||
+                dialogWindow((__bridge AXUIElementRef)window) ||
+                ![title isEqual:text(attribute((__bridge AXUIElementRef)window,kAXTitleAttribute))]) return NULL;
+        }
         // AXEdited is optional. Never turn an unsupported attribute into
         // a clean document or expose a document URL to the voice client.
         id edited = nil;
@@ -828,14 +1110,10 @@ static void refreshDisplayHandle(void) {
     }
 }
 
-// Spoken language can differ from the macOS locale. Match only names
-// declared by a visible app. Reading its bundle never loads executable code.
-static NSArray *displayAppNames(pid_t pid) {
-    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+// Spoken language can differ from the macOS locale. Reading bundle
+// metadata never loads the application's executable code.
+static NSArray *bundleNames(NSBundle *bundle) {
     NSMutableSet *names = [NSMutableSet set];
-    if (app.localizedName.length) [names addObject:app.localizedName];
-    NSBundle *bundle = app.bundleURL ? [NSBundle bundleWithURL:app.bundleURL] : nil;
-    if (!bundle) return names.allObjects;
     for (NSString *locale in @[@"Base", @"en", @"zh-Hans"]) {
         NSDictionary *info = bundle.infoDictionary;
         if (![locale isEqualToString:@"Base"]) {
@@ -853,6 +1131,80 @@ static NSArray *displayAppNames(pid_t pid) {
         }
     }
     return names.allObjects;
+}
+
+static NSArray *displayAppNames(pid_t pid) {
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    NSBundle *bundle = app.bundleURL ? [NSBundle bundleWithURL:app.bundleURL] : nil;
+    NSArray *names = bundle ? bundleNames(bundle) : @[];
+    return app.localizedName.length ? [names arrayByAddingObject:app.localizedName] : names;
+}
+
+// Use the same declared names for passive window matching and app lookup.
+// Only an exact, unique match in an application directory is eligible.
+char *orb_resolve_app(const char *raw) {
+    @autoreleasepool {
+        NSString *query = [NSString stringWithUTF8String:raw];
+        NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        if (!query.length) return NULL;
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSDictionary *match = nil;
+        for (NSString *root in @[@"/System/Applications", @"/System/Applications/Utilities",
+                                 @"/Applications", @"/Applications/Utilities",
+                                 [NSHomeDirectory() stringByAppendingPathComponent:@"Applications"]]) {
+            for (NSString *file in [fm contentsOfDirectoryAtPath:root error:nil]) {
+                if (![file.pathExtension.lowercaseString isEqualToString:@"app"] || [file hasPrefix:@"."]) continue;
+                @autoreleasepool {
+                    NSString *path = [root stringByAppendingPathComponent:file];
+                    NSBundle *bundle = [NSBundle bundleWithPath:path];
+                    if (!bundle.bundleIdentifier.length || [bundle.bundleIdentifier isEqual:NSBundle.mainBundle.bundleIdentifier] ||
+                        ![bundle.infoDictionary[@"CFBundlePackageType"] isEqual:@"APPL"]) continue;
+                    NSString *name = file.stringByDeletingPathExtension;
+                    // Some macOS builds keep system localizations outside the app
+                    // bundle. A Chinese voice session can run on an English Mac.
+                    BOOL found = [name caseInsensitiveCompare:query] == NSOrderedSame ||
+                        [[fm displayNameAtPath:path] caseInsensitiveCompare:query] == NSOrderedSame ||
+                        ([bundle.bundleIdentifier isEqualToString:@"com.apple.systempreferences"] &&
+                         [query isEqualToString:@"系统设置"]);
+                    if (!found) {
+                        for (NSString *alias in bundleNames(bundle)) {
+                            if ([alias caseInsensitiveCompare:query] == NSOrderedSame) { found = YES; break; }
+                        }
+                    }
+                    if (!found) continue;
+                    if (match) return NULL;
+                    match = @{@"Name":name, @"Bundle":bundle.bundleIdentifier,
+                              @"Path":path.stringByResolvingSymlinksInPath, @"Front":@(front.processIdentifier)};
+                }
+            }
+        }
+        if (!match) return NULL;
+        NSData *data = [NSJSONSerialization dataWithJSONObject:match options:0 error:nil];
+        return data ? strdup([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding].UTF8String) : NULL;
+    }
+}
+
+// Adapt Arion's IME openApp: NSWorkspace launch. Orb binds dispatch to
+// the reviewed bundle and checks foreground identity separately.
+int orb_open_app(const char *path, const char *identifier, int front, unsigned long long expected, uintptr_t call) {
+    @autoreleasepool {
+        NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path] isDirectory:YES];
+        NSWorkspaceOpenConfiguration *config = [NSWorkspaceOpenConfiguration configuration];
+        config.activates = YES;
+        if (![[NSBundle bundleWithURL:url].bundleIdentifier isEqualToString:[NSString stringWithUTF8String:identifier]] ||
+            NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != front ||
+            !AXIsProcessTrusted() || !CGPreflightScreenCaptureAccess() || interrupted(call,expected)) return 0;
+        [NSWorkspace.sharedWorkspace openApplicationAtURL:url configuration:config completionHandler:nil];
+        return 1;
+    }
+}
+
+int orb_app_frontmost(const char *path, const char *identifier) {
+    @autoreleasepool {
+        NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
+        return [app.bundleIdentifier isEqualToString:[NSString stringWithUTF8String:identifier]] &&
+            [app.bundleURL.path.stringByResolvingSymlinksInPath isEqualToString:[NSString stringWithUTF8String:path]];
+    }
 }
 
 // A caption needs only Orb's own rectangles to reject transcript echoes.

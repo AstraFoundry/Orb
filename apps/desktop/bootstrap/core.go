@@ -34,6 +34,7 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 	if err != nil {
 		return nil, fmt.Errorf("resolve daemon data directory: %w", err)
 	}
+	notify.app.computer.preference = filepath.Join(dir, "computer-control")
 	guard := voiceguard.New(dir, func() application.AudioDuplex { return audio.New() })
 	notify.app.guard = guard
 	bundled, known, packaged := bundledDaemon()
@@ -83,13 +84,13 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 				lease := cc.frames.Load()
 				var req protocol.WindowPreview
 				if lease%2 == 0 || json.Unmarshal(action.Args, &req) != nil {
-					return protocol.ScreenSnapshot{}, nil
+					return protocol.ScreenSnapshot{Reason: "not_shared"}, nil
 				}
-				data := cc.session.Preview(ctx, req.Frame, macos.WindowJPEG)
+				data, reason := cc.session.PreviewReport(ctx, req.Frame, macos.WindowJPEG)
 				if ctx.Err() != nil || lease != cc.frames.Load() || !cc.session.Active() {
-					return protocol.ScreenSnapshot{}, nil
+					return protocol.ScreenSnapshot{Reason: "session_changed"}, nil
 				}
-				return protocol.ScreenSnapshot{Image: data}, nil
+				return protocol.ScreenSnapshot{Image: data, Reason: reason}, nil
 			case protocol.ActionComputerFrame:
 				cc := &notify.app.computer
 				lease := cc.frames.Load()

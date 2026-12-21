@@ -21,7 +21,7 @@ const (
 
 func init() {
 	for k, pair := range map[Key][2]string{
-		ComputerTitle:       {"Computer use", "电脑使用权限"},
+		ComputerTitle:       {"Computer use", "电脑使用"},
 		ComputerScreen:      {"Screen Recording", "屏幕录制"},
 		ComputerControl:     {"Accessibility", "辅助功能"},
 		ComputerScreenHint:  {"Allows Orb to see what’s on your screen.", "允许 Orb 查看屏幕内容。"},

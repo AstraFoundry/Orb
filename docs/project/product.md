@@ -211,9 +211,17 @@ Triggers (`domain.Trigger`, shipped) automate recurring checks and reactions:
 
 ## Computer permissions on macOS
 
-Open **Settings › Computer use** in Orb.app. Choose **Set up** beside Screen Recording or Accessibility. Drag Orb from the guide into that list, or turn on its existing switch. Orb returns when macOS confirms access. Follow any macOS request to reopen Orb.
+If computer control is off when a request starts, Orb asks the window to show **Settings › Computer use**. Enable access yourself. When Orb offers to continue, say “continue” as the next turn within three minutes. You can also open **Settings › Computer use** in Orb.app. Choose **Set up** beside Screen Recording or Accessibility. Drag Orb from the guide into that list, or turn on its existing switch. Orb returns when macOS confirms access. Follow any macOS request to reopen Orb.
 
 For screen viewing alone, grant **Screen Recording**. Accessibility allows control of other apps. Each permission is independent. New profiles default to **Always** during calls. Existing profiles keep their saved choice. Screen viewing still requires macOS permission and sharing active-window images with voice requires a separate opt-in for each control session.
+
+Under **Computer use**, choose **Off**, **Text only** or **Text and images** for this session. Images require **Always** and a new choice each session. The shortcut starts in text mode. **More settings** contains screen viewing, speed and permission to scroll without asking. Screen viewing remains accessible without Accessibility. Cascade uses individual screen requests and eligible window images. It does not receive a continuous desktop video stream.
+
+With computer control active, ask Cascade to open one named Mac application. Review its name and path in the bottom pill. Orb checks that the selected application came forward. A request about the desktop uses a fresh primary-display read. A request about Orb's own page uses the selected internal route, which can be hidden. [ADR 043](../decisions/043-computer-targets.md)
+
+If controls move before an input goes out, Orb can read the same window again and choose a fresh target. A later step can do this again after progress. Two consecutive misses, manual intervention, a different window or uncertain delivery stop further input.
+
+While macOS System Settings is in front, Orb pauses background window sampling, including while waiting for approval. A turn can still request a fresh observation. If a network pane is outside the visible sidebar, Orb can use the corresponding View menu command with approval. Opening the pane does not change a network switch.
 
 Ask Orb to change settings from Home, including screen mode, action speed, language, workspace, appearance and starter prompts. Review changes to voice protection or broader permissions and click **Save** to approve. The user grants system access in macOS.
 
@@ -249,9 +257,13 @@ Ask Orb to point to a control, circle it, add a colored note or clear the marks.
 
 You can edit short plain fields up to 120 characters. With live sharing on, Orb can also share a fully visible multiline editor with the model and replace part of one line at a time. The editor must support text selection. The limit is 120 characters per line and 1,024 UTF-16 units in total. Orb can plan changes across several distinct lines. For a rewrite, the same provider can check the proposed document before you review each individual change. Stopping leaves earlier edits in place.
 
+When you ask Orb to open an app and continue, it can briefly wait for the window to become readable. If controls change before input, Orb can discard the old step, inspect the same window again and decide what remains. A replacement action goes through the usual review. A different foreground app, a refusal or an uncertain click stops this recovery. Pointer movement alone can interrupt a pending click or drag without ending a read-only observation.
+
 Review inputs locally. Moving the pointer or pressing a key after approval can stop a pending input. Marks attached to a window are cleared when you switch windows. Ask explicitly to save edits. You can allow scrolling without review and adjust the delay before each input. A requested window screenshot or three-second silent recording needs approval and stays in Downloads.
 
 In live mode, you can opt in to sharing the active window with a compatible voice model. Switching apps can share the new foreground window. With a current picture, ask Orb to underline a visible word or place a label relative to a caption. These marks follow the window bounds and leave the document unchanged. The eye shows when sharing is enabled. Sharing resets when control ends.
+
+If computer control is off before an app launch or first window read, enable it and say **Continue** on the next turn within three minutes. Orb checks the original request again and asks for its usual approvals. A canceled action or uncertain click cannot be resumed this way. Opening a System Settings pane and changing its switch are separate actions.
 
 Use the square to interrupt a working step. Use the launch shortcut or press Escape twice within one second to end control. Three minutes without a successful step also ends it. The microphone is independent. Press Command D with the panel focused to toggle it. See [scope and test evidence](../research/skydive.md).
 

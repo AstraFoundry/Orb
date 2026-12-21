@@ -14,11 +14,14 @@ import (
 func FrontControls(context.Context) (computer.Window, error) {
 	return computer.Window{}, errors.New("Mac required")
 }
-func FrontMatches(context.Context, computer.Window) bool { return false }
-func WatchInput(bool)                                    {}
-func VoiceShortcut() bool                                { return false }
-func EscapeStop() bool                                   { return false }
-func InputGeneration() uint64                            { return 0 }
+func BackgroundControls(ctx context.Context) (computer.Window, error) { return FrontControls(ctx) }
+func FrontMatches(context.Context, computer.Window) bool              { return false }
+func InputActivity() computer.InputActivity                           { return computer.InputActivity{Held: true} }
+func ForegroundApp() string                                           { return "" }
+func WatchInput(bool)                                                 {}
+func VoiceShortcut() bool                                             { return false }
+func EscapeStop() bool                                                { return false }
+func InputGeneration() uint64                                         { return 0 }
 
 func EraseMarks() {}
 func Annotate(context.Context, computer.Window, protocol.ComputerStep) error {
@@ -59,3 +62,6 @@ func PressButton(context.Context, computer.Window, computer.Item) error {
 func DisplaySurfaces(context.Context, bool) ([]computer.DisplaySurface, error) {
 	return nil, errors.New("Mac required")
 }
+
+func ResolveApp(context.Context, string) computer.AppTarget    { return computer.AppTarget{} }
+func OpenApp(context.Context, computer.AppTarget, uint64) bool { return false }

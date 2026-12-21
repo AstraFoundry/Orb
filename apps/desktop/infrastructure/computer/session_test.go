@@ -389,7 +389,7 @@ func TestFilteredViewRechecksWholeWindow(t *testing.T) {
 		t.Fatal(r)
 	}
 	r = s.Step(t.Context(), step{Op: "click", Frame: r.Frame, Target: 1})
-	if !strings.HasPrefix(r.Status, "user_takeover") || d.actions != 0 {
+	if !skippedControls(r) || d.actions != 0 {
 		t.Fatal(r.Status)
 	}
 }
@@ -430,7 +430,7 @@ func TestChangeDuringHoldInvalidatesApprovedTarget(t *testing.T) {
 		return true, nil
 	})
 	r = s.Step(ctx, step{Op: "click", Target: 2, Frame: r.Frame})
-	if d.actions != 0 || !strings.HasPrefix(r.Status, "user_takeover") {
+	if d.actions != 0 || !skippedControls(r) {
 		t.Fatal("granted stale approval", r)
 	}
 }
@@ -724,7 +724,7 @@ func TestFilteredApprovalIncludesSelectionAndDetectsChange(t *testing.T) {
 		if key {
 			p = step{Op: "key", Key: "return", Frame: r.Frame}
 		}
-		if got := s.Step(t.Context(), p); !strings.HasPrefix(got.Status, "user_takeover") || d.actions != 0 {
+		if got := s.Step(t.Context(), p); !skippedControls(got) || d.actions != 0 {
 			t.Fatal(got)
 		}
 		s.Stop()

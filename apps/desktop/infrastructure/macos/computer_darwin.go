@@ -9,9 +9,11 @@ unsigned long long orb_overlay_revision(void);
 void orb_invalidate_ink(void);
 int orb_draw_mark(const char *raw);
 int orb_select_text(const char *raw);
-int orb_press_button(const char *raw, unsigned long long expected, uintptr_t call);
+int orb_press_button(const char *raw, unsigned long long expected, unsigned long long pointer, uintptr_t call);
 void orb_erase_marks(void);
-char *orb_front_controls(int *own);
+char *orb_front_controls(int *own, int *pending, int passive, const char *expected, int *mismatch);
+char *orb_foreground_app(void);
+int orb_input_activity(unsigned long long *out);
 int orb_front_matches(unsigned int expected);
 void orb_watch_input(int enabled);
 int orb_voice_shortcut(void);
@@ -26,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/cgo"
+	"time"
 	"unsafe"
 
 	"orb.local/core/ink"
@@ -36,15 +39,34 @@ import (
 // FrontControls reads the front window in global logical points. The user
 // must already have granted both permissions. Never prompt from a tool call.
 func FrontControls(ctx context.Context) (computer.Window, error) {
+	return frontControls(ctx, 0)
+}
+
+func BackgroundControls(ctx context.Context) (computer.Window, error) {
+	return frontControls(ctx, 1)
+}
+
+func frontControls(ctx context.Context, passive C.int) (computer.Window, error) {
 	var w computer.Window
 	if ctx.Err() != nil || !ScreenRecordingGranted() || !AccessibilityGranted() {
 		return w, errors.New("computer access unavailable")
 	}
-	var own C.int
-	raw := C.orb_front_controls(&own)
+	var own, pending, mismatch C.int
+	var expected *C.char
+	if app := computer.ExpectedApp(ctx); app != "" {
+		expected = C.CString(app)
+		defer C.free(unsafe.Pointer(expected))
+	}
+	raw := C.orb_front_controls(&own, &pending, passive, expected, &mismatch)
 	if raw == nil {
+		if mismatch != 0 {
+			return w, computer.ErrUnexpectedApp
+		}
 		if own != 0 {
 			return w, computer.ErrOwnWindow
+		}
+		if pending != 0 {
+			return w, computer.ErrWindowPending
 		}
 		return w, errors.New("no accessible foreground window")
 	}
@@ -57,6 +79,24 @@ func FrontControls(ctx context.Context) (computer.Window, error) {
 
 func FrontMatches(ctx context.Context, w computer.Window) bool {
 	return ctx.Err() == nil && ScreenRecordingGranted() && AccessibilityGranted() && C.orb_front_matches(C.uint(w.ID)) != 0
+}
+
+func ForegroundApp() string {
+	raw := C.orb_foreground_app()
+	if raw == nil {
+		return ""
+	}
+	defer C.free(unsafe.Pointer(raw))
+	return C.GoString(raw)
+}
+
+func InputActivity() computer.InputActivity {
+	var values [4]C.ulonglong
+	held := C.orb_input_activity(&values[0]) != 0
+	return computer.InputActivity{
+		Pointer: time.Duration(values[0]), Keyboard: time.Duration(values[1]),
+		Click: time.Duration(values[2]), Now: time.Duration(values[3]), Held: held,
+	}
 }
 
 func WatchInput(on bool) {
@@ -152,7 +192,9 @@ func WindowJPEG(ctx context.Context, w computer.Window) ([]byte, error) {
 // Only the following observation can establish the effect of the press.
 func PressButton(ctx context.Context, w computer.Window, it computer.Item) error {
 	generation := InputGeneration()
-	if ctx.Err() != nil || EscapeStop() || it.Role != "AXButton" || it.VisualOnly || !AccessibilityGranted() || !ScreenRecordingGranted() {
+	pointer := InputActivity().Pointer
+	pane := w.App == "com.apple.systempreferences" && (it.Role == "AXRow" && it.Sidebar || it.Role == "AXMenuItem" && !it.Sidebar) && it.NativeSelect && !it.Selected && !w.Dialog && !w.NoPreview
+	if ctx.Err() != nil || EscapeStop() || (!pane && it.Role != "AXButton") || it.VisualOnly || !AccessibilityGranted() || !ScreenRecordingGranted() {
 		return errors.New("button unavailable")
 	}
 	payload, err := json.Marshal(map[string]any{"app": w.App, "id": w.ID, "title": w.Title, "item": it})
@@ -163,7 +205,7 @@ func PressButton(ctx context.Context, w computer.Window, it computer.Item) error
 	defer C.free(unsafe.Pointer(raw))
 	call := cgo.NewHandle(ctx)
 	defer call.Delete()
-	if ctx.Err() != nil || C.orb_press_button(raw, C.ulonglong(generation), C.uintptr_t(call)) == 0 {
+	if ctx.Err() != nil || C.orb_press_button(raw, C.ulonglong(generation), C.ulonglong(pointer), C.uintptr_t(call)) == 0 {
 		return errors.New("button press unconfirmed")
 	}
 	return nil

@@ -29,6 +29,9 @@ func (a *App) runPageTool(raw json.RawMessage) (domain.PageToolResult, error) {
 		action, refused = a.store.PreparePageTool(call)
 		if refused == nil && action.Run != nil {
 			result = runtime.Result(action.Run(args))
+			if result.OK && call.Name == "go_to" {
+				a.showMain()
+			}
 		}
 	})
 	switch {

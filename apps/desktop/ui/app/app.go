@@ -5,6 +5,8 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -74,6 +76,10 @@ func (a *App) EditFeed(suggestion string) {
 // focused even when its page already shows, since the shell may have moved
 // on since; opening a goal marks what its branches turned up as seen.
 func (a *App) Navigate(path string) {
+	if section, ok := strings.CutPrefix(path, "/settings/"); ok {
+		a.settings.Reveal(section)
+		path = "/settings"
+	}
 	// Sessions are Orb's bookkeeping, not pages: a link to one shows the
 	// goal its branch serves.
 	var card domain.GoalTaskID
@@ -314,7 +320,14 @@ func (a *App) notices(c *ui.Context, cat copy.Catalog) {
 }
 
 // sections are where go_to goes, by name.
-var sections = map[string]string{"home": "/", "feed": "/feed", "goals": "/goals", "models": "/models", "plugins": "/plugins", "triggers": "/triggers", "settings": "/settings"}
+var sections = map[string]string{
+	"home": "/", "feed": "/feed", "goals": "/goals", "models": "/models",
+	"plugins": "/plugins", "triggers": "/triggers", "settings": "/settings",
+	"computer_use": "/settings/computer_use", "voice_protection": "/settings/voice_protection",
+	"agents": "/settings/agents", "health": "/settings/health",
+}
+
+var sectionNames = slices.Sorted(maps.Keys(sections))
 
 // declarePage tells Orb what the window shows and what it may do there
 // (ADR 013): the page's own context and tools, and go_to on every page.
@@ -347,9 +360,9 @@ func (a *App) declarePage() {
 	d.Actions = append(d.Actions, pluginTools(store, path)...)
 	d.Actions = append(d.Actions, runtime.PageAction{
 		Tool: domain.PageTool{Name: "go_to", Risk: domain.PageRead,
-			Description: "Show another part of Orb's window.",
+			Description: "Show Orb and bring the requested page or settings group into view. This grants no permissions.",
 			Parameters: runtime.Schema([]string{"section"}, map[string]any{
-				"section": runtime.Str("Where to go.", "home", "feed", "goals", "models", "plugins", "triggers", "settings")})},
+				"section": runtime.Str("Use computer_use for control, screen viewing or Mac access, agents for connected hands, health for device or service status.", sectionNames...)})},
 		Run: func(raw json.RawMessage) (string, error) {
 			var args struct{ Section string }
 			if err := runtime.Args(raw, &args); err != nil {

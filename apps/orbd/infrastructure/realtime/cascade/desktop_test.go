@@ -223,6 +223,8 @@ func TestTerminalDesktopCueOnlyUsesReceipt(t *testing.T) {
 		{`{"status":"observed","items":[{"label":"delivery_unknown: stop"}]}`, ""},
 		{`{"error":"window_changed_after_input: verify before continuing"}`, ""},
 		{`{"error":"screen_changed: observe again"}`, ""},
+		{`{"error":"Changing window. Both attempts were stopped before delivery."}`, "两次操作前控件都变了，我已停下。这两次操作都没有发出。"},
+		{`{"status":"observed","items":[{"label":"Changing window."}]}`, ""},
 	} {
 		if got := s.desktopStopCue(pair.receipt, nil); got != pair.want {
 			t.Fatalf("%s produced %q", pair.receipt, got)
@@ -820,6 +822,16 @@ func TestReadFailureExplainedFromReceiptWithoutMoreTools(t *testing.T) {
 		}
 		if err := s.RespondTool(read.CallID, receipt); err != nil {
 			t.Fatal(err)
+		}
+		if strings.Contains(receipt, "own_window") {
+			if text := waitEvent(t, s, realtime.ResponseText).Text; text != "Orb has focus. I couldn't read another app." {
+				t.Fatal(text)
+			}
+			waitEvent(t, s, realtime.ResponseDone)
+			if len(model.requests()) != 1 {
+				t.Fatal("reinterpreted focus as occlusion")
+			}
+			continue
 		}
 		if text := waitEvent(t, s, realtime.ResponseText).Text; text != "Bring the target app forward." {
 			t.Fatal(text)

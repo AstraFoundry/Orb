@@ -12,18 +12,26 @@ import (
 // A missing, expired or oversized preview leaves accessibility available.
 // Keep images off the JSON tool channel and out of conversation history.
 func windowPreview(parent context.Context, host computerHost, frame string) []byte {
+	data, _ := previewReport(parent, host, frame)
+	return data
+}
+
+func previewReport(parent context.Context, host computerHost, frame string) ([]byte, string) {
 	ctx, cancel := context.WithTimeout(parent, protocol.HostActionTimeout(protocol.ActionWindowPreview))
 	defer cancel()
 	raw, err := host.Action(ctx, protocol.ActionWindowPreview, protocol.WindowPreview{Frame: frame})
 	var snapshot protocol.ScreenSnapshot
-	if err != nil || len(raw) > 3<<20 || json.Unmarshal(raw, &snapshot) != nil || len(snapshot.Image) == 0 || len(snapshot.Image) > 2<<20 {
-		return nil
+	if err != nil || len(raw) > 3<<20 || json.Unmarshal(raw, &snapshot) != nil || len(snapshot.Image) > 2<<20 {
+		return nil, "invalid_image"
+	}
+	if len(snapshot.Image) == 0 {
+		return nil, snapshot.Reason
 	}
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(snapshot.Image))
 	if err != nil || cfg.Width < 1 || cfg.Width > 1280 || cfg.Height < 1 || cfg.Height > 1280 || ctx.Err() != nil {
-		return nil
+		return nil, "invalid_image"
 	}
-	return snapshot.Image
+	return snapshot.Image, "available"
 }
 
 // A number read from the picture need not be an accessibility ID. Require

@@ -124,6 +124,9 @@ type Event struct {
 	Tool                 string
 	Arguments            string // JSON
 	FailureStage         string `json:"-"` // local error category only, never provider text
+	ExpectedApp          string `json:"-"` // Constraint on a conversational follow-up, not model input.
+	ContinueApp          bool   `json:"-"` // Follow verified activation with a fresh, app-bound observation.
+	RequestedApp         string `json:"-"` // Cascade-only selection bound to this request, never a tool argument
 	PriorInk             string `json:"-"` // session-bound target selected outside provider arguments
 	InkPreview           bool   `json:"-"` // locally projected display points, never a provider argument
 	Interrupted          bool

@@ -146,7 +146,9 @@ Every page of the main window tells Orb what it shows and what Orb may do there 
 
 ## System Settings guide (`ui/pages/guide`, `bootstrap/guide.go`)
 
-**Settings › Computer use** keeps separate Screen Recording and Accessibility rows visible. Each missing permission has a Set up button that opens only its own macOS pane. The host checks grants on entry, focus return and guide changes. Once both are granted, show session controls, pacing and the scroll option below the rows. Active-window sharing is available during a live control session. An unbundled build points to Orb.app.
+A successful AG-UI `go_to` brings the main window forward. The `computer_use`, `voice_protection`, `agents` and `health` destinations scroll once to the matching group, including on an already open Settings page. Navigation changes no preferences. See [ADR 047](../decisions/047-setup-navigation.md).
+
+**Settings › Computer use** keeps separate Screen Recording and Accessibility rows visible. Each missing permission has a Set up button that opens only its own macOS pane. The host checks grants on entry, focus return and guide changes. Once both are granted, one Computer control menu starts, stops or changes the current session. Text and images is available only with Always. More settings expands screen viewing, pacing and scroll approval. Keep screen viewing reachable when control is unavailable or screen viewing is off. Starting a session and expanding this local disclosure are user actions. Existing page tools can propose changes inside a session. An unbundled build points to Orb.app.
 
 **Settings by request.** Home and Settings expose the same preference actions through the versioned page contract. Other pages can navigate to Settings. A local Save action confirms wider agent access, increased autonomy, voice protection changes, automatic scrolling and active-window sharing. A pending sharing request expires with the session. System grants, voice enrollment and secret entry require the user.
 

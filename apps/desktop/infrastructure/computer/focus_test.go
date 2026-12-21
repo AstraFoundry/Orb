@@ -163,3 +163,66 @@ func TestButtonPressNeverReplaysUncertainInput(t *testing.T) {
 		t.Fatal("pressed again after takeover")
 	}
 }
+
+func TestLaunchRequiresReviewedApplication(t *testing.T) {
+	for _, mode := range []string{"accept", "off", "decline", "takeover", "restart", "substitution", "held", "unverified", "missing", "path", "mixed"} {
+		t.Run(mode, func(t *testing.T) {
+			d := fixture()
+			target := AppTarget{Front: 1, Name: "Safari", Bundle: "com.apple.Safari", Path: "/Applications/Safari.app"}
+			var generation uint64
+			reviews, opens := 0, 0
+			s := Session{Driver: d, InputGeneration: func() uint64 { return generation }}
+			s.ResolveApp = func(context.Context, string) AppTarget {
+				if mode == "missing" {
+					return AppTarget{}
+				}
+				return target
+			}
+			s.Review = func(_ context.Context, r Review) bool {
+				reviews++
+				if r.Op != "open_app" || r.App != target.Name || r.Detail != target.Path {
+					t.Fatal(r)
+				}
+				s.ApproveInput()
+				switch mode {
+				case "takeover":
+					generation++
+				case "restart":
+					s.Start(false)
+				case "substitution":
+					target.Path += "2"
+				}
+				return mode != "decline"
+			}
+			s.OpenApp = func(_ context.Context, got AppTarget, gen uint64) bool {
+				if got != target || generation != gen {
+					t.Fatal("unexpected launch")
+				}
+				opens++
+				return mode != "unverified"
+			}
+			if mode != "off" {
+				s.Start(false)
+			}
+			defer s.Stop()
+			ctx := t.Context()
+			if mode == "held" {
+				ctx = inputgate.With(ctx, func(context.Context) (bool, error) { target.Front++; return true, nil })
+			}
+			p := step{Op: "open_app", Query: "Safari"}
+			if mode == "path" {
+				p.Query = target.Path
+			}
+			if mode == "mixed" {
+				p.Key = "save"
+			}
+			result := s.Step(ctx, p)
+			if (result.Status == "app_frontmost") != (mode == "accept") || (opens == 1) != (mode == "accept" || mode == "unverified") || d.reads != 0 || d.actions != 0 || result.Frame != "" {
+				t.Fatal(result, opens, d.reads, d.actions)
+			}
+			if (reviews == 0) != (mode == "path" || mode == "off" || mode == "missing" || mode == "mixed") {
+				t.Fatal("unexpected review", reviews)
+			}
+		})
+	}
+}

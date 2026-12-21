@@ -43,7 +43,7 @@ func TestLookAtPageOutput(t *testing.T) {
 	if string(listed[0]["parameters"].(json.RawMessage)) != string(params) {
 		t.Fatalf("parameters = %s", listed[0]["parameters"])
 	}
-	if tools[toolLookAtPage].Tool.Description != "See what the user has open in Orb's window right now, and what you can do there." {
+	if tools[toolLookAtPage].Tool.Description != "Read Orb's selected page and its controls. It may be hidden. This does not inspect the Mac desktop or other apps." {
 		t.Fatal(tools[toolLookAtPage].Tool.Description)
 	}
 	if len(host.calls) != 0 {
@@ -299,4 +299,35 @@ func (f *fakePageHost) Action(ctx context.Context, name string, args any) (json.
 		return nil, f.err
 	}
 	return json.Marshal(f.result)
+}
+
+func setupPage() domain.Page {
+	page := samplePage(7)
+	page.Context = json.RawMessage(`{"title":"private page content"}`)
+	page.Tools = append(page.Tools, domain.PageTool{
+		Name: "go_to", Risk: domain.PageRead,
+		Parameters: json.RawMessage(`{"type":"object","properties":{"section":{"type":"string","enum":["home","computer_use"]}}}`),
+	})
+	return page
+}
+
+func TestNavigationOnlyIsScopedToCurrentPage(t *testing.T) {
+	tools, host := openPageTools(t, setupPage())
+	ctx := userPageTurn(1)
+	out, err := tools[toolLookAtPage].Run(ctx, json.RawMessage(`{"navigation_only":true}`))
+	data, _ := json.Marshal(out)
+	if err != nil || !strings.Contains(string(data), "computer_use") || strings.Contains(string(data), "private") || strings.Contains(string(data), "open") || strings.Contains(string(data), "Feed") {
+		t.Fatalf("unexpected page data %s %v", data, err)
+	}
+	for _, raw := range []string{`{"tool":"open"}`, `{"tool":"go_to","args":{"section":"computer_use"}}`} {
+		if strings.Contains(raw, "go_to") {
+			next := setupPage()
+			next.Version++
+			host.book.store(next)
+		}
+		out, err = tools[toolUsePage].Run(ctx, json.RawMessage(raw))
+		if err != nil || pageErrText(t, out) == "" || len(host.calls) != 0 {
+			t.Fatal(out, err)
+		}
+	}
 }

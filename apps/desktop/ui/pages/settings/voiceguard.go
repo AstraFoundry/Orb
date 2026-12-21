@@ -13,7 +13,7 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
-func protection(c *ui.Context, t theme.Tokens, store *runtime.Store) {
+func protection(c *ui.Context, t theme.Tokens, store *runtime.Store) ui.Element {
 	guard := store.Guard
 	cat := store.Copy()
 	var s application.VoiceGuardStatus
@@ -22,7 +22,7 @@ func protection(c *ui.Context, t theme.Tokens, store *runtime.Store) {
 	}
 	busy := s.Preparing || s.Recording
 	note := func(text string) { ui.Text(c, text).FontSize(theme.Body).LineHeight(1.45).TextColor(t.Muted).Grow(1) }
-	kit.Group(c, t, cat.Text(copy.GuardTitle), func() {
+	return kit.Group(c, t, cat.Text(copy.GuardTitle), func() {
 		kit.Rows(c, t, func() {
 			if s.Problem != "" {
 				kit.Row(c).Children(func() {

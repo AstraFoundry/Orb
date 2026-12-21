@@ -124,7 +124,7 @@ func TestReviewedSelectionAndToggle(t *testing.T) {
 					t.Fatal(approvals)
 				}
 				if skip == "takeover" {
-					if !strings.HasPrefix(r.Status, "user_takeover") || d.actions != 1 {
+					if !skippedControls(r) || d.actions != 1 {
 						t.Fatal(r)
 					}
 					return
@@ -225,7 +225,7 @@ func TestMovementDuringReviewStopsJump(t *testing.T) {
 	defer s.Stop()
 	view := s.Step(t.Context(), step{Op: "observe"})
 	r := s.Step(t.Context(), step{Op: "key", Key: "document_end", Frame: view.Frame})
-	if !strings.HasPrefix(r.Status, "user_takeover_or_screen_changed") || d.actions != 0 {
+	if !skippedControls(r) || d.actions != 0 {
 		t.Fatal(r)
 	}
 }

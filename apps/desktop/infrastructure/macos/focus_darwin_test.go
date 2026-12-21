@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,4 +106,83 @@ func TestMinimizedFrontButton(t *testing.T) {
 
 func focusFixtures(t *testing.T, ctx context.Context) func(string, ...string) (int, <-chan string) {
 	return runloop.Fixtures(t, ctx, "testdata/focus.m")
+}
+
+// The fixture is active before it has a focused window. Reveal it only
+// after the native adapter reports a transient lack of controls.
+func TestDelayedForegroundWindow(t *testing.T) {
+	if os.Getenv("ORB_IT") != "1" || os.Getenv("ORB_FOCUS_IT") != "1" {
+		t.Skip("requires a disposable macOS focus fixture")
+	}
+	if !ScreenRecordingGranted() || !AccessibilityGranted() {
+		t.Fatal("the test host needs screen and accessibility access")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	const app = "si.astrafoundry.fixture.Delayed"
+	reveal := filepath.Join(t.TempDir(), "reveal")
+	_, events := focusFixtures(t, ctx)("Delayed", "delayed", reveal)
+	front, err := strconv.Atoi(<-events)
+	path := <-events
+	if err != nil || front <= 0 || filepath.Base(path) != "Delayed.app" {
+		t.Fatal("fixture unavailable")
+	}
+	target := computer.AppTarget{Front: front, Name: "Delayed", Path: path, Bundle: app}
+	pending := 0
+	driver := computer.AUV{Path: filepath.Join(t.TempDir(), "no-coordinate-input"), PressButton: PressButton,
+		Observe: func(ctx context.Context) (computer.Window, error) {
+			if ForegroundApp() != app {
+				t.Fatal("lost fixture focus")
+			}
+			started := time.Now()
+			w, err := FrontControls(ctx)
+			t.Logf("AX read elapsed=%s items=%d window=%d err=%v", time.Since(started), len(w.Items), w.ID, err)
+			if err == computer.ErrWindowPending {
+				pending++
+				if pending == 1 {
+					if err := os.WriteFile(reveal, []byte("show"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			return w, err
+		}}
+	s := computer.Session{Driver: driver, ForegroundApp: ForegroundApp, InputGeneration: InputGeneration,
+		ResolveApp: func(context.Context, string) computer.AppTarget { return target }, OpenApp: OpenApp,
+		Review: func(_ context.Context, r computer.Review) bool {
+			if r.Op == "open_app" {
+				return r.App == target.Name && r.Detail == path
+			}
+			return r.Op == "click" && r.Detail == "Show changes"
+		}}
+	s.Start(false)
+	defer s.Stop()
+	opened := s.Step(ctx, protocol.ComputerStep{Op: "open_app", Query: target.Name})
+	if opened.Status != "app_frontmost" || opened.App != app {
+		t.Fatal(opened.Status)
+	}
+	view := s.Step(ctx, protocol.ComputerStep{Op: "observe", ExpectedApp: opened.App})
+	if pending == 0 || view.Status != "observed" || view.App != app || view.Frame == "" {
+		t.Fatalf("pending=%d status=%s", pending, view.Status)
+	}
+	for _, it := range view.Items {
+		if it.Role != "AXButton" || it.Label != "Show changes" {
+			continue
+		}
+		result := s.Step(ctx, protocol.ComputerStep{Op: "click", Frame: view.Frame, Target: it.ID})
+		if !strings.HasPrefix(result.Status, protocol.InputDelivered) {
+			t.Fatal(result.Status, result.Diagnostic)
+		}
+		select {
+		case e := <-events:
+			if e != "clicked" {
+				t.Fatal("fixture did not confirm click")
+			}
+			t.Logf("pending reads=%d, effect=%s", pending, e)
+			return
+		case <-ctx.Done():
+			t.Fatal(result.Status)
+		}
+	}
+	t.Fatal("fixture button not found")
 }

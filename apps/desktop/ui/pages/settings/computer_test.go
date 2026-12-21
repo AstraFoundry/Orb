@@ -1,6 +1,9 @@
 package settings
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -17,10 +20,10 @@ func TestComputerAccessFlow(t *testing.T) {
 		cat := store.Copy()
 		var grants runtime.ComputerAccess
 		store.ReadAccess = func() runtime.ComputerAccess { return grants }
-		store.ToggleComputer = func() { store.ComputerActive = !store.ComputerActive }
+		store.SetComputerPolicy = func(enabled, automatic bool) { store.ComputerEnabled, store.AutoNavigation = enabled, automatic }
 		var request runtime.GuidePane
 		store.OpenGuide = func(p runtime.GuidePane) bool { request = p; return p != runtime.GuideAccessibility }
-		tt := ui.NewTester(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 640, 300)
+		tt := ui.NewTester(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 640, 460)
 		tt.Frame()
 		if request != "" || !tt.HasText(cat.Text(copy.ComputerOpen)) {
 			t.Fatalf("initial access: %v", tt.Texts())
@@ -54,15 +57,21 @@ func TestComputerAccessFlow(t *testing.T) {
 		if tt.HasText(cat.Text(copy.ComputerOpen)) {
 			t.Fatalf("completed: %v", tt.Texts())
 		}
-		if !tt.HasText(cat.Text(copy.ComputerGranted)) || !tt.HasText(cat.Text(copy.ControlHint)) {
+		if !tt.HasText(cat.Text(copy.ComputerGranted)) || !tt.HasText(cat.Text(copy.ControlMode)) {
 			t.Fatalf("missing grant rows or missing disclosure: %v", tt.Texts())
 		}
-		if err := tt.Click(cat.Text(copy.ControlStart)); err != nil || !store.ComputerActive {
-			t.Fatalf("start: %v", err)
+		if !store.ComputerEnabled || store.ComputerActive || store.AutoNavigation {
+			t.Fatal("expected on-demand manual control")
 		}
+		tt.ClickAt(600, 169)
 		tt.Frame()
-		if err := tt.Click(cat.Text(copy.ControlStop)); err != nil || store.ComputerActive {
-			t.Fatalf("stop: %v", err)
+		if store.ComputerEnabled {
+			t.Fatal("disable")
+		}
+		tt.ClickAt(600, 169)
+		tt.Frame()
+		if !store.ComputerEnabled {
+			t.Fatal("enable")
 		}
 		tt.SetWindowActive(false)
 		tt.Frame()
@@ -78,9 +87,94 @@ func TestComputerAccessFlow(t *testing.T) {
 func TestComputerAccessRequiresOrbBundle(t *testing.T) {
 	store := runtime.New(preview.New(application.English, false))
 	store.ReadAccess = func() runtime.ComputerAccess { return runtime.ComputerAccess{Unbundled: true} }
-	tt := ui.NewTester(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 640, 300)
+	tt := ui.NewTester(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 640, 460)
 	tt.Frame()
 	if !tt.HasText(store.Copy().Text(copy.ComputerBundle)) || tt.HasText(store.Copy().Text(copy.ComputerOpen)) {
 		t.Fatalf("unbundled host offered computer access: %v", tt.Texts())
+	}
+}
+
+func TestComputerControlModesFlow(t *testing.T) {
+	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
+		store := runtime.New(preview.New(lang, false))
+		cat := store.Copy()
+		store.ReadAccess = func() runtime.ComputerAccess {
+			return runtime.ComputerAccess{ScreenRecording: true, Accessibility: true}
+		}
+		store.SetComputerPolicy = func(enabled, auto bool) {
+			store.ComputerEnabled, store.AutoNavigation = enabled, auto
+			if !enabled {
+				store.ComputerActive, store.ShareFrames = false, false
+			}
+		}
+		store.SetShareFrames = func(on bool) {
+			if !store.ComputerEnabled || store.State.Settings.Visual != "live" {
+				t.Fatal("unauthorized sharing")
+			}
+			store.ComputerActive = true
+			store.ShareFrames = on
+		}
+		store.SetControlOptions = func(speed int, scroll bool) { store.ComputerSpeed = speed; store.AutoScroll = scroll }
+		tt := ui.NewTesterWith(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 620, 510, ui.TesterOptions{Dark: lang == application.SimplifiedChinese})
+		tt.Frame()
+		click := func(k copy.Key) {
+			t.Helper()
+			if y, ok := map[copy.Key]float32{copy.ControlMode: 169, copy.ControlAutomatic: 229, copy.ControlStream: 285}[k]; ok {
+				tt.ClickAt(580, y)
+			} else if err := tt.Click(cat.Text(k)); err != nil {
+				t.Fatal(err, tt.Texts())
+			}
+			tt.Frame()
+		}
+		snapshot := func(name string) {
+			if dir := os.Getenv("ORB_SNAPSHOT"); dir != "" {
+				f, err := os.Create(filepath.Join(dir, "computer-"+name+"-"+string(lang)+".png"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				if err := png.Encode(f, tt.Image()); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if store.State.Settings.Visual != "live" || tt.HasText(cat.Text(copy.ControlScroll)) || tt.HasText(cat.Text(copy.SettingsVisual)) || tt.HasText(cat.Text(copy.ControlPace)) {
+			t.Fatal(tt.Texts())
+		}
+		snapshot("collapsed")
+		click(copy.ControlMore)
+		if !tt.HasText(cat.Text(copy.SettingsVisual)) || !tt.HasText(cat.Text(copy.ControlPace)) || !tt.HasText(cat.Text(copy.ControlScroll)) {
+			t.Fatal(tt.Texts())
+		}
+		snapshot("more")
+		click(copy.ControlAutomatic)
+		if !store.AutoNavigation || store.ShareFrames || store.ComputerActive || tt.HasText(cat.Text(copy.ControlScroll)) {
+			t.Fatal("wrong automatic mode")
+		}
+		click(copy.ControlStream)
+		if !store.ShareFrames || !store.ComputerActive {
+			t.Fatal("no image session")
+		}
+		click(copy.ControlStream)
+		if store.ShareFrames || !store.ComputerActive {
+			t.Fatal("did not downgrade in place")
+		}
+		click(copy.ControlMode)
+		if store.ComputerEnabled || store.ComputerActive || store.ShareFrames || store.AutoNavigation || tt.HasText(cat.Text(copy.ControlStream)) {
+			t.Fatal("control disabled")
+		}
+		click(copy.ControlMode)
+		if store.AutoNavigation || !store.ComputerEnabled {
+			t.Fatal("restored auto approval")
+		}
+		store.State.Settings.Visual = "on-demand"
+		tt.Frame()
+		if tt.HasText(cat.Text(copy.ControlStream)) {
+			t.Fatal("image mode on demand")
+		}
+		click(copy.ControlLess)
+		if tt.HasText(cat.Text(copy.ControlAutomatic)) {
+			t.Fatal("still expanded")
+		}
 	}
 }

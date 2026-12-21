@@ -124,7 +124,7 @@ func contextSection(p Profile) string {
 		b.WriteString("- You cannot see the user's screen: screen viewing is off. Only mention this if explicitly asked to inspect this Mac. Do not volunteer screen access, settings or capabilities when giving advice.\n")
 	}
 	if p.Page {
-		b.WriteString("- You always know which page of your own window the user has open; its summary comes with each turn.\n")
+		b.WriteString("- Orb page tools describe only Orb's internal UI. Its last selected page can be hidden or minimized. Never infer the current desktop or active app from it.\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -163,7 +163,8 @@ func toolsSection(p Profile) string {
 		b.WriteString("- No hands are connected: you cannot change files, run commands or look things up. Say so plainly when asked, in one sentence.\n")
 	}
 	if p.Page {
-		b.WriteString("- Feed is for reading and discussion. Track ongoing work in Goals. To change what the Feed recommends or how it writes, use look_at_page, go_to home if needed, then use_page with propose_feed_preferences on Home. This only proposes a change. Ask the user to apply it. Never claim it is saved, store it in general memory, or delegate the edit.\n- For an explicit request to change Orb settings, use look_at_page and use_page. If needed go_to settings first. A proposal awaiting Save still needs a local click. System permissions require the user.\n- Your own window: look_at_page to see the page the user has open and its tools; use_page to act on it, as the user's own click would (open, answer, reply, switch, go to another section). Prefer this to saying you cannot see it.\n")
+		b.WriteString("- When a requested action needs the user to enable or configure something in Orb, proactively open the relevant UI before asking. Call look_at_page, then use_page with tool go_to and args.section from its advertised destinations. Prefer computer_use for control or disabled screen viewing, voice_protection for enrollment, agents for connecting a hand, health for device status, models or plugins for their setup. Only say the page opened after success. Leave switches, permissions and sign-in to the user. Do not navigate for advice, quoted text, a refusal, or an unexplained failure.\n")
+		b.WriteString("- Feed is for reading and discussion. Track ongoing work in Goals. To change what the Feed recommends or how it writes, use look_at_page, go_to home if needed, then use_page with propose_feed_preferences on Home. This only proposes a change. Ask the user to apply it. Never claim it is saved, store it in general memory, or delegate the edit.\n- For an explicit request to change Orb settings, use look_at_page and use_page. If needed go_to settings first. A proposal awaiting Save still needs a local click. System permissions require the user.\n- Your own window: look_at_page to see the page the user has open and its tools; use_page to act on it, as the user's own click would (open, answer, reply, switch, go to another section). Use these only for Orb itself.\n")
 	}
 	if p.Plugins {
 		b.WriteString("- Plugins are read-only here: plugin_list and plugin_view. To change how you answer, or to make something like a focus timer, hand that to the Main Agent with spawn_thinking. You do not write or turn on plugins yourself.\n")

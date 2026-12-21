@@ -56,6 +56,10 @@ Write an ADR when a decision:
 | [`040-progressive-display-ink.md`](040-progressive-display-ink.md) | Stream freehand strokes and play unshown geometry on the primary display | Proposed |
 | [`041-drawing-repair.md`](041-drawing-repair.md) | Track pending and committed artwork independently of speech | Proposed |
 | [`042-canvas-targets.md`](042-canvas-targets.md) | Select canvas layers and ground spoken feedback | Proposed |
+| [`043-computer-targets.md`](043-computer-targets.md) | Separate Orb page state, desktop evidence and reviewed app launch | Proposed |
+| [`044-computer-continuation.md`](044-computer-continuation.md) | Resume requests blocked before computer control and trace local outcomes | Proposed |
 | [`045-proactive-feed-seeding.md`](045-proactive-feed-seeding.md) | Proactive Feed seeding from a curated catalog | Accepted |
+| [`046-desktop-recovery.md`](046-desktop-recovery.md) | Refresh skipped desktop commands without replaying input | Proposed |
+| [`047-setup-navigation.md`](047-setup-navigation.md) | Open the relevant Orb settings group for blocked requests | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

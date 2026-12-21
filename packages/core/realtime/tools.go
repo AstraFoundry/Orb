@@ -100,6 +100,9 @@ type ToolTurn struct {
 	GuidanceOnly                 bool
 	OverlayOnly, ReplacePriorInk bool
 	DisplayDrawing, ClearDisplay bool
+	ExpectedApp                  string
+	ContinueApp                  bool
+	RequestedApp                 string
 	PriorInk                     string
 	InkPreview                   bool
 	InspectionOnly               bool
@@ -209,7 +212,12 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 		} else {
 			call.PriorInk = ""
 		}
+		if !r.contextSelector || call.Tool != "computer_step" {
+			call.RequestedApp = ""
+			call.ExpectedApp = ""
+		}
 		ctx = WithToolTurn(ctx, ToolTurn{
+			RequestedApp: call.RequestedApp, ContinueApp: call.RequestedApp != "" && call.ContinueApp, ExpectedApp: call.ExpectedApp,
 			ResponseID: call.ResponseID, CallID: call.CallID,
 			PriorInk:     call.PriorInk,
 			InkPreview:   call.InkPreview && r.contextSelector && call.Tool == AnnotateScreen,

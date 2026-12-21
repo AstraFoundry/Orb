@@ -35,6 +35,7 @@ import (
 	memoryDisk "orb.local/orbd/infrastructure/memory"
 	"orb.local/orbd/infrastructure/plugins"
 	proactiveDisk "orb.local/orbd/infrastructure/proactive"
+	"orb.local/orbd/infrastructure/realtime/cascade"
 	"orb.local/orbd/infrastructure/speech"
 	"orb.local/orbd/infrastructure/speechmodel"
 	"orb.local/orbd/infrastructure/speechregistry"
@@ -49,6 +50,8 @@ type engine struct {
 	application.Orb
 	ctx          context.Context
 	log          *slog.Logger
+	trace        *computerTrace
+	continuation cascade.DesktopContinuation
 	store        *store.Store
 	tasks        *task.Runtime
 	catalog      *gateway.Registry
@@ -378,6 +381,9 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
 		pages: newPageTools(), pluginTools: pluginTools,
 	}
+	trace, closeTrace := openComputerTrace(dir, log)
+	e.trace = trace
+	*release = append(*release, closeTrace)
 	if surfaceSrv != nil {
 		surfaceSrv.OnResultOpened = e.resultOpened
 		surfaceSrv.OnAsk = e.answerAsk

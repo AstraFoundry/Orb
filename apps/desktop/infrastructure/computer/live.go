@@ -116,7 +116,7 @@ func (s *Session) LiveFrame(ctx context.Context) []byte {
 	if len(p.image) == 0 || time.Since(p.started) > previewAge {
 		return nil
 	}
-	w, err := s.Driver.Read(ctx)
+	w, err := s.backgroundWindow(ctx)
 	if err != nil || w.ID == 0 || w.NoPreview || !s.Front(ctx, w) || ctx.Err() != nil {
 		return nil
 	}

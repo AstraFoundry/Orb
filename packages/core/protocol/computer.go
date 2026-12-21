@@ -44,9 +44,10 @@ type DisplayRegionBox struct {
 // ComputerStep addresses host-issued controls or a visible caption for ink only.
 // Only an isolated ink packet may supply normalized drawing points.
 type ComputerStep struct {
-	PriorInk string            `json:"prior_ink,omitempty"` // host-only display revision target
-	Region   *DisplayRegionBox `json:"region,omitempty"`
-	Ink      *ink.Update       `json:"ink,omitempty"`
+	ExpectedApp string            `json:"expected_app,omitempty"` // Daemon-only binding for observations after launch or skipped input.
+	PriorInk    string            `json:"prior_ink,omitempty"`    // host-only display revision target
+	Region      *DisplayRegionBox `json:"region,omitempty"`
+	Ink         *ink.Update       `json:"ink,omitempty"`
 	// Restrict a follow-up proposal to an unfinished, verified Undo.
 	ContinueUndo bool   `json:"continue_undo,omitempty"`
 	Reset        bool   `json:"reset,omitempty"`
@@ -79,6 +80,9 @@ func (p ComputerStep) CaptionMark() bool {
 // InputDelivered identifies an input followed by an updated accessibility
 // observation from the original window. It carries no success guarantee.
 const InputDelivered = "input_delivered: verify effect from items before continuing"
+
+// The Settings row and window title agree. This proves navigation only.
+const PaneOpened = "input_delivered: the selected sidebar row and settings pane match. Only the pane is confirmed. Check its current controls before describing any setting. Do not toggle an already enabled switch."
 
 // Only a UI observation. A cleared edit indicator cannot attest to disk state.
 const ChangeMarkCleared = "input_delivered: the editor cleared its change indicator after Save. File contents on disk unverified."
@@ -138,6 +142,15 @@ func NavigationKey(key string) bool {
 func GridRole(role string) bool {
 	switch role {
 	case "calendar", "table", "tree table", "AXTable", "AXGrid", "AXOutline":
+		return true
+	}
+	return false
+}
+
+// BrowserApp restricts browser shortcuts to known foreground bundle IDs.
+func BrowserApp(app string) bool {
+	switch app {
+	case "com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac", "org.mozilla.firefox", "com.brave.Browser", "company.thebrowser.Browser":
 		return true
 	}
 	return false

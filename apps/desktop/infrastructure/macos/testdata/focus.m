@@ -53,7 +53,8 @@ int main(int argc, const char **argv) {
         BOOL minimize = argc > 1 && !strcmp(argv[1], "minimize");
         w.title = minimize ? @"Minimized" : @"Review fixture";
         [w center];
-        if (argc > 1 && !minimize) {
+        BOOL delayed = argc == 3 && !strcmp(argv[1], "delayed");
+        if (argc > 1 && !minimize && !delayed) {
             // Keep the center third empty, so window-local ink cannot pass.
             NSRect display = NSScreen.screens.firstObject.frame;
             BOOL left = !strcmp(argv[1], "left");
@@ -96,9 +97,26 @@ int main(int argc, const char **argv) {
             [toolbar addSubview:button];
         }
         [w.contentView addSubview:toolbar];
-        [w makeKeyAndOrderFront:nil];
-        [NSApp activateIgnoringOtherApps:YES];
-        if (minimize) {
+        if (delayed) {
+            // Keep the app foreground without a focused window until the
+            // observer has made a real AX read. No sleep-based race.
+            NSString *signal = [NSString stringWithUTF8String:argv[2]];
+            [NSTimer scheduledTimerWithTimeInterval:.02 repeats:YES block:^(NSTimer *timer) {
+                if (![NSFileManager.defaultManager fileExistsAtPath:signal]) return;
+                [timer invalidate];
+                if (NSApp.active) [w makeKeyAndOrderFront:nil];
+            }];
+        } else {
+            [w makeKeyAndOrderFront:nil];
+        }
+        if (!delayed) [NSApp activateIgnoringOtherApps:YES];
+        if (delayed) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                printf("%d\n", NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier);
+                puts(NSBundle.mainBundle.bundlePath.fileSystemRepresentation);
+                fflush(stdout);
+            });
+        } else if (minimize) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400*NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 [w miniaturize:nil];
                 puts("ready"); fflush(stdout);

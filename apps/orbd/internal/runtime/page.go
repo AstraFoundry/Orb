@@ -38,14 +38,15 @@ type pageConfirm struct {
 // pageTools is the daemon side of ADR 013: what the open page is, and the
 // two voice tools that read it and ask the window to run one of its tools.
 type pageTools struct {
-	mu       sync.Mutex
-	page     domain.Page
-	seen     int64
-	haveSeen bool
-	pending  map[string]pageConfirm
-	host     pageHost
-	apply    func(domain.Page)
-	now      func() time.Time
+	mu             sync.Mutex
+	page           domain.Page
+	seen           int64
+	haveSeen       bool
+	navigationOnly bool
+	pending        map[string]pageConfirm
+	host           pageHost
+	apply          func(domain.Page)
+	now            func() time.Time
 }
 
 func newPageTools() *pageTools { return &pageTools{} }
@@ -59,13 +60,15 @@ func (p *pageTools) clock() time.Time {
 
 func (p *pageTools) handlers(host pageHost) map[string]realtime.ToolHandler {
 	p.host = host
-	empty := map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}
+	lookParams := map[string]any{"type": "object", "properties": map[string]any{
+		"navigation_only": map[string]any{"type": "boolean", "description": "List only go_to destinations, without page content."},
+	}, "additionalProperties": false}
 	return map[string]realtime.ToolHandler{
 		toolLookAtPage: {
 			Tool: realtime.Tool{
 				Name:        toolLookAtPage,
-				Description: "See what the user has open in Orb's window right now, and what you can do there.",
-				Parameters:  empty,
+				Description: "Read Orb's selected page and its controls. It may be hidden. This does not inspect the Mac desktop or other apps.",
+				Parameters:  lookParams,
 			},
 			Run: p.look,
 		},
@@ -86,14 +89,29 @@ func (p *pageTools) handlers(host pageHost) map[string]realtime.ToolHandler {
 	}
 }
 
-func (p *pageTools) look(_ context.Context, _ json.RawMessage) (any, error) {
+func (p *pageTools) look(_ context.Context, raw json.RawMessage) (any, error) {
 	if p.host == nil || !p.host.Connected() {
 		return pageError("The window is closed."), nil
 	}
+	var args struct {
+		NavigationOnly bool `json:"navigation_only"`
+	}
+	if len(raw) > 0 && json.Unmarshal(raw, &args) != nil {
+		return pageError("Invalid tool arguments."), nil
+	}
 	p.mu.Lock()
+	p.seen, p.haveSeen, p.navigationOnly = p.page.Version, true, args.NavigationOnly
+	if args.NavigationOnly {
+		tool, ok := findPageTool(p.page.Tools, "go_to")
+		p.mu.Unlock()
+		if !ok || tool.Risk != domain.PageRead {
+			return pageError("Navigation is unavailable."), nil
+		}
+		// A desktop prerequisite only needs destinations. Never send
+		// page content or unrelated actions to the caller or tool hooks.
+		return pageView(domain.Page{Tools: []domain.PageTool{tool}}), nil
+	}
 	page := clonePage(p.page)
-	p.seen = page.Version
-	p.haveSeen = true
 	p.mu.Unlock()
 	return pageView(page), nil
 }
@@ -125,7 +143,7 @@ func (p *pageTools) use(ctx context.Context, raw json.RawMessage) (any, error) {
 		p.mu.Unlock()
 		return pageError("That tool is missing from this page. Look at it again."), nil
 	}
-	if !p.haveSeen || p.seen != page.Version {
+	if !p.haveSeen || p.seen != page.Version || p.navigationOnly && (name != "go_to" || tool.Risk != domain.PageRead) {
 		p.mu.Unlock()
 		return pageError("The page changed. Look at it again."), nil
 	}
@@ -235,7 +253,7 @@ func (p *pageTools) store(page domain.Page) {
 func (p *pageTools) note(version int64) {
 	p.mu.Lock()
 	p.seen = version
-	p.haveSeen = true
+	p.haveSeen, p.navigationOnly = true, false
 	p.mu.Unlock()
 }
 
@@ -252,7 +270,7 @@ func (p *pageTools) currentLine(see bool) string {
 	defer p.mu.Unlock()
 	if see {
 		p.seen = p.page.Version
-		p.haveSeen = true
+		p.haveSeen, p.navigationOnly = true, false
 	}
 	return pageSummary(p.page)
 }
@@ -291,7 +309,7 @@ func pageSummary(page domain.Page) string {
 		}
 		names = strings.Join(parts, ", ")
 	}
-	line := "Open page: " + strings.TrimSpace(page.Title) + " (" + strings.TrimSpace(page.Path) + "). Tools: " + names + "."
+	line := "Internal Orb page (visibility unknown): " + strings.TrimSpace(page.Title) + " (" + strings.TrimSpace(page.Path) + "). Tools: " + names + "."
 	if ctx := compactPageContext(page.Context, pageContextRunes); ctx != "" {
 		line += " Context: " + ctx
 	}

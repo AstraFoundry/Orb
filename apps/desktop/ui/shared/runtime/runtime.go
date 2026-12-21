@@ -84,6 +84,9 @@ type Store struct {
 	CloseGuide        func()
 	ReadAccess        func() ComputerAccess
 	ToggleComputer    func()
+	ComputerEnabled   bool
+	AutoNavigation    bool
+	SetComputerPolicy func(enabled, autoNavigation bool)
 	ComputerActive    bool
 	ComputerSession   uint64 // Scopes local frame-sharing approvals to the current session.
 	ComputerSpeed     int
@@ -119,7 +122,7 @@ type Store struct {
 
 // New wraps a facade and takes its first snapshot.
 func New(orb application.Orb) *Store {
-	s := &Store{Orb: orb, State: orb.Snapshot(), Dispatch: func(fn func()) { go mygo.RunOnMain(fn) }}
+	s := &Store{ComputerEnabled: true, Orb: orb, State: orb.Snapshot(), Dispatch: func(fn func()) { go mygo.RunOnMain(fn) }}
 	orb.Subscribe(s.changed)
 	return s
 }

@@ -79,6 +79,9 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 	s.mu.Lock()
 	if s.active == r {
 		s.active = nil
+		if !announcement && ctx.Err() == nil && err == nil && r.blocked.request != "" {
+			s.waitingDesktop().remember(r)
+		}
 		if r.drawing != nil {
 			if err != nil && r.drawing == s.canvas.Pending {
 				s.canvas.Interruption = "generation"
@@ -87,9 +90,12 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 				s.canvas.Interruption = "speech"
 			}
 		}
-		if !announcement && ctx.Err() == nil && err == nil && speechErr == nil {
+		if !announcement && ctx.Err() == nil && err == nil {
 			// Keep a bounded, complete history without leaving orphan tool outputs.
 			history := dialogueHistory(complete)
+			if r.resume.request != "" && len(history) > 0 && history[0].Role == "user" {
+				history[0].Content = messages[len(messages)-1].Content
+			}
 			// A completed visual cue lives on the desktop. Retaining only the
 			// user's command teaches the next turn to replay it.
 			if len(history) != 1 || history[0].Role != "user" || !finalPoint(complete[len(complete)-1].Content) {
@@ -101,6 +107,9 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 					end++
 				}
 				s.history = s.history[end:]
+			}
+			if s.selectsContext() {
+				s.waitingDesktop().publish(r, history, explicitStop(messages[len(messages)-1].Content))
 			}
 		}
 	}
@@ -141,9 +150,16 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 	var limits realtime.TurnLimits
 	var choice turnContext
 	if !announcement {
-		if !explicitStop(messages[first].Content) && slices.ContainsFunc(s.cfg.Tools, func(t realtime.Tool) bool { return t.Name == realtime.AnnotateScreen }) {
+		if r.resume.request != "" {
+			// Never carry the old observation or any prior tool call. The
+			// new request must pass the ordinary host gate and review.
+			messages = []llm.Message{{Role: "system", Content: s.cfg.Instructions}, {Role: "user", Content: r.resume.request}}
+			first = 1
+			choice = turnContext{Mode: r.resume.mode, Subject: r.resume.app}
+			limits = realtime.ContextLimits(r.resume.request)
+		} else if !explicitStop(messages[first].Content) && s.selectsContext() {
 			var err error
-			choice, err = s.resolveContext(ctx, messages)
+			choice, err = s.contextWithApp(ctx, messages, r.priorApp)
 			limits = realtime.ContextLimits(messages[first].Content)
 			r.correction = choice.Correction
 			if err != nil {
@@ -182,7 +198,55 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		}
 	}
 
+	if !announcement && s.provider.TraceScope != nil {
+		s.provider.TraceScope(r.id, choice.Mode, r.resume.request != "", s.cfg.WindowPreview != nil)
+	}
+	switch choice.Mode {
+	case "orb_page":
+		// The page callback records a version as seen. Only request it
+		// when a page tool is actually available on this turn.
+		if len(tools) > 0 {
+			messages[0].Content += s.pageContext()
+		}
+	case "screen":
+		// Reference resolution has finished. The visual answer gets the
+		// current request and its own result, including when capture fails.
+		// Drop old dialogue, injected context and earlier tool results.
+		messages = []llm.Message{{Role: "system", Content: s.cfg.Instructions}, messages[first]}
+		first = 1
+	}
 	desktopEnabled := slices.ContainsFunc(tools, func(t llm.Tool) bool { return t.Name == "computer_step" })
+	chained := choice.Mode == "control" && choice.Subject != ""
+	if choice.Mode == "launch" || chained {
+		// A verified activation is an intermediate result for a compound request.
+		lang := application.Language(s.cfg.Language)
+		line := application.Phrase(lang, "Which app should I open?", "你想打开哪个应用？")
+		if !desktopEnabled {
+			line = application.Phrase(lang, "Computer control is unavailable.", "当前无法使用电脑控制。")
+		} else if strings.Contains(strings.ToLower(messages[first].Content), strings.ToLower(choice.Subject)) {
+			_, result := s.localTool(ctx, r, realtime.Event{Tool: "computer_step", Arguments: `{"op":"open_app"}`, RequestedApp: choice.Subject, ContinueApp: chained})
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if controlOff(result) {
+				line = s.controlSetup(ctx, r, limits, messages[first].Content, choice, result)
+			} else {
+				line = s.launchCue(result)
+			}
+			var opened struct{ Status, Error, App string }
+			if json.Unmarshal([]byte(result), &opened) == nil && opened.Status == "app_frontmost" && opened.Error == "" {
+				r.desktopApp = opened.App
+				if chained && opened.App != "" {
+					line = ""
+					messages[0].Content += "\nThe named application is now in front. Continue the ORIGINAL request in that application from the fresh observation. Activation alone completed only the first step. Do not switch apps or open it again."
+				}
+			}
+		}
+		if line != "" {
+			event(realtime.ResponseText, line)
+			return append(messages[first:], llm.Message{Role: "assistant", Content: line}), speak(line)
+		}
+	}
 	if desktopEnabled && explicitStop(messages[first].Content) {
 		// End sharing through the normal host path. The final user words
 		// suffice here. Do not fetch another view or wait for inference.
@@ -201,7 +265,10 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 	followChanges := false
 	displayDrawing := choice.Mode == "ink"
 	displayOnly := choice.Mode == "screen"
-	if desktopEnabled && !displayDrawing && s.cfg.PrimeDesktop {
+	if choice.Mode == "control" {
+		messages[0].Content += "\nFor browser navigation use the address_bar key, then type into an empty field or replace its full value, check edit_verified, and use key return once to navigate. For a search on the current site use that page's search field, preserving the query from a user correction. Check the refreshed contents after submission. Never claim navigation from typing alone. A request to open a settings pane does not authorize changing a switch."
+	}
+	if desktopEnabled && !displayDrawing && !chained && choice.boundApp == "" && s.cfg.PrimeDesktop {
 		messages, followChanges = s.primeDesktop(ctx, r, messages)
 		// A failed initial observation never enables automatic follow-ups.
 		followChanges = followChanges && desktopEnabled && realtime.MultipleDesktopSteps(messages[first].Content)
@@ -219,6 +286,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 	observationOnly := desktopEnabled || displayOnly || choice.Mode != ""
 	var plan *editPlan
 	var retryPlan []llm.Message
+	var refresh bool
 	// Like Qwen Live Harness's visual result turn, the final explanation
 	// receives evidence but no tools, live frame callbacks or retries.
 	explain := func(instruction string) ([]llm.Message, error) {
@@ -303,7 +371,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		var sketch *inkStream
 		if round == 0 && displayDrawing && len(req.Tools) == 1 && req.Tools[0].Name == realtime.AnnotateScreen {
 			sketch = &inkStream{display: choice.displayStyle(), connected: choice.Connected, send: func(args string) string {
-				_, receipt := s.localTool(ctx, r, realtime.AnnotateScreen, args)
+				_, receipt := s.localTool(ctx, r, realtime.Event{Tool: realtime.AnnotateScreen, Arguments: args})
 				return receipt
 			}}
 		} else if round == 0 && desktopEnabled && !inspect && req.WindowPreview != nil && realtime.OverlayOnly(messages[first].Content) && !realtime.ReplacePriorInk(messages[first].Content) {
@@ -323,7 +391,13 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 			if !sketch.finishDisplay(reply.ToolCalls) {
 				return nil, errDrawingProtocol
 			}
-		} else if call, ok := choice.firstCall(); round == 0 && ok && len(tools) == 1 && tools[0].Name == call.Name {
+		} else if refresh {
+			// A skipped input consumes its observation. Count the new read
+			// against the same budget and pair it with its own tool receipt.
+			reply = llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{
+				ID: "call_" + rand.Text(), Name: "computer_step", Arguments: `{"op":"observe"}`,
+			}}}
+		} else if call, ok := choice.firstCall(); round == 0 && ok && len(messages) == first+1 && len(tools) == 1 && tools[0].Name == call.Name {
 			reply = llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call}}
 		} else if plan != nil {
 			reply = llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{plan.pending[0].call}}
@@ -509,13 +583,14 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		}
 		s.mu.Unlock()
 		for _, call := range reply.ToolCalls {
-			s.emit(ctx, realtime.Event{Kind: realtime.ToolCall, ResponseID: r.id, CallID: call.ID, Tool: call.Name, Arguments: call.Arguments, PriorInk: r.priorInk})
+			s.emit(ctx, realtime.Event{Kind: realtime.ToolCall, ResponseID: r.id, CallID: call.ID, Tool: call.Name, Arguments: call.Arguments, PriorInk: r.priorInk, ExpectedApp: choice.boundApp})
 		}
 		for _, call := range reply.ToolCalls {
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			case output := <-outputs[call.ID]:
+				var view struct{ Status, Error, App string }
 				var readFailure string
 				var markFailed bool
 				if call.Name == "computer_step" {
@@ -525,14 +600,21 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 						s.mu.Unlock()
 					}
 					messages = expireEarlierViews(messages, first)
-					var view struct{ Status, Error string }
 					decoded := json.Unmarshal([]byte(output), &view) == nil
+					if !chained && len(reply.ToolCalls) == 1 && singleRead(reply.ToolCalls) && !usedDesktop(messages[first:len(messages)-1]) && controlOff(output) {
+						line := s.controlSetup(ctx, r, limits, messages[first].Content, choice, output)
+						event(realtime.ResponseText, line)
+						return append(messages[first:], llm.Message{Role: "tool", ToolCallID: call.ID, Content: output}, llm.Message{Role: "assistant", Content: line}), speak(line)
+					}
 					if decoded && view.Status == "" {
 						readFailure = windowReadFailure(view.Error)
 						markFailed = strings.HasPrefix(view.Error, "mark_unconfirmed:")
 					}
 					valid := decoded && view.Error == ""
-					if !valid || view.Status != "observed" {
+					if valid && view.App != "" && (view.Status == "observed" || view.Status == "edit_verified" || strings.HasPrefix(view.Status, "input_delivered")) {
+						r.desktopApp = view.App
+					}
+					if (!valid || view.Status != "observed") && !strings.HasPrefix(view.Error, "stale_context:") {
 						observationOnly = false
 					}
 					if name := captureReceipt(call, view.Status); valid && name != "" {
@@ -552,6 +634,21 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				// A single terminal host receipt needs no reinterpretation.
 				if len(reply.ToolCalls) == 1 && call.Name == "computer_step" {
 					line := s.desktopStopCue(output, messages[first:])
+					if refresh {
+						refresh = false
+						if line == "" && (view.Status != "observed" || view.Error != "") {
+							line = application.Phrase(application.Language(s.cfg.Language), "I couldn’t read the updated window. The last step wasn’t sent.", "没能重新读取窗口，最后一步没有执行。")
+						}
+					} else if line == "" && view.Status == "" && strings.HasPrefix(view.Error, "stale_context:") {
+						if desktopEnabled && !inspect && !displayDrawing && !singleRead(reply.ToolCalls) && desktop < desktopRounds {
+							// The tool runtime owns the consecutive miss limit and
+							// resets it on progress. A later step can independently
+							// need a new view. Never replay dependent edits.
+							plan, refresh = nil, true
+							continue
+						}
+						line = application.Phrase(application.Language(s.cfg.Language), "The controls moved before the last step. I couldn’t refresh them, so I skipped it.", "操作前控件发生变化，没能重新定位，最后一步没有执行。")
+					}
 					if plan != nil && line == "" {
 						if !plan.advance(messages[first:]) {
 							line = application.Phrase(application.Language(s.cfg.Language), "I paused the edits. Please check the document.", "我已暂停修改，请核对文档。")
@@ -574,6 +671,11 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 					if readFailure != "" {
 						if !singleRead(reply.ToolCalls) {
 							line := s.progressCue(messages[first:])
+							event(realtime.ResponseText, line)
+							return append(messages[first:], llm.Message{Role: "assistant", Content: line}), speak(line)
+						}
+						if strings.HasPrefix(view.Error, "own_window:") {
+							line := application.Phrase(application.Language(s.cfg.Language), "Orb has focus. I couldn't read another app.", "当前焦点在 Orb，我没能读取其他应用的窗口。")
 							event(realtime.ResponseText, line)
 							return append(messages[first:], llm.Message{Role: "assistant", Content: line}), speak(line)
 						}

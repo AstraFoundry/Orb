@@ -129,7 +129,7 @@ func TestUnrelatedTextMayChangeForMarksButNeverInput(t *testing.T) {
 		d.w.Items[0].Label = "Changed"
 		got := s.Step(t.Context(), step{Op: op, Target: 1, Frame: view.Frame})
 		s.Stop()
-		if op == "highlight" && (got.Status != "highlighted" || d.actions != 1) || op == "click" && (got.Status != "screen_changed: observe again" || d.actions != 0) {
+		if op == "highlight" && (got.Status != "highlighted" || d.actions != 1) || op == "click" && (!skippedControls(got) || d.actions != 0) {
 			t.Fatal(op, got.Status)
 		}
 	}

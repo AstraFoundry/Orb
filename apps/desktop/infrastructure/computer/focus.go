@@ -2,7 +2,10 @@ package computer
 
 import (
 	"context"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"orb.local/core/inputgate"
 )
@@ -91,22 +94,76 @@ func (s *Session) focusForObservation(ctx, session context.Context, epoch, lease
 		return FocusTarget{}, ""
 	}
 	review := Review{App: target.Name, Op: "focus", Detail: target.Title}
-	if !s.requestReview(ctx, session, review) {
-		if ctx.Err() != nil || session.Err() != nil {
-			return FocusTarget{}, "interrupted"
-		}
-		return FocusTarget{}, "declined_or_expired: focus was not approved"
-	}
-	if status := s.waitForInput(ctx); status != "" {
+	status := s.reviewFocus(ctx, session, epoch, lease, review, func() bool { return s.Visible(ctx) == target })
+	if status != "" {
 		return FocusTarget{}, status
 	}
+	if !s.Activate(ctx, target) {
+		return FocusTarget{}, focusChanged
+	}
+	return target, ""
+}
+
+// AppTarget is resolved locally. A model cannot supply an executable path,
+// bundle identifier, command line, URL or prior window handle.
+type AppTarget struct {
+	Name, Bundle, Path string
+	Front              int
+}
+
+func (s *Session) openApp(ctx, session context.Context, epoch, lease uint64, name string) Result {
+	if s.ResolveApp == nil || s.OpenApp == nil || name == "" || strings.TrimSpace(name) != name || utf8.RuneCountInString(name) > 100 || strings.ContainsAny(name, "/:\\") || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return Result{Status: "app_not_found"}
+	}
+	s.mu.Lock()
+	if s.ctx == session {
+		s.screen = screenTarget{}
+		s.edit = editLocation{}
+		s.pointed = Item{}
+		s.last = time.Now()
+	}
+	s.mu.Unlock()
+	// Record the pre-launch input generation before resolution. Automatic
+	// approval must never clear a takeover during the lookup or review.
+	s.approvedInput.Store(s.inputGeneration())
+	target := s.ResolveApp(ctx, name)
+	if target.Bundle == "" || target.Name == "" || target.Path == "" {
+		return Result{Status: "app_not_found"}
+	}
+	if target.Front <= 0 {
+		return Result{Status: focusChanged}
+	}
+	review := Review{Op: "open_app", Navigation: true, App: target.Name, Detail: target.Path}
+	if status := s.reviewFocus(ctx, session, epoch, lease, review, func() bool { return s.ResolveApp(ctx, name) == target }); status != "" {
+		return Result{Status: status}
+	}
+	if !s.OpenApp(ctx, target, s.approvedInput.Load()) || ctx.Err() != nil || session.Err() != nil || s.InputChanged() {
+		return Result{Status: "app_unverified"}
+	}
+	return Result{Status: "app_frontmost", App: target.Bundle}
+}
+
+func (s *Session) reviewFocus(ctx, session context.Context, epoch, lease uint64, review Review, valid func() bool) string {
+	if !s.requestReview(ctx, session, review) {
+		if ctx.Err() != nil || session.Err() != nil {
+			return "interrupted"
+		}
+		return "declined_or_expired: focus was not approved"
+	}
+	defer s.endActivity()
+	if status := s.guardActivity(ctx, review.Op); status != "" {
+		return status
+	}
+	if status := s.waitForInput(ctx); status != "" {
+		return status
+	}
 	for {
-		if s.Visible(ctx) != target {
-			return FocusTarget{}, focusChanged
+		if !valid() {
+			return focusChanged
 		}
 		held, err := inputgate.BeforeDispatch(ctx)
 		if err != nil || ctx.Err() != nil || session.Err() != nil {
-			return FocusTarget{}, "interrupted"
+			return "interrupted"
 		}
 		if !held {
 			break
@@ -115,8 +172,8 @@ func (s *Session) focusForObservation(ctx, session context.Context, epoch, lease
 	s.mu.Lock()
 	current := s.ctx == session && s.sharingLease() == lease
 	s.mu.Unlock()
-	if !current || s.InputChanged() || s.revision() != epoch || !s.Activate(ctx, target) {
-		return FocusTarget{}, focusChanged
+	if !current || s.InputChanged() || s.revision() != epoch {
+		return focusChanged
 	}
-	return target, ""
+	return ""
 }

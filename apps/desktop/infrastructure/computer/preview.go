@@ -23,9 +23,15 @@ func (s *Session) pendingPreview() bool {
 // Preview uses a current observation without consuming its action or
 // extending its lease. No image survives a foreground or session change.
 func (s *Session) Preview(parent context.Context, frame string, capture func(context.Context, Window) ([]byte, error)) []byte {
+	data, _ := s.PreviewReport(parent, frame, capture)
+	return data
+}
+
+// PreviewReport describes one acquisition attempt without another capture.
+func (s *Session) PreviewReport(parent context.Context, frame string, capture func(context.Context, Window) ([]byte, error)) ([]byte, string) {
 	session := s.current()
 	if session == nil || frame == "" || parent.Err() != nil || !s.lane.TryLock() {
-		return nil
+		return nil, "busy"
 	}
 	defer s.lane.Unlock()
 	s.mu.Lock()
@@ -37,7 +43,16 @@ func (s *Session) Preview(parent context.Context, frame string, capture func(con
 	}
 	s.mu.Unlock()
 	if !ok || w.ID == 0 || time.Since(observed) > previewAge {
-		return nil
+		switch {
+		case w.NoPreview:
+			return nil, "protection"
+		case s.InputChanged():
+			return nil, "manual_input"
+		case time.Since(observed) > previewAge:
+			return nil, "expired"
+		default:
+			return nil, "invalid_frame"
+		}
 	}
 	ctx, cancel := context.WithTimeout(parent, 1700*time.Millisecond)
 	defer cancel()
@@ -66,21 +81,24 @@ func (s *Session) Preview(parent context.Context, frame string, capture func(con
 	// identity immediately, then verify the issued items and focus after capture.
 	if s.Front != nil {
 		if !s.Front(ctx, w) {
-			return nil
+			return nil, "focus"
 		}
 	} else if !matches() {
-		return nil
+		return nil, "preview_changed"
 	}
 	if ctx.Err() != nil || session.Err() != nil || s.Sharing() != lease || s.revision() != epoch || s.InputChanged() {
-		return nil
+		return nil, "session_changed"
 	}
 	data := s.recent(session, w)
 	var err error
 	if len(data) == 0 {
 		data, err = capture(ctx, w)
 	}
-	if err != nil || len(data) == 0 || len(data) > 2<<20 || ctx.Err() != nil || !matches() || s.Sharing() != lease {
-		return nil
+	if err != nil || len(data) == 0 || len(data) > 2<<20 || ctx.Err() != nil {
+		return nil, "capture_failed"
+	}
+	if !matches() || s.Sharing() != lease {
+		return nil, "preview_changed"
 	}
 	projected := project(w, query)
 	// Only the original foreground picture can anchor ink or a grid
@@ -95,10 +113,10 @@ func (s *Session) Preview(parent context.Context, frame string, capture func(con
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ctx != session || s.frame != frame || ctx.Err() != nil || s.Sharing() != lease || s.revision() != epoch || s.InputChanged() {
-		return nil
+		return nil, "session_changed"
 	}
 	s.picturedLease, s.picturedIcons, s.picture = lease, icons, proof
-	return data
+	return data, "available"
 }
 
 // Incidental changes to unexposed static text need not discard a picture.

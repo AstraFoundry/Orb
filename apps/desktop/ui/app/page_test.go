@@ -10,6 +10,7 @@ import (
 	"orb.local/core/application"
 	"orb.local/core/domain"
 	"orb.local/desktop/ui/pages/plugins"
+	"orb.local/desktop/ui/shared/runtime"
 )
 
 // TestPageTools drives the window as Orb would through its page tools
@@ -133,5 +134,29 @@ func TestScreenPreferenceFromHome(t *testing.T) {
 	res := a.Store.RunPageTool(domain.PageToolCall{Name: "set_visual", Version: p.Version, Args: json.RawMessage(`{"value":"on-demand"}`)})
 	if !res.OK || o.Snapshot().Settings.Visual != "on-demand" || a.Router.Path() != "/" {
 		t.Fatalf("Home screen setting: %+v", res)
+	}
+}
+
+func TestGoToSettingsGroup(t *testing.T) {
+	a, _ := newApp(application.English, "/")
+	a.Store.ReadAccess = func() runtime.ComputerAccess {
+		return runtime.ComputerAccess{ScreenRecording: true, Accessibility: true}
+	}
+	a.Store.SetComputerPolicy = func(bool, bool) { t.Fatal("navigation changed control policy") }
+	a.Store.State.Settings.Visual = "on-demand"
+	tt := ui.NewTester(a.View, 960, 620)
+	frame := func() { tt.Advance(time.Second); tt.Frame() }
+	frame()
+	for _, tc := range []struct{ section, label string }{
+		{"computer_use", "Computer control"}, {"health", "Status"}, {"agents", "Hands"}, {"voice_protection", "Voice protection"}, {"computer_use", "Computer control"},
+	} {
+		page := a.Store.Page()
+		res := a.Store.RunPageTool(domain.PageToolCall{Name: "go_to", Version: page.Version, Args: json.RawMessage(`{"section":"` + tc.section + `"}`)})
+		frame()
+		frame()
+		r, ok := tt.Find(tc.label)
+		if !res.OK || a.Router.Path() != "/settings" || !ok || r.Y < 0 || r.Y+r.H > 620 {
+			t.Fatalf("%s: %+v path=%s bounds=%+v found=%t", tc.section, res, a.Router.Path(), r, ok)
+		}
 	}
 }

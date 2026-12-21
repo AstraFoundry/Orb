@@ -14,6 +14,7 @@ For a visual tour, start with the [architecture diagrams](#architecture-diagrams
 - [`plugins/`](plugins/README.md) — the plugin spec, the micro-frontend UI contract, and how Orb improves itself.
 - [`decisions/`](decisions/README.md) — architecture decision records (ADRs).
 - [`research/`](research/_brief.md) — primary research notes on voice harnesses, ACP agents, and reference teardowns.
+  - [Computer use on macOS](research/computer-use-harness.md) compares how desktop agents identify a target, check outcomes and handle focus.
   - [Conversation repair](research/conversation-repair.md) examines how Orb can preserve a correction across failed actions and interrupted speech.
 
 ## Architecture diagrams

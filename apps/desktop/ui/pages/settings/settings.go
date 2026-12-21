@@ -18,14 +18,18 @@ import (
 
 // State is the page's own state.
 type State struct {
+	reveal      string
 	workspace   string
 	editing     bool
 	proSel      kit.SelectState
-	visSel      kit.SelectState
 	selfSel     kit.SelectState
 	look        appearanceState
 	suggestions suggestionsState
 }
+
+// Reveal scrolls once, including when Settings is already open. Later
+// frames must leave the user's own scroll position alone.
+func (st *State) Reveal(section string) { st.reveal = section }
 
 // Render draws the page.
 func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
@@ -100,36 +104,14 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				in.OnSubmit(func() { v := st.workspace; set(func(x *application.Settings) { x.Workspace = v }) })
 				sunbeam.Field(c, in)
 			})
-			kit.Row(c).Children(func() {
-				hint := ""
-				if s.Visual == "on-demand" {
-					hint = cat.Text(copy.VisualOnDemandD)
-				}
-				if s.Visual == "live" {
-					hint = cat.Text(copy.VisualLiveD)
-				}
-				kit.Label(c, t, cat.Text(copy.SettingsVisual), hint)
-				v := s.Visual
-				if v == "" {
-					v = "off"
-				}
-				opts := []kit.Option{
-					{Value: "off", Label: cat.Text(copy.VisualOff), Mark: icons.Mark{SVG: icons.Eye}},
-					{Value: "on-demand", Label: cat.Text(copy.VisualOnDemand), Mark: icons.Mark{SVG: icons.Eye}},
-					{Value: "live", Label: cat.Text(copy.VisualLive), Mark: icons.Mark{SVG: icons.Radio}},
-				}
-				if kit.Select(c, t, &st.visSel, &v, opts).Label(cat.Text(copy.SettingsVisual)).Changed() {
-					set(func(x *application.Settings) { x.Visual = v })
-				}
-			})
 		})
 
-		computerAccess(c, t, store)
-		protection(c, t, store)
+		computer := computerAccess(c, t, store)
+		voice := protection(c, t, store)
 		appearance(c, t, store, &st.look)
 		suggestions(c, t, store, &st.suggestions)
 
-		kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
+		agents := kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
 			kit.Rows(c, t, func() {
 				for _, a := range store.State.Agents {
 					hand(c.Key(a.ID), t, store, cat, a)
@@ -144,7 +126,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 		})
 
 		h := store.State.Health
-		kit.Group(c, t, cat.Text(copy.SettingsHealth), func() {
+		health := kit.Group(c, t, cat.Text(copy.SettingsHealth), func() {
 			kit.Rows(c, t, func() {
 				dep(c, t, cat, icons.Mic, cat.Text(copy.HealthMic), h.Microphone)
 				dep(c, t, cat, icons.AudioLines, cat.Text(copy.HealthHearing), h.Hearing)
@@ -152,6 +134,13 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 				dep(c, t, cat, icons.Sparkles, cat.Text(copy.HealthVoice), h.Voice)
 			})
 		})
+		if st.reveal != "" {
+			groups := map[string]ui.Element{"computer_use": computer, "voice_protection": voice, "agents": agents, "health": health}
+			if group, ok := groups[st.reveal]; ok {
+				group.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+			}
+			st.reveal = ""
+		}
 	})
 }
 

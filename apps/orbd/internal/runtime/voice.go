@@ -364,6 +364,10 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		Endpoint: endpointFn,
 	})
 	e.bindPage(provider)
+	if c, ok := provider.(*cascade.Provider); ok {
+		c.TraceScope = e.trace.scope
+		c.Continuation = &e.continuation
+	}
 	r, err := openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
 	if err != nil && id != "cascade" {
 		if e.log != nil {
@@ -374,6 +378,8 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		}
 		fallback := cascade.NewCustom(model, e.ear, e.ttsRouter)
 		e.bindPage(fallback)
+		fallback.TraceScope = e.trace.scope
+		fallback.Continuation = &e.continuation
 		provider, cleanup = fallback, fallback.Close
 		r, err = openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
 	}
@@ -412,7 +418,7 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 	if settings.Visual == "on-demand" || settings.Visual == "live" {
 		tools = e.screenTools(screen.Screen{Host: host}, model)
 		if host != nil {
-			tools[computerTool] = computerSteps(host)
+			tools[computerTool] = tracedComputerSteps(host, e.trace)
 			tools[realtime.AnnotateScreen] = annotationTool(host, model, tools[computerTool])
 		}
 	}
@@ -633,7 +639,7 @@ func pluginSkillText(ref plugins.SkillRef, file string) (string, bool, error) {
 }
 
 func (e *engine) screenTools(capture screen.Screen, model llm.Model) map[string]realtime.ToolHandler {
-	visual := perception.Visual{Screen: capture, Model: model}
+	visual := perception.Visual{Screen: tracedScreen{capture, e.trace}, Model: model}
 	const name = "look_at_screen"
 	return map[string]realtime.ToolHandler{
 		name: {
@@ -656,7 +662,12 @@ func (e *engine) screenTools(capture screen.Screen, model llm.Model) map[string]
 				if mode != "live" && mode != "on-demand" {
 					return nil, errors.New("screen viewing is off")
 				}
-				return visual.Look(ctx, args.Question)
+				answer, err := visual.Look(ctx, args.Question)
+				if e.trace != nil {
+					turn, _ := realtime.ToolTurnFrom(ctx)
+					e.trace.log.Info("display_analysis", "response", traceID(turn.ResponseID), "call", traceID(turn.CallID), "answered", err == nil && answer != "")
+				}
+				return answer, err
 			},
 		},
 	}
@@ -780,6 +791,9 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	call.firstAudio = 0
 	call.correction = nil
 	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), ResultTaskID: event.ResultTaskID(), Speaker: domain.SpeakerOrb, At: time.Now()}
+	if e.trace != nil && !call.announcement {
+		e.trace.log.Info("reply", "response", traceID(event.ResponseID), "reply_id", string(call.reply.ID), "voice", call.audio)
+	}
 	if refs := call.refs[event.ResponseID]; len(refs) > 0 {
 		call.reply.Actions = append(call.reply.Actions, refs...)
 		delete(call.refs, event.ResponseID)

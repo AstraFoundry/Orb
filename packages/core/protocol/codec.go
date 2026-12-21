@@ -54,7 +54,8 @@ type ScreenOptions struct {
 
 // ScreenSnapshot carries the JPEG produced by the host.
 type ScreenSnapshot struct {
-	Image []byte `json:"image"`
+	Reason string `json:"reason,omitempty"` // Local preview diagnostics only.
+	Image  []byte `json:"image"`
 }
 
 type Action struct {
