@@ -64,11 +64,15 @@ func (h *repairBoard) Action(ctx context.Context, name string, arg any) (json.Ra
 
 type brokenGeometry struct {
 	llm.Model
-	fail     bool
-	failures int
+	fail      bool
+	failures  int
+	readbacks int
 }
 
 func (m *brokenGeometry) Stream(ctx context.Context, r llm.Request) (<-chan llm.Delta, error) {
+	if len(r.Tools) == 1 && r.Tools[0].Name == "review_readback" {
+		m.readbacks++
+	}
 	if m.fail && len(r.Tools) == 1 && r.Tools[0].Name == realtime.AnnotateScreen {
 		m.fail = false
 		m.failures++
@@ -153,6 +157,7 @@ func liveBoard(t *testing.T) (*repairBoard, *brokenGeometry, func(string, bool))
 			t.Fatal(err)
 		}
 		var spoken strings.Builder
+		var stage string
 		for {
 			select {
 			case <-ctx.Done():
@@ -160,6 +165,9 @@ func liveBoard(t *testing.T) (*repairBoard, *brokenGeometry, func(string, bool))
 			case ev, ok := <-r.Events():
 				if !ok {
 					t.Fatal("closed")
+				}
+				if ev.Kind == realtime.Error {
+					stage = ev.FailureStage
 				}
 				if ev.Kind == realtime.ResponseText {
 					spoken.WriteString(ev.Text)
@@ -170,7 +178,7 @@ func liveBoard(t *testing.T) (*repairBoard, *brokenGeometry, func(string, bool))
 				text := spoken.String()
 				t.Logf("interrupted=%v commits=%d marks=%d clears=%d reply=%q", ev.Interrupted, h.commits, len(h.scene.Marks), h.clears, string([]rune(text)[:min(60, len([]rune(text)))]))
 				if !wantError && strings.TrimSpace(text) == "" || ev.Interrupted != wantError || h.unexpected != 0 || strings.Contains(text, "DSML") || strings.Contains(text, "The host confirmed") {
-					t.Fatal("bad delivery")
+					t.Fatalf("bad delivery, failure stage %q", stage)
 				}
 				return
 			}
@@ -189,6 +197,21 @@ func TestLiveRepairLayers(t *testing.T) {
 	}
 	original := h.scene.Marks[0]
 	other := h.scene.Marks[1]
+	// A second layer can contain a stray copy of the original subject.
+	// Counting layers alone would miss the duplicate.
+	checkSide := func(mark ink.Stroke, right bool, color string) {
+		t.Helper()
+		if mark.Color != color || len(mark.Points) < 4 {
+			t.Fatal("incomplete or incorrectly styled outline")
+		}
+		for _, pt := range mark.Points {
+			if right && pt.X < 500 || !right && pt.X > 500 {
+				t.Fatal("a layer painted outside its requested half")
+			}
+		}
+	}
+	checkSide(original, false, "red")
+	checkSide(other, true, "blue")
 	untouched := slices.Clone(other.Points)
 	send("把最早那个三角形改成绿色，方框原样保留。", false)
 	if len(h.scene.Marks) != 2 || !slices.Equal(original.Points, h.scene.Marks[0].Points) || h.scene.Marks[0].Color != "green" || h.scene.Marks[0].Width != original.Width {
@@ -203,9 +226,14 @@ func TestLiveRepairLayers(t *testing.T) {
 	if h.commits != 4 || len(h.scene.Marks) != 2 || slices.Equal(original.Points, h.scene.Marks[0].Points) || h.scene.Preview != nil || h.scene.Marks[0].Color != "green" || h.scene.Marks[1].Color != other.Color || !slices.Equal(untouched, h.scene.Marks[1].Points) {
 		t.Fatal("wrong layer, color or order")
 	}
+	checkSide(h.scene.Marks[0], false, "green")
+	readbacks := m.readbacks
 	send("清空画布。", false)
-	if len(h.scene.Marks) != 0 {
-		t.Fatal("still visible")
+	if len(h.scene.Marks) != 0 || h.clears != 1 {
+		t.Fatal("still visible or unexpected clear count")
+	}
+	if m.readbacks != readbacks {
+		t.Fatal("display clearance was sent for foreground window review")
 	}
 }
 
