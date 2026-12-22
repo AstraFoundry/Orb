@@ -36,7 +36,8 @@ func TestBackchannelDoesNotFlushUtterance(t *testing.T) {
 
 	qt.Step(t, "Barge in with \"uh-huh\" and wait out the window.")
 	flushes := w.Audio.FlushCount()
-	bargeQTA(t, w, "uh-huh")
+	w.Hearing.Emit(application.HearingEvent{Kind: application.SpeechStarted})
+	w.Hearing.Emit(application.HearingEvent{Kind: application.SpeechFinal, Text: "uh-huh", ListenerSignal: true})
 	dead := time.Now().Add(200 * time.Millisecond)
 	for time.Now().Before(dead) {
 		qt.Equal(t, "playback is not flushed", w.Audio.FlushCount(), flushes)

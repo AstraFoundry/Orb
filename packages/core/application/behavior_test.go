@@ -401,7 +401,8 @@ func TestBargeIn(t *testing.T) {
 	if !w.Clock.WaitFor(before+1, time.Second) {
 		t.Fatal("barge timer was not armed")
 	}
-	w.Clock.Advance(200 * time.Millisecond)
+	w.Hearing.Emit(application.HearingEvent{Kind: application.SpeechFinal, Text: "嗯", ListenerSignal: true})
+
 	dead := time.Now().Add(200 * time.Millisecond)
 	for time.Now().Before(dead) {
 		if w.Audio.FlushCount() != 0 {

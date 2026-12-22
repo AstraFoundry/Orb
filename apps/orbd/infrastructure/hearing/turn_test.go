@@ -116,10 +116,40 @@ func TestSeparatedTapsCannotAccumulateOnset(t *testing.T) {
 }
 
 func TestContinuationCueSurvivesASRPunctuation(t *testing.T) {
-	for _, text := range []string{"我想问那个。", "Please check the first report and.", "先看目标页，再看看下面的评论，"} {
+	for _, text := range []string{"我想问那个。", "Please check the first report and.", "A complete statement.", "استمر؟", "इस वाक्य को पढ़ो।"} {
+		var st turnState
+		now := time.Now()
+		st.advance(true, onsetSamples, text, now)
+		if st.needSilence() != silenceSamples {
+			t.Errorf("word ending changed the endpoint for %q", text)
+		}
+		st.advance(false, wordGapSamples+1, text, now)
+		st.advance(true, onsetSamples, text, now)
+		if _, done := st.advance(false, silenceSamples, text, now); done {
+			t.Errorf("premature endpoint after hesitation for %q", text)
+		}
+		if ev, done := st.advance(false, extendedSilenceSamples-silenceSamples, text, now); !done || !hasKind(ev, application.SpeechFinal) {
+			t.Errorf("missing resumed endpoint for %q", text)
+		}
+	}
+}
+
+func TestContinuationPunctuationAcrossLanguages(t *testing.T) {
+	for _, text := range []string{"先看目标页，再看看下面的评论，", "Please check the first report…", "Please check the first report...", "Eine längere Pause —", "أخبرني عن هذا الأمر،"} {
 		st := turnState{hypothesis: text}
 		if st.needSilence() != extendedSilenceSamples {
 			t.Errorf("premature endpoint for %q", text)
 		}
+	}
+}
+
+func TestResumedSpeechWithoutAPreviewKeepsNormalDecodeSlot(t *testing.T) {
+	var st turnState
+	now := time.Now()
+	st.advance(true, onsetSamples, "", now)
+	st.advance(false, wordGapSamples+1, "", now)
+	st.advance(true, onsetSamples, "", now)
+	if _, done := st.advance(false, silenceSamples, "", now); !done {
+		t.Fatal("the recognizer did not get its ordinary decode window")
 	}
 }

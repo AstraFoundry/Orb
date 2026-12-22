@@ -140,15 +140,12 @@ func (m *memStream) Feed(p []float32)            { m.pcm = append(m.pcm, p...) }
 func (m *memStream) Events() <-chan HearingEvent { return nil }
 func (m *memStream) Close() error                { return nil }
 
-func TestBackchannel(t *testing.T) {
-	for _, s := range []string{"嗯", "啊", "mm", "uh-huh", "ok", "对", " OK ", "uh huh"} {
-		if !backchannel(s) {
-			t.Errorf("%q should be a backchannel", s)
-		}
-	}
-	for _, s := range []string{"", "stop", "okay stop", "hello"} {
-		if backchannel(s) {
-			t.Errorf("%q should not be a backchannel", s)
+func TestListenerSignalPreservesLiveTurn(t *testing.T) {
+	for _, text := range []string{"嗯", "ah", "mm", "uh-huh", "ok", "对", "sí"} {
+		vl := voiceLoop{mode: vTurn, barge: &armedTimer{}}
+		vl.onEvent(HearingEvent{Kind: SpeechFinal, Text: text, ListenerSignal: true})
+		if vl.mode != vTurn || vl.barge != nil {
+			t.Fatalf("lost an explicit listener signal %q", text)
 		}
 	}
 }

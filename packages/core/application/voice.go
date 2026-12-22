@@ -276,10 +276,6 @@ func (vl *voiceLoop) phaseBusy() bool {
 func (vl *voiceLoop) onPartial() {
 	if vl.mode == vHearing && vl.barge == nil {
 		vl.a.setPhase(vl.gen, domain.VoiceHearing, vl.partial)
-		return
-	}
-	if vl.barge != nil && vl.bargeHeld() && strings.TrimSpace(vl.partial) != "" && !backchannel(vl.partial) {
-		vl.commitBarge()
 	}
 }
 
@@ -291,7 +287,7 @@ func (vl *voiceLoop) onFinal(ev HearingEvent) {
 	}
 	overTalk := vl.mode == vTurn || vl.mode == vSpeculative || vl.barge != nil
 	if overTalk {
-		if text == "" || backchannel(text) {
+		if text == "" || ev.ListenerSignal {
 			vl.disarmBarge()
 			return
 		}
@@ -335,10 +331,6 @@ func (vl *voiceLoop) onAbandoned() {
 
 func (vl *voiceLoop) onBargeTimer(id int) {
 	if vl.barge == nil || vl.barge.id != id {
-		return
-	}
-	if backchannel(vl.partial) {
-		vl.holdBarge()
 		return
 	}
 	vl.commitBarge()
@@ -446,17 +438,6 @@ func (vl *voiceLoop) beginHidden(instruction string) {
 func (vl *voiceLoop) armBarge() {
 	vl.armSeq++
 	vl.barge = &armedTimer{id: vl.armSeq, ch: vl.a.clock.After(bargeWindow)}
-}
-
-func (vl *voiceLoop) holdBarge() {
-	if vl.barge == nil {
-		vl.barge = &armedTimer{id: vl.armSeq}
-	}
-	vl.barge.ch = nil
-}
-
-func (vl *voiceLoop) bargeHeld() bool {
-	return vl.barge != nil && vl.barge.ch == nil
 }
 
 func (vl *voiceLoop) disarmBarge() { vl.barge = nil }

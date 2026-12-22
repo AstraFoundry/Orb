@@ -55,37 +55,6 @@ func titleFromPrompt(s string) string {
 	return clipRunes(s, 80)
 }
 
-// backchannel reports whether a partial is only a short acknowledgement.
-// Empty text is not a backchannel.
-func backchannel(s string) bool {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.Trim(s, " \t\r\n.,!?;:。！？，、~…\"'")
-	if s == "" {
-		return false
-	}
-	if backWords[s] {
-		return true
-	}
-	s = strings.ReplaceAll(s, "-", " ")
-	parts := strings.Fields(s)
-	if len(parts) == 0 || len(parts) > 3 {
-		return false
-	}
-	for _, p := range parts {
-		if !backWords[p] {
-			return false
-		}
-	}
-	return true
-}
-
-var backWords = map[string]bool{
-	"嗯": true, "啊": true, "对": true,
-	"mm": true, "mmm": true, "mhm": true,
-	"uh": true, "huh": true, "uhhuh": true,
-	"ok": true, "okay": true,
-}
-
 func mergeTranscript(prev, next string) string {
 	prev = strings.TrimSpace(prev)
 	next = strings.TrimSpace(next)

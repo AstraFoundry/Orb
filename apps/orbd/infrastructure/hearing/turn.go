@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"orb.local/core/application"
 )
@@ -21,6 +22,7 @@ const (
 	// Shorter than this, with no words, is dropped instead of announced.
 	abandonMinSamples = turnRate * 60 / 1000
 	shortRunes        = 12
+	wordGapSamples    = turnRate * 160 / 1000
 )
 
 var (
@@ -76,6 +78,7 @@ type turnState struct {
 	silenceRun   int
 	heard        int
 	betweenWords int
+	resumed      bool
 	started      bool
 	ended        bool
 	hypothesis   string
@@ -94,8 +97,12 @@ func (st *turnState) advance(speech bool, n int, text string, now time.Time) (ev
 	if speech {
 		// Bridge only brief gaps bounded by voice on both sides.
 		// Never count trailing silence, pre-roll or ASR wait time.
-		if st.started && st.silenceRun <= turnRate*160/1000 {
-			st.betweenWords += st.silenceRun
+		if st.started {
+			if st.silenceRun <= wordGapSamples {
+				st.betweenWords += st.silenceRun
+			} else {
+				st.resumed = true
+			}
 		}
 		st.silenceRun = 0
 		st.heard += n
@@ -154,7 +161,9 @@ func (st *turnState) sustained() bool {
 }
 
 func (st *turnState) needSilence() int {
-	if st.hypothesis != "" && (unfinishedClause(st.hypothesis) || (isShort(st.hypothesis) && !endsSentence(st.hypothesis))) {
+	// A recognizer without a draft still needs its normal decode slot.
+	// Its endpoint remains cancellable when more speech arrives.
+	if st.hypothesis != "" && (st.resumed || needsContinuation(st.hypothesis)) {
 		n := int(liveExtended.Load())
 		if n <= 0 {
 			return extendedSilenceSamples
@@ -168,20 +177,17 @@ func (st *turnState) needSilence() int {
 	return n
 }
 
-// ASR sometimes inserts a period after a hesitation. Use the existing
-// extended pause only for clear continuation cues, including long clauses.
-func unfinishedClause(s string) bool {
-	s = strings.TrimSpace(s)
-	if strings.HasSuffix(s, ",") || strings.HasSuffix(s, "，") || strings.HasSuffix(s, "…") {
+// Follow acoustic pauses and Unicode punctuation. A recognizer can insert
+// a sentence boundary even when the speaker has already paused and resumed.
+func needsContinuation(s string) bool {
+	last, _ := utf8.DecodeLastRuneInString(s)
+	if strings.HasSuffix(s, "...") || last == '…' || unicode.Is(unicode.Dash, last) {
 		return true
 	}
-	s = strings.ToLower(strings.TrimRight(s, ".。 "))
-	for _, suffix := range []string{"那个", "然后", "还有", "比如说", " and", " but", " because", " for example"} {
-		if strings.HasSuffix(s, suffix) {
-			return true
-		}
+	if unicode.Is(unicode.STerm, last) {
+		return false
 	}
-	return false
+	return unicode.Is(unicode.Terminal_Punctuation, last) || isShort(s)
 }
 
 func isShort(s string) bool {
@@ -192,18 +198,4 @@ func isShort(s string) bool {
 		}
 	}
 	return n <= shortRunes
-}
-
-func endsSentence(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return false
-	}
-	r := []rune(s)
-	switch r[len(r)-1] {
-	case '.', '?', '!', '。', '？', '！':
-		return true
-	default:
-		return false
-	}
 }

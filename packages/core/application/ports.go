@@ -57,10 +57,13 @@ const (
 
 // HearingEvent is one event of a hearing stream.
 type HearingEvent struct {
-	TracksSustain bool // SpeechStarted promises a SpeechSustained event on continued speech
-	Kind          HearingEventKind
-	Text          string
-	At            time.Time
+	// ListenerSignal is an explicit provider decision on SpeechFinal only.
+	// The legacy voice loop never guesses it from a transcript.
+	ListenerSignal bool
+	TracksSustain  bool // SpeechStarted promises a SpeechSustained event on continued speech
+	Kind           HearingEventKind
+	Text           string
+	At             time.Time
 }
 
 // Speech turns Orb's reply into audio, streaming.
