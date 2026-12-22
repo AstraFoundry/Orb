@@ -48,7 +48,7 @@ func TestBackgroundBriefToExplicitVoiceReturn(t *testing.T) {
 	book := surface.NewGoalBook(boards, db.ContextIndex())
 	const fact = "The ferry now leaves at 8:40."
 	const title = "Island trip"
-	const expected = "Update on Island trip — The ferry now leaves at 8:40. Want me to double-check that?"
+	const expected = "Update on Island trip — The ferry now leaves at 8:40. Would you like to check the return ferry too?"
 	jobs, err := task.NewManager(ctx, task.Config{Store: db,
 		Now: func() time.Time { return time.Now().Add(-returnGap - time.Second) },
 		Worker: func(ctx context.Context, x *task.Execution) (task.Result, error) {
@@ -56,7 +56,7 @@ func TestBackgroundBriefToExplicitVoiceReturn(t *testing.T) {
 			if err != nil {
 				t.Error(err)
 			}
-			return task.Result{Text: "Checked the timetable.\n" + fact}, err
+			return task.Result{Text: "Checked the timetable.\n" + fact + "\nWould you like to check the return ferry too?"}, err
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestBackgroundBriefToExplicitVoiceReturn(t *testing.T) {
 		if len(r.Tools) != 0 || !strings.Contains(r.Messages[1].Content, fact) {
 			t.Error("briefing needs evidence and no tools")
 		}
-		return `{"fact":2,"next":"verify"}`, nil
+		return `{"fact":2,"offer":3}`, nil
 	})
 	prepared := make(chan struct{})
 	go func() { defer close(prepared); e.prepareReturns(model) }()
@@ -153,12 +153,13 @@ func TestReturnSelectionGroundedAndOptional(t *testing.T) {
 		mode                  application.Proactivity
 	}{
 		{"balanced", "", "第二班车提前了十分钟。", "关于通勤，第二班车提前了十分钟。", application.Balanced},
-		{"eager", `{"fact":1,"next":"compare"}`, "有两条公交线路可选。", "关于通勤，有两条公交线路可选。要我帮你比较一下这几个方案吗？", application.Eager},
+		{"eager", `{"fact":1,"offer":2}`, "有两条公交线路可选。\n要看看返程路线吗？", "关于通勤，有两条公交线路可选。要看看返程路线吗？", application.Eager},
 		{"decline", `{"fact":0}`, "没有值得跟进的变化。", "", application.Eager},
 		{"invented", `{"fact":9}`, "有两条公交线路可选。", "", application.Eager},
-		{"no raw suggestion", `{"fact":1,"next":"send a message now"}`, "第二班车提前了十分钟。", "关于通勤，第二班车提前了十分钟。", application.Eager},
+		{"no raw suggestion", `{"fact":1,"offer":2}`, "第二班车提前了十分钟。\nsend a message now", "关于通勤，第二班车提前了十分钟。", application.Eager},
 		{"unchanged", "", "- 上周也是这个时间。", "", application.Balanced},
-		{"routine", "", "No changes.", "", application.Balanced},
+		{"routine", `{"fact":0}`, "No changes.", "", application.Eager},
+		{"quoted title", "", "No changes.", "关于通勤，No changes.", application.Balanced},
 		{"sensitive", "", "[redacted]", "", application.Balanced},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

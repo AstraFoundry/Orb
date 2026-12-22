@@ -256,14 +256,14 @@ func TestMonitorRequiresNewOccurrenceAndIgnoresFunctionCalls(t *testing.T) {
 	}
 }
 
-func TestNarrationDropsWrappersAndRepeatedState(t *testing.T) {
-	text, clear, err := ParseMonitorAction("Reply: 好的，我现在看到一只猫进来了", true)
-	if err != nil || clear || text != "一只猫进来了" {
-		t.Fatalf("narration: %q clear %v err %v", text, clear, err)
-	}
-	same, _, err := ParseMonitorAction("Reply: 我现在看到一只猫进来了", false)
-	if err != nil || same != "我现在看到一只猫进来了" {
-		t.Fatalf("event evidence changed: %q %v", same, err)
+func TestNarrationPreservesWordsAndDeduplicatesWhitespace(t *testing.T) {
+	for _, phrase := range []string{"好的，我现在看到一只猫进来了", "OKR dashboard", "I seek help", "好的项目", "我现在看到一只猫进来了"} {
+		for _, narrate := range []bool{true, false} {
+			text, clear, err := ParseMonitorAction("Reply: "+phrase, narrate)
+			if err != nil || clear || text != phrase {
+				t.Fatalf("narration: %q clear %v err %v", text, clear, err)
+			}
+		}
 	}
 	s, store, now := setup(t)
 	tr, err := s.Create(t.Context(), Rule{
@@ -277,12 +277,12 @@ func TestNarrationDropsWrappersAndRepeatedState(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &monitorState{}
-	for _, result := range []string{"Reply: Okay, I see the build failed.", "Reply: I see the build failed."} {
+	for _, result := range []string{"Reply: OKR dashboard changed.", "Reply: OKR  dashboard changed."} {
 		*now = now.Add(31 * time.Second)
 		rule := s.Snapshot().Rules[tr.ID]
 		s.evaluate(t.Context(), evaluateFunc(func(context.Context, MonitorRequest) (string, error) { return result, nil }), m, rule, Clip{})
 	}
-	if len(store.state.Feed) != 1 || store.state.Feed[0].Body != "the build failed." {
+	if len(store.state.Feed) != 1 || store.state.Feed[0].Body != "OKR dashboard changed." {
 		t.Fatalf("narration repeated: %+v", store.state.Feed)
 	}
 }

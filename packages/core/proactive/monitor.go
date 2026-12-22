@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -43,19 +42,9 @@ type Evaluator interface {
 	Evaluate(context.Context, MonitorRequest) (string, error)
 }
 
-// Narration fillers and perception wrappers, from Qwen-Live-Harness
-// proactive/monitor-protocol.ts. Event evidence keeps the model's words.
-var (
-	narrationFiller = regexp.MustCompile(`(?i)^(?:好的|嗯+|收到(?:了)?|okay|ok|got\s+it)[\s，,。.!！?？、:：;；~～-]*`)
-	narrationSeen   = regexp.MustCompile(`(?i)^(?:我(?:刚刚|刚才|现在)?(?:看到|看见|注意到|发现|听到|听见)(?:了)?|i\s+(?:can\s+)?(?:see|saw|hear|heard|noticed|notice|observed|observe))[\s，,。.!！?？、:：;；~～-]*`)
-	narrationLead   = regexp.MustCompile(`^[\s，,。.!！?？、:：;；~～-]+`)
-	narrationSpace  = regexp.MustCompile(`\s+`)
-)
-
-// ParseMonitorAction ports monitor-protocol.ts. narrate selects continuous
-// narration ("always"): filler and perception wrappers are removed before
-// duplicate suppression. A proposed function call has no execution capability
-// and does not count as evidence of a cleared event.
+// Keep Qwen Live's monitor protocol. Ask the model for direct narration
+// instead of stripping presumed discourse markers from arbitrary languages,
+// names or meaningful observations. Only normalize whitespace for deduplication.
 func ParseMonitorAction(raw string, narrate bool) (text string, clear bool, err error) {
 	action := strings.TrimSpace(raw)
 	reply, isReply := strings.CutPrefix(action, "Reply:")
@@ -66,7 +55,7 @@ func ParseMonitorAction(raw string, narrate bool) (text string, clear bool, err 
 	case isReply && strings.TrimSpace(reply) != "":
 		text = strings.TrimSpace(reply)
 		if narrate {
-			text = normalizeNarration(text)
+			text = strings.Join(strings.Fields(text), " ")
 			if text == "" {
 				return "", false, nil
 			}
@@ -77,18 +66,6 @@ func ParseMonitorAction(raw string, narrate bool) (text string, clear bool, err 
 	default:
 		return "", false, errors.New("monitor returned an invalid action")
 	}
-}
-
-func normalizeNarration(value string) string {
-	normalized := strings.TrimSpace(value)
-	for range 4 {
-		next := narrationLead.ReplaceAllString(narrationSeen.ReplaceAllString(narrationFiller.ReplaceAllString(normalized, ""), ""), "")
-		if next == normalized {
-			break
-		}
-		normalized = next
-	}
-	return strings.TrimSpace(narrationSpace.ReplaceAllString(normalized, " "))
 }
 
 func isMonitor(kind domain.TriggerKind) bool {
@@ -287,7 +264,7 @@ func (s *Scheduler) evaluate(ctx context.Context, evaluator Evaluator, m *monito
 	evaluate, cancel := context.WithTimeout(ctx, 15*time.Second)
 	instruction := fmt.Sprintf("Monitor this condition: %s\nIf a reply is warranted: %s", rule.Trigger.Spec, rule.Trigger.Instruction)
 	if rule.Monitor.Narrate {
-		instruction += "\nNarrate only meaningful changes, briefly and in the user's language."
+		instruction += "\nNarrate only meaningful changes, briefly and in the user's language. State the observation directly without introductory acknowledgements or perception wrappers."
 	}
 	raw, err := evaluator.Evaluate(evaluate, MonitorRequest{ID: rule.Trigger.ID, Instruction: instruction, Clip: evidence})
 	cancel()
