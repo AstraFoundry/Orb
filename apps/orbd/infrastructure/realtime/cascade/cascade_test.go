@@ -50,13 +50,33 @@ func (fakeSpeech) Speak(context.Context, string, application.Language, string) (
 }
 
 type scriptModel struct {
-	mu     sync.Mutex
-	calls  []llm.Request
-	script [][]llm.Delta
+	// Track readback vetoes separately from the planner. Tests of the
+	// reviewer protocol supply adversarial decisions and verify its input.
+	reviews  []llm.Request
+	verdict  string
+	verdicts []string
+	mu       sync.Mutex
+	calls    []llm.Request
+	script   [][]llm.Delta
 }
 
 func (m *scriptModel) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
 	m.mu.Lock()
+	if len(req.Tools) == 1 && req.Tools[0].Name == readbackTool {
+		m.reviews = append(m.reviews, req)
+		verdict := m.verdict
+		if len(m.verdicts) > 0 {
+			verdict, m.verdicts = m.verdicts[0], m.verdicts[1:]
+		}
+		m.mu.Unlock()
+		if verdict == "" {
+			verdict = `{"decision":"release"}`
+		}
+		out := make(chan llm.Delta, 1)
+		out <- llm.Delta{Done: true, ToolCalls: []llm.ToolCall{{Name: readbackTool, ID: "verdict", Arguments: verdict}}}
+		close(out)
+		return out, nil
+	}
 	m.calls = append(m.calls, req)
 	var deltas []llm.Delta
 	if len(m.script) > 0 {
@@ -202,14 +222,13 @@ func TestSpeechStartedInterruptsWhenTheWindowEnds(t *testing.T) {
 
 func TestBackchannelDoesNotInterruptLiveReply(t *testing.T) {
 	window := realtime.DefaultArbitrationPolicy().Window()
-	model := &blockingModel{started: make(chan struct{})}
+	model := &scriptModel{script: [][]llm.Delta{{{Text: "Hello.", Done: true}}, {{Text: `{"listening":true}`, Done: true}}}}
 	ear := &fakeEar{}
 	session := openCascade(t, model, ear, holdSpeech{})
 	if err := session.SendText("hello"); err != nil {
 		t.Fatal(err)
 	}
-	waitEvent(t, session, realtime.ResponseStarted)
-	<-model.started
+	waitEvent(t, session, realtime.ResponseAudio)
 	stream := ear.latest()
 	stream.events <- application.HearingEvent{Kind: application.SpeechStarted}
 	stream.events <- application.HearingEvent{Kind: application.SpeechPartial, Text: "uh-huh"}
@@ -670,7 +689,7 @@ func TestSpokenWorkerNamesReachModelUnchanged(t *testing.T) {
 func TestUnknownSpokenWorkerProposalRejected(t *testing.T) {
 	const question = "Which available worker should I use?"
 	model := &scriptModel{script: [][]llm.Delta{
-		{{ToolCalls: []llm.ToolCall{{ID: "worker", Name: realtime.ToolSpawnThinking, Arguments: `{"objective":"Review the patch","worker":"OpenClaw"}`}}}},
+		{{ToolCalls: []llm.ToolCall{{ID: "worker", Name: realtime.ToolSpawnThinking, Arguments: `{"mode":"work","request":"Ask OpenClaw to review the patch.","action":{"objective":"Review the patch","worker":"OpenClaw"}}`}}}},
 		{{Text: question, Done: true}},
 	}}
 	ear := &fakeEar{}
@@ -806,7 +825,7 @@ func TestBoundAudioCannotCrossSuspension(t *testing.T) {
 
 func TestRuntimeCarriesFinalWhileGeneratedAudioDrains(t *testing.T) {
 	ear := &fakeEar{}
-	m := &scriptModel{script: [][]llm.Delta{{{Text: "Hello.", Done: true}}, {{Text: "Now listening.", Done: true}}}}
+	m := &scriptModel{script: [][]llm.Delta{{{Text: "Hello.", Done: true}}, {{Text: `{"listening":true}`, Done: true}}, {{Text: "Now listening.", Done: true}}}}
 	p := NewCustom(m, ear, fakeSpeech{})
 	defer p.Close()
 	r, err := realtime.OpenRuntime(t.Context(), p, realtime.Config{Language: "en"}, nil, realtime.RuntimeOptions{Arbitration: realtime.DefaultArbitrationPolicy()})
@@ -852,8 +871,8 @@ func TestRuntimeCarriesFinalWhileGeneratedAudioDrains(t *testing.T) {
 	voice("Okay.")
 	next(realtime.ResponseDone)
 	calls := m.requests()
-	if len(calls) != 2 || calls[1].Messages[len(calls[1].Messages)-1].Content != "Okay." {
-		t.Fatal("backchannel triggered inference or idle speech was suppressed")
+	if len(calls) != 3 || len(calls[1].Tools) != 0 || calls[2].Messages[len(calls[2].Messages)-1].Content != "Okay." {
+		t.Fatal("backchannel triggered a reply or idle speech was suppressed")
 	}
 }
 

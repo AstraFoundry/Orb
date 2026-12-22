@@ -43,6 +43,7 @@ type Capabilities struct {
 	PartialGrace            time.Duration
 	ConcurrentVoicePlayback bool // full duplex: speaks while work runs, model decides replies
 	InterruptionPlaysOut    bool // provider cancels its response on speech onset
+	TextReplacesResponse    bool // SendText atomically cancels the prior response and takes its reference
 	AutomaticToolResponses  bool
 	ContextOnlyItems        bool // can inject silent context
 	Images                  bool
@@ -60,8 +61,11 @@ type Config struct {
 	ScreenOff bool `json:"-"`
 	// PrimeDesktop permits the cascade to ask for a current view before
 	// inference. The desktop independently checks its live sharing lease.
-	PrimeDesktop  bool          `json:"-"`
-	WindowPreview WindowPreview `json:"-"`
+	PrimeDesktop bool `json:"-"`
+	// PauseDesktop ends existing control without a model tool or a display read.
+	// It reports whether a session was active, or an unconfirmed result.
+	PauseDesktop  func(context.Context) (bool, error) `json:"-"`
+	WindowPreview WindowPreview                       `json:"-"`
 	// RuntimeArbitration lets a cascade defer the decision to start a
 	// reply until the runtime has checked actual playback and input state.
 	RuntimeArbitration bool `json:"-"`
@@ -74,6 +78,20 @@ type Config struct {
 	// TextOnly opens a session for typed turns without microphone capture,
 	// speech recognition, or speech synthesis.
 	TextOnly bool
+}
+
+// SelectsContext keeps Cascade and the Runtime on one selection contract
+// even for a session configured for window control without annotation.
+func (c Config) SelectsContext() bool {
+	if c.ScreenOff {
+		return true
+	}
+	for _, tool := range c.Tools {
+		if tool.Name == "computer_step" || tool.Name == AnnotateScreen {
+			return true
+		}
+	}
+	return false
 }
 
 // Tool is a frontend tool; Parameters is a JSON Schema.
@@ -120,18 +138,28 @@ type Event struct {
 	// AwaitingToolResponse keeps a foreground turn open after a native model
 	// ends a tool-call response and will begin another response after its results.
 	AwaitingToolResponse bool
-	Text                 string
-	Audio                []byte
-	CallID               string
-	Tool                 string
-	Arguments            string // JSON
-	FailureStage         string `json:"-"` // local error category only, never provider text
-	ExpectedApp          string `json:"-"` // Constraint on a conversational follow-up, not model input.
-	ContinueApp          bool   `json:"-"` // Follow verified activation with a fresh, app-bound observation.
-	RequestedApp         string `json:"-"` // Cascade-only selection bound to this request, never a tool argument
-	PriorInk             string `json:"-"` // session-bound target selected outside provider arguments
-	InkPreview           bool   `json:"-"` // locally projected display points, never a provider argument
-	Interrupted          bool
+	// Cascade marks a completed clarification while speech may still
+	// be playing. An overlapping answer belongs to the next user turn.
+	AwaitingClarification bool `json:"-"`
+	// SelectedMode binds Cascade's private context selection to a tool
+	// event. Provider arguments and wire clients cannot supply it.
+	SelectedMode    string             `json:"-"`
+	Constraints     DesktopConstraints `json:"-"`
+	Text            string
+	Audio           []byte
+	CallID          string
+	Tool            string
+	Arguments       string              // JSON
+	FailureStage    string              `json:"-"` // local error category only, never provider text
+	ExpectedSurface uint32              `json:"-"`
+	Observation     *DesktopObservation `json:"-"`
+	ExpectedApp     string              `json:"-"` // Constraint on a conversational follow-up, not model input.
+	ContinueApp     bool                `json:"-"` // Follow verified activation with a fresh, app-bound observation.
+	RequestedApp    string              `json:"-"` // Cascade-only selection bound to this request, never a tool argument
+	PriorInk        string              `json:"-"` // session-bound target selected outside provider arguments
+	InkBase         string              `json:"-"` // require an existing display layer for an addition
+	InkPreview      bool                `json:"-"` // locally projected display points, never a provider argument
+	Interrupted     bool
 	// Outcome is a barge-in telemetry label when this event settles a
 	// provisional hold. Empty on every other event.
 	Outcome string

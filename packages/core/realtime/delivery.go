@@ -15,6 +15,7 @@ import (
 // See qwen-audio-agent's voice/announcement/announcement-window.mjs and
 // Qwen-Live-Harness's orchestrator/injector.ts.
 type utterance struct {
+	calls                        map[string]bool
 	id                           string
 	deadline                     time.Time
 	delivery                     *announcement
@@ -81,6 +82,9 @@ func (c *conversation) onResponse(ev Event) {
 	u.deadline = time.Now().Add(turnTimeout)
 	switch ev.Kind {
 	case ResponseText:
+		if c.contextSelector && ev.AwaitingClarification && u.delivery == nil {
+			c.clarificationID = u.id
+		}
 		if u.delivery == nil || u.delivery.result {
 			// Preserve spaces between streamed English tokens.
 			text := []rune(u.text + ev.Text)
@@ -103,6 +107,11 @@ func (c *conversation) onResponse(ev Event) {
 		return
 	case ResponseDone:
 		u.done = true
+		if c.contextSelector && ev.AwaitingClarification && u.delivery == nil && !ev.Interrupted {
+			// Playback can drain while recognition of overlapping speech
+			// is still pending. Bind the question to the onset response.
+			c.clarificationID = u.id
+		}
 		u.deadline = time.Now().Add(playbackTimeout)
 		if ev.AwaitingToolResponse && !ev.Interrupted {
 			c.pendingUntil = time.Now().Add(turnTimeout)

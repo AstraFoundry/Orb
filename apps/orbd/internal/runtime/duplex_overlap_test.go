@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,6 +45,13 @@ func (o *overlap) Action(ctx context.Context, _ string, a any) (json.RawMessage,
 }
 
 func (o *overlap) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	mode := "conversation"
+	if len(req.Tools) == 1 && req.Tools[0].Name == "select_context" && strings.Contains(req.Messages[1].Content, `"current_request":"Click Send."`) {
+		mode = "control"
+	}
+	if decision := fixtureDecision(req, mode); decision != nil {
+		return decision, nil
+	}
 	msg := req.Messages[len(req.Messages)-1]
 	d := llm.Delta{}
 	switch {

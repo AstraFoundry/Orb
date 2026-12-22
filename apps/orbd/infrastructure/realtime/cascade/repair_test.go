@@ -153,7 +153,7 @@ func TestRepairBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			current := new(response)
 			s := &session{active: current, canvas: canvasState{mark: "local", Committed: &canvasPlan{Design: "boat"}, Pending: &canvasPlan{Request: "Add sails", Edit: "replace_latest", Color: "multicolor"}}}
-			got := s.prepareCanvas(current, tc.choice, "follow-up", realtime.TurnLimits{})
+			got := s.prepareCanvas(current, tc.choice, "follow-up")
 			if got.Mode != tc.wantMode || (s.canvas.Pending != nil) != tc.pending {
 				t.Fatal(got)
 			}
@@ -168,7 +168,7 @@ func TestRepairBoundaries(t *testing.T) {
 	for _, state := range []canvasState{{}, {mark: "old", Committed: &canvasPlan{}}, {Uncertain: true}, {Pending: &canvasPlan{}, Uncertain: true}} {
 		r := new(response)
 		s := &session{active: r, canvas: state}
-		if s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "resume"}, "go on", realtime.TurnLimits{}).Mode != "conversation" {
+		if s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "resume"}, "go on").Mode != "conversation" {
 			t.Fatal("repeated closed or uncertain action")
 		}
 	}
@@ -194,7 +194,7 @@ func TestRepairExplanationAcrossSentences(t *testing.T) {
 		{"刚刚把树画好了。", true},
 		{"An earlier attempt stopped. I just clicked the button.", true},
 	} {
-		if reportsDesktopAction(tc.text) != tc.claim {
+		if approvedByReadback(t, nil, tc.text, !tc.claim) == tc.claim {
 			t.Errorf("unexpected claim decision for %q", tc.text)
 		}
 	}
@@ -212,16 +212,16 @@ func TestRepairCatalogResumption(t *testing.T) {
 	for _, v := range []turnContext{{Mode: "ink", Edit: "replace_latest"}, {Mode: "ink", Edit: "replace_layer", Layer: 3}, {Mode: "ink"}} {
 		r := new(response)
 		s.active = r
-		if s.prepareCanvas(r, v, "change one", realtime.TurnLimits{}).Mode == "ink" || r.priorInk != "" || s.canvas.Pending != nil {
+		if s.prepareCanvas(r, v, "change one").Mode == "ink" || r.priorInk != "" || s.canvas.Pending != nil {
 			t.Fatal("missing or ambiguous target accepted")
 		}
 	}
 	r := new(response)
 	s.active = r
-	s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "replace_layer", Layer: 1, Design: "blue boat", Connected: true}, "change boat", realtime.TurnLimits{})
+	s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "replace_layer", Layer: 1, Design: "blue boat", Connected: true}, "change boat")
 	r = new(response)
 	s.active = r
-	got := s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "resume"}, "continue", realtime.TurnLimits{})
+	got := s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "resume"}, "continue")
 	if r.priorInk != "privateA" || r.previous.Design != "boat" || !got.Connected || got.Layer != 1 {
 		t.Fatal("wrong resume target")
 	}

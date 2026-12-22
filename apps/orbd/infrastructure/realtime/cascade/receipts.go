@@ -2,13 +2,11 @@ package cascade
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 
 	"orb.local/core/application"
 	"orb.local/core/llm"
 	"orb.local/core/protocol"
-	"orb.local/core/realtime"
 )
 
 // Only a verified local capture or the reviewed application-switch key
@@ -121,20 +119,29 @@ func (r desktopReceipt) edited() bool {
 
 // Only the host can attest to a partial Undo. Never infer this from an
 // accessible label, a previous request, a keyboard command or a stale view.
-func continueUndo(turn []llm.Message) bool {
+func continueUndo(turn []llm.Message, finish string) bool {
+	return undoReceipt(turn, finish, protocol.PartialUndo)
+}
+
+func undoReceipt(turn []llm.Message, finish, status string) bool {
 	n := len(turn)
-	if n < 3 || turn[0].Role != "user" {
+	if finish != "restore" || n < 3 || turn[0].Role != "user" {
 		return false
 	}
 	last, ok := pairedReceipt(turn[n-2], turn[n-1])
 	if !ok || last.step.Op != "key" || last.step.Key != "undo" ||
-		last.result.Status != protocol.PartialUndo || last.result.Error != "" ||
-		last.result.Expired || last.result.Dialog || !undoLastEdit(turn[0].Content) {
+		last.result.Status != status || last.result.Error != "" ||
+		last.result.Expired || last.result.Dialog || last.result.Recovery != "" {
 		return false
 	}
 	for _, m := range turn[1 : n-2] {
 		if m.Role == "user" || m.ToolCallID == last.call.ID {
 			return false
+		}
+		for _, call := range m.ToolCalls {
+			if call.ID == last.call.ID {
+				return false
+			}
 		}
 	}
 	return true
@@ -158,6 +165,11 @@ func (s *session) verifiedProgress(messages []llm.Message) string {
 		r, ok := pairedReceipt(messages[i-1], messages[i])
 		if !ok || r.result.Error != "" {
 			continue
+		}
+		if i == len(messages)-1 {
+			if cue := s.switchProgress(r, messages[i].Content); cue != "" {
+				return cue
+			}
 		}
 		if capture == "" && captureReceipt(r.call, r.result.Status) != "" {
 			capture = r.step.Op
@@ -197,36 +209,16 @@ func stoppedBeforeSave(turn []llm.Message) bool {
 		code == "declined_or_expired" && save.result.Status == ""
 }
 
-// An unchanged view after the requested final Save is not permission
-// to try another control. Do not shorten a task that has steps after Save.
-var finalSave = regexp.MustCompile(`(?i)(?:(?:^|[.!。！,，]\s*|\b(?:and|then)\s+)(?:please\s+)?save(?:\s+(?:it|(?:the |this )?(?:file|document|changes)))?|(?:^|[.!。！,，]\s*|再|并|然后|并且)(?:请)?保存(?:文件|文档|修改)?)\s*[.!。！]*$`)
-
-// A last, explicitly requested save may leave the same accessibility
-// tree. State dispatch only. Never use this to grant a pending proposal.
-func finalSaveSent(turn []llm.Message, result string) bool {
+// The selected terminal action only shortens feedback after dispatch.
+// Desktop review and local receipts remain independent requirements.
+func finalSaveSent(turn []llm.Message, result, finish string) bool {
 	n := len(turn)
-	if n < 3 || turn[0].Role != "user" || turn[n-1].Content != result {
+	if finish != "save" || n < 3 || turn[0].Role != "user" || turn[n-1].Content != result {
 		return false
 	}
 	last, ok := pairedReceipt(turn[n-2], turn[n-1])
-	if !ok || last.result.Error != "" || last.result.Dialog || last.result.Expired {
+	if !ok || last.result.Error != "" || last.result.Dialog || last.result.Expired || last.result.Recovery != "" {
 		return false
-	}
-	request := turn[0].Content
-	end := finalSave.FindStringIndex(request)
-	if end == nil {
-		return false
-	}
-	if !renewsSave(request) {
-		// A constraint on another edit can precede a separate final
-		// Save clause. Only shorten feedback after a verified indicator
-		// transition. Never use this exception to resume a canceled Save.
-		before := request[:end[0]]
-		split := strings.LastIndexAny(before, ",.;!?，。；！？")
-		if last.result.Status != protocol.ChangeMarkCleared || split < 0 ||
-			realtime.MentionsSave(before) || !renewsSave(request[split:]) {
-			return false
-		}
 	}
 	save, index := last, n-2
 	if last.result.Status == protocol.DialogClosed {
@@ -283,23 +275,16 @@ func (s *session) saveCue(cleared bool) string {
 	return application.Phrase(lang, "Save requested. I can't confirm it.", "已请求保存，结果未确认。")
 }
 
-// A completion claim can follow a summary of other edits. A question
-// about what to save does not assert that a write happened.
-var persistenceReport = regexp.MustCompile(`(?i)\b(?:saved|persisted|written to disk)\b|(?:已(?:经)?|成功)(?:保存|存盘|写入)|(?:保存|存盘|写入)(?:成功|完成|好了)`)
-
-// The planner may finish after Save without using a recognized final
-// clause. Limit an action claim to the last paired receipt at speech time.
-// Never use this to end planning or suppress a standalone question.
-func (s *session) boundSaveReport(messages []llm.Message, report string) string {
+// If a proposed report is unsupported, a paired Save receipt can
+// establish the request or a change to the editor indicator only.
+func (s *session) saveProgress(messages []llm.Message) string {
 	n := len(messages)
-	trimmed := strings.TrimSpace(report)
-	if n < 3 || !reportsDesktopAction(trimmed) && (!persistenceReport.MatchString(trimmed) ||
-		strings.HasSuffix(trimmed, "?") || strings.HasSuffix(trimmed, "？")) {
-		return report
+	if n < 3 {
+		return ""
 	}
 	last, ok := pairedReceipt(messages[n-2], messages[n-1])
 	if !ok || last.result.Expired || last.result.Dialog || last.result.Error != "" {
-		return report
+		return ""
 	}
 	switch last.result.Status {
 	case protocol.ChangeMarkCleared:
@@ -311,12 +296,12 @@ func (s *session) boundSaveReport(messages []llm.Message, report string) string 
 			return s.saveCue(false)
 		}
 	}
-	return report
+	return ""
 }
 
-func finalSaveAfterChange(turn []llm.Message) bool {
+func changeBeforeSave(turn []llm.Message) bool {
 	n := len(turn)
-	if n < 5 || turn[0].Role != "user" || !finalSave.MatchString(turn[0].Content) {
+	if n < 5 || turn[0].Role != "user" {
 		return false
 	}
 	edit, ok := pairedReceipt(turn[n-4], turn[n-3])

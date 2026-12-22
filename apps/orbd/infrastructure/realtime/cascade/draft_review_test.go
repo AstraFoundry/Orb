@@ -114,7 +114,7 @@ func TestRepairHasNoOtherDesktopAuthority(t *testing.T) {
 		}
 		invalid := strings.Replace(replaceBoth, "L2", "L90", 1)
 		m := &scriptModel{script: [][]llm.Delta{call("p1", invalid), call("p2", args)}}
-		p := NewCustom(m, &fakeEar{}, fakeSpeech{})
+		p := NewCustom(plannerFixture{m, "control"}, &fakeEar{}, fakeSpeech{})
 		defer p.Close()
 		s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{editableTool()}})
 		if err != nil {
@@ -158,7 +158,7 @@ func TestDraftReviewRepairsBeforeDispatch(t *testing.T) {
 			if tc.second != "" {
 				model.script = append(model.script, proposal("fixed", strings.Replace(replaceBoth, "1st", "First", 1)), review(tc.second))
 			}
-			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+			p := NewCustom(plannerFixture{model, "control"}, &fakeEar{}, fakeSpeech{})
 			defer p.Close()
 			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{editableTool()}})
 			if err != nil {

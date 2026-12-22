@@ -3,10 +3,12 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"orb.local/core/inputgate"
+	"orb.local/core/task"
 )
 
 func TestSpokenInterruptionCancelsComputerReview(t *testing.T) {
@@ -27,7 +29,7 @@ func TestSpokenInterruptionCancelsComputerReview(t *testing.T) {
 	s.events <- Event{Kind: TranscriptFinal, Text: "Click the button"}
 	s.events <- Event{Kind: SpeechStopped}
 	s.events <- Event{Kind: ResponseStarted, ResponseID: "one"}
-	s.events <- Event{Kind: ToolCall, ResponseID: "one", CallID: "review", Tool: name, Arguments: "{}"}
+	s.events <- Event{Kind: ToolCall, ResponseID: "one", CallID: "review", Tool: name, Arguments: `{"mode":"control","request":"Click the button","keyboard_only":false,"save":"","snapshot":"","recording":"","action":{"op":"click"}}`}
 	select {
 	case turn := <-started:
 		if !turn.User {
@@ -54,6 +56,10 @@ func TestApprovalDuringSpeechHold(t *testing.T) {
 	for _, text := range []string{"okay", "stop that"} {
 		t.Run(text, func(t *testing.T) {
 			voice := newVoice()
+			voice.Session.classify = func(context.Context, string) bool {
+				t.Error("classified speech during a pending approval")
+				return true
+			}
 			ready := make(chan struct{})
 			approve := make(chan struct{})
 			type decision struct {
@@ -79,7 +85,7 @@ func TestApprovalDuringSpeechHold(t *testing.T) {
 			s.events <- Event{Kind: ResponseAudio, ResponseID: "step", Audio: []byte{1, 2}}
 			kind(t, r, ResponseAudio)
 			requireOK(t, r.PlaybackStarted("step"))
-			s.events <- Event{Kind: ToolCall, Tool: "computer_step", ResponseID: "step", CallID: "id", Arguments: "{}"}
+			s.events <- Event{Kind: ToolCall, Tool: "computer_step", ResponseID: "step", CallID: "id", Arguments: `{"mode":"control","request":"click","keyboard_only":false,"save":"","snapshot":"","recording":"","action":{"op":"click"}}`}
 			readValue(t, ready)
 			s.events <- Event{Kind: SpeechStarted}
 			kind(t, r, PlaybackDuck)
@@ -87,237 +93,159 @@ func TestApprovalDuringSpeechHold(t *testing.T) {
 			noValue(t, result)
 			requireOK(t, r.SendAudio([]byte{0, 0}))
 			readValue(t, s.sounds)
-			s.events <- Event{Kind: TranscriptFinal, Text: text}
-			s.events <- Event{Kind: SpeechStopped}
+			final, accept := PendingTranscript(text, time.Now())
+			s.events <- final
+			if !readValue(t, accept) {
+				t.Fatal("pending approval suppressed the new input")
+			}
 			got := readValue(t, result)
-			if text == "okay" {
-				if got.err != nil || !got.again {
-					t.Fatalf("missing revalidation after acknowledgement: %+v", got)
-				}
-			} else if got.err != context.Canceled {
+			// A word alone cannot release input while a review is open.
+			if got.err != context.Canceled {
 				t.Fatalf("redirect left old review valid: %+v", got)
 			}
 		})
 	}
 }
 
-func TestGuidanceIsLimitedToTheCurrentUserRequest(t *testing.T) {
-	for _, test := range []struct {
-		text    string
-		limited bool
-	}{
-		{"Just point to it.", true},
-		{"Show the options. Don't click anything.", true},
-		{"Add a freehand outline.", true},
-		{"Draw a line on the overlay.", true},
-		{"请手绘一条曲线。", true},
-		{"Open the freehand editor.", false},
-		{"Highlight the affected paragraph.", true},
-		{"Highlight the button and click it.", false},
-		{"请高亮那一段文字。", true},
-		{"高亮，然后打开窗口。", false},
-		{"Please show me the toolbar.", true},
-		{"Where is the legend?", true},
-		{"Show me how to insert a sheet.", false},
-		{"Show me the dialog and move it.", false},
-		{"图例在哪里？", true},
-		{"先点击编辑，然后告诉我格式在哪。", false},
-		{"No, don't click. Only circle it.", true},
-		{"不要点击，帮我指出来。", true},
-		{"只需要圈出按钮。", true},
-		{"Don't click Cancel, choose Apply.", false},
-		{"Click the highlighted control.", false},
-		{"打开菜单，然后标出按钮。", false},
-	} {
-		if GuidanceOnly(test.text) != test.limited {
-			t.Fatalf("unexpected restriction for %q", test.text)
-		}
-	}
-	c := &conversation{Runtime: &Runtime{}}
-	c.beginInput("")
-	c.addUserText("Only point to it.")
-	if !c.guidanceOnly {
-		t.Fatal("missing limit")
-	}
-	c.beginInput("")
-	c.addUserText("Now click it.")
-	if c.guidanceOnly {
-		t.Fatal("inherited an old limit")
-	}
-}
-
-func TestCorrectionPrefixDoesNotCreateAnExtraStep(t *testing.T) {
-	for _, tc := range []struct {
-		text           string
-		multi, limited bool
-	}{
-		{"No, just point to the toolbar.", false, true},
-		{"Actually, show me the grid.", false, true},
-		{"不对，只圈出这个按钮。", false, true},
-		{"Sorry, point to it and then explain.", true, false},
-		{"不对，先标出按钮，然后点一下。", true, false},
-		{"No, just circle it and explain why.", true, true},
-		{"No clicks. Mark the tab.", true, true},
-		{"Don't take a screenshot. Just point to the new tab button.", false, true},
-		{"Never change the file, only mark the icon.", false, true},
-		{"Do not edit and do not save. Just point to the icon.", true, true},
-		{"Don't type. Just point to the field and explain.", true, true},
-		{"不要录屏，只圈出菜单。", false, true},
-		{"不要操作，只指出按钮，然后解释。", true, true},
-		{"No, switch windows.", false, false},
-	} {
-		c := &conversation{Runtime: &Runtime{}}
-		c.beginInput("")
-		c.addUserText(tc.text)
-		if c.multiStep != tc.multi || c.guidanceOnly != tc.limited {
-			t.Errorf("%q multi=%v guidance=%v", tc.text, c.multiStep, c.guidanceOnly)
-		}
-	}
-}
-
-func TestCaptureRequestExpiresAndDoesNotCrossModes(t *testing.T) {
-	c := &conversation{Runtime: &Runtime{}}
-	for _, tc := range []struct {
-		text        string
-		still, clip bool
-	}{
-		{"Take a screenshot of the front window.", true, false},
-		{"Now confirm the change.", false, false},
-		{"Record the current window.", false, true},
-		{"How do I record the screen?", false, false},
-		{"Don't take a screenshot.", false, false},
-		{"请帮我截个图。", true, false},
-		{"不要录屏，指一下就好。", false, false},
-		{"录制当前窗口", false, true},
-		{"Open the record and check the screenshot.", false, false},
-	} {
-		c.beginInput("")
-		if c.capture.Matches("snapshot") || c.capture.Matches("record") {
-			t.Fatal("old turn leaked")
-		}
-		c.addUserText(tc.text)
-		if c.capture.Matches("snapshot") != tc.still || c.capture.Matches("record") != tc.clip || !c.capture.Matches("observe") {
-			t.Error(tc.text)
-		}
-	}
-}
-
-func TestKeyLimitBelongsToCurrentTurn(t *testing.T) {
-	for _, text := range []string{"Only press Control Left twice, no clicking.", "Please use the keyboard only.", "请只用键盘翻页。", "仅按下右键。"} {
-		c := &conversation{Runtime: &Runtime{}}
-		c.beginInput("")
-		c.addUserText(text)
-		c.addUserText("Continue.")
-		if !c.keyboardOnly || c.guidanceOnly {
-			t.Fatal(text)
-		}
-		c.beginInput("")
-		c.addUserText("Click the menu.")
-		if c.keyboardOnly {
-			t.Fatal("keyboard limit persisted")
-		}
-	}
-	if !GuidanceOnly("No clicking. Show me the icon.") || KeyboardOnly("Press the button and click next.") {
-		t.Fatal("wrong interaction mode")
-	}
-}
-
-func TestExplicitSwitchRequest(t *testing.T) {
-	for _, tc := range []struct{ prompt, label, want string }{
-		{"Turn on Highlight current line.", "Highlight Current Line", "on"},
-		{"Actually, turn highlight current line off!", "Highlight Current Line", "off"},
-		{"不对，请开启高亮当前行。", "高亮当前行", "on"},
-		{"Please disable audio", "Audio", "off"},
-		{"Please turn on Sound and then click Save.", "Sound", ""},
-		{"Turn off sound but keep Notifications on.", "Sound", ""},
-		{"Do not enable Sound.", "Sound", ""},
-		{"Turn on Sound", "Sound effects", ""},
-		{"Is audio on?", "Audio", ""},
-	} {
-		if got := RequestedSwitch(tc.prompt, tc.label); got != tc.want || got != "" && GuidanceOnly(tc.prompt) {
-			t.Errorf("%q got %q guidance=%v", tc.prompt, got, GuidanceOnly(tc.prompt))
-		}
-	}
-	for _, prompt := range []string{"Just highlight Enable.", "Only show me how to turn on Highlight.", "Turn on Highlight. Do not click."} {
-		if !GuidanceOnly(prompt) {
-			t.Errorf("lost instruction: %q", prompt)
-		}
-	}
-}
-
-func TestSaveIntentIsScopedToUserText(t *testing.T) {
-	c := &conversation{Runtime: &Runtime{}}
-	c.beginInput("")
-	c.addUserText("Save this note.")
-	if !c.saveRequested {
-		t.Fatal("lost request to save")
-	}
-	c.addUserText("Change the title only.")
-	c.appendDialogue("Assistant", "Save the document.")
-	if c.saveRequested {
-		t.Fatal("earlier request or assistant supplied save intent")
-	}
-	c.addUserText("Save the changes.")
-	c.beginInput("")
-	if c.saveRequested {
-		t.Fatal("new turn inherited save intent")
-	}
-	for _, text := range []string{"Keep the other lines as they are.", "Do not save yet.", "Don't save this.", "改完先别保存。", "Please leave this unsaved."} {
-		if requestedSave(text) {
-			t.Error(text)
-		}
-	}
-	for _, text := range []string{"Save the document.", "Update this and save it.", "请保存文件。", "Press Command S."} {
-		if !requestedSave(text) {
-			t.Error(text)
-		}
-	}
-}
-
-func TestOverlayRequestRemovesPhysicalInput(t *testing.T) {
+func TestSelectedControlIgnoresVocabularyInNames(t *testing.T) {
+	turns := make(chan ToolTurn, 1)
+	provider := previewVoice{newVoice(), "cascade"}
+	runtime, err := OpenRuntime(t.Context(), provider, Config{TextOnly: true}, nil, RuntimeOptions{
+		OptionalTools: map[string]ToolHandler{"computer_step": {Tool: Tool{Name: "computer_step"}, Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+			turn, _ := ToolTurnFrom(ctx)
+			turns <- turn
+			return true, nil
+		}}},
+	})
+	requireOK(t, err)
+	defer runtime.Close()
 	for _, text := range []string{
-		"Sketch a loop on the overlay.",
-		"Replace the previous sketch with a curve.",
-		"Write text on the overlay, don't type into the window.",
-		"在透明图层画条线，不要修改文件。",
-		"修改刚才的笔迹，换成红色。",
+		"Highlight.js", "What If?", "No, the overlay sketch.", "Where is the legend?",
+		"在 Safari 搜索「保存」的英文", "在 Safari 搜索「保管」的英文",
+		"Search for Save the Children in this browser.", "Search for Help the Children in this browser.",
+		"不对，搜 Save the Children", "不对，搜 Help the Children", "在 Safari 搜索「不要画圈」", "在 Safari 搜索「怎么画圈」",
+		"在当前窗口搜索「什么是 OAuth」", "在当前窗口搜索 OAuth", "搜索「只用键盘」", "搜索「不用键盘」",
+		"搜索「不要点击」", "搜索「点击」", "Search for Save the Children", "Search for Help the Children",
+		"Find a document called 'Take a screenshot'.", "搜索「录制当前窗口」", "Search for 'do not delegate'", "搜索「不要查」",
 	} {
-		if !OverlayOnly(text) || !GuidanceOnly(text) {
-			t.Error(text)
+		requireOK(t, runtime.SendText(text))
+		s := provider.Session
+		s.events <- Event{Kind: ResponseStarted, ResponseID: text}
+		s.events <- Event{Kind: ToolCall, ResponseID: text, CallID: text, SelectedMode: "control", Tool: "computer_step", Arguments: `{"op":"observe"}`}
+		if got := readValue(t, s.reply); got != "true" {
+			t.Fatalf("unexpected rejection %q: %s", text, got)
 		}
+		got := readValue(t, turns)
+		if got.InspectionOnly || got.GuidanceOnly || got.OverlayOnly || got.ReplacePriorInk || got.KeyboardOnly || got.SaveRequested || got.Capture != (CaptureRequest{}) || !got.MultiStep || !got.MatchesUserText(text) {
+			t.Fatalf("runtime reclassified %q", text)
+		}
+		s.events <- Event{Kind: ResponseDone, ResponseID: text}
+		kind(t, runtime, ResponseDone)
 	}
-	for _, text := range []string{
-		"Open the drawing editor.",
-		"Draw on the overlay then press Escape.",
-		"Change the drawing and save the file.",
-		"Replace this line with the word drawing.",
-		"先打开文档然后手绘一个圈。",
+}
+
+func TestDesktopConstraintsBoundToCurrentRequest(t *testing.T) {
+	var got ToolTurn
+	r := &Runtime{contextSelector: true, options: RuntimeOptions{OptionalTools: map[string]ToolHandler{"computer_step": {Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+		got, _ = ToolTurnFrom(ctx)
+		return nil, nil
+	}}}}}
+	for _, tc := range []struct {
+		text   string
+		limits DesktopConstraints
+		ok     bool
+	}{
+		{"Do not click. Only point.", DesktopConstraints{GuidanceOnly: true}, true},
+		{"请只用键盘翻页。", DesktopConstraints{KeyboardOnly: true}, true},
+		{"Read this window.", DesktopConstraints{InspectionOnly: true}, true},
+		{"Take a screenshot.", DesktopConstraints{Snapshot: "Take a screenshot"}, true},
+		{"录制当前窗口", DesktopConstraints{Recording: "录制当前窗口"}, true},
+		{"Sauvegarde ce fichier.", DesktopConstraints{Save: "Sauvegarde ce fichier"}, true},
+		{"改完后保存并截个图", DesktopConstraints{Save: "保存", Snapshot: "截个图"}, true},
+		{"Keep working.", DesktopConstraints{Snapshot: "Take a screenshot"}, false},
+		{"Keep working.", DesktopConstraints{Recording: "录制当前窗口"}, false},
+		{"Continue.", DesktopConstraints{Save: "保存"}, false},
+		{"Save this file", DesktopConstraints{Save: " "}, false},
+		{"Save this file", DesktopConstraints{InspectionOnly: true, Save: "Save"}, false},
+		{"Take a screenshot", DesktopConstraints{KeyboardOnly: true, Snapshot: "Take a screenshot"}, false},
+		{"Record it", DesktopConstraints{GuidanceOnly: true, Recording: "Record it"}, false},
+		{strings.Repeat("a", 257), DesktopConstraints{Save: strings.Repeat("a", 257)}, false},
 	} {
-		if OverlayOnly(text) {
-			t.Error(text)
+		got = ToolTurn{}
+		call := toolRequest{Event: Event{SelectedMode: "control", Constraints: tc.limits, Tool: "computer_step", Arguments: `{"op":"observe"}`}, scopeBound: true, origin: task.FromTyped, haveUserInput: true, currentWords: tc.text}
+		_, err := r.executeTool(t.Context(), call)
+		if tc.ok != (err == nil) || got.User != tc.ok {
+			t.Fatalf("constraints on %q: %v", tc.text, err)
+		}
+		if tc.ok && (got.SaveRequested != (tc.limits.Save != "") || got.Capture.Matches("record") != (tc.limits.Recording != "") ||
+			got.Capture.Matches("snapshot") != (tc.limits.Snapshot != "") || !got.Capture.Matches("observe") ||
+			got.KeyboardOnly != tc.limits.KeyboardOnly || got.GuidanceOnly != tc.limits.GuidanceOnly || got.InspectionOnly != tc.limits.InspectionOnly) {
+			t.Fatalf("lost scope for %q", tc.text)
 		}
 	}
 }
 
-func TestReplaceDrawingIntentIsScoped(t *testing.T) {
-	for _, text := range []string{"Replace the previous sketch.", "Actually, replace this drawing with a circle.", "请替换刚才的笔迹。"} {
-		if !ReplacePriorInk(text) {
-			t.Fatal(text)
+func TestDesktopConstraintsArePrivate(t *testing.T) {
+	b, err := json.Marshal(Event{Constraints: DesktopConstraints{Save: "private-quote"}, ExpectedSurface: 471123, Observation: &DesktopObservation{}})
+	if err != nil || strings.Contains(string(b), "private-quote") || strings.Contains(string(b), "471123") || strings.Contains(string(b), "Observation") {
+		t.Fatal("leaked scope")
+	}
+	var ev Event
+	if json.Unmarshal([]byte(`{"SelectedMode":"control","Constraints":{"save":"forged"},"ExpectedSurface":471123,"Observation":{}}`), &ev) != nil || !ev.Constraints.Empty() || ev.SelectedMode != "" || ev.ExpectedSurface != 0 || ev.Observation != nil {
+		t.Fatal("accepted provider authority")
+	}
+}
+
+func TestSelectedScopeCannotWidenWithinTurn(t *testing.T) {
+	provider := previewVoice{newVoice(), "cascade"}
+	turns := make(chan ToolTurn, 8)
+	r, err := OpenRuntime(t.Context(), provider, Config{TextOnly: true}, nil, RuntimeOptions{
+		OptionalTools: map[string]ToolHandler{"computer_step": {Tool: Tool{Name: "computer_step"}, Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+			turn, _ := ToolTurnFrom(ctx)
+			turns <- turn
+			return true, nil
+		}}},
+	})
+	requireOK(t, err)
+	defer r.Close()
+	s := provider.Session
+	requireOK(t, r.SendText("Use only the keyboard. Search for Save the Children."))
+	s.events <- Event{Kind: ResponseStarted, ResponseID: "first"}
+	key := DesktopConstraints{KeyboardOnly: true}
+	for _, tc := range []struct {
+		id, mode, app, launch string
+		limits                DesktopConstraints
+		ok                    bool
+	}{
+		{"prime", "control", "", "", key, true},
+		{"bound", "control", "front", "", key, true},
+		{"dropped", "control", "", "", key, false},
+		{"changed", "control", "other", "", key, false},
+		{"switch", "control", "front", "new app", key, false},
+		{"unrestricted", "control", "front", "", DesktopConstraints{}, false},
+		{"save", "control", "front", "", DesktopConstraints{KeyboardOnly: true, Save: "Save"}, false},
+		{"rerouted", "inspect", "front", "", key, false},
+		{"same", "control", "front", "", key, true},
+	} {
+		s.events <- Event{Kind: ToolCall, ResponseID: "first", CallID: tc.id, Tool: "computer_step", SelectedMode: tc.mode, ExpectedApp: tc.app, RequestedApp: tc.launch, Constraints: tc.limits, Arguments: `{"op":"observe"}`}
+		if got := readValue(t, s.reply); (got == "true") != tc.ok || (len(turns) != 0) != tc.ok {
+			t.Fatalf("scope %s dispatch = %s", tc.id, got)
+		}
+		if tc.ok {
+			if got := readValue(t, turns); !got.KeyboardOnly || got.SaveRequested || got.ExpectedApp != tc.app {
+				t.Fatalf("scope %s changed", tc.id)
+			}
 		}
 	}
-	for _, text := range []string{"Don't replace this drawing.", "How do I replace that drawing?", "Open the drawing file.", "Replace that drawing then save the file.", "Add an overlay."} {
-		if ReplacePriorInk(text) {
-			t.Fatal(text)
-		}
+	s.events <- Event{Kind: ResponseDone, ResponseID: "first"}
+	kind(t, r, ResponseDone)
+	requireOK(t, r.SendText("Save the current document."))
+	s.events <- Event{Kind: ResponseStarted, ResponseID: "second"}
+	s.events <- Event{Kind: ToolCall, ResponseID: "second", CallID: "fresh", Tool: "computer_step", SelectedMode: "control", Constraints: DesktopConstraints{Save: "Save the current document"}, Arguments: `{"op":"observe"}`}
+	if got := readValue(t, s.reply); got != "true" {
+		t.Fatal(got)
 	}
-	c := &conversation{Runtime: &Runtime{}}
-	c.beginInput("")
-	c.addUserText("Replace my sketch.")
-	if !c.replacePriorInk || !c.guidanceOnly {
-		t.Fatal("missing correction scope")
-	}
-	c.beginInput("")
-	if c.replacePriorInk || c.overlayOnly {
-		t.Fatal("leaked across user turns")
+	if got := readValue(t, turns); !got.SaveRequested || got.KeyboardOnly || got.ExpectedApp != "" {
+		t.Fatal("scope leaked between user turns")
 	}
 }

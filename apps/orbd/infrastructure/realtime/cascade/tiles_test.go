@@ -1,0 +1,125 @@
+package cascade
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"orb.local/core/ink"
+	"orb.local/core/llm"
+	"orb.local/core/realtime"
+)
+
+const tileStroke = `{"color":"black","fill":true,"path":"M100 100 L901 100 L901 899 L100 899 Z","tiles":{"rows":8,"columns":8,"alternate":"white"}}`
+
+func TestTileContourCommitsOneMark(t *testing.T) {
+	// A single compact record can fill a grid and leave room for later details.
+	for _, rows := range []int{8, 16} {
+		raw := tileStroke
+		if rows == 16 {
+			raw = strings.Replace(raw, `"rows":8`, `"rows":16`, 1)
+		}
+		call := llm.ToolCall{Name: realtime.AnnotateScreen, ID: "a", Arguments: `{"strokes":[` + raw + `]}`}
+		s := inkStream{display: (turnContext{Color: "multicolor"}).displayStyle(), connected: true}
+		calls := []llm.ToolCall{call}
+		if !s.finish(calls) || s.contours != call.Arguments {
+			t.Fatal("grid failed final geometry validation")
+		}
+		var packet inkPacket
+		if err := json.Unmarshal([]byte(calls[0].Arguments), &packet); err != nil {
+			t.Fatal(err)
+		}
+		scene, _, err := (ink.Scene{}).Apply(packet.Ink)
+		if err != nil || len(scene.Marks) != 1 || len(scene.Marks[0].Points) != 5*8*rows {
+			t.Fatal("lost cells", err)
+		}
+		points := scene.Marks[0].Points
+		for i := 0; i < len(points); i += 5 {
+			cell := points[i : i+5]
+			r, c := i/40, (i/5)%8
+			if !cell[0].Fill || cell[0].Move != (i > 0) || cell[0].Color != []string{"black", "white"}[(r+c)%2] ||
+				cell[0].X != cell[4].X || cell[0].Y != cell[4].Y || cell[0].X >= cell[2].X || cell[0].Y >= cell[2].Y {
+				t.Fatal("missing or malformed cell", r, c)
+			}
+			if c > 0 && points[i-4].X != cell[0].X || r > 0 && points[i-38].Y != cell[0].Y {
+				t.Fatal("gap between cells", r, c)
+			}
+		}
+		first, last := points[0], points[len(points)-3]
+		if first.X != 100 || first.Y != 100 || last.X != 901 || last.Y != 899 {
+			t.Fatal("coverage", first, last)
+		}
+	}
+}
+
+func TestTileContourPreviewMatchesCommit(t *testing.T) {
+	reversed := strings.Replace(tileStroke, "M100 100 L901 100 L901 899 L100 899 Z", "M901 899 L901 100 L100 100 L100 899 Z", 1)
+	paths, ok := contours(`{"strokes":[`+reversed+`,{`, false, 0)
+	final, valid := contours(`{"strokes":[`+tileStroke+`]}`, true, 0)
+	if !ok || !valid || len(paths) != 1 || paths[0] != final[0] {
+		t.Fatal("orientation changed geometry or color order")
+	}
+}
+
+func TestTileContourRejectsInvalidGeometry(t *testing.T) {
+	for _, tc := range [][2]string{
+		{`"rows":8`, `"rows":0`}, {`"rows":8`, `"rows":17`}, {`"rows":8`, `"rows":1,"rows":8`},
+		{`"columns":8`, `"columns":9223372036854775807`}, {`"columns":8`, `"columns":-1`},
+		{`"columns":8`, `"columns":2.5`}, {`"columns":8`, `"columns":8,"op":"click"`},
+		{`"alternate":"white"`, `"alternate":"black"`}, {"white", "unknown"}, {`"alternate":"white"`, `"alternate":null`},
+		{"true", "false"}, {`"tiles":`, `"bands":["red","blue"],"tiles":`},
+		{"L901 100", "L101 895"}, {"L901 100", "L100 899"}, {"L901 100", "Q901 100"},
+		{"L100 899 Z", "Z"}, {" Z", ""}, {" Z", " Z M5 4 L5 7 Z"}, {"901", "101"}, {"899", "1001"},
+	} {
+		raw := strings.ReplaceAll(tileStroke, tc[0], tc[1])
+		if _, ok := contourPath([]byte(raw)); ok {
+			t.Errorf("accepted invalid tiles %s", raw)
+		}
+	}
+}
+
+func TestTileGridFromPerspectiveGeometry(t *testing.T) {
+	const border = `{"color":"brown","fill":true,"path":"M 190 350 L 820 350 L 912 738 L 88 738 Z"}`
+	const face = `{"color":"white","fill":true,"path":"M 190 365 L 810 365 L 890 725 L 110 725 Z","tiles":{"rows":8,"columns":8,"alternate":"black"}}`
+	raw := `{"strokes":[` + border + `,` + face + `]}`
+	grid := gridFromGeometry(raw)
+	if grid == nil || grid.rows != 8 || grid.columns != 8 {
+		t.Fatal("lost the perspective grid")
+	}
+	for _, tc := range []struct {
+		col, row     float64
+		wantX, wantY int
+	}{{0, 0, 190, 365}, {8, 0, 810, 365}, {8, 8, 890, 725}, {0, 8, 110, 725}, {4, 4, 500, 545}, {0.5, 0.5, 224, 388}} {
+		if x, y := grid.at(tc.col, tc.row); x != tc.wantX || y != tc.wantY {
+			t.Errorf("at(%g,%g) = %d,%d", tc.col, tc.row, x, y)
+		}
+	}
+	path, ok := contourPath([]byte(face))
+	if !ok {
+		t.Fatal("failed to expand a convex grid")
+	}
+	scene, _, err := (ink.Scene{}).Apply(ink.Update{ID: "grid", Tool: "pen", Phase: "ready", Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, point := range scene.Marks[0].Points {
+		corner := [5][2]int{{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0}}[i%5]
+		x, y := grid.at(float64(i/5%8+corner[0]), float64(i/40+corner[1]))
+		if point.X != x || point.Y != y {
+			t.Fatal("a rounded boundary diverged from the placement grid")
+		}
+	}
+	for _, bad := range []string{
+		strings.Replace(raw, border, face, 1),
+		strings.Replace(raw, face, border, 1),
+		strings.Replace(raw, border, "{}", 1),
+		strings.Replace(raw, "L 810 365 L 890 725", "L 890 725 L 810 365", 1),
+		strings.Replace(raw, "L 810 365", "L 500 590", 1),
+		strings.Replace(raw, "L 890 725", "L 460 545", 1),
+		strings.Replace(raw, "L 890 725", "L 1020 725", 1),
+	} {
+		if gridFromGeometry(bad) != nil {
+			t.Errorf("accepted an ambiguous or invalid grid %s", bad)
+		}
+	}
+}

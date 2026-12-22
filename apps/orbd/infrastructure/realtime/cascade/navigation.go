@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"sync/atomic"
 
@@ -78,24 +77,116 @@ func navigationKey(messages []llm.Message) string {
 	return ""
 }
 
-// A different JPEG (possibly just a cursor) is never proof of an action.
-// Accept one short present-tense visual readback, never a success report.
-var visualLabel = regexp.MustCompile(`(?i)^[\p{L}\p{N}][\p{L}\p{N} /-]{0,55}[.。]?$`)
-var visualClaim = regexp.MustCompile(`(?i)\b(?:i|we|you|and|but|is|was|are|has|have|yes|no|it|did|will|can|done|success\w*|completed?|confirmed?|changed?|updated?|moved?|advanced?|reached?|failed?|submitted?|paid|payment|reservation|transfer|booking|order|email|message|password|passcode|code|sent|delivered|purchased?|ordered?|booked?|saved?|entered?|clicked?|opened?|pressed?|published?|deleted?|replied|accepted?|approved?|rejected?)\b|(?:已|密码|验证码|完成|成功|失败|发送|提交|确认|付款|支付|保存|点击|打开|删除|输入|切换|到达|收到|操作|购买|转账)`)
+// A different JPEG may be just a moving cursor. A matched preview
+// permits review of a visual description only, never proof of an effect.
+func navigationReadback(messages []llm.Message, progress func() int) bool {
+	return progress != nil && progress() > 0 && navigationKey(messages) != ""
+}
 
-func navigationReadback(progress func() int, text string) bool {
-	if progress == nil || progress() == 0 {
+// Match the host's editable AX roles. Prefer the native search markers.
+// Never match by interpreting a label or the user's choice of language.
+type fieldEvidence struct {
+	ID                           int
+	Role, Value, Label           string
+	Focused, Truncated, Disabled bool
+	ReadOnly                     bool `json:"read_only"`
+	VisualOnly                   bool `json:"visual_only"`
+	Search                       bool `json:"search_field"`
+	Address                      bool `json:"address_bar"`
+}
+
+func (f fieldEvidence) eligible(query bool) bool {
+	if f.ID <= 0 || f.Disabled || f.ReadOnly || f.VisualOnly || query && !(f.Search || f.Address) {
 		return false
 	}
-	text = strings.TrimSpace(text)
-	label, prefixed := strings.CutPrefix(text, "I see ")
-	if !prefixed {
-		label, prefixed = strings.CutPrefix(text, "画面显示")
+	switch f.Role {
+	case "AXTextField", "AXTextArea", "AXComboBox", "AXSpinButton":
+		return true
+	case "":
+		return f.Search || f.Address
 	}
-	// A terse numbered label (page, slide, section, date) may omit
-	// the introductory words. Do not admit free-form sentences.
-	if !prefixed && (!strings.ContainsAny(label, "0123456789") || len(strings.Fields(label)) > 4) {
+	return false
+}
+
+// A field-only turn permits observation, focusing a field and editing it.
+// Other activation gestures could submit the form just as Return can.
+// This guard only vetoes proposals. The host still validates actual input.
+func (c turnContext) conflictsWithField(turn []llm.Message, call llm.ToolCall) bool {
+	fieldOnly, query := c.Finish == "field", c.Search != ""
+	if call.Name != "computer_step" || c.Mode != "control" || !fieldOnly && !query {
 		return false
 	}
-	return visualLabel.MatchString(label) && !visualClaim.MatchString(label)
+	var step protocol.ComputerStep
+	if json.Unmarshal([]byte(call.Arguments), &step) != nil {
+		return true
+	}
+	switch step.Op {
+	case "observe", "stop":
+		return false
+	case "key":
+		if fieldOnly {
+			return step.Key != "tab" && step.Key != "shift_tab" && step.Key != "address_bar"
+		}
+		if step.Key != "return" {
+			return false
+		}
+	case "type", "replace":
+		if query && step.Text != c.Search {
+			return true
+		}
+	case "click":
+		if !fieldOnly {
+			return false
+		}
+		if step.Target <= 0 || step.Text != "" || step.To != 0 {
+			return true
+		}
+	default:
+		return fieldOnly
+	}
+	if _, _, ok := matchedView(turn, true); !ok {
+		return true
+	}
+	var view struct {
+		App   string
+		Items []fieldEvidence
+	}
+	if json.Unmarshal([]byte(turn[len(turn)-1].Content), &view) != nil {
+		return true
+	}
+	var field fieldEvidence
+	for _, item := range view.Items {
+		matches := item.Focused
+		if step.Op == "click" {
+			matches = item.ID == step.Target
+		}
+		if matches {
+			// Generic web inputs often omit a search subrole. Only a sole,
+			// already focused and labeled text field can be proposed in that
+			// case. Do not classify it as Searchable or grant auto-browse.
+			sole := step.Op != "click" && len(view.Items) == 1 && protocol.BrowserApp(view.App) &&
+				item.Role == "AXTextField" && item.Label != "" && item.Label != item.Role
+			if field.ID != 0 || !item.eligible(query && !sole) {
+				return true
+			}
+			field = item
+		}
+	}
+	if field.ID == 0 || step.Target != 0 && step.Target != field.ID {
+		return true
+	}
+	if step.Op == "click" {
+		return false
+	}
+	if field.Truncated {
+		return true
+	}
+	switch step.Op {
+	case "key":
+		return field.Value != c.Search
+	case "type":
+		return field.Value != ""
+	default:
+		return query && (field.Value == "" || step.Old != field.Value)
+	}
 }

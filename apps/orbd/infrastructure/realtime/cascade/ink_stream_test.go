@@ -186,7 +186,7 @@ func TestDisplayStyleSeparateFromGeometry(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ brush, raw string }{
-		{"text", `{"text":"North","points":["40,100"]}`},
+		{"text", `{"text":"North","x":40,"y":100}`},
 		{"pen", `{"points":["0,0","1000,1000"]}`},
 	} {
 		p := inkStream{display: (turnContext{Brush: tc.brush, Color: "red", Width: 6}).displayStyle()}

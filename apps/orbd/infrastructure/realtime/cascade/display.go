@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"orb.local/core/ink"
@@ -15,21 +16,49 @@ import (
 // even when a provider sorts object keys. IDs, phases, and sequence numbers
 // belong to the local projector and never depend on model formatting.
 func (c turnContext) displayTool(tool realtime.Tool) realtime.Tool {
+	if c.detail && c.Brush != "text" {
+		tool = contourTool(tool)
+		if c.grid != nil {
+			return c.grid.placementTool(tool)
+		}
+		tool.Description = "Draw only the addition on the same 0..1000 grid as base_geometry, origin top left, y down. Use absolute M L Q C A Z. Close fills with Z. Use a single strokes array. One color is sufficient for simple details. Honor the desired colors."
+		if c.square {
+			tool.Description += " The grid is a centered square."
+		} else {
+			tool.Description += " The grid spans the entire display."
+		}
+		return tool
+	}
 	if c.Color == "multicolor" && c.Brush != "text" {
 		return contourTool(tool)
 	}
-	points := map[string]any{"type": "array", "minItems": 2, "maxItems": 3071, "items": map[string]any{"type": "string", "maxLength": 9}, "description": `Each item is exactly one "x,y" integer pair from 0 to 1000, top left to bottom right across the entire display. Example ["120,450","220,550","400,500"]. Use "|" as its own item to lift the pen between strokes of two or more points. Supply coordinates only, without color prefixes or path commands.`}
-	props := map[string]any{"points": points}
-	required := []string{"points"}
-	tool.Description = "Draw directly on the primary display's transparent layer. The brush and color have already been chosen. Supply just an ordered list of point strings, following the user's requested subject, scale and position. Use the center by default. Trace a smooth outline with enough points and close it when appropriate. On a wide display use a smaller horizontal span for round shapes. No explanation or other fields."
+	// A label has one origin. Separate integers avoid confusing a point
+	// string with an array of two strings in the streamed path schema.
 	if c.Brush == "text" {
-		tool.Description = "Place the requested literal label on the primary display overlay. Supply one x,y point and the exact text."
-		points["minItems"], points["maxItems"] = 1, 1
-		props["text"] = map[string]any{"type": "string", "maxLength": 120}
-		required = append(required, "text")
+		tool.Description = "Place the exact literal label on the display overlay. Supply its origin as separate integer x and y coordinates, 0..1000, top left to bottom right."
+		if c.detail {
+			tool.Description += " Use the actual coordinates of the reference artwork."
+			if c.square {
+				tool.Description += " Coordinates refer to the centered square."
+			}
+		}
+		axis := map[string]any{"type": "integer", "minimum": 0, "maximum": 1000}
+		tool.Parameters = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"x", "y", "text"}, "properties": map[string]any{
+			"x": axis, "y": axis, "text": map[string]any{"type": "string", "minLength": 1, "maxLength": 120},
+		}}
+		return tool
 	}
-	tool.Parameters = map[string]any{"type": "object", "additionalProperties": false, "required": required, "properties": props}
+	points := map[string]any{"type": "array", "minItems": 2, "maxItems": 3071, "items": map[string]any{"type": "string", "maxLength": 9}, "description": `Each item is exactly one "x,y" integer pair from 0 to 1000, top left to bottom right across the entire display. Example ["120,450","220,550","400,500"]. Use "|" as its own item to lift the pen between strokes of two or more points. Supply coordinates only, without color prefixes or path commands.`}
+	tool.Description = "Draw directly on the primary display's transparent layer. The brush and color have already been chosen. Supply just an ordered list of point strings, following the user's requested subject, scale and position. Use the center by default. Trace a smooth outline with enough points and close it when appropriate. On a wide display use a smaller horizontal span for round shapes. No explanation or other fields."
+	tool.Parameters = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"points"}, "properties": map[string]any{"points": points}}
 	return tool
+}
+
+func (c turnContext) squareGrid() bool {
+	if c.detail {
+		return c.square
+	}
+	return c.Color == "multicolor" && c.Brush != "text"
 }
 
 func (c turnContext) displayStyle() *ink.Update {
@@ -38,10 +67,10 @@ func (c turnContext) displayStyle() *ink.Update {
 		brush = "pen"
 	}
 	color := c.Color
-	if color == "multicolor" && brush != "text" {
-		return &ink.Update{ID: rand.Text(), Tool: brush, Square: true, Width: c.Width, Phase: "ready"}
+	if (c.detail || color == "multicolor") && brush != "text" {
+		return &ink.Update{ID: rand.Text(), Tool: brush, Square: c.squareGrid(), Width: c.Width, Phase: "ready"}
 	}
-	return &ink.Update{ID: rand.Text(), Tool: brush, Color: color, Width: c.Width, Phase: "ready"}
+	return &ink.Update{ID: rand.Text(), Tool: brush, Color: color, Square: c.squareGrid(), Width: c.Width, Phase: "ready"}
 }
 
 // Skydive's typed Ink has an array of point strings. Use the same
@@ -54,9 +83,13 @@ func pointItem(item string) bool {
 	return len(item) >= 3 && len(item) <= 9 && strings.Count(item, ",") == 1 && strings.Trim(item, "0123456789,") == ""
 }
 
+func (p *inkStream) usesContours() bool {
+	return p.display != nil && p.display.Tool != "text" && (p.display.Square || p.detail)
+}
+
 func (p *inkStream) previewDisplay(raw string) {
-	if p.display.Square {
-		paths, ok := contours(raw, false, p.consumed)
+	if p.usesContours() {
+		paths, ok := p.grid.contours(raw, false, p.consumed)
 		if !ok || json.Valid([]byte(raw)) {
 			return
 		}
@@ -85,7 +118,11 @@ func (p *inkStream) previewDisplay(raw string) {
 			break // An incomplete item never contributes coordinates.
 		}
 		if !pointItem(point) || len(points) >= 3071 {
-			p.invalid = true
+			// A numeric draft outside the canvas cannot extend this
+			// preview. Keep collecting fragments for one bounded repair.
+			if len(points) >= 3071 || !outsideCanvas(point) {
+				p.invalid = true
+			}
 			return
 		}
 		points = append(points, point)
@@ -126,7 +163,7 @@ func (p *inkStream) combineGeometry(calls []llm.ToolCall) (llm.ToolCall, bool) {
 			return empty, false
 		}
 		seen[call.ID] = true
-		if p.display.Square {
+		if p.usesContours() {
 			var part struct{ Strokes []json.RawMessage }
 			if !llm.DecodeProposal([]byte(call.Arguments), &part, "strokes") || len(part.Strokes) == 0 {
 				return empty, false
@@ -148,7 +185,7 @@ func (p *inkStream) combineGeometry(calls []llm.ToolCall) (llm.ToolCall, bool) {
 		return empty, false
 	}
 	var raw []byte
-	if p.display.Square {
+	if p.usesContours() {
 		raw, _ = json.Marshal(map[string]any{"strokes": strokes})
 	} else {
 		raw, _ = json.Marshal(map[string]any{"points": points})
@@ -176,8 +213,8 @@ func (p *inkStream) finishDisplay(calls []llm.ToolCall) bool {
 	if len(call.Arguments) > 40<<10 || p.attempted && (p.invalid || call.ID != p.call || call.Arguments != p.buf.String()) {
 		return false
 	}
-	if p.display.Square {
-		paths, ok := contours(call.Arguments, true, 0)
+	if p.usesContours() {
+		paths, ok := p.grid.contours(call.Arguments, true, 0)
 		if !ok {
 			return false
 		}
@@ -188,29 +225,44 @@ func (p *inkStream) finishDisplay(calls []llm.ToolCall) bool {
 			color, _, _ := strings.Cut(path, ":")
 			colors[strings.TrimSuffix(color, "!")] = true
 		}
-		if len(colors) < 2 {
+		if len(colors) < 2 && !p.detail {
 			return false
 		}
 		raw := call.Arguments
 		path := strings.Join(paths, " | ")
-		if p.connected {
+		if p.connected && p.grid == nil {
 			path, raw = attachSupports(*p.display, path, raw)
 		}
 		if !p.finishGeometry(call, path, "") {
 			return false
 		}
 		p.contours = raw
+		if p.grid != nil {
+			p.projected = path
+		}
 		return true
 	}
-	var geometry struct {
-		Points []string
-		Text   string
-	}
-	fields := []string{"points"}
 	if p.display.Tool == "text" {
-		fields = append(fields, "text")
+		var label struct {
+			X, Y *int
+			Text string
+		}
+		raw := call.Arguments
+		if !llm.DecodeProposal([]byte(raw), &label, "x", "y", "text") || label.X == nil || label.Y == nil || *label.X < 0 || *label.X > 1000 || *label.Y < 0 || *label.Y > 1000 {
+			return false
+		}
+		point := strconv.Itoa(*label.X) + "," + strconv.Itoa(*label.Y)
+		if !p.finishGeometry(call, point, label.Text) {
+			return false
+		}
+		// A recolor can replay the validated literal. Geometry references
+		// for other edits receive only its position.
+		points, _ := json.Marshal(map[string][]string{"points": {point}})
+		p.contours, p.label = string(points), raw
+		return true
 	}
-	if !llm.DecodeProposal([]byte(call.Arguments), &geometry, fields...) || len(geometry.Points) == 0 || len(geometry.Points) > 3071 || p.display.Tool != "text" && len(geometry.Points) < 2 {
+	var geometry struct{ Points []string }
+	if !llm.DecodeProposal([]byte(call.Arguments), &geometry, "points") || len(geometry.Points) < 2 || len(geometry.Points) > 3071 {
 		return false
 	}
 	for _, point := range geometry.Points {
@@ -219,12 +271,10 @@ func (p *inkStream) finishDisplay(calls []llm.ToolCall) bool {
 		}
 	}
 	raw := call.Arguments
-	if !p.finishGeometry(call, strings.Join(geometry.Points, " "), geometry.Text) {
+	if !p.finishGeometry(call, strings.Join(geometry.Points, " "), "") {
 		return false
 	}
-	if p.display.Tool != "text" {
-		p.contours = raw
-	}
+	p.contours = raw
 	return true
 }
 

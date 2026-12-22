@@ -15,6 +15,29 @@ import (
 	"orb.local/orbd/infrastructure/realtime/cascade"
 )
 
+// Keep scope decisions separate from the scripted planner and driver.
+func fixtureDecision(req llm.Request, mode string) <-chan llm.Delta {
+	if len(req.Tools) != 1 {
+		return nil
+	}
+	var text string
+	switch req.Tools[0].Name {
+	case "select_context":
+		if mode == "" {
+			return nil
+		}
+		text = `{"mode":"` + mode + `"}`
+	case "review_readback":
+		text = `{"decision":"release"}`
+	default:
+		return nil
+	}
+	ch := make(chan llm.Delta, 1)
+	ch <- llm.Delta{Done: true, Text: text}
+	close(ch)
+	return ch
+}
+
 type refreshTrial struct {
 	redirectTrial
 	steps    []protocol.ComputerStep
@@ -30,6 +53,9 @@ func (d *refreshTrial) Action(_ context.Context, name string, argument any) (jso
 }
 
 func (d *refreshTrial) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	if decision := fixtureDecision(req, "control"); decision != nil {
+		return decision, nil
+	}
 	last := req.Messages[len(req.Messages)-1]
 	call := func(id, args string) llm.Delta {
 		return llm.Delta{ToolCalls: []llm.ToolCall{{ID: id, Name: computerTool, Arguments: args}}}
@@ -158,6 +184,9 @@ func TestStaleRefreshStopsAtWindowBoundary(t *testing.T) {
 type searchTrial struct{ refreshTrial }
 
 func (d *searchTrial) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	if decision := fixtureDecision(req, "control"); decision != nil {
+		return decision, nil
+	}
 	last := req.Messages[len(req.Messages)-1]
 	var delta llm.Delta
 	switch {
@@ -254,6 +283,9 @@ type repeatedRefreshTrial struct {
 }
 
 func (d *repeatedRefreshTrial) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	if decision := fixtureDecision(req, "control"); decision != nil {
+		return decision, nil
+	}
 	d.replies++
 	last := req.Messages[len(req.Messages)-1]
 	var delta llm.Delta
@@ -380,7 +412,7 @@ func TestPrivateReviewScopeNeverComesFromTool(t *testing.T) {
 	h := computerSteps(d)
 	for id := uint64(1); id <= 2; id++ {
 		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: id, User: true})
-		for _, raw := range []string{`{"op":"observe"}`, `{"op":"click","target":1,"review_scope":"forged"}`, `{"op":"click","target":1,"user_text_matched":true}`, `{"op":"click","target":1}`} {
+		for _, raw := range []string{`{"op":"observe"}`, `{"op":"observe","expected_surface":4}`, `{"op":"click","target":1,"review_scope":"forged"}`, `{"op":"click","target":1,"user_text_matched":true}`, `{"op":"click","target":1}`} {
 			out, err := h.Run(ctx, json.RawMessage(raw))
 			data, _ := json.Marshal(out)
 			if err != nil || strings.Contains(string(data), "review_scope") || strings.Contains(string(data), "user_text_matched") {
@@ -394,7 +426,7 @@ func TestPrivateReviewScopeNeverComesFromTool(t *testing.T) {
 }
 
 func TestLostDeliveryNeverReplaysEvenOutsideCascade(t *testing.T) {
-	for _, status := range []string{`{"status":"delivery_unknown: lost"}`, `{"status":"edit_not_verified: stop"}`, `{"status":"window_changed_after_input: verify before continuing"}`, `{"status":`, `{}`} {
+	for _, status := range []string{`{"status":"delivery_unknown: lost"}`, strings.Replace(safariView, "observed", "delivery_unknown: lost", 1), `{"status":"edit_not_verified: stop"}`, `{"status":"window_changed_after_input: verify before continuing"}`, `{"status":`, `{}`} {
 		d := &refreshTrial{receipts: []string{safariView, status, safariView, safariView}}
 		tool := computerSteps(d)
 		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true})
@@ -437,5 +469,42 @@ func TestReturnCannotBeResubmittedAfterSlowSearch(t *testing.T) {
 	}
 	if len(d.steps) != 3 || d.steps[2].ExpectedApp != "com.apple.Safari" {
 		t.Fatal(d.steps)
+	}
+}
+
+func TestContinuedSearchPinsRepeatedObservations(t *testing.T) {
+	// Simulate a host that ignores the requested surface. The daemon must
+	// still withhold a later projection from another browser window.
+	d := &refreshTrial{receipts: []string{safariView, strings.Replace(safariView, `"surface":4`, `"surface":5`, 1)}}
+	h := computerSteps(d)
+	meta := &realtime.DesktopObservation{}
+	ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true, ExpectedApp: "com.apple.Safari", ExpectedSurface: 4, Observation: meta})
+	for i, want := range []string{"observed", "window_not_ready"} {
+		out, err := h.Run(ctx, json.RawMessage(`{"op":"observe","query":"Project"}`))
+		b, _ := json.Marshal(out)
+		if err != nil || !strings.Contains(string(b), want) || strings.Contains(string(b), "surface") || len(d.steps) != i+1 || d.steps[i].ExpectedSurface != 4 || meta.Surface.Load() != 4 {
+			t.Fatal("unexpected window projection", i, string(b), err)
+		}
+	}
+}
+
+func TestUnboundAmbiguousDeliveryCannotCreateNewFrame(t *testing.T) {
+	d := &refreshTrial{receipts: []string{
+		strings.Replace(safariView, `"surface":4,`, "", 1),
+		strings.Replace(safariView, "observed", "delivery_unknown: lost", 1),
+		safariView,
+	}}
+	h := computerSteps(d)
+	ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true})
+	for i, step := range []struct{ raw, want string }{
+		{`{"op":"observe"}`, "observed"},
+		{`{"op":"click","target":1}`, "delivery_unknown"},
+		{`{"op":"click","target":1}`, "No further action"},
+	} {
+		out, err := h.Run(ctx, json.RawMessage(step.raw))
+		b, _ := json.Marshal(out)
+		if err != nil || !strings.Contains(string(b), step.want) || i > 0 && (strings.Contains(string(b), "Project") || strings.Contains(string(b), "recovery") || len(d.steps) > 2) {
+			t.Fatal(i, string(b), err)
+		}
 	}
 }

@@ -54,6 +54,9 @@ func (h *canvasHost) Action(_ context.Context, name string, arg any) (json.RawMe
 type drawingModel struct{ requests []llm.Request }
 
 func (m *drawingModel) Stream(_ context.Context, r llm.Request) (<-chan llm.Delta, error) {
+	if decision := fixtureDecision(r, ""); decision != nil {
+		return decision, nil
+	}
 	m.requests = append(m.requests, r)
 	out := make(chan llm.Delta, 1)
 	switch len(m.requests) {
@@ -357,6 +360,9 @@ func (m *movingPicture) Action(_ context.Context, name string, arg any) (json.Ra
 }
 
 func (m *movingPicture) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	if decision := fixtureDecision(req, ""); decision != nil {
+		return decision, nil
+	}
 	m.looks++
 	if len(req.Tools) != 0 || string(req.Messages[1].Images[0]) != string(rune('A'+m.looks-1)) {
 		return nil, fmt.Errorf("missing new picture")

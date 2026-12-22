@@ -1,7 +1,7 @@
 package realtime
 
 import (
-	"strings"
+	"context"
 	"time"
 	"unicode"
 )
@@ -28,8 +28,8 @@ type ArbitrationPolicy struct {
 	QuietAfterTurn     time.Duration
 }
 
-// DefaultArbitrationPolicy ducks playback, waits 200ms, and lets bilingual
-// backchannels carry the response that is already playing.
+// DefaultArbitrationPolicy ducks playback while the speaker takes the floor.
+// A provider can identify a passive acknowledgement in any language.
 func DefaultArbitrationPolicy() ArbitrationPolicy {
 	return ArbitrationPolicy{
 		MinBargeInDuration: defaultBargeWindow,
@@ -153,7 +153,7 @@ type bargeHold struct {
 	at            time.Time
 	responseID    string
 	deliveryID    string
-	text          string
+	decision      *overlapDecision
 	backchannel   bool
 }
 
@@ -174,41 +174,48 @@ func (a *TurnArbitrator) begin(now time.Time, responseID, deliveryID string) boo
 
 func (a *TurnArbitrator) holding() bool { return a.hold != nil }
 
-func (a *TurnArbitrator) disarm() { a.hold = nil }
-
-// observeTranscript commits immediately when the words are a real utterance.
-// A backchannel keeps the hold open. Empty or punctuation-only text is ignored.
-func (a *TurnArbitrator) observeTranscript(text string, now time.Time) (bargeEffect, bool) {
-	if a.hold == nil {
-		return bargeEffect{}, false
+func (a *TurnArbitrator) disarm() {
+	if a.hold != nil && a.hold.decision != nil {
+		a.hold.decision.cancel()
+		a.hold.decision.final.accept <- false
 	}
-	empty, back := utteranceClass(text)
-	if empty {
-		return bargeEffect{}, false
-	}
-	a.hold.text = text
-	if back {
-		a.hold.backchannel = true
-		return bargeEffect{}, false
-	}
-	a.hold.backchannel = false
-	return a.commit(now), true
+	a.hold = nil
 }
 
-// observeStop carries playback when the onset was a blip or a backchannel.
-// Speech that already crossed the window without a backchannel commits.
+// HasSpeechText suppresses empty and punctuation-only recognition results
+// without assigning a meaning to the speaker's words.
+func HasSpeechText(text string) bool {
+	for _, r := range text {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsSymbol(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// The final belongs to exactly one playback hold. Dropping the hold also
+// rejects its pending transcript. A late verdict has no independent owner.
+type overlapDecision struct {
+	final    Event
+	deadline time.Time
+	cancel   context.CancelFunc
+	passive  chan bool
+}
+
+// Recognition is optional. A final with no acknowledgement decision
+// always gets the floor. An interim transcript never authorizes input.
+type overlapClassifier interface {
+	ClassifyOverlap(context.Context, string) bool
+}
+
+// observeStop carries only brief noise and confirmed listener responses.
 func (a *TurnArbitrator) observeStop(now time.Time) (effect bargeEffect, commit bool, ok bool) {
 	h := a.hold
 	if h == nil {
 		return bargeEffect{}, false, false
 	}
 	elapsed := now.Sub(h.at)
-	empty, back := utteranceClass(h.text)
-	if h.backchannel {
-		back = true
-	}
-	window := a.Policy.Window()
-	if back || (empty && elapsed < window) {
+	if h.backchannel || elapsed < a.Policy.Window() {
 		return a.carry(now), false, true
 	}
 	return a.commit(now), true, true
@@ -221,8 +228,7 @@ func (a *TurnArbitrator) observeDeadline(now time.Time) (bargeEffect, bool) {
 	if h == nil || now.Sub(h.at) < a.Policy.Window() {
 		return bargeEffect{}, false
 	}
-	_, back := utteranceClass(h.text)
-	if h.backchannel || back {
+	if h.backchannel {
 		return bargeEffect{}, false
 	}
 	return a.commit(now), true
@@ -230,11 +236,7 @@ func (a *TurnArbitrator) observeDeadline(now time.Time) (bargeEffect, bool) {
 
 func (a *TurnArbitrator) carry(now time.Time) bargeEffect {
 	h := a.hold
-	a.hold = nil
-	_, back := utteranceClass(h.text)
-	if h.backchannel {
-		back = true
-	}
+	a.disarm()
 	return bargeEffect{
 		responseID: h.responseID,
 		deliveryID: h.deliveryID,
@@ -242,15 +244,14 @@ func (a *TurnArbitrator) carry(now time.Time) bargeEffect {
 			Outcome:     OutcomeCarriedLive,
 			Overlap:     nonNegative(now.Sub(h.at)),
 			Interrupted: false,
-			Backchannel: back,
+			Backchannel: h.backchannel,
 		},
 	}
 }
 
 func (a *TurnArbitrator) commit(now time.Time) bargeEffect {
 	h := a.hold
-	a.hold = nil
-	_, back := utteranceClass(h.text)
+	a.disarm()
 	return bargeEffect{
 		responseID: h.responseID,
 		deliveryID: h.deliveryID,
@@ -258,7 +259,7 @@ func (a *TurnArbitrator) commit(now time.Time) bargeEffect {
 			Outcome:     OutcomeBargedIn,
 			Overlap:     nonNegative(now.Sub(h.at)),
 			Interrupted: true,
-			Backchannel: back && h.backchannel,
+			Backchannel: false,
 		},
 	}
 }
@@ -268,69 +269,4 @@ func nonNegative(d time.Duration) time.Duration {
 		return 0
 	}
 	return d
-}
-
-// IsBackchannel reports whether text is only a short acknowledgement.
-// Empty text and real commands are not backchannels. Trailing punctuation
-// and surrounding whitespace are ignored.
-func IsBackchannel(text string) bool {
-	_, back := utteranceClass(text)
-	return back
-}
-
-func utteranceClass(text string) (empty, back bool) {
-	normalized := normalizeUtterance(text)
-	if normalized == "" {
-		return true, false
-	}
-	return false, isBackchannelPhrase(normalized)
-}
-
-func isBackchannelPhrase(normalized string) bool {
-	if backchannelWord[normalized] || normalized == "o k" || normalized == "o.k" || normalized == "o. k" {
-		return true
-	}
-	parts := strings.Fields(normalized)
-	if len(parts) == 0 || len(parts) > 3 {
-		return false
-	}
-	for _, part := range parts {
-		if !backchannelWord[part] {
-			return false
-		}
-	}
-	return true
-}
-
-func normalizeUtterance(text string) string {
-	text = strings.ToLower(strings.TrimSpace(text))
-	text = strings.TrimFunc(text, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsPunct(r)
-	})
-	text = strings.Map(func(r rune) rune {
-		switch r {
-		case '-', '‐', '‑', '–', '—', '−':
-			return ' '
-		default:
-			return r
-		}
-	}, text)
-	return strings.Join(strings.Fields(text), " ")
-}
-
-// backchannelWord lists short acknowledgements. "uh" and "huh" exist so
-// "uh-huh" survives hyphen folding. "yes" is intentionally absent: it can
-// answer a permission question.
-var backchannelWord = map[string]bool{
-	"嗯": true, "嗯嗯": true, "哦": true, "啊": true, "啊哼": true, "嗯哼": true, "啊哈": true, "嗯哈": true,
-	"好的": true, "行": true, "对": true,
-	"mm": true, "mmm": true, "mhm": true,
-	"uh": true, "huh": true, "uhhuh": true, "aha": true,
-	"yeah": true, "ok": true, "okay": true,
-}
-
-// IsBackchannelPartial covers unfinished acknowledgments. Never classify
-// a final affirmative answer based solely on this prefix.
-func IsBackchannelPartial(text string) bool {
-	return normalizeUtterance(text) == "好" || IsBackchannel(text)
 }

@@ -74,6 +74,9 @@ func TestNavigationRejectsUnrelatedOrStaleReceipts(t *testing.T) {
 		func(m []llm.Message) { m[1].ToolCalls = append(m[1].ToolCalls, llm.ToolCall{Name: "other", ID: "b"}) },
 		func(m []llm.Message) { m[2].ToolCallID = "another" },
 		func(m []llm.Message) {
+			m[2].Content = `{"error":"read_failed","status":"input_delivered but no visible change","items":[{}]}`
+		},
+		func(m []llm.Message) {
 			m[2].Content = `{"expired":true,"status":"input_delivered but no visible change","items":[{}]}`
 		},
 		func(m []llm.Message) {
@@ -91,7 +94,9 @@ func TestNavigationRejectsUnrelatedOrStaleReceipts(t *testing.T) {
 type readingModel struct{ *scriptModel }
 
 func (m readingModel) Stream(ctx context.Context, r llm.Request) (<-chan llm.Delta, error) {
-	r.WindowPreview(ctx)
+	if r.WindowPreview != nil {
+		r.WindowPreview(ctx)
+	}
 	return m.scriptModel.Stream(ctx, r)
 }
 
@@ -108,12 +113,21 @@ func TestNavigationReadbackGuardsSpeechAndText(t *testing.T) {
 		{"left", "new", "I see page 4. I submitted the form.", false},
 		{"left", "new", "I see page 4 — the first key failed.", false},
 		{"left", "new", "I see 2 messages sent.", false},
+		{"left", "new", "画面显示目录", true}, {"left", "new", "现在显示目录", true},
+		{"left", "new", "I see Contents", true}, {"left", "new", "I can see Contents", true},
+		{"left", "new", "画面显示保存", true}, {"left", "new", "I see Save", true},
+		{"left", "new", "Se muestra el índice.", true},
 	} {
 		var h windowHistory
 		before := readbackRequest("", "same")
 		h.track(&before)
 		before.WindowPreview(t.Context())
 		m := readingModel{&scriptModel{script: [][]llm.Delta{{{Text: tc.text, Done: true}}}}}
+		if tc.allow {
+			m.verdict = `{"decision":"label"}`
+		} else if tc.image == "new" && tc.key != "return" {
+			m.verdict = `{"decision":"outcome"}`
+		}
 		s := &session{provider: &Provider{model: m}, cfg: realtime.Config{Language: "en"}}
 		var seen, spoken string
 		reply, err := s.stream(t.Context(), readbackRequest(tc.key, tc.image), func(_ realtime.EventKind, text string) { seen += text }, func(text string) error { spoken += text; return nil }, false, &h)
@@ -131,11 +145,11 @@ func TestKeyboardSchemaRespectsOtherRestrictions(t *testing.T) {
 	values := []string{"click", "type", "key", "circle", "observe", "stop"}
 	props := map[string]any{"op": map[string]any{"enum": values}, "target": true, "key": true, "text": true}
 	tool := realtime.Tool{Name: "computer_step", Parameters: map[string]any{"properties": props}}
-	for _, request := range []string{"Only press Right.", "Keyboard only. Just point to the icon."} {
-		fields := desktopTool(tool, request).Parameters["properties"].(map[string]any)
+	for _, mode := range []string{"control", "guide"} {
+		fields := windowTool(tool, turnContext{Mode: mode, Constraints: realtime.DesktopConstraints{KeyboardOnly: true}}).Parameters["properties"].(map[string]any)
 		ops := fields["op"].(map[string]any)["enum"].([]string)
 		want := []string{"key", "observe", "stop"}
-		if realtime.GuidanceOnly(request) {
+		if mode == "guide" {
 			want = want[1:]
 		}
 		if !slices.Equal(ops, want) || fields["target"] != nil || fields["text"] != nil || len(props) != 4 {
@@ -153,5 +167,33 @@ func TestSameWindowProgressIncludesChangedControls(t *testing.T) {
 	r.Messages[2].Content = `{"status":"input_delivered: new window in same app. Verify using these new items","items":[{}]}`
 	if navigationKey(r.Messages) != "" {
 		t.Fatal("crossed window boundary")
+	}
+}
+
+func TestSearchTermCheckedBeforeInput(t *testing.T) {
+	c := turnContext{Mode: "control", Search: "不要点击"}
+	req := readbackRequest("tab", "")
+	req.Messages[2].Content = `{"status":"observed","items":[{"id":7,"focused":true,"search_field":true,"value":"Old"}]}`
+	for _, tc := range []struct {
+		args     string
+		conflict bool
+	}{
+		{`{"op":"key","key":"return"}`, true},
+		{`{"op":"replace","target":7,"old":"Old","text":"Old"}`, true},
+		{`{"op":"replace","target":7,"old":"Old","text":"不要点击"}`, false},
+		{`{"op":"key","key":"tab"}`, false},
+	} {
+		if c.conflictsWithField(req.Messages, llm.ToolCall{Name: "computer_step", Arguments: tc.args}) != tc.conflict {
+			t.Fatal(tc.args)
+		}
+	}
+	submit := llm.ToolCall{Name: "computer_step", Arguments: `{"op":"key","key":"return"}`}
+	req.Messages[2].Content = `{"status":"edit_verified","items":[{"id":7,"focused":true,"search_field":true,"value":"不要点击"}]}`
+	if c.conflictsWithField(req.Messages, submit) {
+		t.Fatal("verified query blocked")
+	}
+	c.Finish = "field"
+	if !c.conflictsWithField(req.Messages, submit) {
+		t.Fatal("field-only request submitted")
 	}
 }

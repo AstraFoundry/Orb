@@ -24,7 +24,8 @@ import (
 // receipts. Never serialize arguments, host errors, frame tokens or window
 // content. The worker only receives the already filtered JSON.
 type computerTrace struct {
-	log *slog.Logger
+	log    *slog.Logger
+	origin time.Time
 }
 
 type traceSink struct {
@@ -62,7 +63,7 @@ func openComputerTrace(dir string, log *slog.Logger) (*computerTrace, func()) {
 			}
 		}
 	}()
-	return &computerTrace{slog.New(slog.NewJSONHandler(sink, nil))}, sync.OnceFunc(func() { sink.mu.Lock(); sink.closed = true; close(sink.lines); sink.mu.Unlock(); <-done })
+	return &computerTrace{log: slog.New(slog.NewJSONHandler(sink, nil)), origin: time.Now()}, sync.OnceFunc(func() { sink.mu.Lock(); sink.closed = true; close(sink.lines); sink.mu.Unlock(); <-done })
 }
 
 func appendTrace(path string, line []byte, limit int64) error {
@@ -108,7 +109,7 @@ func allowed(value, vocabulary string) string {
 
 func (t *computerTrace) scope(response, mode string, resumed, preview bool) {
 	if t != nil {
-		t.log.Info("scope", "response", traceID(response), "mode", allowed(mode, "conversation feedback control guide inspect launch screen orb_page work ink object window text clear"), "resumed", resumed, "preview_enabled", preview)
+		t.log.Info("scope", "at_us", t.tick(time.Now()), "response", traceID(response), "mode", allowed(mode, "conversation feedback control clarify_desktop stop guide inspect launch screen orb_page work ink object window text clear"), "resumed", resumed, "preview_enabled", preview)
 	}
 }
 
@@ -117,7 +118,7 @@ func (t *computerTrace) picture(response, call, source, reason string, data []by
 		return
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	t.log.Info("picture", "response", traceID(response), "call", traceID(call), "source", source, "reason", allowed(reason, traceReasons), "available", err == nil, "width", cfg.Width, "height", cfg.Height)
+	t.log.Info("picture", "at_us", t.tick(time.Now()), "response", traceID(response), "call", traceID(call), "source", source, "reason", allowed(reason, traceReasons), "available", err == nil, "width", cfg.Width, "height", cfg.Height)
 }
 
 type tracedScreen struct {
@@ -196,7 +197,35 @@ func traceStatus(status string) string {
 		return "switch_off"
 	}
 	name, _, _ := strings.Cut(status, ":")
+	switch name {
+	case "display_changed", "display_disabled", "display_unconfirmed", "display_unavailable":
+		return name
+	}
 	return allowed(name, "off inactive interrupted stopped app_frontmost app_not_found app_unverified observed input_delivered highlighted cleared edit_verified edit_not_verified saved own_window pane_unverified no_accessible_window screen_changed stale_context unexpected_app window_not_ready manual_input invalid_step invalid_step_limit repeated_input_limit button_unverified delivery_unknown declined_or_expired user_takeover_or_screen_changed window_changed_after_input toggle_unverified selection_unverified target_unverified capture_failed capture_unavailable")
+}
+
+// sendInk and clearDisplay consume the host response themselves. Only
+// recognize their validated projections, without logging paths or layer keys.
+func traceDrawingReceipt(turn realtime.ToolTurn, step protocol.ComputerStep, result any) string {
+	switch r := result.(type) {
+	case map[string]string:
+		if turn.DisplayDrawing && turn.ClearDisplay && step.Op == "clear" && r["error"] == "" && r["status"] == "cleared" {
+			return "cleared"
+		}
+	case map[string]any:
+		if (step.Op != "ink" && step.Op != protocol.DisplayInk) || step.Ink == nil || r["error"] != nil {
+			return ""
+		}
+		status, _ := r["status"].(string)
+		if r["id"] != step.Ink.ID || r["seq"] != step.Ink.Seq || status != "ink_"+step.Ink.Phase {
+			return ""
+		}
+		switch status {
+		case "ink_begin", "ink_delta", "ink_ready", "ink_cancel", "ink_pause", "ink_resume", "ink_erase":
+			return status
+		}
+	}
+	return ""
 }
 
 func (t *computerTrace) step(turn realtime.ToolTurn, step protocol.ComputerStep, target *traceControl, start time.Time, hostData json.RawMessage, result any, failure error) {
@@ -205,12 +234,22 @@ func (t *computerTrace) step(turn realtime.ToolTurn, step protocol.ComputerStep,
 		Items                   []json.RawMessage
 		Dialog, Sharing         bool
 		Total                   int
+		ObservedBytes           int `json:"observed_bytes"`
 	}
 	status := "blocked"
-	if len(hostData) > 0 && json.Unmarshal(hostData, &view) == nil {
+	host := len(hostData) > 0
+	if receipt := traceDrawingReceipt(turn, step, result); !host && receipt != "" && failure == nil {
+		status, host = receipt, true
+	} else if host && json.Unmarshal(hostData, &view) == nil {
 		status = traceStatus(view.Status)
 	} else if refusal, ok := result.(map[string]string); ok {
 		status = traceStatus(refusal["error"])
+	} else if correction, ok := result.(map[string]any); ok {
+		// A preflight correction may return controls to the planner.
+		// Keep only its closed status, never the observation or arguments.
+		if reason, ok := correction["error"].(string); ok {
+			status = traceStatus(reason)
+		}
 	}
 	if failure != nil {
 		status = "tool_error"
@@ -220,20 +259,34 @@ func (t *computerTrace) step(turn realtime.ToolTurn, step protocol.ComputerStep,
 		items = append(items, controlSummary(view.App, raw))
 	}
 	op := allowed(step.Op, "open_app prime observe click double_click right_click key drag scroll_down scroll_up type replace select_text highlight circle arrow clear note stop record snapshot ink")
+	if turn.DisplayDrawing && step.Op == protocol.DisplayInk {
+		op = protocol.DisplayInk
+	}
 	reason := allowed(view.Diagnostic, traceReasons)
 	if view.Diagnostic == "" {
 		reason = ""
 	}
 	// Distinguish a rejected proposal from a delivered wheel event. A
 	// receipt with an uncertain delivery must not count as a rejection.
-	blocked := failure == nil && (len(hostData) == 0 || status == "screen_changed" || status == "declined_or_expired" || status == "user_takeover_or_screen_changed" ||
+	blocked := failure == nil && status != "display_unconfirmed" && (!host || status == "screen_changed" || status == "declined_or_expired" || status == "user_takeover_or_screen_changed" ||
 		status == "stale_context" || status == "manual_input" || status == "unexpected_app" || status == "window_not_ready")
-	t.log.Info("step", "blocked_before_input", blocked,
+	logger := t.log
+	if turn.DisplayDrawing && op == protocol.DisplayInk && status == "ink_ready" {
+		binding := "independent"
+		switch {
+		case turn.InkBase != "":
+			binding = "append"
+		case step.PriorInk != "":
+			binding = "replace"
+		}
+		logger = logger.With("binding", binding)
+	}
+	logger.Info("step", "at_us", t.tick(time.Now()), "observed_bytes", view.ObservedBytes, "blocked_before_input", blocked,
 		"response", traceID(turn.ResponseID), "call", traceID(turn.CallID), "turn", turn.ID,
 		"op", op, "target", step.Target, "before", target, "filtered", step.Query != "",
-		"host", len(hostData) > 0, "status", status, "reason", reason, "ms", time.Since(start).Milliseconds(),
+		"host", host, "status", status, "reason", reason, "ms", time.Since(start).Milliseconds(),
 		"app", allowed(view.App, "com.apple.systempreferences com.apple.finder com.apple.Safari com.apple.TextEdit si.astrafoundry.orb"),
 		"dialog", view.Dialog, "sharing", view.Sharing, "total", view.Total, "items", items)
 }
 
-const traceReasons = "available capture_failed busy expired not_shared invalid_image manual_input window_pending unexpected_app stale_context geometry window focus title controls protection read_failed invalid_frame permission session_changed display_changed preview_changed scroll_position no_match selected pane_pending pane_open unchanged"
+const traceReasons = "partial_edit value_observed available capture_failed busy expired not_shared invalid_image manual_input window_pending unexpected_app stale_context geometry window focus title controls protection read_failed invalid_frame permission session_changed display_changed preview_changed scroll_position no_match selected pane_pending pane_open unchanged"

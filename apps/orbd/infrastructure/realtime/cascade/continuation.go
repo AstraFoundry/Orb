@@ -2,67 +2,224 @@ package cascade
 
 import (
 	"encoding/json"
-	"orb.local/core/llm"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"orb.local/core/llm"
 	"orb.local/core/realtime"
 )
 
 // DesktopContinuation follows a local conversation across voice and typed
-// sessions. Like the canvas pending request, this holds an intention only.
-// A host refusal, uncertain delivery or earlier input cannot create one.
+// sessions. Earlier input and confirmed artwork are reference data, never
+// a command to replay. Pending artwork stays with the originating session.
 type DesktopContinuation struct {
-	mu         sync.Mutex
-	generation uint64
-	pending    blockedRequest
-	recent     []llm.Message
-	app        string
-	expires    time.Time
+	mu          sync.Mutex
+	generation  uint64
+	pending     blockedRequest
+	recent      []llm.Message
+	task        desktopReference
+	interrupted desktopIntent
+	expires     time.Time
+	canvas      canvasState
+	canvasUntil time.Time
 }
 
 type blockedRequest struct {
 	request, mode, app string
+	restrictions       realtime.DesktopConstraints
 	until              time.Time
 }
 
-func (d *DesktopContinuation) take(text string) (uint64, blockedRequest) {
+func (task desktopReference) unbound() desktopReference {
+	return desktopReference{
+		Request: task.Request, Update: task.Update, Restrictions: task.Restrictions, Finish: task.Finish, until: task.until,
+	}
+}
+
+// Side requests can displace the immediately answerable question, but
+// cannot renew the task's deadline, relax constraints, or grant access.
+func (task desktopReference) park() desktopReference {
+	task.Question = ""
+	task.PendingSubmission = false
+	task.Paused = true
+	return task
+}
+
+// RespondTool can return immediately before a mode switch cancels the
+// response worker. Snapshot the paired read receipt while accepting it.
+// The worker remains responsible for validating physical input results.
+// No window contents or tool identifiers cross the handoff.
+func (r *response) acceptReference(output string) {
+	task := r.intent.task
+	if !task.valid() || r.actionPending {
+		return
+	}
+	var receipt struct {
+		Status, App, Error, Recovery string
+		Items                        []json.RawMessage
+	}
+	if json.Unmarshal([]byte(output), &receipt) != nil || receipt.Error != "" || receipt.Recovery != "" ||
+		receipt.App == "" || task.App != "" && receipt.App != task.App {
+		r.intent.task = task.unbound()
+		return
+	}
+	switch r.referenceOp {
+	case "open_app":
+		if receipt.Status != "app_frontmost" {
+			return
+		}
+		task.Progress = "activated"
+	case "prime", "observe":
+		if receipt.Status != "observed" || r.referenceOp == "prime" && len(receipt.Items) == 0 {
+			return
+		}
+	default:
+		return
+	}
+	task.App = receipt.App
+	if surface := r.observed.Surface.Load(); surface != 0 {
+		task.surface = surface
+	}
+	r.intent.task = task
+}
+
+// Move all references to one response atomically. Voice and text sessions
+// share this state. A superseded generation cannot publish a late result.
+func (d *DesktopContinuation) take(r *response) ([]llm.Message, desktopIntent) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.generation++
-	p := d.pending
-	d.pending = blockedRequest{}
-	if time.Now().Before(p.until) && resumeWords(text) {
-		return d.generation, p
+	r.generation = d.generation
+	if time.Now().Before(d.pending.until) {
+		r.setup = d.pending
 	}
-	return d.generation, blockedRequest{}
+	d.pending = blockedRequest{}
+	if d.task.valid() {
+		r.previousTask = d.task
+	}
+	d.task = desktopReference{}
+	interrupted := d.interrupted
+	d.interrupted = desktopIntent{}
+	if !time.Now().Before(d.expires) {
+		d.recent = nil
+		return nil, desktopIntent{}
+	}
+	return slices.Clone(d.recent), interrupted
 }
 
-func resumeWords(text string) bool {
-	text = strings.ToLower(strings.TrimRight(strings.TrimSpace(text), "。.!！"))
-	switch text {
-	case "继续", "继续吧", "继续刚才的任务", "继续执行", "打开了", "已经打开了", "开启了", "已经开启了", "已开启", "授权了", "已授权", "已经授权了", "权限开了", "continue", "please continue", "resume", "go ahead", "it's enabled", "i enabled it", "permission granted":
-		return true
+// Called with session.mu held, both on an in-session interruption and when
+// the daemon closes a session to change input mode. Preserve the user's
+// words even before the first selector returns. A proposed application or
+// an outstanding input cannot serve as evidence for a bound follow-up.
+func (d *DesktopContinuation) interrupt(r *response) {
+	if r.input == "" {
+		return
 	}
-	for _, prefix := range []string{"打开了", "我打开了", "已经打开了", "开启了", "已经开启了", "已开启", "授权了", "已授权", "已经授权了", "权限开了", "我已经授权了", "权限已经给了", "已经给权限了", "电脑控制已开启", "电脑控制打开了", "permission granted", "i enabled it"} {
-		if rest, ok := strings.CutPrefix(text, prefix); ok {
-			switch strings.TrimLeft(rest, " ，,。.!！") {
-			case "继续", "继续吧", "继续执行", "继续刚才的任务", "continue", "please continue", "resume":
-				return true
-			}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if r.generation != d.generation {
+		return
+	}
+	now := time.Now()
+	if !now.Before(d.expires) {
+		d.recent = nil
+	}
+	d.expires = now.Add(3 * time.Minute)
+	d.interrupted = r.intent
+	if r.parked.valid() {
+		d.interrupted.task = r.parked
+	}
+	if d.interrupted.request == "" {
+		d.interrupted.request = r.input
+	}
+	if r.actionPending {
+		// A previously confirmed app and surface can constrain the next
+		// read. The in-flight proposal supplies no approval or success.
+		task := &d.interrupted.task
+		if task.App == "" || !eligibleDesktopRequest(task.Request, task.Restrictions) || r.intent.pendingSave {
+			*task = task.unbound()
+		} else {
+			task.Question = ""
+			task.Progress = "delivery_unknown"
+			task.replay = r.pendingFingerprint
 		}
 	}
-	return false
 }
 
-func (d *DesktopContinuation) remember(r *response) {
+// Called with session.mu held. A consecutive turn in the same session can
+// still resume its own interrupted work. After a handoff, even a returning
+// session must discard its old layer keys and pending work.
+func (d *DesktopContinuation) syncCanvas(s *session, r *response) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if r.generation != d.generation {
+		s.canvas = canvasState{}
+		return true
+	}
+	switched := s.lastGeneration+1 != r.generation
+	s.lastGeneration = r.generation
+	if s.cfg.ScreenOff || !slices.ContainsFunc(s.cfg.Tools, func(t realtime.Tool) bool { return t.Name == realtime.AnnotateScreen }) {
+		d.canvas, s.canvas = canvasState{}, canvasState{}
+		return switched
+	}
+	if !time.Now().Before(d.canvasUntil) {
+		d.canvas = canvasState{}
+	}
+	if switched {
+		s.canvas = d.canvas
+	}
+	d.canvas.recent = false
+	return switched
+}
+
+// Publish only a matched final receipt, before speech can be interrupted.
+// Preserve tldraw-style layer identity and immutable geometry privately,
+// without transferring a request, pointing subject or interruption notes.
+func (d *DesktopContinuation) confirmCanvas(r *response, state canvasState) {
+	if state.Uncertain || r.nextInk == "" || state.mark != r.nextInk || state.Committed == nil || state.Committed != r.drawing {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if r.generation != d.generation {
+		return
+	}
+	confirmed := canvasState{Layers: slices.Clone(state.Layers), mark: state.mark, recent: true}
+	for i := range confirmed.Layers {
+		layer := &confirmed.Layers[i]
+		plan := *layer.plan
+		plan.Request = ""
+		if plan.Design == "" {
+			plan.Design = layer.Design
+		}
+		layer.plan = &plan
+		if layer.key == state.mark {
+			confirmed.Committed = layer.plan
+		}
+	}
+	d.canvas = confirmed
+	d.canvasUntil = time.Now().Add(3 * time.Minute)
+}
+
+// Invalidate at dispatch. A lost result cannot prove that the old version
+// survived a replacement or clear. Only a fresh receipt can republish it.
+func (d *DesktopContinuation) invalidateCanvas(r *response) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if r.generation == d.generation {
-		d.pending = r.blocked
+		d.canvas = canvasState{}
+	}
+}
+
+func (s *session) stopCanvas(r *response) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == r {
+		s.canvas = canvasState{}
+		s.waitingDesktop().invalidateCanvas(r)
 	}
 }
 
@@ -75,18 +232,22 @@ func controlOff(output string) bool {
 	return code == "off"
 }
 
+func eligibleDesktopRequest(request string, scope realtime.DesktopConstraints) bool {
+	return utf8.RuneCountInString(request) <= 2000 && scope.Save == "" && scope.Snapshot == "" && scope.Recording == ""
+}
+
 func (r *response) block(request string, choice turnContext) {
-	if utf8.RuneCountInString(request) > 2000 {
+	if r.following || choice.Finish != "" || utf8.RuneCountInString(request) > 2000 {
 		return
 	}
 	switch choice.Mode {
 	case "launch":
-		if choice.Subject == "" || !strings.Contains(strings.ToLower(request), strings.ToLower(choice.Subject)) {
+		if choice.ActivateApp == "" || !strings.Contains(strings.ToLower(request), strings.ToLower(choice.ActivateApp)) {
 			return
 		}
 	case "control", "inspect", "guide":
 		// Do not relax the runtime's separate input and file constraints.
-		if realtime.RequestedCapture(request) != (realtime.CaptureRequest{}) || realtime.MentionsSave(request) || realtime.KeyboardOnly(request) || realtime.OverlayOnly(request) {
+		if !eligibleDesktopRequest(request, choice.Constraints) {
 			return
 		}
 	default:
@@ -96,35 +257,37 @@ func (r *response) block(request string, choice turnContext) {
 	if until.IsZero() {
 		until = time.Now().Add(3 * time.Minute)
 	}
-	r.blocked = blockedRequest{request: request, mode: choice.Mode, app: choice.Subject, until: until}
+	r.blocked = blockedRequest{request: request, mode: choice.Mode, app: choice.ActivateApp, restrictions: choice.Constraints, until: until}
 }
 
 // Keep a short verbal context across the daemon's separate microphone and
 // typed sessions. Never copy tool payloads, images, plans, or approvals.
-func (d *DesktopContinuation) reference(generation uint64) ([]llm.Message, string) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if generation != d.generation || time.Now().After(d.expires) {
-		return nil, ""
-	}
-	return slices.Clone(d.recent), d.app
-}
-
 func (d *DesktopContinuation) publish(r *response, dialogue []llm.Message, stop bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if r.generation != d.generation {
 		return
 	}
+	d.pending = r.blocked
 	if stop || time.Now().After(d.expires) {
 		d.recent = nil
-		d.app = ""
+		d.task = desktopReference{}
 	}
 	if stop {
+		d.interrupted = desktopIntent{}
+		d.canvas = canvasState{}
 		return
 	}
 	d.expires = time.Now().Add(3 * time.Minute)
-	d.app = r.desktopApp
+	d.task = desktopReference{}
+	if r.question.valid() && len(dialogue) > 0 && dialogue[len(dialogue)-1].Role == "assistant" {
+		d.task = r.question
+		d.task.Question = keepTail(dialogue[len(dialogue)-1].Content, 600)
+	} else if r.parked.valid() {
+		d.task = r.parked
+	} else if r.task.App != "" && r.task.valid() && r.blocked.request == "" {
+		d.task = r.task
+	}
 	for _, m := range dialogue {
 		if (m.Role == "user" || m.Role == "assistant") && len(m.ToolCalls) == 0 && m.Content != "" {
 			d.recent = append(d.recent, llm.Message{Role: m.Role, Content: keepTail(m.Content, 600)})

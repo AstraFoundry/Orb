@@ -109,7 +109,7 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 	if personalization != "" {
 		cfg.Instructions += "\n\nUser personalization:\n" + personalization
 	}
-	cfg.Tools = frontendTools(tasks != nil, profile.Language)
+	cfg.Tools = frontendTools(tasks != nil)
 	if profile.NoNotes {
 		cfg.Tools = slices.DeleteFunc(cfg.Tools, func(t Tool) bool { return t.Name == ToolPostNote })
 	}
@@ -131,9 +131,22 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 	_, computerEnabled := handlers["computer_step"]
 	_, canNavigate := handlers["use_page"]
 	cfg.ScreenOff = profile.Screen == "off" && canNavigate && !computerEnabled
+	selector := provider.ID() == "cascade" && cfg.SelectsContext()
+	if !selector {
+		if computerEnabled {
+			cfg.Instructions += nativeScopeInstructions
+		}
+		for i, tool := range cfg.Tools {
+			cfg.Tools[i] = nativeTool(tool)
+		}
+	}
 	cfg.PrimeDesktop = computerEnabled && profile.Screen == "live"
+	cfg.PauseDesktop = nil
+	if selector && computerEnabled {
+		cfg.PauseDesktop = handlers["computer_step"].PauseDesktop
+	}
 	cfg.WindowPreview = nil
-	if cfg.PrimeDesktop && !cfg.TextOnly && provider.ID() == "cascade" {
+	if cfg.PrimeDesktop && provider.ID() == "cascade" {
 		cfg.WindowPreview = handlers["computer_step"].WindowPreview
 	}
 	cfg.RuntimeArbitration = options.Arbitration.BackchannelGuard
@@ -144,8 +157,7 @@ func OpenRuntime(ctx context.Context, provider Provider, cfg Config, tasks task.
 		return nil, fmt.Errorf("open voice provider: %w", err)
 	}
 	r := &Runtime{cancel: cancel, done: make(chan struct{}), commands: make(chan command), output: make(chan Event, 128), session: s, caps: provider.Capabilities(), tasks: tasks, options: options, claimant: rand.Text(), textOnly: cfg.TextOnly}
-	_, annotation := handlers[AnnotateScreen]
-	r.contextSelector = (annotation || cfg.ScreenOff) && provider.ID() == "cascade"
+	r.contextSelector = selector
 	go r.run(ctx)
 	return r, nil
 }
@@ -202,13 +214,38 @@ func (r *Runtime) SendAudio(pcm []byte) error {
 	return feed(pcm)
 }
 
+func (r *Runtime) sendPicture(jpeg []byte) error {
+	if !r.caps.Images {
+		return errors.New("voice provider does not accept images")
+	}
+	return r.session.SendImage(jpeg)
+}
+
 func (r *Runtime) SendImage(jpeg []byte) error {
-	return r.invoke(func(c *conversation) error {
-		if !r.caps.Images {
-			return errors.New("voice provider does not accept images")
+	return r.invoke(func(*conversation) error { return r.sendPicture(jpeg) })
+}
+
+// SendLiveImage accepts an expiring host observation only while the
+// conversation lane is idle. Never enqueue a picture behind execution,
+// a review or an input transition. The sampler can offer a newer one.
+func (r *Runtime) SendLiveImage(ctx context.Context, jpeg []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	cmd := command{result: make(chan error, 1), run: func(*conversation) error {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		return r.session.SendImage(jpeg)
-	})
+		return r.sendPicture(jpeg)
+	}}
+	select {
+	case r.commands <- cmd:
+		return <-cmd.result
+	case <-r.done:
+		return ErrClosed
+	default:
+		return ErrInputBusy
+	}
 }
 
 func (r *Runtime) SendText(text string) error {
@@ -220,7 +257,9 @@ func (r *Runtime) SendText(text string) error {
 		if c.speaking || c.inputSuspended(time.Now()) {
 			return ErrInputBusy
 		}
-		if err := c.interrupt(true); err != nil {
+		// Cancel local tools and flush playback first. A provider with
+		// atomic text replacement needs its active reference until SendText.
+		if err := c.interrupt(!r.caps.TextReplacesResponse); err != nil {
 			return err
 		}
 		c.beginInput(task.FromTyped)
@@ -327,35 +366,27 @@ type toolResult struct {
 
 type conversation struct {
 	*Runtime
-	ctx                          context.Context
-	holds                        map[string]time.Time
-	speaking                     bool
-	pendingUntil                 time.Time
-	turn                         uint64
-	origin                       task.Origin
-	userInput                    bool
-	currentWords                 string
-	limits                       TurnLimits
-	viewedScreen                 bool
-	guidanceOnly                 bool
-	overlayOnly, replacePriorInk bool
-	inspectionOnly               bool
-	keyboardOnly                 bool
-	capture                      CaptureRequest
-	saveRequested                bool
-	multiStep                    bool
-	permissions                  map[string]bool
-	consent                      *permissionReceipt
-	dialogue                     string
-	current                      *utterance
-	ignored                      map[string]bool
-	calls                        map[string]bool
-	waiting                      []toolRequest
-	toolResults                  chan toolResult
-	toolRunning                  bool
-	cancelTool                   context.CancelFunc
-	resumeInput                  chan struct{}
-	quietUntil                   time.Time
+	ctx             context.Context
+	holds           map[string]time.Time
+	speaking        bool
+	pendingUntil    time.Time
+	turn            uint64
+	origin          task.Origin
+	userInput       bool
+	currentWords    string
+	clarificationID string
+	scope           turnScope
+	permissions     map[string]bool
+	consent         *permissionReceipt
+	dialogue        string
+	current         *utterance
+	ignored         map[string]bool
+	waiting         []toolRequest
+	toolResults     chan toolResult
+	toolRunning     bool
+	cancelTool      context.CancelFunc
+	resumeInput     chan struct{}
+	quietUntil      time.Time
 	// deferAnnouncements holds non-urgent deliveries. A text-only session
 	// starts held so opening it cannot speak a backlog before the typed
 	// turn. Interrupt holds again until the next user turn.
@@ -378,7 +409,7 @@ func (r *Runtime) run(ctx context.Context) {
 	defer r.session.Close()
 	defer r.cancel()
 	defer r.discardPreview()
-	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, calls: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1), arbitrator: TurnArbitrator{Policy: r.options.Arbitration}, deferAnnouncements: r.textOnly}
+	c := &conversation{Runtime: r, ctx: ctx, holds: map[string]time.Time{}, ignored: map[string]bool{}, deliveries: map[string]*announcement{}, toolResults: make(chan toolResult, 1), arbitrator: TurnArbitrator{Policy: r.options.Arbitration}, deferAnnouncements: r.textOnly}
 	defer func() {
 		if c.bargeTimer != nil {
 			c.bargeTimer.Stop()
@@ -417,6 +448,10 @@ func (r *Runtime) run(ctx context.Context) {
 		if len(c.pending) >= 256 {
 			input = nil // Keep control and receipt commands responsive under audio backpressure.
 		}
+		var passive <-chan bool
+		if h := c.arbitrator.hold; h != nil && h.decision != nil {
+			passive = h.decision.passive
+		}
 		var bargeWait <-chan time.Time
 		if c.bargeTimer != nil && c.arbitrator.holding() {
 			bargeWait = c.bargeTimer.C
@@ -448,6 +483,8 @@ func (r *Runtime) run(ctx context.Context) {
 		case now := <-tick.C:
 			c.expire(now)
 			c.nextTool()
+		case listener := <-passive:
+			c.resolveOverlap(listener)
 		case now := <-bargeWait:
 			c.expireBarge(now)
 		case <-claims.C:
@@ -477,17 +514,11 @@ func (c *conversation) inputSuspended(now time.Time) bool {
 
 func (c *conversation) beginInput(origin task.Origin) {
 	c.turn++
+	c.clarificationID = ""
 	c.origin = origin
 	c.userInput = false
 	c.currentWords = ""
-	c.limits = TurnLimits{}
-	c.guidanceOnly = false
-	c.overlayOnly, c.replacePriorInk = false, false
-	c.inspectionOnly = false
-	c.keyboardOnly = false
-	c.capture = CaptureRequest{}
-	c.saveRequested = false
-	c.multiStep = false
+	c.scope = turnScope{}
 	c.deferAnnouncements = false
 	c.pendingUntil = time.Now().Add(turnTimeout)
 	c.spoke = false
@@ -506,21 +537,6 @@ func (c *conversation) addUserText(text string) {
 	if strings.TrimSpace(text) != "" {
 		c.userInput = true
 		c.currentWords = text
-		if c.contextSelector {
-			c.limits = ContextLimits(text)
-		} else {
-			_, screen := c.options.OptionalTools["look_at_screen"]
-			_, computer := c.options.OptionalTools["computer_step"]
-			c.limits = LimitTurn(text, screen || computer, c.viewedScreen)
-		}
-		c.viewedScreen = false
-		c.guidanceOnly = c.guidanceOnly || GuidanceOnly(text)
-		c.overlayOnly, c.replacePriorInk = OverlayOnly(text), ReplacePriorInk(text)
-		c.inspectionOnly = InspectionOnly(text)
-		c.keyboardOnly = c.keyboardOnly || KeyboardOnly(text)
-		c.capture = RequestedCapture(text)
-		c.saveRequested = requestedSave(text)
-		c.multiStep = c.multiStep || MultipleDesktopSteps(text)
 		c.appendDialogue("User", text)
 	}
 }
@@ -548,16 +564,13 @@ func (c *conversation) onEvent(ev Event) {
 	case SpeechSustained:
 		h := c.arbitrator.hold
 		if h != nil && h.tracksSustain && (ev.ResponseID == "" || ev.ResponseID == h.responseID) {
-			// Respect a longer configured minimum, including queued audio
-			// arriving faster than wall time. A short partial can still
-			// turn into a correction, so keep its finite decision deadline.
-			if !h.backchannel {
-				h.grace = 0
-				now := time.Now()
-				c.expireBarge(now)
-				if c.arbitrator.holding() {
-					c.resetBargeTimer(c.arbitrator.Policy.Window() - now.Sub(h.at))
-				}
+			// Sustained speech bypasses ASR grace, even when a provisional
+			// transcript has not yet been finalized.
+			h.grace = 0
+			now := time.Now()
+			c.expireBarge(now)
+			if c.arbitrator.holding() {
+				c.resetBargeTimer(c.arbitrator.Policy.Window() - now.Sub(h.at))
 			}
 		}
 		return
@@ -588,33 +601,24 @@ func (c *conversation) onEvent(ev Event) {
 		}
 	case TranscriptPartial, TranscriptFinal:
 		if ev.accept != nil {
-			accept := ev.accept
-			ev.accept = nil
 			if c.inputSuspended(time.Now()) || !c.speaking {
-				accept <- false
+				ev.accept <- false
 				return
 			}
-			// Decide before any new generation can race the final transcript.
-			c.onEvent(ev)
-			reply := c.origin == task.FromVoice && !c.arbitrator.holding() && strings.TrimSpace(ev.Text) != ""
-			c.onEvent(Event{Kind: SpeechStopped, At: ev.At, Abandoned: !reply && !c.arbitrator.holding()})
-			accept <- reply
+			if !c.classifyOverlap(ev) {
+				c.resolveTranscript(ev)
+			}
 			return
 		}
 		c.opening = nil
 		if c.inputSuspended(time.Now()) {
 			return
 		}
-		if ev.Kind == TranscriptPartial && c.arbitrator.Policy.BackchannelGuard && c.arbitrator.holding() && IsBackchannelPartial(ev.Text) {
-			c.arbitrator.hold.backchannel = true
-			c.emit(ev)
-			return
-		}
-		if effect, ok := c.arbitrator.observeTranscript(ev.Text, time.Now()); ok {
-			c.applyBarge(effect, true)
-		}
 		if ev.Kind == TranscriptFinal {
-			if c.arbitrator.holding() && IsBackchannel(ev.Text) {
+			if h := c.arbitrator.hold; h != nil && HasSpeechText(ev.Text) && !h.backchannel {
+				c.applyBarge(c.arbitrator.commit(time.Now()), true)
+			}
+			if c.arbitrator.holding() {
 				ev.Outcome = OutcomeCarriedLive
 			} else if c.origin == task.FromVoice {
 				c.speaking = false
@@ -634,6 +638,44 @@ func (c *conversation) onEvent(ev Event) {
 		}
 	}
 	c.emit(ev)
+}
+
+// Only an overlapping final outside an active decision is eligible.
+// The model runs off the event loop. The same hold must still own this
+// final when the answer arrives. A stale result cannot release new input.
+func (c *conversation) classifyOverlap(ev Event) bool {
+	h := c.arbitrator.hold
+	provider, ok := c.session.(overlapClassifier)
+	if !ok || h == nil || h.decision != nil || !c.arbitrator.Policy.BackchannelGuard ||
+		c.clarificationID == h.responseID || !HasSpeechText(ev.Text) || c.toolRunning || len(c.waiting) > 0 ||
+		strings.HasPrefix(h.deliveryID, "permission:") || strings.HasPrefix(h.deliveryID, "input:") {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, time.Second)
+	deadline, _ := ctx.Deadline()
+	passive := make(chan bool, 1)
+	h.decision = &overlapDecision{final: ev, deadline: deadline, cancel: cancel, passive: passive}
+	c.resetBargeTimer(time.Until(deadline))
+	go func() { passive <- provider.ClassifyOverlap(ctx, ev.Text) && ctx.Err() == nil }()
+	return true
+}
+
+func (c *conversation) resolveOverlap(listener bool) {
+	h := c.arbitrator.hold
+	decision := h.decision
+	h.decision = nil
+	decision.cancel()
+	h.backchannel = listener && time.Now().Before(decision.deadline) && c.clarificationID != h.responseID && !c.toolRunning && len(c.waiting) == 0
+	c.resolveTranscript(decision.final)
+}
+
+func (c *conversation) resolveTranscript(ev Event) {
+	accept := ev.accept
+	ev.accept = nil
+	c.onEvent(ev)
+	reply := c.origin == task.FromVoice && !c.arbitrator.holding() && HasSpeechText(ev.Text)
+	c.onEvent(Event{Kind: SpeechStopped, At: ev.At, Abandoned: !reply && !c.arbitrator.holding()})
+	accept <- reply
 }
 
 // A local recognizer may already have started the next reply by the time
@@ -658,20 +700,14 @@ func (r *Runtime) discardPreview() {
 
 func (c *conversation) interrupt(notifyProvider bool) error {
 	c.opening = nil
+	c.clarificationID = ""
 	c.arbitrator.disarm()
 	c.stopBargeTimer()
 	c.turn++
 	c.origin = ""
 	c.userInput = false
 	c.currentWords = ""
-	c.limits = TurnLimits{}
-	c.guidanceOnly = false
-	c.overlayOnly, c.replacePriorInk = false, false
-	c.inspectionOnly = false
-	c.keyboardOnly = false
-	c.capture = CaptureRequest{}
-	c.saveRequested = false
-	c.multiStep = false
+	c.scope = turnScope{}
 	c.waiting = nil
 	if c.cancelTool != nil {
 		c.cancelTool()
@@ -762,6 +798,12 @@ func (c *conversation) reportBarge(metric BargeInMetric) {
 
 func (c *conversation) expireBarge(now time.Time) {
 	h := c.arbitrator.hold
+	if h != nil && h.decision != nil {
+		if !now.Before(h.decision.deadline) {
+			c.resolveOverlap(false)
+		}
+		return
+	}
 	if h == nil || now.Sub(h.at) < max(h.grace, c.arbitrator.Policy.Window()) {
 		return
 	}
@@ -807,13 +849,21 @@ func (c *conversation) ignore(id string) {
 }
 
 func (c *conversation) startTool(ev Event) {
-	if ev.CallID == "" || c.calls[ev.CallID] || len(c.waiting) >= 32 {
+	// A provider may number calls from one again in a new response.
+	// onResponse has already rejected retired and unrelated responses.
+	// Keep the consumed set with its owner until that response retires.
+	u := c.current
+	if ev.CallID == "" || u.calls[ev.CallID] {
 		return
 	}
-	if len(c.calls) >= 1024 {
-		clear(c.calls)
+	if len(c.waiting) >= 32 || len(u.calls) >= 1024 {
+		_ = c.interrupt(true)
+		return
 	}
-	c.calls[ev.CallID] = true
+	if u.calls == nil {
+		u.calls = make(map[string]bool)
+	}
+	u.calls[ev.CallID] = true
 	c.waiting = append(c.waiting, toolRequest{Event: ev, origin: c.origin, permissions: c.permissions, consent: c.consent, turnID: c.turn, queuedAt: time.Now()})
 	c.nextTool()
 }
@@ -862,17 +912,10 @@ func (c *conversation) nextTool() {
 		return // Native transcription can arrive after the function call.
 	}
 	req.haveUserInput = c.userInput
-	if req.Tool == "computer_step" {
+	if requiresFinalWords(req.Tool) {
 		req.currentWords = c.currentWords
+		c.bindScope(&req)
 	}
-	req.limits = c.limits
-	req.guidanceOnly = c.guidanceOnly
-	req.overlayOnly, req.replacePriorInk = c.overlayOnly, c.replacePriorInk
-	req.inspectionOnly = c.inspectionOnly
-	req.keyboardOnly = c.keyboardOnly
-	req.capture = c.capture
-	req.saveRequested = c.saveRequested
-	req.multiStep = c.multiStep
 	req.dialogue = strings.TrimSpace(c.dialogue)
 	c.waiting = c.waiting[1:]
 	turn := c.turn
@@ -904,9 +947,6 @@ func (c *conversation) toolReturned(result toolResult) {
 	c.toolRunning = false
 	c.cancelTool = nil
 	if result.turn == c.turn {
-		if result.Tool == "look_at_screen" && strings.HasPrefix(result.output, `"`) {
-			c.viewedScreen = true
-		}
 		if err := c.session.RespondTool(result.CallID, result.output); err != nil {
 			c.emit(Event{Kind: Error, Text: "The voice provider could not receive the tool result."})
 			c.interrupt(true)

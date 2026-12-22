@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,13 @@ func (*redirectTrial) Speak(context.Context, string, application.Language, strin
 }
 
 func (d *redirectTrial) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	mode := "control"
+	if len(req.Tools) == 1 && req.Tools[0].Name == "select_context" && strings.Contains(req.Messages[1].Content, "Only show me where Send is.") {
+		mode = "guide"
+	}
+	if decision := fixtureDecision(req, mode); decision != nil {
+		return decision, nil
+	}
 	last := req.Messages[len(req.Messages)-1]
 	call := func(id, args string) llm.Delta {
 		return llm.Delta{ToolCalls: []llm.ToolCall{{ID: id, Name: computerTool, Arguments: args}}}
@@ -198,7 +206,7 @@ func (*launchTrial) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta
 		return nil, errors.New("unexpected planning call")
 	}
 	ch := make(chan llm.Delta, 1)
-	ch <- llm.Delta{Done: true, ToolCalls: []llm.ToolCall{{Name: "select_context", Arguments: `{"mode":"launch","subject":"系统设置"}`}}}
+	ch <- llm.Delta{Done: true, ToolCalls: []llm.ToolCall{{Name: "select_context", Arguments: `{"mode":"launch","activate_app":"系统设置"}`}}}
 	close(ch)
 	return ch, nil
 }
@@ -314,7 +322,7 @@ func TestBlockedLaunchRequestsComputerSettings(t *testing.T) {
 						}
 						switch mode {
 						case "enabled route":
-							if line != "请在这里开启电脑控制，然后说“继续”。" {
+							if line != "在这里开启电脑控制后可以继续。" {
 								t.Fatal(line)
 							}
 						case "declined":

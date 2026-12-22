@@ -37,7 +37,11 @@ func TestFollowOnlyLiveMultiStepCaptureAndSwitch(t *testing.T) {
 		{"disabled", task, []step{{record, recorded}, {next, switched}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			model := &scriptModel{}
+			intent := `{"mode":"control","constraints":{"recording":"Record this window"}}`
+			if tc.name == "one step" {
+				intent = `{"mode":"control","finish":"capture","constraints":{"recording":"Record this window"}}`
+			}
+			model := &scriptModel{script: [][]llm.Delta{{{Text: intent, Done: true}}}}
 			for _, step := range tc.steps {
 				if step.args != prime {
 					model.script = append(model.script, []llm.Delta{{ToolCalls: []llm.ToolCall{{ID: step.args, Name: "computer_step", Arguments: step.args}}}})
@@ -71,7 +75,7 @@ func TestFollowOnlyLiveMultiStepCaptureAndSwitch(t *testing.T) {
 			}
 			if tc.name == "active" {
 				for i, want := range []string{view, updated, other} {
-					messages := req[i].Messages
+					messages := req[i+1].Messages
 					if messages[len(messages)-1].Content != want {
 						t.Fatalf("missing view %d", i)
 					}
@@ -162,12 +166,17 @@ func TestDecliningSaveAfterVerifiedEdit(t *testing.T) {
 }
 
 func TestInterruptedSaveCannotUseEarlierRequest(t *testing.T) {
-	for _, current := range []string{"unclear", "Undo that change.", "不要保存。", "Don't save it.", "Continue editing the table."} {
+	for _, current := range []string{"unclear", "Undo that change.", "不要保存。", "Don't save it.", "Continue editing the table.", "Go ahead.", "继续。", "Please continue.", "Make that 40 grams and save it.", "撤销修改再保存"} {
 		t.Run(current, func(t *testing.T) {
 			cmd := llm.ToolCall{Name: "computer_step", ID: "first", Arguments: `{"op":"key","key":"save"}`}
 			retry := cmd
 			retry.ID = "second"
-			m := &scriptModel{script: [][]llm.Delta{{{ToolCalls: []llm.ToolCall{cmd}}}, {{ToolCalls: []llm.ToolCall{retry}}}}}
+			m := &scriptModel{script: [][]llm.Delta{
+				{{Text: `{"mode":"control","constraints":{"save":"Save the document."}}`, Done: true}},
+				{{ToolCalls: []llm.ToolCall{cmd}}},
+				{{Text: `{"mode":"control"}`, Done: true}},
+				{{ToolCalls: []llm.ToolCall{retry}}},
+			}}
 			p := NewCustom(m, &fakeEar{}, fakeSpeech{})
 			defer p.Close()
 			opened, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}}})
@@ -187,7 +196,7 @@ func TestInterruptedSaveCannotUseEarlierRequest(t *testing.T) {
 			if _, err := s.start(t.Context(), current, userRequest, held); err != nil {
 				t.Fatal(err)
 			}
-			if got := waitEvent(t, s, realtime.ResponseText); !strings.Contains(got.Text, "paused Save") {
+			if got := waitEvent(t, s, realtime.ResponseText); !strings.Contains(got.Text, "paused Save") || strings.ContainsAny(got.Text, "?？") {
 				t.Fatal(got)
 			}
 			_, next := s.activeTurn()
@@ -195,16 +204,6 @@ func TestInterruptedSaveCannotUseEarlierRequest(t *testing.T) {
 				t.Fatal("stale approval requested again")
 			}
 		})
-	}
-	for _, current := range []string{"Go ahead.", "继续。", "Please continue."} {
-		if renewsSave(current) {
-			t.Fatal("generic continuation cannot renew an interrupted save")
-		}
-	}
-	for _, current := range []string{"Make that 40 grams and save it.", "撤销修改再保存"} {
-		if !renewsSave(current) {
-			t.Fatal(current)
-		}
 	}
 }
 
@@ -216,16 +215,16 @@ func TestShortUndoCueRequiresOneRestoredEdit(t *testing.T) {
 		{Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "restore", Arguments: `{"op":"key","key":"undo"}`}}},
 		{Role: "tool", ToolCallID: "restore", Content: result},
 	}
-	if got := s.desktopStopCue(result, turn); got != "Original text restored." {
+	if got := s.desktopStopCueWithFinish(result, turn, "restore"); got != "Original text restored." {
 		t.Fatal(got)
 	}
 	turn[0].Content = "Undo that change and save."
-	if got := s.desktopStopCue(result, turn); got != "" {
+	if got := s.desktopStopCueWithFinish(result, turn, "save"); got != "" {
 		t.Fatal("skipped remaining request")
 	}
 	turn[0].Content = "Undo."
 	turn[2].ToolCallID = "other"
-	if got := s.desktopStopCue(result, turn); got != "" {
+	if got := s.desktopStopCueWithFinish(result, turn, "restore"); got != "" {
 		t.Fatal("wrong receipt")
 	}
 	if got := s.desktopStopCue(`{"error":"undo_unverified: stop"}`, nil); got != "I stopped. Please check the text." {
@@ -243,12 +242,10 @@ func TestShortCueAfterSelectionAndRequestedFinalSave(t *testing.T) {
 			{Role: "tool", ToolCallID: "b", Content: `{"status":"input_delivered but no visible change in accessibility controls."}`},
 		}
 	}
-	if !finalSaveAfterChange(turn()) {
+	if !changeBeforeSave(turn()) {
 		t.Fatal("missed requested final save")
 	}
 	for name, change := range map[string]func([]llm.Message){
-		"more steps":    func(m []llm.Message) { m[0].Content += " Then show the next page." },
-		"unrequested":   func(m []llm.Message) { m[0].Content = "Italicize the heading." },
 		"ambiguous":     func(m []llm.Message) { m[2].Content = `{"status":"input_delivered"}` },
 		"unpaired":      func(m []llm.Message) { m[4].ToolCallID = "other" },
 		"declined":      func(m []llm.Message) { m[4].Content = `{"error":"declined_or_expired"}` },
@@ -257,7 +254,7 @@ func TestShortCueAfterSelectionAndRequestedFinalSave(t *testing.T) {
 	} {
 		m := turn()
 		change(m)
-		if finalSaveAfterChange(m) {
+		if changeBeforeSave(m) {
 			t.Error(name)
 		}
 	}
@@ -296,17 +293,17 @@ func TestFinalSaveDoesNotReopenMenusOrClaimPersistence(t *testing.T) {
 	s := session{cfg: realtime.Config{Language: "en"}}
 	key := llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "x", Name: "computer_step", Arguments: `{"op":"key","key":"save"}`}}}
 	ack := llm.Message{Role: "tool", ToolCallID: "x", Content: `{"status":"input_delivered but no visible change in accessibility controls."}`}
-	line := func(text string, messages ...llm.Message) string {
+	line := func(text, finish string, messages ...llm.Message) string {
 		turn := append([]llm.Message{{Role: "user", Content: text}}, messages...)
-		return s.desktopStopCue(ack.Content, turn)
+		return s.desktopStopCueWithFinish(ack.Content, turn, finish)
 	}
 	for _, prompt := range []string{"Set the subject. Save the document.", "Save it.", "Change the heading and save.", "改一下标题。请保存文档。", "改一下标题，保存。", "Update the date, save."} {
-		if got := line(prompt, key, ack); got != "Save requested. I can't confirm it." {
+		if got := line(prompt, "save", key, ack); got != "Save requested. I can't confirm it." {
 			t.Error(prompt, got)
 		}
 	}
 	for _, prompt := range []string{"Don't save.", "Do not change anything. Save it.", "Save and print.", "Open Save As.", "保存后继续。", "不用保存，保存。", "修改标题，保存，然后关闭。", "Change the title."} {
-		if got := line(prompt, key, ack); got != "" {
+		if got := line(prompt, "", key, ack); got != "" {
 			t.Error(prompt, got)
 		}
 	}
@@ -315,7 +312,7 @@ func TestFinalSaveDoesNotReopenMenusOrClaimPersistence(t *testing.T) {
 		{key, {Role: "tool", ToolCallID: "wrong", Content: ack.Content}},
 		{key, {Role: "tool", ToolCallID: "x", Content: `{"status":"observed"}`}},
 	} {
-		if got := line("Save.", messages...); got != "" {
+		if got := line("Save.", "save", messages...); got != "" {
 			t.Fatal(got)
 		}
 	}
@@ -327,7 +324,7 @@ func TestFinalSaveButtonRequiresHostEvidence(t *testing.T) {
 	click := llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "f", Name: "computer_step", Arguments: `{"op":"click","target":3,"target_label":"Save"}`}}}
 	result := `{"previous_role":"button","previous_target":"Save","status":"` + protocol.InputDelivered + `"}`
 	cue := func(out string) string {
-		return s.desktopStopCue(out, []llm.Message{req, click, {Role: "tool", ToolCallID: "f", Content: out}})
+		return s.desktopStopCueWithFinish(out, []llm.Message{req, click, {Role: "tool", ToolCallID: "f", Content: out}}, "save")
 	}
 	for _, role := range []string{"button", "AXButton", "menu item", "AXMenuItem"} {
 		if got := cue(strings.Replace(result, "button", role, 1)); got != "Save requested. I can't confirm it." {
@@ -352,7 +349,7 @@ func TestFinalSaveButtonRequiresHostEvidence(t *testing.T) {
 
 func TestRejectedTargetIsNotSessionExpiry(t *testing.T) {
 	s := session{cfg: realtime.Config{Language: "en"}}
-	if got := s.desktopStopCue(`{"error":"caption_unverified: no unique visible caption verified. No mark drawn."}`, nil); !strings.Contains(got, "Which part") {
+	if got := s.desktopStopCue(`{"error":"caption_unverified: no unique visible caption verified. No mark drawn."}`, nil); got != "" {
 		t.Fatal(got)
 	}
 	if got := s.desktopStopCue(`{"error":"target_unverified: stop"}`, nil); got != "I stopped. I couldn't match the control." {
@@ -384,12 +381,12 @@ func TestTerminalSaveDialogUsesOnlyConsecutiveReceipts(t *testing.T) {
 			m[1] = call("a", `{"op":"key","key":"save"}`)
 			m[2].Content = `{"expired":true,"status":"` + protocol.DialogOpened + `"}`
 		}
-		if got := s.desktopStopCue(m[4].Content, m); got != "Save requested. I can't confirm it." {
+		if got := s.desktopStopCueWithFinish(m[4].Content, m, "save"); got != "Save requested. I can't confirm it." {
 			t.Error(got)
 		}
 	}
 	for name, modify := range map[string]func([]llm.Message){
-		"unfinished": func(m []llm.Message) { m[0].Content += " Then check the title." },
+		"unverified": func(m []llm.Message) { m[4].Content = strings.Replace(m[4].Content, "{", `{"recovery":"verify",`, 1) },
 		"cancelled":  func(m []llm.Message) { m[3] = call("b", `{"op":"key","key":"escape"}`) },
 		"unrelated":  func(m []llm.Message) { m[2].Content = strings.Replace(m[2].Content, "Save", "Export", 1) },
 		"no opening": func(m []llm.Message) {
@@ -402,7 +399,7 @@ func TestTerminalSaveDialogUsesOnlyConsecutiveReceipts(t *testing.T) {
 	} {
 		m := turn()
 		modify(m)
-		if finalSaveSent(m, m[4].Content) {
+		if finalSaveSent(m, m[4].Content, "save") {
 			t.Error(name)
 		}
 	}
@@ -418,11 +415,11 @@ func TestVerifiedTextBeforeFinalSave(t *testing.T) {
 		{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "y", Name: "computer_step", Arguments: `{"op":"key","key":"save"}`}}},
 		{Role: "tool", ToolCallID: "y", Content: out},
 	}
-	if got := s.desktopStopCue(out, turn); got != "Change applied. Save requested." {
+	if got := s.desktopStopCueWithFinish(out, turn, "save"); got != "Change applied. Save requested." {
 		t.Fatal(got)
 	}
 	turn[2].Content = `{"status":"input_delivered"}`
-	if got := s.desktopStopCue(out, turn); got != "Save requested. I can't confirm it." {
+	if got := s.desktopStopCueWithFinish(out, turn, "save"); got != "Save requested. I can't confirm it." {
 		t.Fatal("unverified text", got)
 	}
 }
@@ -438,30 +435,30 @@ func TestPartialUndoNeedsCurrentReceiptAndRequestForTheEdit(t *testing.T) {
 	}
 	for _, q := range []string{"等一下，撤销刚才的修改，不要保存。", "Wait, don't save it. Undo that change.", "Undo the last edit."} {
 		turn := makeTurn(q)
-		if !continueUndo(turn) {
+		if !continueUndo(turn, "restore") {
 			t.Fatal(q)
 		}
 		s := session{cfg: realtime.Config{Language: "en"}}
 		turn[2].Content = `{"status":"` + protocol.EditRestored + `"}`
-		if continueUndo(turn) || s.desktopStopCue(turn[2].Content, turn) != "Original text restored." {
+		if continueUndo(turn, "restore") || s.desktopStopCueWithFinish(turn[2].Content, turn, "restore") != "Original text restored." {
 			t.Fatal(q)
 		}
 	}
 	for _, q := range []string{"Undo once.", "Undo.", "Don't undo that change.", "Undo that change and save.", "撤销刚才的修改，然后保存。", "别撤销刚才的修改。", "Undo that change. Explain."} {
-		if continueUndo(makeTurn(q)) {
+		if continueUndo(makeTurn(q), "") {
 			t.Fatal(q)
 		}
 	}
 	for _, body := range []string{`{"expired":true,` + out[1:], `{"dialog":true,` + out[1:], `{"error":"x",` + out[1:], `{"items":[{"label":"` + protocol.PartialUndo + `"}]}`} {
 		m := makeTurn("Undo that change.")
 		m[2].Content = body
-		if continueUndo(m) {
+		if continueUndo(m, "restore") {
 			t.Fatal(body)
 		}
 	}
 	m := makeTurn("Undo that change.")
 	m[2].ToolCallID = "unmatched"
-	if continueUndo(m) {
+	if continueUndo(m, "restore") {
 		t.Fatal("unpaired")
 	}
 }
@@ -470,7 +467,7 @@ func TestChangeMarkRequiresFinalSaveReceipt(t *testing.T) {
 	s := session{cfg: realtime.Config{Language: "en"}}
 	out := `{"status":"` + protocol.ChangeMarkCleared + `"}`
 	m := []llm.Message{{Role: "user", Content: "Save."}, {Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "save", Arguments: `{"op":"key","key":"save"}`}}}, {Role: "tool", ToolCallID: "save", Content: out}}
-	if s.desktopStopCue(out, m) != "The editor cleared its change indicator." {
+	if s.desktopStopCueWithFinish(out, m, "save") != "The editor cleared its change indicator." {
 		t.Fatal("missing evidence")
 	}
 	m[0].Content = "Save and print."
@@ -479,32 +476,38 @@ func TestChangeMarkRequiresFinalSaveReceipt(t *testing.T) {
 	}
 	m[0].Content = "Save."
 	m[1].ToolCalls[0].Arguments = `{"op":"key","key":"undo"}`
-	if s.desktopStopCue(out, m) != "" {
+	if s.desktopStopCueWithFinish(out, m, "save") != "" {
 		t.Fatal("wrong command")
 	}
 }
 
-func TestFinalMarkerWithEarlierEditConstraint(t *testing.T) {
-	for _, q := range []string{"保留标题，编号不要动，然后保存。", "Do not change the heading, then save."} {
-		if renewsSave(q) {
-			t.Fatal("must not resume a held command")
-		}
-		out := `{"status":"` + protocol.ChangeMarkCleared + `"}`
-		m := []llm.Message{{Role: "user", Content: q}, {Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "a", Arguments: `{"op":"key","key":"save"}`}}}, {Role: "tool", ToolCallID: "a", Content: out}}
-		if !finalSaveSent(m, out) {
-			t.Error(q)
-		}
-		for _, bad := range []string{"不要保存，然后保存。", "标题不动，不要再保存。", "保留标题，编号不要动，然后保存，再关闭。", "Don't save that file, then save."} {
-			m[0].Content = bad
-			if finalSaveSent(m, out) {
-				t.Fatal(bad)
+func TestTerminalDecisionIsIndependentOfPhrasing(t *testing.T) {
+	const save = `{"status":"` + protocol.ChangeMarkCleared + `"}`
+	const undo = `{"status":"` + protocol.PartialUndo + `"}`
+	m := []llm.Message{{Role: "user"}, {Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "a"}}}, {Role: "tool", ToolCallID: "a"}}
+	for _, prompt := range []string{"保留标题，编号不要动，然后保存。", "Do not change the heading, then save.", "これを保存してください", "Save."} {
+		m[0].Content = prompt
+		m[1].ToolCalls[0].Arguments = `{"op":"key","key":"save"}`
+		m[2].Content = save
+		for _, finish := range []string{"", "save", "restore", "unknown"} {
+			if finalSaveSent(m, save, finish) != (finish == "save") {
+				t.Errorf("incorrect end decision %q for %q", finish, prompt)
 			}
 		}
-		m[0].Content = q
-		m[2].Content = `{"status":"` + protocol.InputDelivered + `"}`
-		if finalSaveSent(m, m[2].Content) {
-			t.Fatal("dispatch alone")
+	}
+	for _, prompt := range []string{"Retrouve la version originale.", "Undo that change."} {
+		m[0].Content = prompt
+		m[1].ToolCalls[0].Arguments = `{"op":"key","key":"undo"}`
+		m[2].Content = undo
+		for _, finish := range []string{"", "save", "restore", "unknown"} {
+			if continueUndo(m, finish) != (finish == "restore") {
+				t.Errorf("incorrect restoration decision %q for %q", finish, prompt)
+			}
 		}
+	}
+	repeated := append(append([]llm.Message{}, m...), m[1:]...)
+	if continueUndo(repeated, "restore") {
+		t.Fatal("reused call identity")
 	}
 }
 
@@ -518,7 +521,7 @@ func TestPlannerSaveClaimRequiresDiskEvidence(t *testing.T) {
 		m := []llm.Message{{Role: "user", Content: "Keep my latest revision on disk."},
 			{Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "key", Arguments: `{"op":"key","key":"save"}`}}},
 			{Role: "tool", ToolCallID: "key", Content: `{"status":"` + protocol.ChangeMarkCleared + `"}`}}
-		model := &scriptModel{script: [][]llm.Delta{{{Text: tc.claim, Done: true}}}}
+		model := &scriptModel{verdict: `{"decision":"withhold"}`, script: [][]llm.Delta{{{Text: tc.claim, Done: true}}}}
 		s := &session{provider: &Provider{model: model}, cfg: realtime.Config{Language: tc.lang}}
 		var shown, spoken string
 		reply, err := s.stream(t.Context(), llm.Request{Messages: m, Tools: []llm.Tool{{Name: "computer_step"}}},
@@ -526,26 +529,90 @@ func TestPlannerSaveClaimRequiresDiskEvidence(t *testing.T) {
 		if err != nil || spoken != tc.want || shown != spoken || reply.Content != shown {
 			t.Fatal(tc.lang, shown, spoken, err)
 		}
-		const question = "Which folder do you want?"
-		if s.boundSaveReport(m, "Where should this be saved?") != "Where should this be saved?" || s.boundSaveReport(m, question) != question || s.boundSaveReport(append(m, llm.Message{Role: "user"}), tc.claim) != tc.claim {
-			t.Fatal("unrelated answer changed")
+		model.verdict = `{"decision":"release"}`
+		for _, question := range []string{"Which folder do you want?", "Where should this be saved?"} {
+			if got := s.guardReadback(t.Context(), llm.Request{Messages: m}, llm.Message{Content: question}, false, false); got != question {
+				t.Fatal("unrelated answer changed")
+			}
+		}
+		if s.saveProgress(append(m, llm.Message{Role: "user"})) != "" {
+			t.Fatal("stale receipt")
 		}
 		m[2].Content = `{"status":"` + protocol.InputDelivered + `"}`
-		if s.boundSaveReport(m, tc.claim) != s.saveCue(false) {
+		if s.saveProgress(m) != s.saveCue(false) {
 			t.Fatal("input mistaken for persistence")
 		}
 		m[1].ToolCalls[0].Arguments = `{"op":"key","key":"left"}`
-		if s.boundSaveReport(m, tc.claim) != tc.claim {
+		if s.saveProgress(m) != "" {
 			t.Fatal("unrelated input")
 		}
 		m[1].ToolCalls[0].Arguments = `{"op":"click","target":1}`
 		m[2].Content = `{"status":"` + protocol.InputDelivered + `","previous_role":"AXButton","previous_target":"Save"}`
-		if s.boundSaveReport(m, tc.claim) != s.saveCue(false) {
+		if s.saveProgress(m) != s.saveCue(false) {
 			t.Fatal("missed reviewed save control")
 		}
 		m[2].ToolCallID = "mismatched"
-		if s.boundSaveReport(m, tc.claim) != tc.claim {
+		if s.saveProgress(m) != "" {
 			t.Fatal("unpaired receipt")
+		}
+	}
+}
+
+func TestSelectedFinishAfterLiveObservation(t *testing.T) {
+	for _, tc := range []struct {
+		selection, request, key, status, want string
+	}{
+		{`{"mode":"control","finish":"save","constraints":{"save":"Enregistre cette version."}}`, "Enregistre cette version.", "save", protocol.ChangeMarkCleared, "The editor cleared its change indicator."},
+		{`{"mode":"control","finish":"restore"}`, "Retrouve la version précédente.", "undo", protocol.PartialUndo, "Original text restored."},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			key := `{"op":"key","key":"` + tc.key + `"}`
+			model := &scriptModel{script: [][]llm.Delta{
+				{{Done: true, ToolCalls: []llm.ToolCall{{ID: "intent", Name: "select_context", Arguments: tc.selection}}}},
+				{{Done: true, ToolCalls: []llm.ToolCall{{ID: "command", Name: "computer_step", Arguments: key}}}},
+			}}
+			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+			defer p.Close()
+			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: realtime.AnnotateScreen}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err := s.SendText(tc.request); err != nil {
+				t.Fatal(err)
+			}
+			respond := func(want, result string) {
+				t.Helper()
+				ev := waitEvent(t, s, realtime.ToolCall)
+				if ev.Tool != "computer_step" || ev.SelectedMode != "control" || ev.Arguments != want {
+					t.Fatal(ev)
+				}
+				if err := s.RespondTool(ev.CallID, result); err != nil {
+					t.Fatal(err)
+				}
+			}
+			respond(`{"op":"prime"}`, `{"status":"observed","app":"test.editor","items":[{"id":1}]}`)
+			ev := waitEvent(t, s, realtime.ToolCall)
+			if ev.Arguments != key {
+				t.Fatal(ev)
+			}
+			if err := s.RespondTool(ev.CallID, `{"status":"`+tc.status+`"}`); err != nil {
+				t.Fatal(err)
+			}
+			if tc.key == "undo" {
+				respond(`{"op":"key","key":"undo","continue_undo":true}`, `{"status":"`+protocol.EditRestored+`"}`)
+			}
+			if got := waitEvent(t, s, realtime.ResponseText); got.Text != tc.want {
+				t.Fatal(got)
+			}
+			if waitEvent(t, s, realtime.ResponseDone).Interrupted || len(model.requests()) != 2 {
+				t.Fatal("unexpected completion")
+			}
+		})
+	}
+	for _, invalid := range []string{`{"mode":"control","finish":"skip"}`, `{"mode":"inspect","finish":"save"}`, `{"mode":"continue_desktop","finish":"restore"}`} {
+		if _, err := decodeContext([]byte(invalid)); err == nil {
+			t.Fatal("accepted unsolicited terminal action", invalid)
 		}
 	}
 }

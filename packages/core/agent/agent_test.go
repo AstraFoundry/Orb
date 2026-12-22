@@ -210,7 +210,7 @@ func TestSpawnThinkingRunsPlanAcrossAgentsAndReturnsFinalReceipt(t *testing.T) {
 	}
 	voice.events <- realtime.Event{Kind: realtime.ResponseStarted, ResponseID: "voice-turn"}
 	voice.events <- realtime.Event{Kind: realtime.ToolCall, ResponseID: "voice-turn", Tool: realtime.ToolSpawnThinking, CallID: "admit",
-		Arguments: `{"objective":"Prepare the combined report"}`}
+		Arguments: `{"mode":"work","request":"Please prepare the combined report","action":{"objective":"Prepare the combined report"}}`}
 	var ack struct {
 		ID    task.ID    `json:"task_id"`
 		State task.State `json:"state"`

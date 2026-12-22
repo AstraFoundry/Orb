@@ -49,8 +49,8 @@ func TestOfferPlanOnlyForEditableView(t *testing.T) {
 		t.Fatal("no plan")
 	}
 
-	for _, request := range []string{"Where is the file?", "Just press tab twice.", "Highlight the title."} {
-		restricted := llm.Request{Tools: []llm.Tool{llm.Tool(desktopTool(editableTool(), request))}}
+	for _, request := range []turnContext{{Mode: "inspect"}, {Mode: "control", Constraints: realtime.DesktopConstraints{KeyboardOnly: true}}, {Mode: "guide"}} {
+		restricted := llm.Request{Tools: []llm.Tool{llm.Tool(windowTool(editableTool(), request))}}
 		if offerPlan(&restricted, turn, 6) != nil {
 			t.Error(request)
 		}
@@ -129,7 +129,7 @@ func TestPlannedReplacementsAreOrdinaryReviewedCalls(t *testing.T) {
 				{{ToolCalls: []llm.ToolCall{{ID: "edit1", Name: "computer_step", Arguments: twoChanges}}}},
 				{{Text: "Review the draft.", Done: true}},
 			}}
-			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+			p := NewCustom(plannerFixture{model, "control"}, &fakeEar{}, fakeSpeech{})
 			defer p.Close()
 			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{editableTool()}})
 			if err != nil {
@@ -180,7 +180,7 @@ func TestRejectWholeInvalidPlanAndRetryOnce(t *testing.T) {
 		{{ID: "a", Name: "computer_step", Arguments: twoChanges}, {ID: "b", Name: "computer_step", Arguments: `{"op":"key","key":"save"}`}},
 	} {
 		model := &scriptModel{script: [][]llm.Delta{{{ToolCalls: calls}}, {{ToolCalls: calls}}}}
-		p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+		p := NewCustom(plannerFixture{model, "control"}, &fakeEar{}, fakeSpeech{})
 		defer p.Close()
 		s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{editableTool()}})
 		if err != nil {

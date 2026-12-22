@@ -58,15 +58,25 @@ func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep)
 
 // Display handles are local to this turn and never returned to the provider.
 func beginDisplay(ctx context.Context, host computerHost) (string, error) {
-	data, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplayBegin})
+	frame, _, err := openDisplay(ctx, host, "")
+	return frame, err
+}
+
+// For additions, bind the frame to the continued layer at begin. PriorInk
+// on an ink packet would instead select that layer for replacement.
+func openDisplay(ctx context.Context, host computerHost, base string) (string, string, error) {
+	data, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.DisplayBegin, PriorInk: base})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var reply struct{ Status, Frame string }
-	if json.Unmarshal(data, &reply) != nil || reply.Status != "canvas" || ctx.Err() != nil {
-		return "", nil
+	if json.Unmarshal(data, &reply) != nil || ctx.Err() != nil {
+		return "", "", nil
 	}
-	return reply.Frame, nil
+	if reply.Status != "canvas" {
+		return "", reply.Status, nil
+	}
+	return reply.Frame, reply.Status, nil
 }
 
 func clearDisplay(ctx context.Context, host computerHost, frame string) (any, error) {

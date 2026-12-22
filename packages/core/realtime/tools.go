@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"orb.local/core/task"
@@ -16,13 +17,14 @@ var ErrScreenOff = errors.New("screen viewing is off")
 
 // ToolHandler implements an optional frontend tool with a configuration-owned schema.
 type ToolHandler struct {
-	DiscardPreview func()        `json:"-"`
-	WindowPreview  WindowPreview `json:"-"`
+	PauseDesktop   func(context.Context) (bool, error) `json:"-"`
+	DiscardPreview func()                              `json:"-"`
+	WindowPreview  WindowPreview                       `json:"-"`
 	Tool           Tool
 	Run            func(context.Context, json.RawMessage) (any, error)
 }
 
-func frontendTools(tasks bool, language string) []Tool {
+func frontendTools(tasks bool) []Tool {
 	field := func(description string) map[string]any {
 		return map[string]any{"type": "string", "description": description}
 	}
@@ -50,7 +52,7 @@ func frontendTools(tasks bool, language string) []Tool {
 	}
 	id := field("The task ID from the task receipt.")
 	return append(tools,
-		Tool{ToolSpawnThinking, spawnThinkingDescription(language), schema([]string{"objective", "worker"}, map[string]any{
+		Tool{ToolSpawnThinking, spawnThinkingDescription, schema([]string{"objective", "worker"}, map[string]any{
 			"objective": field("One self-contained objective preserving every user constraint and requested deliverable."),
 			"worker":    field("For an explicit assignment or independent review, give the requested coding agent name, or any if unspecified. For ordinary planning use auto."),
 		})},
@@ -64,38 +66,27 @@ func frontendTools(tasks bool, language string) []Tool {
 	)
 }
 
-func spawnThinkingDescription(language string) string {
-	lead := `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Always call this for independent reviews or code reviews, even when only text is allowed. Set worker to any for an unspecified reviewer. Use it for explicit assignments. A product name on the screen is not an assignment. Never delegate operation of the current desktop or use a worker to bypass a local review. Returns a receipt: accepted is started, not done.
+const spawnThinkingDescription = `Hand work to your Main Agent, which plans it and runs it on the coding agents on this Mac (your hands): reading or changing files and repositories, running commands, looking things up on the web or on this Mac, research, and anything that takes more than a moment. Always call this for independent reviews or code reviews, even when only text is allowed. Set worker to any for an unspecified reviewer. Use it for explicit assignments. A product name on the screen is not an assignment. Never delegate operation of the current desktop or use a worker to bypass a local review. Returns a receipt: accepted is started, not done.
 
-Say one short preamble, once, then call the tool. These are examples, not a list to read out:`
-	if chinese(language) {
-		return lead + `
-- 我这就去办。
-- 我让手下去查一下。`
-	}
-	return lead + `
-- I'll get on that now.
-- Let me have a look.`
-}
+When a preamble is useful, say it once in the user's language and call the tool immediately. Never claim a handoff until the receipt arrives.`
 
 type toolRequest struct {
 	Event
-	limits                       TurnLimits
-	origin                       task.Origin
-	dialogue                     string
-	currentWords                 string
-	haveUserInput                bool
-	guidanceOnly                 bool
-	overlayOnly, replacePriorInk bool
-	inspectionOnly               bool
-	keyboardOnly                 bool
-	capture                      CaptureRequest
-	saveRequested                bool
-	multiStep                    bool
-	turnID                       uint64
-	permissions                  map[string]bool
-	consent                      *permissionReceipt
-	queuedAt                     time.Time
+	origin        task.Origin
+	dialogue      string
+	currentWords  string
+	haveUserInput bool
+	scopeBound    bool
+	turnID        uint64
+	permissions   map[string]bool
+	consent       *permissionReceipt
+	queuedAt      time.Time
+}
+
+// DesktopObservation transfers the native window ID only between the
+// local desktop adapter and its owning response. It has no action authority.
+type DesktopObservation struct {
+	Surface atomic.Uint32 `json:"-"`
 }
 
 // ToolTurn is the user turn a voice tool is answering, when there is one.
@@ -107,9 +98,12 @@ type ToolTurn struct {
 	OverlayOnly, ReplacePriorInk bool
 	DisplayDrawing, ClearDisplay bool
 	ExpectedApp                  string
+	ExpectedSurface              uint32
+	Observation                  *DesktopObservation
 	ContinueApp                  bool
 	RequestedApp                 string
 	PriorInk                     string
+	InkBase                      string
 	InkPreview                   bool
 	InspectionOnly               bool
 	KeyboardOnly                 bool
@@ -187,11 +181,7 @@ const AnnotateScreen = "annotate_screen"
 // A model can propose an action before the speech transcript arrives.
 // Await the final user words before any desktop capture or operation.
 func requiresFinalWords(name string) bool {
-	switch name {
-	case ToolSpawnThinking, ToolUpdateTask, ToolCancelTask, "look_at_screen", "computer_step", AnnotateScreen:
-		return true
-	}
-	return false
+	return len(nativeModes(name)) != 0
 }
 
 func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error) {
@@ -200,10 +190,13 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 	}
 	// A provider can request a handoff before the final transcript. A
 	// timeout waiting for those words cannot grant the missing authority.
-	if call.origin == task.FromVoice && !call.haveUserInput && requiresFinalWords(call.Tool) {
-		return nil, errors.New("No final voice instruction was received. Do not act.")
+	if requiresFinalWords(call.Tool) && (!call.haveUserInput || (call.origin != task.FromVoice && call.origin != task.FromTyped)) {
+		return nil, errors.New("A current user instruction is required. No action ran.")
 	}
-	if !call.limits.Allows(call.Tool) {
+	if requiresFinalWords(call.Tool) && !call.scopeBound {
+		return nil, errors.New("Missing or inconsistent scope. No action ran. Use only a current user instruction in the selected scope.")
+	}
+	if (r.contextSelector || call.scopeBound) && !SelectedLimits(call.SelectedMode).Allows(call.Tool) {
 		return nil, errors.New("The user did not authorize this tool. Respect the current request without delegating or replaying earlier actions.")
 	}
 	args := json.RawMessage(strings.TrimSpace(call.Arguments))
@@ -221,33 +214,57 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 		return nil, errors.New("Invalid tool arguments.")
 	}
 	if handler, ok := r.options.OptionalTools[call.Tool]; ok {
-		// Cascade binds a revision to a locally generated mark. Ignore text
-		// heuristics and provider-supplied IDs on this path.
-		if r.contextSelector && call.Tool == AnnotateScreen {
-			call.replacePriorInk = call.PriorInk != ""
-		} else {
-			call.PriorInk = ""
-		}
-		if !r.contextSelector || call.Tool != "computer_step" {
-			call.RequestedApp = ""
-			call.ExpectedApp = ""
-		}
-		ctx = WithToolTurn(ctx, ToolTurn{
+		turn := ToolTurn{
 			currentWords: call.currentWords,
-			RequestedApp: call.RequestedApp, ContinueApp: call.RequestedApp != "" && call.ContinueApp, ExpectedApp: call.ExpectedApp,
-			ResponseID: call.ResponseID, CallID: call.CallID,
-			PriorInk:     call.PriorInk,
-			InkPreview:   call.InkPreview && r.contextSelector && call.Tool == AnnotateScreen,
-			User:         call.haveUserInput && (call.origin == task.FromVoice || call.origin == task.FromTyped),
-			ID:           call.turnID,
-			GuidanceOnly: call.guidanceOnly,
-			OverlayOnly:  call.overlayOnly, ReplacePriorInk: call.replacePriorInk,
-			InspectionOnly: call.inspectionOnly,
-			KeyboardOnly:   call.keyboardOnly,
-			Capture:        call.capture,
-			SaveRequested:  call.saveRequested,
-			MultiStep:      call.multiStep,
-		})
+			ResponseID:   call.ResponseID, CallID: call.CallID,
+			User: call.haveUserInput && (call.origin == task.FromVoice || call.origin == task.FromTyped),
+			ID:   call.turnID,
+		}
+		if call.Tool == "computer_step" {
+			limits := call.Constraints
+			switch call.SelectedMode {
+			case "guide":
+				limits.GuidanceOnly = true
+			case "inspect":
+				limits.InspectionOnly = true
+			case "control":
+				turn.MultiStep = true
+			case "stop", "launch":
+				var step struct{ Op string }
+				if json.Unmarshal(args, &step) != nil ||
+					call.SelectedMode == "stop" && step.Op != "stop" ||
+					call.SelectedMode == "launch" && step.Op != "open_app" {
+					return nil, errors.New("Operation outside the selected desktop scope.")
+				}
+			}
+			if !limits.Valid(call.currentWords) {
+				return nil, errors.New("Desktop constraints are outside the current user request.")
+			}
+			turn.GuidanceOnly, turn.InspectionOnly, turn.KeyboardOnly = limits.GuidanceOnly, limits.InspectionOnly, limits.KeyboardOnly
+			turn.SaveRequested, turn.Capture = limits.Save != "", limits.Capture()
+			if r.contextSelector {
+				turn.RequestedApp, turn.ExpectedApp = call.RequestedApp, call.ExpectedApp
+				turn.ExpectedSurface, turn.Observation = call.ExpectedSurface, call.Observation
+				turn.ContinueApp = call.RequestedApp != "" && call.ContinueApp
+			}
+		}
+		if call.Tool == AnnotateScreen {
+			turn.OverlayOnly = call.SelectedMode == "ink" || call.SelectedMode == "clear"
+			turn.GuidanceOnly = turn.OverlayOnly
+			if r.contextSelector {
+				if call.InkBase != "" {
+					var step struct{ Op string }
+					if call.PriorInk != "" || call.SelectedMode != "ink" || json.Unmarshal(args, &step) != nil || step.Op != "ink" {
+						return nil, errors.New("Invalid drawing scope.")
+					}
+				}
+				turn.ReplacePriorInk = call.PriorInk != ""
+				turn.PriorInk = call.PriorInk
+				turn.InkBase = call.InkBase
+				turn.InkPreview = call.InkPreview
+			}
+		}
+		ctx = WithToolTurn(ctx, turn)
 		out, err := handler.Run(ctx, args)
 		// Qwen Live Harness distinguishes business outcomes from dispatch
 		// failures. Only a typed local outcome may request setup in Orb.

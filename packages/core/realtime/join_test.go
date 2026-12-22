@@ -40,7 +40,7 @@ func TestJoinedSpawnSpeaksTheResultToBothCallers(t *testing.T) {
 		kind(t, runtime, TranscriptFinal)
 		session.events <- Event{Kind: ResponseStarted, ResponseID: "voice"}
 		kind(t, runtime, ResponseStarted)
-		session.events <- Event{Kind: ToolCall, ResponseID: "voice", CallID: "spawn", Tool: ToolSpawnThinking, Arguments: `{"objective":"Check the build"}`}
+		session.events <- Event{Kind: ToolCall, ResponseID: "voice", CallID: "spawn", Tool: ToolSpawnThinking, Arguments: `{"mode":"work","request":"Check the build.","action":{"objective":"Check the build"}}`}
 		return runtime, session
 	}
 	first, left := start("alpha")

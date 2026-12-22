@@ -99,11 +99,11 @@ type engine struct {
 	pending   int
 	// held refuses a new voice session while a packaged host checks for idle.
 	// shutting stays set once that check found the daemon idle.
-	held      bool
-	shutting  bool
-	control   chan struct{}
-	input     chan string
-	interrupt chan struct{}
+	held     bool
+	shutting bool
+	control  chan struct{}
+	inputMu  sync.Mutex
+	input    chan voiceInput
 }
 
 // Open connects the modular speech, planning, execution, and context paths.
@@ -378,7 +378,7 @@ func openEngine(ctx context.Context, dir string, log *slog.Logger, notify applic
 		offers: offers, settler: settler, feedWake: make(chan struct{}, 1), dataDir: dir, audio: audio, ear: ear,
 		speechReg: speechReg, ttsRouter: ttsRouter,
 		voice: domain.Voice{Phase: domain.VoiceOff}, listeners: make(map[uint64]func()),
-		control: make(chan struct{}, 1), input: make(chan string, 16), interrupt: make(chan struct{}, 1),
+		control: make(chan struct{}, 1), input: make(chan voiceInput, 16),
 		pages: newPageTools(), pluginTools: pluginTools,
 	}
 	trace, closeTrace := openComputerTrace(dir, log)

@@ -62,10 +62,13 @@ func (d *browserTrial) Invoke(_ context.Context, _ computer.Window, p protocol.C
 }
 
 func (d *browserTrial) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
+	if decision := fixtureDecision(req, ""); decision != nil {
+		return decision, nil
+	}
 	last := req.Messages[len(req.Messages)-1]
 	delta := llm.Delta{Done: true}
 	if len(req.Tools) == 1 && req.Tools[0].Name == "select_context" {
-		delta.Text = `{"mode":"control","subject":"Safari"}`
+		delta.Text = `{"mode":"control","activate_app":"Safari"}`
 	} else {
 		var view struct{ Items []computer.Item }
 		if err := json.Unmarshal([]byte(last.Content), &view); err != nil || len(view.Items) == 0 {

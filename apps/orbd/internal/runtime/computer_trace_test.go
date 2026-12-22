@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"orb.local/core/ink"
 	"orb.local/core/protocol"
 	"orb.local/core/realtime"
 )
@@ -24,6 +25,83 @@ func (diagnosticHost) Action(ctx context.Context, method string, arg any) (json.
 		return json.RawMessage(`{"status":"observed","frame":"hidden-token","total":83,"app":"com.apple.systempreferences","items":[{"id":1,"role":"AXRow","sidebar":true,"label":"Wi‑Fi"},{"id":2,"role":"AXRow","label":"Battery","selected":true},{"id":3,"role":"AXTextField","label":"hidden-account","value":"hidden-field","focused":true},{"id":4,"role":"hidden-role","label":"hidden-network","value":"on"}]}`), nil
 	}
 	return json.RawMessage(`{"status":"user_takeover_or_screen_changed: hidden-details","diagnostic":"title"}`), nil
+}
+
+type traceCanvasHost struct{ canvasHost }
+
+func (h *traceCanvasHost) Action(ctx context.Context, method string, arg any) (json.RawMessage, error) {
+	p := arg.(protocol.ComputerStep)
+	if p.Op == protocol.DisplayBegin && p.PriorInk == "hidden-base" {
+		p.PriorInk = ""
+	}
+	return h.canvasHost.Action(ctx, method, p)
+}
+
+func TestComputerTraceDrawingReceipts(t *testing.T) {
+	for _, tc := range []struct {
+		name, hostStatus, op, want, binding string
+	}{
+		{"new", "ink_ready", protocol.DisplayInk, "ink_ready", "independent"},
+		{"replace", "ink_ready", protocol.DisplayInk, "ink_ready", "replace"},
+		{"append", "ink_ready", protocol.DisplayInk, "ink_ready", "append"},
+		{"clear", "", "clear", "cleared", ""},
+		{"changed", "display_changed: hidden-detail", protocol.DisplayInk, "display_changed", ""},
+		{"unknown", "hidden-status", protocol.DisplayInk, "display_unconfirmed", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			trace := &computerTrace{log: slog.New(slog.NewJSONHandler(&buf, nil))}
+			host := &traceCanvasHost{canvasHost{status: tc.hostStatus}}
+			tool := tracedComputerSteps(host, trace)
+			turn := realtime.ToolTurn{ID: 13, ResponseID: "hidden-response", CallID: "hidden-call", User: true, DisplayDrawing: true, GuidanceOnly: true}
+			body := strings.Replace(freehandMark, `"one"`, `"hidden-stroke"`, 1)
+			switch tc.name {
+			case "clear":
+				turn.ClearDisplay = true
+				body = `{"op":"clear"}`
+			case "replace":
+				turn.PriorInk = "hidden-prior"
+			case "append":
+				turn.InkBase = "hidden-base"
+			}
+			if _, err := tool.Run(realtime.WithToolTurn(t.Context(), turn), json.RawMessage(body)); err != nil {
+				t.Fatal(err)
+			}
+			var event struct {
+				Op, Status, Binding string
+				Host                bool
+				Blocked             bool `json:"blocked_before_input"`
+			}
+			if err := json.Unmarshal(buf.Bytes(), &event); err != nil {
+				t.Fatal(err)
+			}
+			confirmed := tc.want == "ink_ready" || tc.want == "cleared"
+			if event.Op != tc.op || event.Status != tc.want || event.Binding != tc.binding || event.Host != confirmed || event.Blocked != (tc.want == "display_changed") {
+				t.Fatal(buf.String())
+			}
+			for _, private := range []string{"hidden", "host-private", "400,450", "550,400", "primary display overlay"} {
+				if strings.Contains(buf.String(), private) {
+					t.Fatalf("private drawing data in trace: %s", buf.String())
+				}
+			}
+		})
+	}
+}
+
+func TestTraceDrawingRejectsMismatchedReceipt(t *testing.T) {
+	turn := realtime.ToolTurn{DisplayDrawing: true}
+	step := protocol.ComputerStep{Op: protocol.DisplayInk, Ink: &ink.Update{ID: "private", Seq: 3, Phase: "ready"}}
+	for _, r := range []map[string]any{
+		{"status": "ink_ready", "id": "other", "seq": 3},
+		{"status": "ink_ready", "id": "private", "seq": 2},
+		{"status": "ink_ready", "id": "private", "seq": 3, "error": "unconfirmed"},
+		{"status": "ink_begin", "id": "private", "seq": 3},
+		{"status": "ink_ready: secret", "id": "private", "seq": 3},
+	} {
+		if traceDrawingReceipt(turn, step, r) != "" {
+			t.Fatal("accepted invalid drawing receipt")
+		}
+	}
 }
 
 func TestComputerTraceRedactsAndCorrelates(t *testing.T) {
@@ -42,6 +120,8 @@ func TestComputerTraceRedactsAndCorrelates(t *testing.T) {
 	}
 	run(`{"op":"observe","query":"hidden-search"}`)
 	tool.WindowPreview(t.Context(), turn.ResponseID, turn.CallID)
+	turn.CallID = "hidden-repair"
+	run(`{"op":"key","key":"return","target":3,"target_label":"hidden-account"}`)
 	turn.CallID = "hidden-action"
 	run(`{"op":"click","target":1}`)
 	tr.scope("hidden-provider", "hidden-choice", false, false)
@@ -61,7 +141,7 @@ func TestComputerTraceRedactsAndCorrelates(t *testing.T) {
 			t.Errorf("missing %q in %s", want, text)
 		}
 	}
-	if strings.Contains(text, "hidden") || strings.Count(text, traceID(turn.ResponseID)) != 4 {
+	if strings.Contains(text, "hidden") || strings.Count(text, traceID(turn.ResponseID)) != 5 || !strings.Contains(text, `"status":"invalid_step"`) {
 		t.Fatal(text)
 	}
 	for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {

@@ -68,21 +68,38 @@ func (e *engine) listen(on, explicit bool) {
 	}
 }
 
+// A paste and send may follow draft onset in the same UI tick. A single
+// ordered lane prevents a delayed interrupt from canceling the correction.
+type voiceInput struct {
+	text      string
+	interrupt bool
+}
+
 func (e *engine) Say(text string) {
 	if text = strings.TrimSpace(text); text == "" {
 		return
 	}
+	e.inputMu.Lock()
+	defer e.inputMu.Unlock()
 	select {
-	case e.input <- text:
+	case e.input <- voiceInput{text: text}:
 	default:
 		e.log.Warn("voice input queue is full")
 	}
 }
 
 func (e *engine) Interrupt() {
-	select {
-	case e.interrupt <- struct{}{}:
-	default:
+	e.inputMu.Lock()
+	defer e.inputMu.Unlock()
+	// Retire queued instructions too. The consumer may already have one
+	// in flight, so always deliver the interruption before any later text.
+	for {
+		select {
+		case <-e.input:
+		default:
+			e.input <- voiceInput{interrupt: true}
+			return
+		}
 	}
 }
 
@@ -118,6 +135,7 @@ func (e *engine) addTurn(turn domain.Turn) {
 }
 
 type voiceRun struct {
+	warm chan struct{}
 	*realtime.Runtime
 	ctx          context.Context
 	cancel       context.CancelFunc
@@ -240,7 +258,14 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 				stop()
 				e.setVoice(domain.VoiceOff, "", "")
 			}
-		case text := <-e.input:
+		case input := <-e.input:
+			if input.interrupt {
+				if call != nil {
+					_ = call.Interrupt()
+				}
+				continue
+			}
+			text := input.text
 			e.clearRest()
 			if open(e.wantMic()) {
 				if !call.cascade {
@@ -256,10 +281,6 @@ func (e *engine) voiceLoop(host *server.Server, model llm.Model) {
 					continue
 				}
 				e.userTurn(call, text, true)
-			}
-		case <-e.interrupt:
-			if call != nil {
-				_ = call.Interrupt()
 			}
 		case event, ok := <-events:
 			if !ok {
@@ -404,6 +425,10 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		e.mu.Lock()
 		e.micReady = application.Dependency{State: application.Ready, Progress: -1}
 		e.mu.Unlock()
+		if host != nil && settings.Visual == "live" && call.cascade {
+			call.warm = make(chan struct{}, 1)
+			go warmWindow(ctx, host, call.warm)
+		}
 		if host != nil && settings.Visual == "live" && r.Capabilities().Images {
 			go streamDesktop(ctx, host, r)
 		}
@@ -681,6 +706,9 @@ func (e *engine) userTurn(call *voiceRun, text string, typed bool) {
 	if text == "" {
 		return
 	}
+	if typed && call != nil {
+		e.trace.steer(call.response, true)
+	}
 	turn := domain.Turn{ID: domain.TurnID(rand.Text()), Speaker: domain.SpeakerUser,
 		Text: text, At: time.Now(), Typed: typed, Done: true,
 	}
@@ -703,6 +731,13 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 	e.observe.ObserveVoice(event)
 	switch event.Kind {
 	case realtime.SpeechStarted, realtime.TranscriptPartial:
+		if event.Kind == realtime.SpeechStarted && call != nil {
+			e.trace.steer(call.response, false)
+			select {
+			case call.warm <- struct{}{}:
+			default:
+			}
+		}
 		e.clearRest()
 		e.setVoice(domain.VoiceHearing, event.Text, "")
 	case realtime.SpeechStopped:
@@ -803,7 +838,7 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 	call.correction = nil
 	call.reply = domain.Turn{ID: domain.TurnID(rand.Text()), ResultTaskID: event.ResultTaskID(), Speaker: domain.SpeakerOrb, At: time.Now()}
 	if e.trace != nil && !call.announcement {
-		e.trace.log.Info("reply", "response", traceID(event.ResponseID), "reply_id", string(call.reply.ID), "voice", call.audio)
+		e.trace.log.Info("reply", "at_us", e.trace.tick(call.started), "response", traceID(event.ResponseID), "reply_id", string(call.reply.ID), "voice", call.audio)
 	}
 	if refs := call.refs[event.ResponseID]; len(refs) > 0 {
 		call.reply.Actions = append(call.reply.Actions, refs...)
@@ -1130,29 +1165,58 @@ func voiceOpenProblem(err error) string {
 	return msg
 }
 
-// Only the desktop can grant a live sharing lease. Sample on one worker
-// without queuing stale frames, including while computer_step awaits review.
-func streamDesktop(ctx context.Context, host computerHost, r *realtime.Runtime) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	var previous [32]byte
+// Preparation uses no words, cannot issue an input token and cannot
+// send an image to a model before a matching observation.
+func warmWindow(ctx context.Context, host computerHost, wake <-chan struct{}) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-wake:
+			request, cancel := context.WithTimeout(ctx, protocol.HostActionTimeout(protocol.ActionWarmWindow))
+			_, _ = host.Action(request, protocol.ActionWarmWindow, nil)
+			cancel()
 		}
-		frameCtx, cancel := context.WithTimeout(ctx, 1800*time.Millisecond)
-		raw, err := host.Action(frameCtx, protocol.ActionComputerFrame, nil)
+	}
+}
+
+// One read in flight. A slow provider skips older samples. Keep the
+// provider rate budget even when several host samples arrive in a burst.
+func streamDesktop(ctx context.Context, host computerHost, r interface {
+	SendLiveImage(context.Context, []byte) error
+}) {
+	var previous [32]byte
+	var cursor protocol.FrameCursor
+	for ctx.Err() == nil {
+		start := time.Now()
+		frameCtx, cancel := context.WithTimeout(ctx, protocol.HostActionTimeout(protocol.ActionComputerFrame))
+		raw, err := host.Action(frameCtx, protocol.ActionComputerFrame, cursor)
+		timely := frameCtx.Err() == nil
 		cancel()
 		var frame protocol.ScreenSnapshot
-		if err != nil || json.Unmarshal(raw, &frame) != nil || len(frame.Image) == 0 || len(frame.Image) > 5<<20 {
+		if err != nil || !timely || json.Unmarshal(raw, &frame) != nil || len(frame.Image) == 0 || len(frame.Image) > 2<<20 {
+			cursor = protocol.FrameCursor{}
 			previous = [32]byte{}
-			continue
+		} else if frame.Lease%2 == 1 && frame.Sequence > 0 && (cursor.Lease != frame.Lease || frame.Sequence > cursor.Sequence) {
+			if cursor.Lease != frame.Lease {
+				previous = [32]byte{}
+			}
+			cursor = frame.FrameCursor
+			age := time.Since(time.UnixMilli(frame.CapturedMS))
+			digest := sha256.Sum256(frame.Image)
+			if age >= 0 && age < protocol.WindowPictureAge && digest != previous && ctx.Err() == nil {
+				start = time.Now()
+				sendCtx, expire := context.WithTimeout(ctx, protocol.WindowPictureAge-age)
+				if r.SendLiveImage(sendCtx, frame.Image) == nil {
+					previous = digest
+				}
+				expire()
+			}
 		}
-		digest := sha256.Sum256(frame.Image)
-		if digest != previous && ctx.Err() == nil && r.SendImage(frame.Image) == nil {
-			previous = digest
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second - time.Since(start)):
 		}
 	}
 }

@@ -10,7 +10,7 @@ import (
 func TestResumeBlockedLaunchAcrossSessions(t *testing.T) {
 	for _, next := range []string{"打开了。", "继续", "已经授权了，继续吧", "Permission granted, continue."} {
 		t.Run(next, func(t *testing.T) {
-			model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"launch","subject":"系统设置"}`}}}}
+			model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"launch","activate_app":"系统设置"}`}}, {{Done: true, Text: `{"mode":"resume_setup"}`}}}}
 			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
 			defer p.Close()
 			p.Continuation = &DesktopContinuation{}
@@ -36,8 +36,8 @@ func TestResumeBlockedLaunchAcrossSessions(t *testing.T) {
 				waitEvent(t, s, realtime.ResponseDone)
 				s.Close()
 			}
-			if len(model.requests()) != 1 || p.Continuation.pending.request != "" {
-				t.Fatal("replanned or retained completed request")
+			if len(model.requests()) != 2 || p.Continuation.pending.request != "" {
+				t.Fatal("missed selection or retained completed request")
 			}
 		})
 	}
@@ -45,17 +45,19 @@ func TestResumeBlockedLaunchAcrossSessions(t *testing.T) {
 
 func TestResumeOnlyUnstartedControl(t *testing.T) {
 	var d DesktopContinuation
-	for _, next := range []string{"不要继续", "继续？", "打开浏览器", "What were you doing?", "stop", "继续并提交", "这是打开了吗"} {
-		d.pending = blockedRequest{request: "task", until: time.Now().Add(time.Minute)}
-		if _, r := d.take(next); r.request != "" {
-			t.Fatal(next)
-		}
-		if _, r := d.take("继续"); r.request != "" {
-			t.Fatal("revived a superseded request")
-		}
+	d.pending = blockedRequest{request: "task", until: time.Now().Add(time.Minute)}
+	var first, second, expired response
+	d.take(&first)
+	if first.setup.request != "task" {
+		t.Fatal("lost candidate")
+	}
+	d.take(&second)
+	if second.setup.request != "" {
+		t.Fatal("revived a superseded request")
 	}
 	d.pending = blockedRequest{request: "task", until: time.Now().Add(-time.Second)}
-	if _, r := d.take("继续"); r.request != "" {
+	d.take(&expired)
+	if expired.setup.request != "" {
 		t.Fatal("expired")
 	}
 	for _, out := range []string{`{"error":"delivery_unknown"}`, `{"error":"off","status":"input_delivered"}`, `{"error":"declined_or_expired"}`, `{"items":[{"label":"off"}]}`} {
@@ -66,7 +68,7 @@ func TestResumeOnlyUnstartedControl(t *testing.T) {
 }
 
 func TestResumeControlObservesBeforePlanning(t *testing.T) {
-	model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"control"}`}}, {{Done: true, Text: "Already selected."}}}}
+	model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"control"}`}}, {{Done: true, Text: `{"mode":"resume_setup"}`}}, {{Done: true, Text: "Already selected."}}}}
 	p := NewCustom(model, &fakeEar{}, fakeSpeech{})
 	defer p.Close()
 	s, err := p.Open(t.Context(), realtime.Config{TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: realtime.AnnotateScreen}, {Name: "look_at_page"}, {Name: "use_page"}}})
@@ -106,7 +108,7 @@ func TestResumeControlObservesBeforePlanning(t *testing.T) {
 		waitEvent(t, s, realtime.ResponseDone)
 	}
 	reqs := model.requests()
-	if len(reqs) != 2 || reqs[1].Messages[1].Content != "Select Wi-Fi in Settings" || len(reqs[1].Messages) != 4 {
+	if len(reqs) != 3 || reqs[2].Messages[1].Content != "Select Wi-Fi in Settings" || len(reqs[2].Messages) != 4 {
 		t.Fatalf("missing original request or stale history: %v", reqs)
 	}
 }

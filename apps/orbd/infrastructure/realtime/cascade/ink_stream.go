@@ -52,9 +52,15 @@ type inkStream struct {
 	start, consumed, seq int
 	scene                ink.Scene
 	invalid, attempted   bool
-	connected            bool
+	stale                bool
+	connected, detail    bool
 	display              *ink.Update
+	grid                 *tileGrid
+	objects              *objectCatalog
+	focusID              int
 	pathDigest           [32]byte
+	projected            string
+	label                string
 	contours             string // validated model-only geometry for revision
 	last                 time.Time
 }
@@ -130,6 +136,23 @@ func (p *inkStream) accept(fragment llm.ToolCall) {
 	p.project(packet, end)
 }
 
+type inkReceipt struct {
+	Status, ID, Error string
+	Seq               int
+	Finish            bool
+}
+
+func decodeInkReceipt(output string) (inkReceipt, bool) {
+	var receipt inkReceipt
+	err := json.Unmarshal([]byte(output), &receipt)
+	return receipt, err == nil
+}
+
+func (receipt inkReceipt) stale() bool {
+	code, _, _ := strings.Cut(receipt.Error, ":")
+	return code == "display_changed" || code == "display_disabled"
+}
+
 func (p *inkStream) project(packet inkPacket, end int) {
 	u := &packet.Ink
 	next, _, err := p.scene.Apply(*u)
@@ -138,11 +161,10 @@ func (p *inkStream) project(packet inkPacket, end int) {
 	}
 	p.attempted = true
 	data, _ := json.Marshal(packet)
-	var receipt struct {
-		Status, ID string
-		Seq        int
-	}
-	if json.Unmarshal([]byte(p.send(string(data))), &receipt) != nil || receipt.Status != "ink_"+u.Phase || receipt.ID != u.ID || receipt.Seq != u.Seq {
+	output := p.send(string(data))
+	receipt, valid := decodeInkReceipt(output)
+	p.stale = p.display != nil && valid && receipt.stale()
+	if !valid || receipt.Error != "" || receipt.Status != "ink_"+u.Phase || receipt.ID != u.ID || receipt.Seq != u.Seq {
 		p.invalid = true
 		return
 	}

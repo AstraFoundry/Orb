@@ -28,13 +28,14 @@ func (p *fakeVoice) Open(_ context.Context, config Config) (Session, error) {
 }
 
 type fakeSession struct {
-	updates []string
-	events  chan Event
-	spoken  chan string
-	reply   chan string
-	sounds  chan []byte
-	clears  int
-	textErr error
+	classify func(context.Context, string) bool
+	updates  []string
+	events   chan Event
+	spoken   chan string
+	reply    chan string
+	sounds   chan []byte
+	clears   int
+	textErr  error
 }
 
 func newVoice() *fakeVoice {
@@ -289,7 +290,7 @@ func TestSpawnThinkingSubmitsTheObjectiveAndDialogue(t *testing.T) {
 	kind(t, r, TranscriptFinal)
 	s.events <- Event{Kind: ResponseStarted, ResponseID: "voice"}
 	kind(t, r, ResponseStarted)
-	s.events <- Event{Kind: ToolCall, ResponseID: "voice", CallID: "spawn", Tool: ToolSpawnThinking, Arguments: `{"objective":"Rename settings.go to preferences.go"}`}
+	s.events <- Event{Kind: ToolCall, ResponseID: "voice", CallID: "spawn", Tool: ToolSpawnThinking, Arguments: `{"mode":"work","request":"Rename the settings file.","action":{"objective":"Rename settings.go to preferences.go"}}`}
 	reply := readValue(t, s.reply)
 	if !strings.Contains(reply, "task-1") {
 		t.Fatalf("receipt = %s", reply)
@@ -365,7 +366,7 @@ func TestChineseTaskAnnouncementDoesNotAskForBothLanguages(t *testing.T) {
 			spawn = tool.Description
 		}
 	}
-	if spawn == "" || !strings.Contains(spawn, "我这就去办") || strings.Contains(spawn, "I'll get on that now") {
+	if spawn == "" || strings.Contains(spawn, "我这就去办") || strings.Contains(spawn, "I'll get on that now") {
 		t.Fatalf("preamble samples still invite both languages: %s", spawn)
 	}
 	if !strings.Contains(p.Instructions, "Speak only Simplified Chinese") || !strings.Contains(p.Instructions, "Do not follow it with the same point in another language") {
@@ -587,5 +588,27 @@ func TestInkDiscardAtTurnBoundary(t *testing.T) {
 			}
 			readValue(t, discards)
 		})
+	}
+}
+
+func TestToolCallIdentityBelongsToOneResponse(t *testing.T) {
+	// Keep delivery queued to examine ownership independently of the tool.
+	c := conversation{Runtime: &Runtime{}, ignored: make(map[string]bool), toolRunning: true}
+	admit := func(id string) {
+		c.onResponse(Event{Kind: ResponseStarted, ResponseID: id})
+		for range 2 {
+			c.onResponse(Event{Kind: ToolCall, ResponseID: id, CallID: "1", Tool: "computer_step"})
+		}
+	}
+	admit("first")
+	if len(c.waiting) != 1 {
+		t.Fatal("duplicate accepted", len(c.waiting))
+	}
+	c.waiting = nil
+	c.onResponse(Event{Kind: ResponseDone, ResponseID: "first"})
+	admit("second")
+	c.onResponse(Event{Kind: ToolCall, ResponseID: "first", CallID: "2", Tool: "computer_step"})
+	if len(c.waiting) != 1 || c.waiting[0].ResponseID != "second" {
+		t.Fatal("new response starved or late event accepted", len(c.waiting))
 	}
 }

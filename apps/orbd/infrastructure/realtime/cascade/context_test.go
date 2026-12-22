@@ -13,7 +13,9 @@ func TestContextProposalModes(t *testing.T) {
 	for _, mode := range contextModes {
 		c := turnContext{Mode: mode}
 		switch mode {
-		case "object", "window", "text", "screen", "launch":
+		case "launch":
+			c.ActivateApp = "Browser"
+		case "object", "window", "text", "screen":
 			c.Subject = "the tower"
 		}
 		raw, _ := json.Marshal(c)
@@ -26,6 +28,7 @@ func TestContextProposalModes(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{
+		`{"mode":"control","subject":"Field"}`, `{"mode":"screen","subject":"page","activate_app":"Browser"}`, `{"mode":"launch"}`,
 		`{"mode":"ink","brush":"eraser"}`, `{"mode":"ink","color":"arbitrary"}`, `{"mode":"ink","width":17}`, `{"mode":"control","brush":"marker"}`,
 		`{"mode":"unknown"}`, `{"mode":"object"}`, `{"mode":"window","subject":"\n"}`, `{"mode":"text","subject":null}`,
 		`{"mode":"ink","subject":"window"}`, `{"mode":"feedback","mode":"clear"}`,
@@ -54,7 +57,7 @@ func TestContextSelectorUsesDialogueOnly(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	call, ok := got.firstCall()
-	if !ok || call.Name != realtime.AnnotateScreen || got.allows("look_at_screen") || got.allows(realtime.ToolSpawnThinking) || !realtime.ContextLimits(latest).Allows(call.Name) {
+	if !ok || call.Name != realtime.AnnotateScreen || got.allows("look_at_screen") || got.allows(realtime.ToolSpawnThinking) {
 		t.Fatal(call)
 	}
 	req := model.requests()[0]
@@ -99,10 +102,15 @@ func TestOpenApplicationBeforeAnyWindowRead(t *testing.T) {
 		{"打开Safari。", "Safari", `{"error":"declined_or_expired"}`, "That step wasn't approved, so I stopped."},
 		{"Open Safari.", "Safari", `{"error":"off"}`, "Start computer control first."},
 		{"Open Safari.", "Safari", `{"status":"app_frontmost","error":"interrupted"}`, "I couldn't confirm the app opened."},
-		{"Open it.", "Safari", "", "Which app should I open?"},
+		{"Open it.", "Safari", "", "Which target did you mean?"},
 	} {
 		t.Run(tc.request+tc.name, func(t *testing.T) {
-			model := &scriptModel{script: [][]llm.Delta{{{Done: true, ToolCalls: []llm.ToolCall{{Name: "select_context", Arguments: `{"mode":"launch","subject":"` + tc.name + `"}`}}}}}}
+			model := &scriptModel{script: [][]llm.Delta{{{Done: true, ToolCalls: []llm.ToolCall{{Name: "select_context", Arguments: `{"mode":"launch","activate_app":"` + tc.name + `"}`}}}}}}
+			wantRequests := 1
+			if tc.receipt == "" {
+				wantRequests = 3
+				model.script = append(model.script, []llm.Delta{{Text: `{"mode":"conversation"}`, Done: true}}, []llm.Delta{{Text: tc.want, Done: true}})
+			}
 			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
 			defer p.Close()
 			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: realtime.AnnotateScreen}}})
@@ -126,7 +134,7 @@ func TestOpenApplicationBeforeAnyWindowRead(t *testing.T) {
 				t.Fatal(got)
 			}
 			waitEvent(t, s, realtime.ResponseDone)
-			if len(model.requests()) != 1 {
+			if len(model.requests()) != wantRequests {
 				t.Fatal("unexpected follow-up")
 			}
 		})
@@ -223,7 +231,7 @@ func TestLaunchFollowupStopsForSpecificHostDecision(t *testing.T) {
 		{"user_takeover_or_screen_changed", "I couldn’t verify the original target. I haven’t sent any further input."},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
-			m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"control","subject":"Safari"}`}}}}
+			m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"control","activate_app":"Safari"}`}}}}
 			p := NewCustom(m, &fakeEar{}, fakeSpeech{})
 			defer p.Close()
 			s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: realtime.AnnotateScreen}}})
@@ -290,5 +298,16 @@ func TestPointAndExplainKeepsTheQuestion(t *testing.T) {
 	}
 	if len(reqs) != 2 || len(reqs[1].Tools) != 0 || reqs[1].WindowPreview != nil {
 		t.Fatal("unexpected authority in explanation")
+	}
+}
+
+func TestInspectionSubjectIsNotAnActionTarget(t *testing.T) {
+	choice, err := decodeContext([]byte(`{"constraints":{"inspection_only":true},"mode":"inspect","subject":"the big rectangle in the center of the active window"}`))
+	if err != nil || choice.Mode != "inspect" || !choice.Constraints.InspectionOnly || choice.Subject != "" {
+		t.Fatal("incorrect inspection projection", err)
+	}
+	call, ok := choice.firstCall()
+	if !ok || call.Name != "computer_step" || call.Arguments != `{"op":"observe"}` {
+		t.Fatal("subject granted input or broader capture", call)
 	}
 }

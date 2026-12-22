@@ -258,18 +258,19 @@ func TestEarlyMarkInCompoundRequestDoesNotFinish(t *testing.T) {
 
 func TestWindowCaptureNeedsSeparateCurrentRequestBeforeReview(t *testing.T) {
 	for _, tc := range []struct {
-		request, op string
-		allowed     bool
+		scope   realtime.DesktopConstraints
+		op      string
+		allowed bool
 	}{
-		{"Confirm the change.", "snapshot", false},
-		{"Take a screenshot.", "record", false},
-		{"Record this window.", "snapshot", false},
-		{"Take a screenshot.", "snapshot", true},
-		{"Record the window.", "record", true},
+		{realtime.DesktopConstraints{}, "snapshot", false},
+		{realtime.DesktopConstraints{Snapshot: "Take a screenshot."}, "record", false},
+		{realtime.DesktopConstraints{Recording: "Record this window."}, "snapshot", false},
+		{realtime.DesktopConstraints{Snapshot: "Take a screenshot."}, "snapshot", true},
+		{realtime.DesktopConstraints{Recording: "Record the window."}, "record", true},
 	} {
 		h := &testComputer{}
 		handler := computerSteps(h)
-		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true, Capture: realtime.RequestedCapture(tc.request)})
+		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true, Capture: tc.scope.Capture()})
 		if _, err := handler.Run(ctx, json.RawMessage(`{"op":"observe"}`)); err != nil {
 			t.Fatal(err)
 		}
@@ -571,7 +572,7 @@ func TestDialogShortcutLeavesVisibleControlsUsable(t *testing.T) {
 	for _, repeat := range []bool{false, true} {
 		h := &settingsHost{}
 		tool := computerSteps(h)
-		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true})
+		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true, SaveRequested: true})
 		call := func(raw string) string {
 			result, err := tool.Run(ctx, json.RawMessage(raw))
 			if err != nil {
@@ -681,7 +682,7 @@ func TestSaveReminderUsesDispatchAndSurface(t *testing.T) {
 		{save, strings.Replace(same, "input_delivered", "observed", 1), false},
 	} {
 		tool := computerSteps(receiptHost{row.reply})
-		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{User: true, ID: 1})
+		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{User: true, ID: 1, SaveRequested: true})
 		if _, err := tool.Run(ctx, json.RawMessage(`{"op":"observe"}`)); err != nil {
 			t.Fatal(err)
 		}
@@ -744,6 +745,37 @@ func TestSaveAfterEditRequiresCurrentRequest(t *testing.T) {
 	}
 }
 
+func TestFirstSaveRequiresFreshEvidenceAfterInterruption(t *testing.T) {
+	for _, command := range []string{`{"op":"key","key":"save"}`, `{"op":"click","target":2}`, `{"op":"double_click","target":2}`} {
+		h := &saveProbe{}
+		tool := computerSteps(h)
+		run := func(id uint64, requested bool, raw string) string {
+			t.Helper()
+			ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{User: true, ID: id, SaveRequested: requested})
+			out, err := tool.Run(ctx, json.RawMessage(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(out)
+			return string(b)
+		}
+		const observe = `{"op":"observe"}`
+		// The edit succeeded but the speaker interrupted before Save.
+		run(1, true, observe)
+		if got := run(1, true, `{"op":"replace","target":1,"old":"hello","text":"good morning"}`); !strings.Contains(got, "edit_verified") {
+			t.Fatal(got)
+		}
+		run(2, false, observe)
+		if got := run(2, false, command); !strings.Contains(got, "save_not_requested") || h.saved != 0 {
+			t.Fatal(command, got, h.saved)
+		}
+		run(3, true, observe)
+		if got := run(3, true, command); !strings.Contains(got, "input_delivered") || h.saved != 1 {
+			t.Fatal(command, got, h.saved)
+		}
+	}
+}
+
 type lostCapture struct{ sent int }
 
 func (h *lostCapture) Action(_ context.Context, _ string, arg any) (json.RawMessage, error) {
@@ -755,10 +787,10 @@ func (h *lostCapture) Action(_ context.Context, _ string, arg any) (json.RawMess
 }
 
 func TestLostCaptureCannotBeRepeated(t *testing.T) {
-	for op, request := range map[string]string{"snapshot": "Take a screenshot.", "record": "Record the window."} {
+	for op, scope := range map[string]realtime.DesktopConstraints{"snapshot": {Snapshot: "Take a screenshot."}, "record": {Recording: "Record the window."}} {
 		h := new(lostCapture)
 		tool := computerSteps(h)
-		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true, Capture: realtime.RequestedCapture(request)})
+		ctx := realtime.WithToolTurn(t.Context(), realtime.ToolTurn{ID: 1, User: true, Capture: scope.Capture()})
 		for i, step := range []string{"observe", op, "observe", op} {
 			result, err := tool.Run(ctx, json.RawMessage(`{"op":"`+step+`"}`))
 			if err != nil {

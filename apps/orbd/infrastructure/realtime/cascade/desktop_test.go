@@ -3,6 +3,7 @@ package cascade
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 func TestAutomaticViewIsCurrentTurnOnly(t *testing.T) {
 	model := &scriptModel{script: [][]llm.Delta{{{Text: "I see it.", Done: true}}, {{Text: "Hello.", Done: true}}, {{Text: "Reminder.", Done: true}}}}
-	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	provider := NewCustom(plannerFixture{model, "control"}, &fakeEar{}, fakeSpeech{})
 	defer provider.Close()
 	s, err := provider.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{{Name: "computer_step"}}})
 	if err != nil {
@@ -106,7 +107,7 @@ func TestExpireOnlyOldDesktopItems(t *testing.T) {
 
 func TestReadOnlyViewCannotSpeakPrematureReceipt(t *testing.T) {
 	for _, input := range []string{"Arrow drawn by the selected control.", "I clicked it.", "已点击。", "已经在你屏幕上把指定那一项圈出来了。"} {
-		model := &scriptModel{script: [][]llm.Delta{{{Text: input, Done: true}}}}
+		model := &scriptModel{verdict: `{"decision":"withhold"}`, script: [][]llm.Delta{{{Text: input, Done: true}}}}
 		s := &session{provider: &Provider{model: model}, cfg: realtime.Config{Language: "en"}}
 		var text, spoken string
 		reply, err := s.stream(t.Context(), llm.Request{}, func(_ realtime.EventKind, v string) { text += v }, func(line string) error { spoken += line; return nil }, true, &windowHistory{})
@@ -134,7 +135,8 @@ func TestLocalCueCannotReplaceNextAction(t *testing.T) {
 		{{ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "two", Arguments: `{"op":"observe"}`}}}},
 		{{Text: "That is the menu.", Done: true}},
 	}}
-	p := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	model.verdicts = []string{`{"decision":"withhold"}`, `{"decision":"release"}`}
+	p := NewCustom(plannerFixture{model, "guide"}, &fakeEar{}, fakeSpeech{})
 	defer p.Close()
 	s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}}})
 	if err != nil {
@@ -191,18 +193,21 @@ func TestGuidanceDoesNotModifySharedTool(t *testing.T) {
 	values := []string{"click", "circle", "snapshot", "observe", "stop"}
 	props := map[string]any{"op": map[string]any{"enum": values}, "key": map[string]any{}}
 	original := realtime.Tool{Name: "computer_step", Parameters: map[string]any{"properties": props}}
-	filtered := desktopTool(original, "Just point to it")
+	filtered := windowTool(original, turnContext{Mode: "guide"})
 	fields := filtered.Parameters["properties"].(map[string]any)
 	allowed := fields["op"].(map[string]any)["enum"].([]string)
 	if fields["key"] != nil || strings.Join(allowed, ",") != "circle,observe,stop" || props["key"] == nil || values[0] != "click" {
 		t.Fatalf("scoped %v original %v", filtered, original)
 	}
-	for _, tc := range []struct{ request, expect string }{
-		{"Confirm the change.", "click,circle,observe,stop"},
-		{"Take a screenshot.", "click,circle,snapshot,observe,stop"},
-		{"Record this window.", "click,circle,observe,stop"},
+	for _, tc := range []struct {
+		scope  realtime.DesktopConstraints
+		expect string
+	}{
+		{realtime.DesktopConstraints{}, "click,circle,observe,stop"},
+		{realtime.DesktopConstraints{Snapshot: "Take a screenshot."}, "click,circle,snapshot,observe,stop"},
+		{realtime.DesktopConstraints{Recording: "Record this window."}, "click,circle,observe,stop"},
 	} {
-		scoped := desktopTool(original, tc.request)
+		scoped := windowTool(original, turnContext{Mode: "control", Constraints: tc.scope})
 		fields := scoped.Parameters["properties"].(map[string]any)
 		got := fields["op"].(map[string]any)["enum"].([]string)
 		if fields["key"] == nil || strings.Join(got, ",") != tc.expect {
@@ -234,7 +239,7 @@ func TestTerminalDesktopCueOnlyUsesReceipt(t *testing.T) {
 
 func TestLimitedReceiptCannotConfirmProtectedEditOrExternalEffect(t *testing.T) {
 	for _, claim := range []string{"I entered both the user name and password.", "我已填写了密码。", "I booked it.", "The exercise ended, and it showed that a flight from Abilene to North Platte was booked for $1,152.", "I selected Tiffanie, sent the reply, and the exercise ended.", "It has already been paid.", "Sent it.", "机票已经订好。", "I replied to Kate.", "I chose a contact and replied to the message.", "I chose a contact and replied with a greeting.", "I typed it before sending it.", "I prepared the reply and sent it.", "I checked the box and then submitted.", "The payment went through.", "We sent the message.", "订单已确认。", "我已成功提交了表单。"} {
-		m := &scriptModel{script: [][]llm.Delta{{{Text: claim, Done: true}}}}
+		m := &scriptModel{verdict: `{"decision":"withhold"}`, script: [][]llm.Delta{{{Text: claim, Done: true}}}}
 		s := &session{provider: &Provider{model: m}, cfg: realtime.Config{Language: "en"}}
 		req := llm.Request{Tools: []llm.Tool{{Name: "computer_step"}}, Messages: []llm.Message{
 			{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "step", Name: "computer_step"}}},
@@ -278,8 +283,8 @@ func TestDesktopBatchCannotReuseOldView(t *testing.T) {
 
 func TestDesktopLimitReturnsHandoffWithoutDispatch(t *testing.T) {
 	model := &scriptModel{}
-	for range desktopRounds + 1 {
-		model.script = append(model.script, []llm.Delta{{ToolCalls: []llm.ToolCall{{ID: "step", Name: "computer_step", Arguments: `{"op":"observe"}`}}, Done: true}})
+	for i := range desktopRounds + 1 {
+		model.script = append(model.script, []llm.Delta{{ToolCalls: []llm.ToolCall{{ID: "step" + strconv.Itoa(i), Name: "computer_step", Arguments: `{"op":"observe"}`}}, Done: true}})
 	}
 	s := openCascade(t, model, &fakeEar{}, fakeSpeech{})
 	if err := s.SendText("Find the next field"); err != nil {
@@ -303,7 +308,7 @@ func TestDesktopLimitReturnsHandoffWithoutDispatch(t *testing.T) {
 
 func TestDesktopEvidenceAndUncertaintyAreStillAllowed(t *testing.T) {
 	for _, text := range []string{"I clicked Send.", "I have not sent it.", "I opened the Forward dialog.", "I have not forwarded it.", "我没有转发。", "The message is still a draft.", "The app shows a confirmation page.", "I could not verify whether the payment succeeded.", "我没有发送。", "页面显示订单详情。"} {
-		if externalEffect.MatchString(text) {
+		if !approvedByReadback(t, nil, text, true) {
 			t.Errorf("unwarranted suppression of %q", text)
 		}
 	}
@@ -324,8 +329,11 @@ func TestDesktopProgressCannotConsumeDecision(t *testing.T) {
 			{{Text: strings.Repeat("I am about to click. ", 40)}, {ToolCalls: []llm.ToolCall{{ID: "act", Name: "computer_step", Arguments: `{"op":"click","target":1}`}}}},
 			{{Text: final, Done: true}},
 		}}
+		if final != evidence {
+			model.verdict = `{"decision":"withhold"}`
+		}
 		log := speechLog{make(chan string, 8)}
-		p := NewCustom(model, &fakeEar{}, log)
+		p := NewCustom(plannerFixture{model, "control"}, &fakeEar{}, log)
 		s, err := p.Open(t.Context(), realtime.Config{Language: "en", Tools: []realtime.Tool{{Name: "computer_step"}}})
 		if err != nil {
 			t.Fatal(err)
@@ -372,7 +380,7 @@ func TestAnotherToolAfterDesktopCannotSpeakPreliminaryAnswer(t *testing.T) {
 		{{Text: "The result remains unclear.", Done: true}},
 	}}
 	log := speechLog{make(chan string, 8)}
-	p := NewCustom(model, &fakeEar{}, log)
+	p := NewCustom(plannerFixture{model, "control"}, &fakeEar{}, log)
 	defer p.Close()
 	s, err := p.Open(t.Context(), realtime.Config{Language: "en", Tools: []realtime.Tool{{Name: "computer_step"}, {Name: "lookup"}}})
 	if err != nil {
@@ -382,7 +390,7 @@ func TestAnotherToolAfterDesktopCannotSpeakPreliminaryAnswer(t *testing.T) {
 	if err := s.SendText("Check it."); err != nil {
 		t.Fatal(err)
 	}
-	for _, receipt := range []string{`{"status":"input_delivered"}`, `{}`} {
+	for _, receipt := range []string{`{"status":"input_delivered"}`} {
 		call := waitEvent(t, s, realtime.ToolCall)
 		if err := s.RespondTool(call.CallID, receipt); err != nil {
 			t.Fatal(err)
@@ -409,9 +417,12 @@ func TestAnotherToolAfterDesktopCannotSpeakPreliminaryAnswer(t *testing.T) {
 
 func TestExplicitStopUsesOnlyHostReceipt(t *testing.T) {
 	model := &scriptModel{}
+	for range 3 {
+		model.script = append(model.script, []llm.Delta{{Done: true, Text: `{"mode":"stop"}`}})
+	}
 	p := NewCustom(model, &fakeEar{}, fakeSpeech{})
 	defer p.Close()
-	s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{{Name: "computer_step"}}})
+	s, err := p.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: realtime.AnnotateScreen}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,39 +447,37 @@ func TestExplicitStopUsesOnlyHostReceipt(t *testing.T) {
 		}
 		waitEvent(t, s, realtime.ResponseDone)
 	}
-	if len(model.requests()) != 0 {
-		t.Fatal("stop reached inference")
-	}
-	for _, text := range []string{"Don't stop.", "Stop. Just point instead.", "停下，只圈出按钮。", "Type stop", "Where is stop?", "stop?"} {
-		if explicitStop(text) {
-			t.Errorf("incorrectly ended sharing on %q", text)
-		}
+	if len(model.requests()) != 3 {
+		t.Fatal("stop should not require a planning call")
 	}
 }
 
 func TestInputDenialRequiresDeliveredActionThisTurn(t *testing.T) {
 	const deny = "It ended before I could act."
-	msgs := []llm.Message{{Role: "user", Content: "Type it."}, {Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "1"}}}, {Role: "tool", ToolCallID: "1", Content: `{"status":"edit_verified"}`}}
+	msgs := []llm.Message{{Role: "user", Content: "Type it."}, {Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "1", Arguments: `{"op":"type"}`}}}, {Role: "tool", ToolCallID: "1", Content: `{"status":"edit_verified"}`}}
+	if !readbackFacts(llm.Request{Messages: msgs}, deny).Edit {
+		t.Fatal("lost edit")
+	}
 	for _, text := range []string{deny, "The view has already ended, so I couldn't complete it.", "窗口关闭了，所以我无法完成。", "I couldn’t take any actions on it.", "I could not do anything.", "It ended before I could complete it.", "There was nothing for me to complete.", "我没有做任何操作。"} {
-		if !unsupportedConclusion(msgs, text, nil) {
+		if approvedByReadback(t, msgs, text, false) {
 			t.Fatal(text)
 		}
 	}
 	for _, text := range []string{"I cannot verify the result.", "I didn't click the button.", "I have not sent it.", "I clicked Send.", "我没有发送。", "No further actions were taken.", "I could not take any further actions.", "I couldn’t complete the task.", "The value was rejected, so I couldn’t complete it."} {
-		if unsupportedConclusion(msgs, text, nil) {
+		if !approvedByReadback(t, msgs, text, true) {
 			t.Fatal(text)
 		}
 	}
-	if unsupportedConclusion(append(msgs, llm.Message{Role: "user", Content: "What now?"}), deny, nil) {
+	if readbackFacts(llm.Request{Messages: append(msgs, llm.Message{Role: "user", Content: "What now?"})}, deny).Input {
 		t.Fatal("stale receipt")
 	}
 	msgs[1].ToolCalls[0].Name = "another_tool"
-	if unsupportedConclusion(msgs, deny, nil) {
+	if readbackFacts(llm.Request{Messages: msgs}, deny).Input {
 		t.Fatal("unrelated receipt")
 	}
 	msgs[1].ToolCalls[0].Name = "computer_step"
 	msgs[2].Content = `{"status":"observed","items":[{"label":"input_delivered"}]}`
-	if unsupportedConclusion(msgs, deny, nil) {
+	if readbackFacts(llm.Request{Messages: msgs}, deny).Input {
 		t.Fatal("untrusted label")
 	}
 }
@@ -491,16 +500,16 @@ func TestUnchangedFinalInputCannotBecomeSpokenConfirmation(t *testing.T) {
 	}
 	for _, newer := range []string{"edit_verified", "saved: Downloads/file", "input_delivered: verify"} {
 		msgs[4].Content = `{"status":"` + newer + `"}`
-		if unsupportedConclusion(msgs, claim, nil) {
+		if lastDesktopInput(msgs) != newer {
 			t.Fatal("ignored a later action", newer)
 		}
 	}
 	msgs[4].Content = `{"status":"observed"}`
-	if unsupportedConclusion(append(msgs, llm.Message{Role: "user", Content: "What is visible?"}), claim, nil) {
+	if lastDesktopInput(append(msgs, llm.Message{Role: "user", Content: "What is visible?"})) != "" {
 		t.Fatal("leaked across requests")
 	}
 	msgs[1].ToolCalls[0].Name = "unrelated"
-	if unsupportedConclusion(msgs, claim, nil) {
+	if lastDesktopInput(msgs) != "" {
 		t.Fatal("relied on other tool")
 	}
 }
@@ -540,10 +549,10 @@ func TestOnlyLatestSingleViewCanRequestWindow(t *testing.T) {
 
 func TestReadOnlyQuestionHasSmallSearchBudget(t *testing.T) {
 	model := &scriptModel{}
-	for range inspectionSearches + 1 {
-		model.script = append(model.script, []llm.Delta{{ToolCalls: []llm.ToolCall{{ID: "step", Name: "computer_step", Arguments: `{"op":"observe"}`}}, Done: true}})
+	for i := range inspectionSearches + 1 {
+		model.script = append(model.script, []llm.Delta{{ToolCalls: []llm.ToolCall{{ID: "step" + strconv.Itoa(i), Name: "computer_step", Arguments: `{"op":"observe"}`}}, Done: true}})
 	}
-	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	provider := NewCustom(plannerFixture{model, "inspect"}, &fakeEar{}, fakeSpeech{})
 	defer provider.Close()
 	s, err := provider.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: "look_at_screen"}}})
 	if err != nil {
@@ -563,7 +572,7 @@ func TestReadOnlyQuestionHasSmallSearchBudget(t *testing.T) {
 		t.Fatal(ev)
 	}
 	req := model.requests()
-	if len(req) != inspectionSearches+1 || len(req[len(req)-1].Tools) != 0 || len(req[0].Tools) != 2 {
+	if len(req) != inspectionSearches+1 || len(req[len(req)-1].Tools) != 0 || len(req[0].Tools) != 1 {
 		t.Fatal("unbounded visual search or mutated tool list")
 	}
 }
@@ -681,12 +690,12 @@ func TestChangedWindowDoesNotProveWholeTask(t *testing.T) {
 		{Role: "tool", ToolCallID: "button", Content: `{"status":"input_delivered: verify effect","items":[{"label":"Finished"}]}`},
 	}
 	for _, claim := range []string{"I answered the exercise, and the page now says the exercise has ended.", "I've completed the task.", "We successfully finished your request.", "我已经完成了整个任务。", "已答完表单。"} {
-		if !unsupportedConclusion(msgs, claim, nil) {
+		if approvedByReadback(t, msgs, claim, false) {
 			t.Error(claim)
 		}
 	}
 	for _, line := range []string{"The screen says Finished.", "I cannot confirm I completed it.", "I clicked the button.", "我无法确认是否完成。", "The exercise has ended."} {
-		if unsupportedConclusion(msgs, line, nil) {
+		if !approvedByReadback(t, msgs, line, true) {
 			t.Error(line)
 		}
 	}
@@ -708,7 +717,7 @@ func TestOverlaySchemaDoesNotLeakAcrossTurns(t *testing.T) {
 
 func TestDesktopCorrectionDoesNotPrimeOrDelegate(t *testing.T) {
 	model := &scriptModel{script: [][]llm.Delta{{{Text: "Understood.", Done: true}}}}
-	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	provider := NewCustom(plannerFixture{model, "conversation"}, &fakeEar{}, fakeSpeech{})
 	defer provider.Close()
 	s, err := provider.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, PrimeDesktop: true, Tools: []realtime.Tool{
 		{Name: "computer_step"}, {Name: "look_at_screen"}, {Name: realtime.ToolSpawnThinking}, {Name: realtime.ToolUpdateTask}, {Name: realtime.ToolRespondPermission},
@@ -796,7 +805,7 @@ func TestReadFailureExplainedFromReceiptWithoutMoreTools(t *testing.T) {
 			{{ToolCalls: []llm.ToolCall{{ID: "read", Name: "computer_step", Arguments: `{"op":"observe"}`}}}},
 			{{Text: "Bring the target app forward.", Done: true}},
 		}}
-		provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+		provider := NewCustom(plannerFixture{model, "inspect"}, &fakeEar{}, fakeSpeech{})
 		defer provider.Close()
 		s, err := provider.Open(t.Context(), realtime.Config{
 			Language: "en", TextOnly: true, PrimeDesktop: true,
@@ -853,7 +862,7 @@ func TestFailedReadCannotEscalateEvenIfProviderIgnoresToolList(t *testing.T) {
 		{{ToolCalls: []llm.ToolCall{{ID: "read", Name: "computer_step", Arguments: `{"op":"observe"}`}}}},
 		{{ToolCalls: []llm.ToolCall{{ID: "wider", Name: "look_at_screen", Arguments: `{"question":"What else is visible?"}`}}}},
 	}}
-	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
+	provider := NewCustom(plannerFixture{model, "inspect"}, &fakeEar{}, fakeSpeech{})
 	defer provider.Close()
 	s, err := provider.Open(t.Context(), realtime.Config{
 		TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: "look_at_screen"}},
@@ -891,10 +900,13 @@ func TestFailedReadCannotEscalateEvenIfProviderIgnoresToolList(t *testing.T) {
 
 func TestDesktopFollowUpUsesLocalTools(t *testing.T) {
 	model := &scriptModel{script: [][]llm.Delta{
-		{{Text: "I will look."}, {ToolCalls: []llm.ToolCall{{ID: "screen", Name: "look_at_screen", Arguments: `{"question":"What is visible?"}`}}}},
+		{{Text: `{"mode":"screen","subject":"Current display"}`, Done: true}},
 		{{Text: "Codex is showing a changes panel.", Done: true}},
+		{{Text: `{"mode":"inspect"}`, Done: true}},
 		{{Text: "The panel is collapsed.", Done: true}},
+		{{Text: `{"mode":"work"}`, Done: true}},
 		{{Text: "I can request a review.", Done: true}},
+		{{Text: `{"decision":"release"}`, Done: true}},
 	}}
 	provider := NewCustom(model, &fakeEar{}, fakeSpeech{})
 	defer provider.Close()
@@ -924,10 +936,13 @@ func TestDesktopFollowUpUsesLocalTools(t *testing.T) {
 		waitEvent(t, s, realtime.ResponseDone)
 		requests := model.requests()
 		tools := requests[len(requests)-1].Tools
+		if i == 2 {
+			tools = requests[len(requests)-2].Tools
+		}
 		has := func(name string) bool {
 			return slices.ContainsFunc(tools, func(tool llm.Tool) bool { return tool.Name == name })
 		}
-		if has("computer_step") != (i > 0) || has(realtime.ToolSpawnThinking) != (i == 2) || has(realtime.ToolUpdateTask) != (i == 2) {
+		if has("computer_step") != (i == 1) || has(realtime.ToolSpawnThinking) != (i == 2) || has(realtime.ToolUpdateTask) != (i == 2) {
 			t.Fatalf("turn %d: unexpected tools %v", i, tools)
 		}
 	}

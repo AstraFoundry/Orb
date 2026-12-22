@@ -38,17 +38,17 @@ func setupReason(tool, output string) string {
 	return ""
 }
 
-func (s *session) setupCue(ctx context.Context, r *response, limits realtime.TurnLimits, section string) string {
+func (s *session) setupCue(ctx context.Context, r *response, section string) string {
 	lang := application.Language(s.cfg.Language)
 	if section == protocol.ScreenRecordingRequired {
-		if s.openSetup(ctx, r, limits, "computer_use") {
+		if s.openSetup(ctx, r, "computer_use") {
 			return application.Phrase(lang, "Choose Set up beside Screen Recording to allow access.", "请点击「屏幕录制」旁的「去授权」，允许 Orb 查看屏幕。")
 		}
 		return application.Phrase(lang, "Allow Screen Recording for Orb in System Settings.", "请在系统设置中允许 Orb 录制屏幕。")
 	}
-	here := s.openSetup(ctx, r, limits, section)
+	here := s.openSetup(ctx, r, section)
 	if here && r.blocked.request != "" {
-		return application.Phrase(lang, "Enable screen viewing here, then say “continue”.", "请在这里开启「查看屏幕」，然后说“继续”。")
+		return application.Phrase(lang, "Enable screen viewing here to resume.", "在这里开启「查看屏幕」后可以继续。")
 	}
 	if section == "agents" {
 		if here {

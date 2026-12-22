@@ -138,6 +138,12 @@ func TestInitiativeDuplicateRedesign(t *testing.T) {
 				if e.CallID != "changed" || e.PriorInk != "prior" || calls > 1 {
 					t.Fatal("duplicate reached host or wrong target")
 				}
+				for _, req := range model.requests()[1:] {
+					data := req.Messages[1].Content
+					if strings.Contains(data, `"previous"`) || strings.Contains(data, `"previous_geometry"`) || !strings.Contains(data, `"a sharper angle"`) {
+						t.Fatal("resolved redesign exposed the retired subject or missed the new one")
+					}
+				}
 				if err := s.RespondTool(e.CallID, `{"status":"ink_ready","finish":true}`); err != nil {
 					t.Fatal(err)
 				}

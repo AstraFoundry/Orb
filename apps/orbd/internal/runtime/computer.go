@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"orb.local/core/ink"
+	"orb.local/core/llm"
 	"orb.local/core/protocol"
 	"orb.local/core/realtime"
 )
@@ -52,10 +54,10 @@ func tracedComputerSteps(host computerHost, trace *computerTrace) realtime.ToolH
 	var pending atomic.Pointer[protocol.WindowPreview]
 	var frame, pictured, drawing string
 	var responseID, callID string
-	var refused, acted, edited, uncertainButton, restored, dialog, saveDialog bool
+	var refused, acted, uncertainButton, restored, dialog, saveDialog bool
 	var invalid, stale, badInk int
 	var refreshing, verifying, lostBinding bool
-	var firstInk string
+	var firstInk, inkBase string
 	var uncertain, app, launched string
 	var items []json.RawMessage
 	var lines *editorOptions
@@ -74,9 +76,28 @@ func tracedComputerSteps(host computerHost, trace *computerTrace) realtime.ToolH
 		surface uint32
 	}
 	opened := make(map[transition]bool)
+	keyNames := []string{"tab", "shift_tab", "left", "right", "up", "down", "return", "address_bar", "find", "escape", "space", "next_app", "new", "new_tab", "open", "save", "undo", "zoom_in", "zoom_out", "home", "end", "page_up", "page_down", "document_start", "document_end", "control_left", "control_right"}
 	choice := func(values ...string) map[string]any { return map[string]any{"type": "string", "enum": values} }
 
 	return realtime.ToolHandler{
+		PauseDesktop: func(ctx context.Context) (bool, error) {
+			// The control lane may be waiting for a decision. Revocation
+			// must not wait behind that operation or require a frame.
+			raw, err := host.Action(ctx, protocol.ActionComputer, protocol.ComputerStep{Op: protocol.PauseComputer})
+			if err != nil {
+				return false, err
+			}
+			var receipt struct{ Status, Error string }
+			if json.Unmarshal(raw, &receipt) == nil && receipt.Error == "" {
+				switch receipt.Status {
+				case "paused":
+					return true, nil
+				case "inactive":
+					return false, nil
+				}
+			}
+			return false, fmt.Errorf("computer pause unconfirmed")
+		},
 		DiscardPreview: func() {
 			// Interruption runs on the audio event loop. Never block it on the host.
 			if req := pending.Swap(nil); req != nil {
@@ -117,13 +138,14 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 				"to_label":     map[string]any{"type": "string", "description": "For a drag with an image, copy the destination item's label."},
 				"to":           map[string]any{"type": "integer", "minimum": 1, "maximum": 64, "description": "Destination ID for drag only. Omit for every other action."},
 				"finish":       map[string]any{"type": "boolean", "description": "Default true. Use false on a mark if any step or explanation must follow it."},
-				"reset":        map[string]any{"type": "boolean", "description": "Remove earlier marks before drawing. Omit to keep them."}, "query": map[string]any{"type": "string", "maxLength": 72, "description": "Only for observe. Filter by part of a visible label."}, "old": map[string]any{"type": "string", "maxLength": 120}, "text": map[string]any{"type": "string", "maxLength": 120, "description": "One line for note, type or replace. On a focused grid click only, the unique visible cell word or number. Never copy the target label here."}, "key": choice("tab", "shift_tab", "left", "right", "up", "down", "return", "address_bar", "find", "escape", "space", "next_app", "new", "new_tab", "open", "save", "undo", "zoom_in", "zoom_out", "home", "end", "page_up", "page_down", "document_start", "document_end", "control_left", "control_right"),
+				"reset":        map[string]any{"type": "boolean", "description": "Remove earlier marks before drawing. Omit to keep them."}, "query": map[string]any{"type": "string", "maxLength": 72, "description": "Only for observe. Filter by part of a visible label."}, "old": map[string]any{"type": "string", "maxLength": 120}, "text": map[string]any{"type": "string", "maxLength": 120, "description": "One line for note, type or replace. On a focused grid click only, the unique visible cell word or number. Never copy the target label here."}, "key": choice(slices.Clone(keyNames)...),
 			}}},
 		Run: func(ctx context.Context, raw json.RawMessage) (outcome any, failure error) {
 			turn, ok := realtime.ToolTurnFrom(ctx)
 			if !ok || !turn.User || ctx.Err() != nil {
 				return map[string]string{"status": "current_user_request_required"}, nil
 			}
+			ctx = trace.watch(ctx, turn)
 			lane.Lock()
 			defer lane.Unlock()
 			if err := ctx.Err(); err != nil {
@@ -133,7 +155,7 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			if owner != turn.ID || reviewScope == "" {
 				reviewScope = rand.Text()
 				launched = turn.ExpectedApp
-				restored, dialog, saveDialog, edited = false, false, false, false
+				restored, dialog, saveDialog = false, false, false
 				uncertain, app, pictured, items = "", "", "", nil
 				lastMark = protocol.ComputerStep{}
 				lines = nil
@@ -143,7 +165,7 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 				trail = desktopTrail{}
 				stale, badInk = 0, 0
 				refreshing, verifying, lostBinding = false, false, false
-				firstInk = ""
+				firstInk, inkBase = "", turn.InkBase
 				clear(opened)
 				drawing = ""
 				owner, frame, refused, invalid, acted, uncertainButton = turn.ID, "", false, 0, false, false
@@ -185,11 +207,14 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			// Only the host adapter selects a display. Never forward a private
 			// operation supplied by a provider, even with a valid window frame.
 			switch step.Op {
-			case protocol.DisplayBegin, protocol.DisplayInk, protocol.DisplayClear, protocol.DisplayCircle, protocol.DisplayWindow, protocol.DisplaySnapshot, protocol.DisplayRegion:
+			case protocol.PauseComputer, protocol.DisplayBegin, protocol.DisplayInk, protocol.DisplayClear, protocol.DisplayCircle, protocol.DisplayWindow, protocol.DisplaySnapshot, protocol.DisplayRegion:
 				return map[string]string{"error": "Unsupported operation."}, nil
 			}
-			if step.Region != nil || step.PriorInk != "" || step.ExpectedApp != "" || step.ReviewScope != "" || step.UserTextMatched {
+			if step.Region != nil || step.PriorInk != "" || step.ExpectedApp != "" || step.ExpectedSurface != 0 || step.ReviewScope != "" || step.UserTextMatched {
 				return map[string]string{"error": "Private geometry is unavailable."}, nil
+			}
+			if turn.InkBase != inkBase || inkBase != "" && (!turn.DisplayDrawing || turn.ClearDisplay || turn.PriorInk != "" || turn.ReplacePriorInk) {
+				return displayFailure("display_changed"), nil
 			}
 			if turn.DisplayDrawing {
 				if turn.ClearDisplay && step != (protocol.ComputerStep{Op: "clear"}) ||
@@ -307,12 +332,16 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			if turn.DisplayDrawing && frame == "" {
 				// No observation or image request on the freehand path.
 				var err error
-				frame, err = beginDisplay(ctx, host)
+				var status string
+				frame, status, err = openDisplay(ctx, host, inkBase)
 				if err != nil {
 					return nil, err
 				}
 				if frame == "" {
 					refused = true
+					if inkBase != "" {
+						return displayFailure(status), nil
+					}
 					return map[string]string{"error": "display_unavailable: drawing unavailable. Do not inspect the desktop or retry."}, nil
 				}
 			}
@@ -323,6 +352,26 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			}
 			if step.Op != "observe" && step.Op != "prime" && step.Op != "stop" && frame == "" {
 				return map[string]string{"error": "Nothing happened. Call observe first on this turn."}, nil
+			}
+			// As in LiveKit's tool validation, let the model revise a bad
+			// proposal against the same evidence. Dropping a target silently
+			// could send a keystroke to an unintended focused field.
+			if step.Op == "key" {
+				fields := []string{"op", "key"}
+				if step.Key == "undo" {
+					fields = append(fields, "continue_undo")
+				}
+				if !slices.Contains(keyNames, step.Key) || !llm.DecodeProposal(raw, &step, fields...) {
+					invalid++
+					if invalid >= 2 {
+						refused = true
+						return map[string]string{"error": "invalid_step_limit: no valid key proposed. No key sent."}, nil
+					}
+					return map[string]any{
+						"error": "invalid_step: no key sent. Use only op and key with one supported key name. Omit target and all other fields. Check the focused control before resubmitting.",
+						"items": items,
+					}, nil
+				}
 			}
 			// Do not spend an approval or consume the current frame on
 			// a document shortcut while a dialog owns keyboard focus.
@@ -417,11 +466,12 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			if step.Target > 0 && step.Target <= len(items) {
 				_ = json.Unmarshal(items[step.Target-1], &chosen)
 			}
-			// A verified edit does not authorize a subsequent Save. Resolve
-			// clicks against the host's item, never the proposed label.
+			// Save requires its own current-turn evidence, even as the first
+			// action after an interruption. Resolve clicks against the host's
+			// item, never the proposed label. Host review still applies.
 			saveAction := step.Op == "key" && step.Key == "save" ||
 				(step.Op == "click" || step.Op == "double_click") && step.Target > 0 && chosen.ID == step.Target && !chosen.VisualOnly && !chosen.ReadOnly && protocol.SaveControl(chosen.Role, chosen.Label)
-			if edited && saveAction && !turn.SaveRequested {
+			if saveAction && !turn.SaveRequested {
 				refused = true
 				return map[string]string{"error": "save_not_requested: stopped before an unrequested Save. No Save input sent."}, nil
 			}
@@ -525,7 +575,7 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			}
 			drawing = ""
 			if refreshing {
-				step.ExpectedApp = app
+				step.ExpectedApp, step.ExpectedSurface = app, surface
 				// A cancelled read or malformed reply cannot restore input.
 				refused = true
 				// Allow a redraw to settle before sampling successive misses.
@@ -540,6 +590,13 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 				}
 			} else if launched != "" && (step.Op == "observe" || step.Op == "prime") {
 				step.ExpectedApp = launched
+				// Pin every fresh read to the last confirmed surface. A
+				// reviewed action can return a new window, a passive change
+				// of focus cannot silently retarget the same task.
+				step.ExpectedSurface = surface
+				if step.ExpectedSurface == 0 {
+					step.ExpectedSurface = turn.ExpectedSurface
+				}
 			}
 			step.Frame, frame = frame, ""
 			switch step.Op {
@@ -608,6 +665,10 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 					return lostReceipt(err)
 				}
 			}
+			if !refreshing && step.ExpectedSurface != 0 && result.Frame != "" && result.Surface != step.ExpectedSurface {
+				refused = true
+				return map[string]string{"error": "window_not_ready: bound window changed"}, nil
+			}
 			if refreshing {
 				refreshing = false
 				if result.Status != "" && result.Status != "observed" && result.Frame == "" {
@@ -651,9 +712,13 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			}
 			// A failed post-dispatch read does not authorize sampling the
 			// next app. Keep the original binding and expose no old targets.
-			if result.Frame == "" && canVerify && needsReadback(step, result.Status) {
-				refreshing, verifying = true, true
+			if physical && needsReadback(step, result.Status) {
 				items, pictured, edits = nil, "", editorRun{}
+				if !canVerify {
+					refused = true
+					return map[string]string{"error": result.Status}, nil
+				}
+				refreshing, verifying = true, true
 				return map[string]string{"error": result.Status, "recovery": "verify"}, nil
 			}
 			if launched != "" && result.Frame != "" && result.App != launched {
@@ -668,6 +733,8 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			closed := dialog && !result.Dialog && delivered
 			saveSent := delivered && saveAction && step.Op != "double_click"
 			sameWindow := surface != 0 && surface == result.Surface && app == result.App
+			search := step.Op == "key" && step.Key == "return" && delivered && sameWindow &&
+				!dialog && !result.Dialog && protocol.BrowserApp(app) && browserSearchFocused(items)
 			if !dialog && result.Dialog {
 				saveDialog = saveSent
 			}
@@ -679,7 +746,6 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			if step.Op == "key" && step.Key == "undo" && result.Status == protocol.EditRestored {
 				restored = true
 			} else if result.Status == "edit_verified" {
-				edited = true
 				restored = false
 				submitted.app, submitted.surface = "", 0
 			}
@@ -692,7 +758,9 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 				opened[edge] = true
 			}
 			result.Progress = trail.observe(route, viewOf(result.App, result.Surface, result.Items), result.Status)
-			search := step.Op == "key" && step.Key == "return" && sameWindow && protocol.BrowserApp(app) && browserSearchFocused(items)
+			if turn.Observation != nil && frame != "" && result.App != "" {
+				turn.Observation.Surface.Store(result.Surface)
+			}
 			surface, result.Surface = result.Surface, 0
 			app, items = result.App, controls
 			if frame != "" && !dialog && !turn.InspectionOnly && !turn.GuidanceOnly && !turn.KeyboardOnly {
@@ -730,9 +798,10 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			if step.Op != "observe" && step.Op != "prime" {
 				invalid, stale = 0, 0
 				uncertain = ""
-				if search && strings.HasPrefix(result.Status, "input_delivered but no visible change") {
-					// Results may still be loading. Read again, then plan from
-					// the new page. Never resubmit the same search.
+				if search {
+					// A loading indicator or dismissed suggestion list can
+					// change the view before results arrive. Get fresh evidence
+					// from this browser once, without resubmitting the query.
 					submitted.app, submitted.surface = app, surface
 					result.Recovery = "navigate"
 					refreshing, frame = true, ""

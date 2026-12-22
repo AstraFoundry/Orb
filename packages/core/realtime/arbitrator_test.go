@@ -1,6 +1,7 @@
 package realtime
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -38,20 +39,19 @@ func TestDefaultArbitrationPolicy(t *testing.T) {
 	}
 }
 
-func TestIsBackchannel(t *testing.T) {
-	for _, text := range []string{
-		"嗯", "嗯嗯", "哦", "好的", "行", "对",
-		"mm", "mhm", "uh-huh", "yeah", "ok",
-		"  OK. ", "嗯。", "uh-huh!", "Yeah,", "嗯嗯 ",
-		"uh huh", "okay", "啊哈。", "嗯哼", "O K.", "aha",
-	} {
-		if !IsBackchannel(text) {
-			t.Errorf("%q should be a backchannel", text)
+func (s *fakeSession) ClassifyOverlap(ctx context.Context, text string) bool {
+	return s.classify != nil && s.classify(ctx, text)
+}
+
+func TestSpeechContentIsIndependentOfLanguage(t *testing.T) {
+	for _, text := range []string{"嗯", "对。", "好的", "okay", "Právě tak", "Oui", "停", "42", "👌"} {
+		if !HasSpeechText(text) {
+			t.Fatalf("missed %q", text)
 		}
 	}
-	for _, text := range []string{"", "等一下", "stop", "fix the test", "停一下", "hello", "yes please", "啊哈，等一下。", "O K, stop.", "Uh-huh, now stop."} {
-		if IsBackchannel(text) {
-			t.Errorf("%q should not be a backchannel", text)
+	for _, text := range []string{"", "  ", "……", "。！"} {
+		if HasSpeechText(text) {
+			t.Fatalf("accepted noise %q", text)
 		}
 	}
 }
@@ -116,9 +116,7 @@ func TestHoldCarriesBackchannelAndShortStop(t *testing.T) {
 	t.Run("backchannel past the window", func(t *testing.T) {
 		arb := TurnArbitrator{Policy: policy}
 		arb.begin(now, "response", "notice")
-		if _, ok := arb.observeTranscript("嗯", now.Add(20*time.Millisecond)); ok {
-			t.Fatal("backchannel committed")
-		}
+		arb.hold.backchannel = true
 		if _, ok := arb.observeDeadline(now.Add(200 * time.Millisecond)); ok {
 			t.Fatal("deadline flushed a backchannel")
 		}
@@ -131,9 +129,7 @@ func TestHoldCarriesBackchannelAndShortStop(t *testing.T) {
 	t.Run("uh-huh", func(t *testing.T) {
 		arb := TurnArbitrator{Policy: policy}
 		arb.begin(now, "response", "notice")
-		if _, ok := arb.observeTranscript("uh-huh", now.Add(10*time.Millisecond)); ok {
-			t.Fatal("uh-huh committed")
-		}
+		arb.hold.backchannel = true
 		effect, commit, ok := arb.observeStop(now.Add(30 * time.Millisecond))
 		if !ok || commit || !effect.metric.Backchannel || effect.metric.Outcome != OutcomeCarriedLive {
 			t.Fatalf("stop = %+v commit %v ok %v", effect.metric, commit, ok)
@@ -163,9 +159,9 @@ func TestHoldCommitsGenuineSpeech(t *testing.T) {
 	t.Run("stop phrase", func(t *testing.T) {
 		arb := TurnArbitrator{Policy: policy}
 		arb.begin(now, "response", "notice")
-		effect, ok := arb.observeTranscript("停一下", now.Add(15*time.Millisecond))
-		if !ok || effect.metric.Outcome != OutcomeBargedIn || !effect.metric.Interrupted || effect.metric.Backchannel {
-			t.Fatalf("transcript = %+v ok %v", effect.metric, ok)
+		effect := arb.commit(now.Add(15 * time.Millisecond))
+		if effect.metric.Outcome != OutcomeBargedIn || !effect.metric.Interrupted || effect.metric.Backchannel {
+			t.Fatalf("transcript = %+v", effect.metric)
 		}
 		if effect.metric.Overlap != 15*time.Millisecond {
 			t.Fatalf("overlap = %s", effect.metric.Overlap)
@@ -193,20 +189,38 @@ func TestBackchannelAndShortBlipCarryPlayback(t *testing.T) {
 		finishHeard(t, r, s)
 	})
 
-	for _, text := range []string{"嗯", "uh-huh"} {
+	for _, text := range []string{"嗯", "uh-huh", "Exacto", "はい"} {
 		t.Run(text, func(t *testing.T) {
 			metrics := make(chan BargeInMetric, 4)
 			r, s := startPlayback(t, RuntimeOptions{
 				Arbitration: DefaultArbitrationPolicy(),
 				OnBargeIn:   func(m BargeInMetric) { metrics <- m },
 			})
-			s.events <- Event{Kind: SpeechStarted}
+			started, release := make(chan struct{}), make(chan struct{})
+			s.classify = func(ctx context.Context, got string) bool {
+				close(started)
+				select {
+				case <-release:
+					return got == text
+				case <-ctx.Done():
+					return false
+				}
+			}
+			s.events <- Event{Kind: SpeechStarted, TracksSustain: true}
 			s.events <- Event{Kind: TranscriptPartial, Text: text}
 			awaitWhere(t, r, func(ev Event) bool {
 				return ev.Kind == TranscriptPartial && ev.Text == text
 			})
+			final, accept := PendingTranscript(text, time.Now())
+			s.events <- final
+			readValue(t, started)
+			requireOK(t, r.SendAudio([]byte{0, 0}))
+			readValue(t, s.sounds)
 			rejectFlush(t, r, 250*time.Millisecond)
-			s.events <- Event{Kind: SpeechStopped}
+			close(release)
+			if readValue(t, accept) {
+				t.Fatal("passive acknowledgement started a new response")
+			}
 			awaitWhere(t, r, func(ev Event) bool { return ev.Kind == PlaybackUnduck })
 			metric := readMetric(t, metrics)
 			if metric.Outcome != OutcomeCarriedLive || metric.Interrupted || !metric.Backchannel {
@@ -245,7 +259,7 @@ func TestGenuineSpeechFlushesPlayback(t *testing.T) {
 			OnBargeIn:   func(m BargeInMetric) { metrics <- m },
 		})
 		s.events <- Event{Kind: SpeechStarted}
-		s.events <- Event{Kind: TranscriptPartial, Text: "停一下"}
+		s.events <- Event{Kind: TranscriptFinal, Text: "停一下"}
 		ev := kind(t, r, PlaybackFlush)
 		if ev.DeliveryID != "notice" || ev.Outcome != OutcomeBargedIn {
 			t.Fatalf("flush = %+v", ev)
@@ -354,16 +368,20 @@ func readMetric(t *testing.T, metrics <-chan BargeInMetric) BargeInMetric {
 }
 
 func TestManagedTurnAfterGeneration(t *testing.T) {
-	for _, text := range []string{"O K.", "好的。", "O.K.", "O. K.", "OK, stop.", "停下。", "yes"} {
-		t.Run(text, func(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		listener bool
+	}{{"O K.", true}, {"好的。", true}, {"O.K.", true}, {"O. K.", true}, {"OK, stop.", false}, {"停下。", false}, {"yes", false}, {"好的。", false}, {"yes", true}} {
+		t.Run(tc.text, func(t *testing.T) {
 			r, s := startPlayback(t, RuntimeOptions{Arbitration: DefaultArbitrationPolicy()})
+			s.classify = func(context.Context, string) bool { return tc.listener }
 			s.events <- Event{Kind: ResponseDone, ResponseID: "announcement"}
 			kind(t, r, ResponseDone)
 			s.events <- Event{Kind: SpeechStarted, TracksSustain: true}
 			kind(t, r, PlaybackDuck)
-			final, reply := PendingTranscript(text, time.Now())
+			final, reply := PendingTranscript(tc.text, time.Now())
 			s.events <- final
-			wantReply := text == "OK, stop." || text == "停下。" || text == "yes"
+			wantReply := !tc.listener
 			if got := readValue(t, reply); got != wantReply {
 				t.Fatalf("start reply = %v", got)
 			}
@@ -425,6 +443,42 @@ func TestManagedSpeechDeadlineAndInputFence(t *testing.T) {
 					t.Fatal("stale final launched a reply")
 				}
 			}
+		})
+	}
+}
+
+func TestPendingListenerDecisionHasOneOwner(t *testing.T) {
+	for _, scenario := range []string{"timeout", "stop", "suspend"} {
+		t.Run(scenario, func(t *testing.T) {
+			r, s := startPlayback(t, RuntimeOptions{Arbitration: DefaultArbitrationPolicy()})
+			started, cancelled := make(chan struct{}), make(chan struct{})
+			s.classify = func(ctx context.Context, text string) bool {
+				close(started)
+				<-ctx.Done()
+				close(cancelled)
+				return true
+			}
+			s.events <- Event{Kind: SpeechStarted, TracksSustain: true}
+			kind(t, r, PlaybackDuck)
+			final, accept := PendingTranscript("okay", time.Now())
+			s.events <- final
+			readValue(t, started)
+			switch scenario {
+			case "timeout":
+				requireOK(t, r.invoke(func(c *conversation) error {
+					c.expireBarge(c.arbitrator.hold.decision.deadline)
+					return nil
+				}))
+			case "stop":
+				requireOK(t, r.Interrupt())
+			case "suspend":
+				requireOK(t, r.SuspendInput("test", time.Second))
+			}
+			readValue(t, cancelled)
+			if got := readValue(t, accept); got != (scenario == "timeout") {
+				t.Fatalf("start reply = %v", got)
+			}
+			kind(t, r, PlaybackFlush)
 		})
 	}
 }

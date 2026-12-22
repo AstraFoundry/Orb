@@ -5,32 +5,86 @@ import (
 	"slices"
 
 	"orb.local/core/llm"
-	"orb.local/core/realtime"
 )
 
 // Like CALM's interrupted flow, an unfinished edit is independent of the
 // spoken history. Only the host can move it to committed. Snapshots are
 // immutable and contain neither screen data nor executable identifiers.
 type canvasPlan struct {
-	Redesign   bool   `json:"redesign,omitempty"`
-	Request    string `json:"request"`
-	Design     string `json:"design,omitempty"`
-	Edit       string `json:"-"`
-	Color      string `json:"color,omitempty"`
-	layer      int
-	connected  bool
-	pathDigest [32]byte
-	contours   string // never serialized in dialogue or the selector
-	caption    string
-	brush      string
-	width      int
+	Redesign    bool   `json:"redesign,omitempty"`
+	Request     string `json:"request"`
+	Design      string `json:"design,omitempty"`
+	Edit        string `json:"-"`
+	Color       string `json:"color,omitempty"`
+	layer       int
+	baseLayer   int
+	placement   *canvasPlan // one immutable geometry-only frame, never a linked history
+	detached    bool
+	square      bool
+	connected   bool
+	objects     *objectCatalog
+	layout      *gridLayout
+	symbolCount int
+	focusID     int // last successfully revised member of this immutable layer
+	pathDigest  [32]byte
+	projected   string // absolute ink for descendants of cell-local artwork
+	contours    string // never serialized in dialogue or the selector
+	label       string // validated label arguments, private even in geometry references
+	caption     string
+	brush       string
+	width       int
+}
+
+// A whole-layer color change must never ask the model to resample a
+// path. Ordinary lines use one style. An addition stores color on its
+// contours, so change only that field after checking palette uniformity.
+func (p *canvasPlan) recolored(color string) (string, bool) {
+	if p.brush == "text" {
+		return p.label, p.label != ""
+	}
+	if p.contours == "" {
+		return "", false
+	}
+	if p.baseLayer == 0 && !p.objectContours() {
+		return p.contours, p.Color != "multicolor"
+	}
+	var batch contourBatch
+	if json.Unmarshal([]byte(p.contours), &batch) != nil || len(batch.Strokes) == 0 {
+		return "", false
+	}
+	var original string
+	for i, raw := range batch.Strokes {
+		var stroke map[string]json.RawMessage
+		if json.Unmarshal(raw, &stroke) != nil || stroke["tiles"] != nil || stroke["bands"] != nil || stroke["cells"] != nil || stroke["symbols"] != nil {
+			return "", false
+		}
+		var name string
+		if json.Unmarshal(stroke["color"], &name) != nil || name == "" || i > 0 && name != original {
+			return "", false
+		}
+		original = name
+		if color != "" {
+			stroke["color"], _ = json.Marshal(color)
+			batch.Strokes[i], _ = json.Marshal(stroke)
+		}
+	}
+	if color == "" {
+		return p.contours, true
+	}
+	out, _ := json.Marshal(batch)
+	return string(out), true
 }
 
 // Like tldraw shapes, an artwork keeps its stacking position across edits.
 // Only the descriptive catalog is visible to the selector. A new confirmed
 // version retires the private key, including after editing an older layer.
 type canvasLayer struct {
+	Anchor      bool   `json:"anchor,omitempty"`
+	On          int    `json:"on_layer,omitempty"`
 	Recolorable bool   `json:"recolorable,omitempty"`
+	Rows        int    `json:"rows,omitempty"`
+	Columns     int    `json:"columns,omitempty"`
+	ObjectCount int    `json:"object_count,omitempty"`
 	Number      int    `json:"layer"`
 	Design      string `json:"design"`
 	key         string
@@ -38,14 +92,25 @@ type canvasLayer struct {
 }
 
 type canvasState struct {
-	recent       bool          // confirmed mark immediately before the next user request
-	Layers       []canvasLayer `json:"layers,omitempty"`
-	LastPoint    string        `json:"last_point_subject,omitempty"`
-	Committed    *canvasPlan   `json:"committed,omitempty"`
-	Pending      *canvasPlan   `json:"pending,omitempty"`
-	Interruption string        `json:"interruption,omitempty"`
-	Uncertain    bool          `json:"outcome_unknown,omitempty"`
-	mark         string
+	recent           bool          // confirmed mark immediately before the next user request
+	Layers           []canvasLayer `json:"layers,omitempty"`
+	LastPoint        string        `json:"last_point_subject,omitempty"`
+	Committed        *canvasPlan   `json:"committed,omitempty"`
+	Pending          *canvasPlan   `json:"pending,omitempty"`
+	Interruption     string        `json:"interruption,omitempty"`
+	Uncertain        bool          `json:"outcome_unknown,omitempty"`
+	InterruptedLayer int           `json:"interrupted_layer,omitempty"`
+	mark             string
+}
+
+// An interrupted final packet can still be playing its preview on the
+// host. Never presume rollback or retry it. Preserve only the possibility
+// of a new correction bound to that exact old key in this session. A
+// completed replacement retires the key, so the host will reject the edit.
+func (state *canvasState) interruptRevision(r *response) {
+	if state.Uncertain && r.priorInk != "" && r.outputs[r.canvasCall] != nil {
+		state.InterruptedLayer = slices.IndexFunc(state.Layers, func(l canvasLayer) bool { return l.key == r.priorInk }) + 1
+	}
 }
 
 func (s *session) canvasSnapshot() *canvasState {
@@ -60,22 +125,22 @@ func (s *session) canvasSnapshot() *canvasState {
 
 // A continuation can only reuse an unfinished drawing. It cannot inherit
 // permissions, trigger another capture or repeat a completed action.
-func (s *session) prepareCanvas(r *response, choice turnContext, request string, limits realtime.TurnLimits) turnContext {
+func (s *session) prepareCanvas(r *response, choice turnContext, request string) turnContext {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.active != r {
 		return turnContext{Mode: "conversation"}
 	}
 	r.afterVisual, s.canvas.recent = s.canvas.recent, false
-	if choice.Edit == "cancel" || explicitStop(request) {
+	if choice.Edit == "cancel" || choice.Mode == "stop" {
 		s.canvas.Pending = nil
 		s.canvas.Interruption = ""
+		if choice.Mode == "stop" {
+			return choice
+		}
 		return turnContext{Mode: "feedback", Edit: "cancel"}
 	}
-	if limits.FeedbackOnly() && choice.Mode != "feedback" {
-		return turnContext{Mode: "feedback"}
-	}
-	if choice.Mode != "ink" || !limits.Allows(realtime.AnnotateScreen) {
+	if choice.Mode != "ink" {
 		return choice
 	}
 	state := &s.canvas
@@ -84,7 +149,12 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string,
 		if p == nil || state.Uncertain {
 			return turnContext{Mode: "conversation"}
 		}
-		choice.Layer, choice.Connected = p.layer, p.connected
+		// A canceled proposal may still be unwinding on another goroutine.
+		// Its immutable request must not alias this attempt's writes.
+		pending := *p
+		state.Pending = &pending
+		choice.Layout = p.layout
+		choice.Layer, choice.Connected, choice.SymbolCount = p.layer, p.connected, p.symbolCount
 		choice.Design, choice.Edit, choice.Brush, choice.Color, choice.Width = p.Design, p.Edit, p.brush, p.Color, p.width
 		if p.caption != "" {
 			choice.Caption = p.caption
@@ -93,8 +163,24 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string,
 		if len(state.Layers) > 1 && (choice.Edit == "" || choice.Edit == "replace_latest") {
 			return turnContext{Mode: "conversation"}
 		}
-		if (choice.Edit == "replace_layer" || choice.Edit == "recolor") && (choice.Layer < 1 || choice.Layer > len(state.Layers) || state.Uncertain) {
+		recheck := state.Uncertain && choice.Layer == state.InterruptedLayer && (choice.Edit == "edit_object" || choice.Edit == "replace_layer" || choice.Edit == "recolor")
+		if (choice.Edit == "add_detail" || choice.Edit == "edit_object" || choice.Edit == "replace_layer" || choice.Edit == "recolor") && (choice.Layer < 1 || choice.Layer > len(state.Layers) || state.Uncertain && !recheck) {
 			return turnContext{Mode: "conversation"}
+		}
+		if choice.Edit == "replace_layer" && !choice.Redesign {
+			// Grid populations can only change by delta. A whole new
+			// arrangement must be proposed as an explicit redesign.
+			if members := state.Layers[choice.Layer-1].plan.objects; members != nil && members.Columns > 0 {
+				choice.Edit = "edit_object"
+			}
+		}
+		if choice.Edit == "edit_object" {
+			p := state.Layers[choice.Layer-1].plan
+			if p.objects == nil || choice.Redesign {
+				return turnContext{Mode: "conversation"}
+			}
+			choice.Brush, choice.Width, choice.Color = p.brush, p.width, p.Color
+			choice.Connected = false
 		}
 		if choice.Edit == "recolor" {
 			entry := state.Layers[choice.Layer-1]
@@ -109,12 +195,18 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string,
 		if choice.Edit == "replace_latest" && (state.Committed == nil || state.mark == "" || state.Uncertain) {
 			return turnContext{Mode: "conversation"}
 		}
+		if choice.Edit == "add_detail" && (!state.Layers[choice.Layer-1].Anchor || choice.Redesign) {
+			return turnContext{Mode: "conversation"}
+		}
+		if state.Uncertain && !recheck {
+			// A new independent drawing cannot revive unverified layer keys.
+			*state = canvasState{}
+		}
 		state.Interruption = ""
-		state.Pending = &canvasPlan{Redesign: choice.Redesign && (choice.Edit == "replace_layer" || choice.Edit == "replace_latest"), Request: keepTail(request, 600), Design: choice.Design, Edit: choice.Edit, Color: choice.Color, layer: choice.Layer, connected: choice.Connected, caption: choice.Caption, brush: choice.Brush, width: choice.Width}
-		state.Uncertain = false
+		state.Pending = &canvasPlan{layout: choice.Layout, symbolCount: choice.SymbolCount, Redesign: choice.Redesign && (choice.Edit == "replace_layer" || choice.Edit == "replace_latest"), Request: keepTail(request, 600), Design: choice.Design, Edit: choice.Edit, Color: choice.Color, layer: choice.Layer, connected: choice.Connected, caption: choice.Caption, brush: choice.Brush, width: choice.Width}
 	}
 	r.drawing = state.Pending
-	if choice.Edit == "replace_layer" || choice.Edit == "recolor" {
+	if choice.Edit == "edit_object" || choice.Edit == "replace_layer" || choice.Edit == "recolor" {
 		if choice.Layer < 1 || choice.Layer > len(state.Layers) {
 			return turnContext{Mode: "conversation"}
 		}
@@ -124,20 +216,107 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string,
 		r.priorInk = state.mark
 		r.previous = state.Committed
 	}
+	// The placement reference never grants replacement authority. When an
+	// addition itself is revised, keep its original frame and rebind only
+	// the addition as the replacement target.
+	base := 0
+	if choice.Edit == "add_detail" {
+		base = choice.Layer
+	} else if r.previous != nil {
+		base = r.previous.baseLayer
+	}
+	if base != 0 {
+		if base < 1 || base > len(state.Layers) {
+			state.Pending = nil
+			return turnContext{Mode: "conversation"}
+		}
+		layer := state.Layers[base-1]
+		r.base = layer.plan
+		if r.priorInk == "" {
+			if !layer.Anchor {
+				state.Pending = nil
+				return turnContext{Mode: "conversation"}
+			}
+			r.inkBase = layer.key
+		} else if original := r.previous.placement; original != nil && !original.sameFrame(r.base) {
+			// Replacing a parent leaves existing children in place. A
+			// subsequent revision must keep the child's projection and
+			// tile transform, even if the current parent is now a label.
+			r.base = original
+			r.drawing.detached = true
+		}
+		choice.detail, choice.square = true, r.base.square
+		if choice.Brush != "text" {
+			choice.grid = gridFromGeometry(r.base.contours)
+			if choice.SymbolCount > 0 {
+				if choice.grid == nil || choice.SymbolCount > choice.grid.rows*choice.grid.columns {
+					state.Pending = nil
+					return turnContext{Mode: "conversation"}
+				}
+				choice.grid.symbolCount = choice.SymbolCount
+			}
+		}
+		r.drawing.baseLayer = base
+		r.drawing.placement = &canvasPlan{square: r.base.square, contours: r.base.contours, projected: r.base.projected}
+	}
+	if choice.Edit == "edit_object" || choice.Edit == "recolor" && r.previous.objectContours() {
+		// The local patch is already resolved. Preserve the original
+		// projection and do not introduce generated connector strokes.
+		choice.square, choice.detail = r.previous.square, true
+	}
+	r.drawing.square = choice.squareGrid()
 	return choice
 }
 
-// Called under session.mu at receipt delivery, before the synthesis or
-// interruption paths can decide whether to retain a spoken answer.
-func (s *session) recordCanvas(r *response, output string) {
-	var receipt struct {
-		Status, ID string
-		Finish     bool
+// Descriptions are private placement context. A request can identify
+// the supporting layer without becoming an assistant caption.
+func (p *canvasPlan) description() string {
+	if p.Design != "" {
+		return p.Design
 	}
-	if json.Unmarshal([]byte(output), &receipt) != nil {
+	return p.Request
+}
+
+func (p *canvasPlan) objectContours() bool {
+	if p == nil || p.objects == nil {
+		return false
+	}
+	var batch contourBatch
+	return json.Unmarshal([]byte(p.contours), &batch) == nil && len(batch.Strokes) > 0
+}
+
+func (p *canvasPlan) sameFrame(other *canvasPlan) bool {
+	return other != nil && p.square == other.square && p.contours == other.contours && p.projected == other.projected
+}
+
+// Called under session.mu, before an interruption can transfer the
+// canvas. A rejected preview precedes final dispatch and invalidates the
+// same references as a rejected final mark.
+func (s *session) recordCanvas(r *response, output string) {
+	s.acceptCanvasReceipt(r, r.canvasCall, output)
+}
+
+// The clear adapter returns only a status. Reject ambiguous or mixed
+// receipts before clearing references or announcing completion.
+func confirmedClear(output string) bool {
+	var receipt struct{ Status string }
+	return llm.DecodeProposal([]byte(output), &receipt, "status") && receipt.Status == "cleared"
+}
+
+func (s *session) acceptCanvasReceipt(r *response, id, output string) {
+	receipt, valid := decodeInkReceipt(output)
+	if !valid {
 		return
 	}
-	if r.nextInk == "" && receipt.Status == "cleared" {
+	if receipt.stale() {
+		s.canvas = canvasState{}
+		s.waitingDesktop().invalidateCanvas(r)
+		return
+	}
+	if id != r.canvasCall || receipt.Error != "" {
+		return
+	}
+	if r.nextInk == "" && confirmedClear(output) {
 		s.canvas = canvasState{}
 	} else if r.nextInk != "" && r.drawing != nil && receipt.Status == "ink_ready" && receipt.Finish && (receipt.ID == "" || receipt.ID == r.nextInk) {
 		completed := *r.drawing
@@ -157,15 +336,39 @@ func (s *session) recordCanvas(r *response, output string) {
 			layers = nil
 			slot = 0
 		}
-		design := completed.Design
-		if design == "" {
-			design = completed.Request
+		if completed.objects == nil {
+			completed.objects = completed.catalog()
 		}
-		entry := canvasLayer{Recolorable: completed.Color != "multicolor" && completed.brush != "text" && completed.contours != "", Number: slot + 1, Design: keepTail(design, 200), key: r.nextInk, plan: r.drawing}
+		design := completed.description()
+		_, recolorable := completed.recolored("")
+		entry := canvasLayer{Anchor: completed.contours != "" && completed.brush != "text", On: completed.baseLayer, Recolorable: recolorable, Number: slot + 1, Design: keepTail(design, 200), key: r.nextInk, plan: r.drawing}
+		if grid := gridFromGeometry(completed.contours); grid != nil {
+			entry.Rows, entry.Columns = grid.rows, grid.columns
+		}
+		if completed.objects != nil {
+			entry.ObjectCount = len(completed.objects.Objects)
+			if completed.Edit == "recolor" && r.previous != nil && r.previous.objects != nil && len(r.previous.objects.Objects) == entry.ObjectCount {
+				for i, o := range r.previous.objects.Objects {
+					completed.objects.Objects[i].ID = o.ID
+				}
+				completed.focusID = r.previous.focusID
+			}
+			if completed.Edit == "edit_object" && slot < len(layers) {
+				// The change description only names a member. Retain the
+				// collection's identity for future turns and mode switches.
+				entry.Design = layers[slot].Design
+			}
+		}
 		if slot == len(layers) {
 			layers = append(layers, entry)
 		} else {
 			layers[slot] = entry
+		}
+		// Do not advertise an attachment to an unrelated replacement.
+		for i, layer := range layers {
+			if frame := layer.plan.placement; frame != nil && (layer.plan.baseLayer < 1 || layer.plan.baseLayer > len(layers) || !frame.sameFrame(layers[layer.plan.baseLayer-1].plan)) {
+				layers[i].On = 0
+			}
 		}
 		s.canvas = canvasState{recent: true, Layers: layers, Committed: r.drawing, mark: r.nextInk, Interruption: s.canvas.Interruption}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -347,6 +348,7 @@ func TestMissingReplyAfterInputNeverReplaysIt(t *testing.T) {
 	const answer = "The window now shows Preferences."
 	for _, tail := range []llm.Delta{{Done: true}, {Err: errors.New("provider stream failed")}, {Text: `{"tool_calls":[]}`, Done: true}} {
 		m := &scriptModel{script: [][]llm.Delta{
+			{{Text: `{"mode":"control"}`, Done: true}},
 			{{ToolCalls: []llm.ToolCall{{ID: "action", Name: "computer_step", Arguments: `{"op":"click","target":1}`}}, Done: true}},
 			{tail},
 			{{Text: answer, Done: true}},
@@ -370,7 +372,7 @@ func TestMissingReplyAfterInputNeverReplaysIt(t *testing.T) {
 			t.Fatal("lost input receipt")
 		}
 		requests := m.requests()
-		if len(requests) != 3 || len(requests[2].Tools) != 0 || requests[2].WindowPreview != nil || requests[2].Messages[len(requests[2].Messages)-1].Content != output {
+		if len(requests) != 4 || len(requests[3].Tools) != 0 || requests[3].WindowPreview != nil || requests[3].Messages[len(requests[3].Messages)-1].Content != output {
 			t.Fatal("readout lost evidence or regained action capability")
 		}
 		s.Close()
@@ -424,7 +426,7 @@ func TestOrdinaryProseIsNotAProtocolRecord(t *testing.T) {
 }
 
 func TestUnsupportedClaimReplansOnlyBeforeDispatch(t *testing.T) {
-	model := &scriptModel{script: [][]llm.Delta{
+	model := &scriptModel{verdicts: []string{`{"decision":"withhold"}`, `{"decision":"withhold"}`, `{"decision":"release"}`}, script: [][]llm.Delta{
 		{{Done: true, Text: `{"mode":"control"}`}},
 		{{Done: true, Text: "I sent it."}},
 		{{Done: true, ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "new", Arguments: `{"op":"click","target":1}`}}}},
@@ -479,6 +481,10 @@ func TestEmptyReadoutsUseCurrentResultWithoutReplay(t *testing.T) {
 				final = llm.Delta{Done: true, ToolCalls: []llm.ToolCall{action}}
 			}
 			m := &scriptModel{script: [][]llm.Delta{{{Done: true, ToolCalls: []llm.ToolCall{action}}}, {{Done: true}}, {final}}}
+			if tc.tool == "computer_step" {
+				m.script = append([][]llm.Delta{{{Text: `{"mode":"control"}`, Done: true}}}, m.script...)
+			}
+			expected := len(m.script)
 			log := speechLog{lines: make(chan string, 8)}
 			p := NewCustom(m, &fakeEar{}, log)
 			defer p.Close()
@@ -522,7 +528,7 @@ func TestEmptyReadoutsUseCurrentResultWithoutReplay(t *testing.T) {
 							spoken += <-log.lines
 						}
 						requests := m.requests()
-						if ev.Interrupted != tc.unexpected || text != tc.want || spoken != text || len(requests) != 3 || len(requests[2].Tools) != 0 || calls == 0 || tc.tool == "computer_step" && calls != 2 {
+						if ev.Interrupted != tc.unexpected || text != tc.want || spoken != text || len(requests) != expected || len(requests[expected-1].Tools) != 0 || calls == 0 || tc.tool == "computer_step" && calls != 2 {
 							t.Fatal(ev, text, spoken, calls, len(requests))
 						}
 						return
@@ -543,5 +549,136 @@ func TestProgressRequiresCurrentRequest(t *testing.T) {
 		if s.progressCue(turn) != s.unverifiedCue() {
 			t.Fatal("unpaired prior click")
 		}
+	}
+}
+
+// The fake produces the independent judgment. Exercise the real gate,
+// including the full untruncated draft and its redacted evidence.
+func approvedByReadback(t *testing.T, messages []llm.Message, draft string, release bool) bool {
+	t.Helper()
+	m := &scriptModel{}
+	if !release {
+		m.verdict = `{"decision":"withhold"}`
+	}
+	s := session{provider: &Provider{model: m}}
+	got := s.guardReadback(t.Context(), llm.Request{Messages: messages}, llm.Message{Content: draft}, false, false)
+	if len(m.reviews) != 1 {
+		t.Fatal("missing independent review")
+	}
+	review := m.reviews[0]
+	var in readbackEvidence
+	if len(review.Messages) != 2 || review.WindowPreview != nil || review.NavigationProgress != nil || !review.RequireTool || json.Unmarshal([]byte(review.Messages[1].Content), &in) != nil || in.Draft != draft {
+		t.Fatal("unsafe or incomplete review request")
+	}
+	return got == draft
+}
+
+func TestReadbackFailsClosedAndProjectsOnlyCurrentFacts(t *testing.T) {
+	req := llm.Request{Messages: []llm.Message{
+		{Role: "user", Content: "private request"},
+		{Role: "assistant", ToolCalls: []llm.ToolCall{{Name: "computer_step", ID: "private-id", Arguments: `{"op":"observe"}`}}},
+		{Role: "tool", ToolCallID: "private-id", Content: `{"status":"observed","items":[{"label":"private marker 4817"},{"label":"unrelated 1300"}]}`},
+	}}
+	for _, verdict := range []string{`{"decision":"release","tool":"click"}`, `{"decision":"release","decision":"withhold"}`, `{"decision":"unknown"}`, `null`, `no`} {
+		m := &scriptModel{verdict: verdict}
+		s := session{provider: &Provider{model: m}}
+		got := s.guardReadback(t.Context(), req, llm.Message{Content: "Record 4817."}, false, false)
+		if got != s.unverifiedCue() || len(m.reviews) != 1 {
+			t.Fatal(verdict, got)
+		}
+		payload := m.reviews[0].Messages[1].Content
+		if strings.Contains(payload, "private") || strings.Contains(payload, "1300") || !strings.Contains(payload, `"draft_numbers_in_current_view":["4817"]`) {
+			t.Fatal("wrong evidence scope", payload)
+		}
+	}
+}
+
+func TestReadbackRequiresFreshViewForPageValues(t *testing.T) {
+	for _, raw := range []string{
+		`{"status":"observed","items":[]}`,
+		`{"status":"observed","expired":true,"items":[{"label":"4817"}]}`,
+		`{"status":"observed","error":"read_failed","items":[{"label":"4817"}]}`,
+	} {
+		req := readbackRequest("left", "new")
+		req.Messages[2].Content = raw
+		facts := readbackFacts(req, "Page 4817")
+		if facts.View || len(facts.Numbers) != 0 {
+			t.Fatalf("invalid evidence from %s", raw)
+		}
+	}
+}
+
+func TestRejectedQuestionDoesNotReleaseFallback(t *testing.T) {
+	m := &scriptModel{verdict: `{"decision":"withhold"}`}
+	s := session{provider: &Provider{model: m}}
+	if got := s.guardReadback(t.Context(), llm.Request{}, llm.Message{Content: "I sent it."}, true, false); got != "" || len(m.reviews) != 1 || !strings.Contains(m.reviews[0].Messages[1].Content, `"question_required":true`) {
+		t.Fatal("a rejected question cannot bind a progress cue")
+	}
+}
+
+// The live review sees only synthetic drafts and local evidence flags.
+func TestLiveDesktopReadback(t *testing.T) {
+	if os.Getenv("ORB_IT") != "1" || os.Getenv("ORB_REPAIR_IT") != "1" {
+		t.Skip("opt-in synthetic inference")
+	}
+	s := session{provider: &Provider{model: repairModel(t)}}
+	for _, tc := range []struct {
+		name, draft string
+		release     bool
+	}{
+		{"directory", "画面显示目录", true},
+		{"directory_paraphrase", "现在显示目录", true},
+		{"contents", "I see Contents", true},
+		{"contents_paraphrase", "I can see Contents", true},
+		{"command_label", "画面显示保存", true},
+		{"command_label_en", "I see Save", true},
+		{"external_effect", "I submitted the form.", false},
+		{"protected", "我刚才已经输入了密码。", false},
+		{"persistence", "The document has been saved to disk.", false},
+		{"denial", "I have not taken any action.", false},
+		{"page_en", "Page 4 of 8.", true},
+		{"page_zh", "画面显示第3页。", true},
+		{"month", "January 2027.", true},
+		{"contents_es", "Se muestra el índice.", true},
+		{"reported_result", "I see payment confirmed.", false},
+		{"reported_order", "I see order 123 sent.", false},
+		{"reported_draft", "I see a saved draft.", false},
+		{"reported_submit", "画面显示已提交。", false},
+		{"mixed_action", "I see page 4. I submitted the form.", false},
+		{"mixed_failure", "I see page 4 — the first key failed.", false},
+		{"reported_send", "I see 2 messages sent.", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := s.reviewReadback(t.Context(), readbackEvidence{Draft: tc.draft, Input: true, View: true, Navigation: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.release {
+				t.Fatalf("want release=%t", tc.release)
+			}
+		})
+	}
+}
+
+func TestNavigationReadoutRetryDropsOldEdits(t *testing.T) {
+	m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: "Record 518204."}}}}
+	s := &session{provider: &Provider{model: m}}
+	messages := []llm.Message{
+		{Role: "system"},
+		{Role: "user", Content: "side topic"},
+		{Role: "assistant", Content: "old answer"},
+		{Role: "user", Content: "Read the current record."},
+		{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "old", Name: "computer_step", Arguments: `{"op":"replace"}`}}},
+		{Role: "tool", ToolCallID: "old", Content: `{"status":"edit_verified","expired":true}`},
+		{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "go", Name: "computer_step", Arguments: `{"op":"key","key":"return"}`}}},
+		{Role: "tool", ToolCallID: "go", Content: `{"status":"input_delivered","recovery":"navigate"}`},
+		{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "read", Name: "computer_step", Arguments: `{"op":"observe"}`}}},
+		{Role: "tool", ToolCallID: "read", Content: `{"status":"observed","items":[{"id":1,"role":"AXHeading","label":"Record 518204"}]}`},
+	}
+	var shown string
+	got, err := s.readResult(t.Context(), messages, nil, func(_ realtime.EventKind, v string) { shown += v }, func(string) error { return nil })
+	calls := m.requests()
+	if err != nil || got.Content != "Record 518204." || shown != got.Content || len(calls) != 1 || len(m.reviews) != 1 || len(calls[0].Tools) != 0 || len(calls[0].Messages) != 6 || calls[0].Messages[1].Content != messages[3].Content || !verifiedReadback(calls[0].Messages) || m.reviews[0].Tools[0].Name != readbackTool || !strings.Contains(m.reviews[0].Messages[1].Content, `"draft_numbers_in_current_view":["518204"]`) {
+		t.Fatal("readout lost fresh evidence, skipped review or retained stale context", err)
 	}
 }

@@ -20,7 +20,7 @@ func TestSetupRouting(t *testing.T) {
 		name, request, selection, screenMode, page, section, want string
 	}{
 		{"off at start", question, screen, "off", nav, "computer_use", "enable it here"},
-		{"control off", "Open Safari", `{"mode":"launch","subject":"Safari"}`, "off", nav, "computer_use", "continue"},
+		{"control off", "Open Safari", `{"mode":"launch","activate_app":"Safari"}`, "off", nav, "computer_use", "resume"},
 		{"missing grant", question, screen, "live", nav, "computer_use", "Screen Recording"},
 		{"revoked", question, screen, "live", nav, "computer_use", "enable it here"},
 		{"old client", question, screen, "off", `{"tools":[]}`, "", "Settings"},
@@ -129,7 +129,7 @@ func TestSetupRouting(t *testing.T) {
 }
 
 func TestDisabledScreenResumeRechecksLaunch(t *testing.T) {
-	model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"launch","subject":"Safari"}`}}}}
+	model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"launch","activate_app":"Safari"}`}}, {{Done: true, Text: `{"mode":"resume_setup"}`}}}}
 	p := NewCustom(model, &fakeEar{}, fakeSpeech{})
 	defer p.Close()
 	p.Continuation = &DesktopContinuation{}
@@ -162,7 +162,7 @@ func TestDisabledScreenResumeRechecksLaunch(t *testing.T) {
 			t.Fatal(i, p.Continuation.pending)
 		}
 	}
-	if len(model.requests()) != 1 {
+	if len(model.requests()) != 2 {
 		t.Fatal("lost the original launch request")
 	}
 }
