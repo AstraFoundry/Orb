@@ -189,9 +189,11 @@ func Rows(c *ui.Context, t theme.Tokens, build func()) ui.Element {
 	return Card(c, t).Clip().Dividers(1, t.Hairline).Children(build)
 }
 
-// Row is one row of a card: 12 × 16 DIP insets, at least 56 DIPs tall.
+// Row is one row of a card: 8 × 16 DIP insets, at least 56 DIPs tall so
+// 40-DIP Sunbeam controls (8 + 40 + 8) share the exact same row height as
+// switches and single-line text rows.
 func Row(c *ui.Context) ui.Element {
-	return ui.Row(c).FillWidth().MinHeight(56).Padding(12, 16).Gap(12).AlignItems(ui.Center)
+	return ui.Row(c).FillWidth().MinHeight(56).Padding(8, 16).Gap(12).AlignItems(ui.Center)
 }
 
 // Group is a section title over its card.

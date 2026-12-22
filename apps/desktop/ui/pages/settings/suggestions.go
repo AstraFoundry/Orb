@@ -26,7 +26,7 @@ func defaultSuggestions(cat copy.Catalog) []string {
 
 // suggestions edits the starter prompts shown on Home while the conversation
 // is empty, with one-click reset back to the localized defaults.
-func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, st *suggestionsState) {
+func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, st *suggestionsState) ui.Element {
 	cat := store.Copy()
 	custom := application.NormalizeSuggestions(store.State.Settings.Suggestions)
 	shown := custom
@@ -42,6 +42,7 @@ func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, st *sugges
 		_ = store.Orb.UpdateSettings(func(x *application.Settings) { x.Suggestions = clean })
 	}
 
+	var card ui.Element
 	ui.Column(c).FillWidth().Gap(theme.GapRelated).Children(func() {
 		ui.Row(c).FillWidth().PaddingX(4).AlignItems(ui.Center).Children(func() {
 			kit.SectionTitle(c, t, cat.Text(copy.SettingsSuggestions)).Grow(1)
@@ -52,7 +53,7 @@ func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, st *sugges
 				})
 			}
 		})
-		kit.Rows(c, t, func() {
+		card = kit.Rows(c.Key("card-suggestions"), t, func() {
 			for i, item := range shown {
 				i, item := i, item
 				if st.synced[i] != item {
@@ -107,4 +108,5 @@ func suggestions(c *ui.Context, t theme.Tokens, store *runtime.Store, st *sugges
 			}
 		})
 	})
+	return card
 }

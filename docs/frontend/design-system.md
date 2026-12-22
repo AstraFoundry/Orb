@@ -85,6 +85,15 @@ Type scale in DIPs (`ui/shared/theme`): `Hero` 40, `Display` 28, `Title` 20, `Le
 - **Spacing:** `GapTight` 4, `GapRelated` 8, `GapGroup` 28, `Gutter` 24.
 - **Window geometry:** Main window defaults to 1240 × 800 (min 960 × 620) with `TitleBarHidden` (`TitleBar` 44 DIP), `SidebarWidth` 248 DIP, `FeedWidth` 340 DIP. Onboarding is fixed at 840 × 560 with a 320 DIP left art pane and 420 DIP content column.
 
+### Control and row heights
+
+Grouped cards rely on one shared control height so adjacent rows stay vertically balanced across mixed control types:
+
+- **Control height (`40` DIP):** Sunbeam's `controlHeight` / `fieldHeight` is the standard height for `sunbeam.Segmented` (`32 + 2×4`), `sunbeam.TextInput`, `sunbeam.Button`, `sunbeam.Select`, and `kit.Select` ([`select.go`](../../apps/desktop/ui/shared/kit/select.go)).
+- **`sunbeam.Field` does not set height:** It applies only the field surface, border, radius, and focus ring. Prefer `sunbeam.TextInput` for single-line fields in grouped rows; if calling `ui.TextInput` directly, pass `Height(40)` and `PaddingX(12)` explicitly.
+- **Row rhythm (`56` DIP):** `kit.Row` ([`kit.go`](../../apps/desktop/ui/shared/kit/kit.go)) uses `MinHeight(56)` with `Padding(8, 16)`. Because `8 + 40 + 8 = 56`, rows holding a `Switch`, `Segmented`, `TextInput`, `Select`, `Button`, or a title with a single-line subtitle all render at the exact same `56` DIP height (`Δ = 0`). Rows with taller wrapped content grow naturally.
+- **Same tier per card:** Do not mix control height tiers inside one `kit.Rows` card. A card that intentionally uses compact controls (for example, `34` DIP inputs and buttons in `pages/settings/suggestions.go`) must apply that tier to every row in the card.
+
 ## Motion rules
 
 Curves and durations in `ui/shared/theme` match Sunbeam:

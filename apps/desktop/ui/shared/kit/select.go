@@ -23,7 +23,9 @@ type SelectState struct{ Open bool }
 // reports Changed after the user picks a different value.
 func Select(c *ui.Context, t theme.Tokens, st *SelectState, selected *string, options []Option) ui.Element {
 	m := ui.MenuBase(c, &st.Open)
-	trigger := m.Trigger.Height(36).MinWidth(200).PaddingX(12).Row().Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).TextColor(t.Text)
+	// Match Sunbeam's 40-DIP fieldHeight so Select aligns with Segmented,
+	// TextInput, and Button inside grouped rows.
+	trigger := m.Trigger.Height(40).MinWidth(200).PaddingX(12).Row().Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).TextColor(t.Text)
 	sunbeam.Field(c, trigger)
 	current := Option{Value: *selected, Label: *selected}
 	for _, o := range options {

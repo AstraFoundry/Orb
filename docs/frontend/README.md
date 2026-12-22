@@ -19,6 +19,7 @@ See [docs/plugins/ui-contract.md](../plugins/ui-contract.md).
 - [`public-api.md`](public-api.md) — Go package exports as slice public APIs.
 - [`design-system.md`](design-system.md) — Sunbeam in Orb: tokens, yellow discipline, flat vs raised materials, bundled fonts, motion, and the Orb figure.
 - [`ui-patterns.md`](ui-patterns.md) — copy rules, status marks, empty notes, feed cards, session timelines, and onboarding anatomy.
+- [`settings-ia.md`](settings-ia.md) — Settings sidebar-replacement directory structure, Muse.app comparison, CJK-aware search, and shortcut contracts.
 
 ## Quick start
 

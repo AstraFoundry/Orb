@@ -16,6 +16,7 @@ import (
 	"orb.local/core/domain"
 	"orb.local/core/surface"
 	"orb.local/desktop/ui/entities/goal"
+	featuresnav "orb.local/desktop/ui/features/settingsnav"
 	"orb.local/desktop/ui/pages/feed"
 	"orb.local/desktop/ui/pages/goals"
 	"orb.local/desktop/ui/pages/home"
@@ -30,6 +31,7 @@ import (
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/theme"
 	"orb.local/desktop/ui/widgets/orb"
+	"orb.local/desktop/ui/widgets/settingsnav"
 	"orb.local/desktop/ui/widgets/sidebar"
 	"orb.local/desktop/ui/widgets/voicepill"
 )
@@ -40,18 +42,29 @@ type App struct {
 	Router *ui.Router
 	home   home.State
 	// hints is whether shortcut hints showed last frame.
-	arrived  time.Time
-	hints    bool
-	feed     feed.State
-	goals    goals.State
-	legacy   goals.State
-	models   models.State
-	plugins  plugins.State
-	xpage    xpage.State
-	settings settings.State
+	arrived     time.Time
+	hints       bool
+	feed        feed.State
+	goals       goals.State
+	legacy      goals.State
+	models      models.State
+	plugins     plugins.State
+	xpage       xpage.State
+	settings    settings.State
+	settingsNav settingsnav.Controller
+	prevPath    string
+	access      accessCache
 	// Front reports whether Orb is the app the user is in, with a window on
 	// screen. Nil means it is, so a headless window still shows its capsule.
 	Front func() bool
+}
+
+type accessCache struct {
+	val        runtime.ComputerAccess
+	pane       runtime.GuidePane
+	loaded     bool
+	active     bool
+	inSettings bool
 }
 
 // New makes the main window's state, showing path first.
@@ -59,11 +72,44 @@ func New(store *runtime.Store, path string) *App {
 	if path == "" {
 		path = "/"
 	}
+	a := &App{Store: store, arrived: time.Now(), prevPath: "/"}
+	norm, raw := normalizeSettingsPath(path)
+	if raw != "" {
+		a.settings.Reveal(raw)
+		path = norm
+	}
 	r := ui.NewRouter(path)
 	r.Animation = &theme.Page
-	a := &App{Store: store, Router: r, arrived: time.Now()}
+	a.Router = r
+	a.settings.SetNavigate(a.Navigate)
 	store.OnEditFeed = a.EditFeed
 	return a
+}
+
+// normalizeSettingsPath maps /settings and /settings/<raw> to the canonical
+// section route and returns the raw section/alias to pass to settings.Reveal.
+func normalizeSettingsPath(path string) (normalized, reveal string) {
+	if path == "/settings" || path == "/settings/" {
+		return "/settings/general", "general"
+	}
+	raw, ok := strings.CutPrefix(path, "/settings/")
+	if !ok {
+		return path, ""
+	}
+	raw = strings.Trim(raw, "/")
+	sec, _ := featuresnav.ResolveSection(raw)
+	if s, found := featuresnav.FindSection(sec); found {
+		return s.Route, raw
+	}
+	return "/settings/" + sec, raw
+}
+
+func (a *App) exitSettings() {
+	target := a.prevPath
+	if target == "" || featuresnav.IsSettingsRoute(target) {
+		target = "/"
+	}
+	a.Navigate(target)
 }
 
 // EditFeed opens the ordinary Home composer without starting a turn.
@@ -76,9 +122,10 @@ func (a *App) EditFeed(suggestion string) {
 // focused even when its page already shows, since the shell may have moved
 // on since; opening a goal marks what its branches turned up as seen.
 func (a *App) Navigate(path string) {
-	if section, ok := strings.CutPrefix(path, "/settings/"); ok {
-		a.settings.Reveal(section)
-		path = "/settings"
+	currentPath := a.Router.Path()
+	if norm, raw := normalizeSettingsPath(path); raw != "" {
+		a.settings.Reveal(raw)
+		path = norm
 	}
 	// Sessions are Orb's bookkeeping, not pages: a link to one shows the
 	// goal its branch serves.
@@ -89,6 +136,9 @@ func (a *App) Navigate(path string) {
 			card = branch.ID
 			path = goal.Path(g)
 		}
+	}
+	if !featuresnav.IsSettingsRoute(currentPath) && featuresnav.IsSettingsRoute(path) {
+		a.prevPath = currentPath
 	}
 	if focus, ok := surfaceFocus(path); ok {
 		a.Store.FocusSurface(focus)
@@ -152,11 +202,35 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	root.Children(func() {
-		sidebar.Render(c, t, store, sidebar.Props{
-			Path:     a.Router.Path(),
-			Navigate: a.Navigate,
-			Hints:    hints,
-		})
+		path := a.Router.Path()
+		if featuresnav.IsSettingsRoute(path) {
+			settingsnav.Render(c, t, store, settingsnav.Props{
+				Path:              path,
+				Controller:        &a.settingsNav,
+				BadgePlugins:      len(store.State.Skills) + len(store.State.Connectors),
+				AttentionComputer: a.computerAttention(c, store),
+				AttentionStatus:   statusAttention(store.State.Health),
+				AttentionVoice:    voiceAttention(store),
+				OnBack:            a.exitSettings,
+				OnSelect: func(sectionID, anchorID string) {
+					sec, ok := featuresnav.FindSection(sectionID)
+					if !ok {
+						return
+					}
+					a.Navigate(sec.Route)
+					if anchorID != "" && sec.Route != "/models" && sec.Route != "/plugins" {
+						a.settings.Reveal(anchorID)
+					}
+				},
+			})
+		} else {
+			a.access.inSettings = false
+			sidebar.Render(c, t, store, sidebar.Props{
+				Path:     path,
+				Navigate: a.Navigate,
+				Hints:    hints,
+			})
+		}
 		ui.Box(c).Width(1).FillHeight().Background(t.Border)
 		ui.Column(c).Grow(1).FillHeight().Children(func() {
 			a.Router.View(c, func(r *ui.Route) {
@@ -198,7 +272,7 @@ func (a *App) View(c *ui.Context) {
 				case r.Match("/triggers"):
 					r.Title(cat.Text(copy.TriggersTitle))
 					triggers.Render(c, t, store)
-				case r.Match("/settings"):
+				case r.Match("/settings"), r.Match("/settings/{rest...}"):
 					r.Title(cat.Text(copy.SettingsTitle))
 					settings.Render(c, t, store, &a.settings)
 				default:
@@ -322,9 +396,15 @@ func (a *App) notices(c *ui.Context, cat copy.Catalog) {
 // sections are where go_to goes, by name.
 var sections = map[string]string{
 	"home": "/", "feed": "/feed", "goals": "/goals", "models": "/models",
-	"plugins": "/plugins", "triggers": "/triggers", "settings": "/settings",
-	"computer_use": "/settings/computer_use", "voice_protection": "/settings/voice_protection",
-	"agents": "/settings/agents", "health": "/settings/health",
+	"plugins": "/plugins", "triggers": "/triggers",
+	"settings": "/settings/general", "general": "/settings/general",
+	"appearance": "/settings/appearance", "behavior": "/settings/behavior",
+	"suggestions": "/settings/suggestions", "voice": "/settings/voice",
+	"voice_protection": "/settings/voice_protection",
+	"computer":         "/settings/computer", "computer_use": "/settings/computer_use",
+	"permissions": "/settings/permissions",
+	"agents":      "/settings/agents", "hands": "/settings/hands",
+	"status": "/settings/status", "health": "/settings/health",
 }
 
 var sectionNames = slices.Sorted(maps.Keys(sections))
@@ -351,7 +431,7 @@ func (a *App) declarePage() {
 		d = xpage.Tools(store, xpage.Props{Path: path, Navigate: a.Navigate})
 	case path == "/triggers":
 		d = triggers.Tools(store)
-	case path == "/settings":
+	case path == "/settings" || strings.HasPrefix(path, "/settings/"):
 		d = settings.Tools(store)
 	default:
 		d = home.Tools(store)
@@ -479,8 +559,19 @@ func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 			a.shortcut(string(rune('1' + i)))
 		}
 	}
-	if root.Shortcut(ui.Cmd, ui.KeyComma) {
+	if c.Shortcut(ui.Cmd, ui.KeyComma) {
 		a.shortcut(",")
+	}
+	inSettings := featuresnav.IsSettingsRoute(a.Router.Path())
+	if inSettings && c.Shortcut(ui.Cmd, ui.KeyF) {
+		a.shortcut("f")
+	}
+	if _, subPage := plugins.PluginOf(a.Router.Path()); inSettings && c.Shortcut(ui.Cmd, ui.KeyBracketLeft) {
+		if subPage {
+			a.Navigate("/plugins")
+		} else {
+			a.exitSettings()
+		}
 	}
 	// A voice proposal can open without any focused descendant.
 	if c.Shortcut(0, ui.KeyEscape) {
@@ -494,6 +585,12 @@ func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 			} else {
 				a.home.CancelFeedEdit()
 			}
+		} else if inSettings {
+			if a.settingsNav.HasQuery() {
+				a.settingsNav.ClearSearch()
+			} else {
+				a.exitSettings()
+			}
 		}
 	}
 }
@@ -505,10 +602,64 @@ func (a *App) shortcut(key string) {
 		a.Navigate("/")
 		a.home.Composer.Focus()
 	case key == ",":
-		a.Navigate("/settings")
+		if featuresnav.IsSettingsRoute(a.Router.Path()) {
+			a.exitSettings()
+		} else {
+			a.Navigate("/settings/general")
+		}
+	case key == "f":
+		if featuresnav.IsSettingsRoute(a.Router.Path()) {
+			a.settingsNav.RequestFocus()
+		}
 	case len(key) == 1 && key[0] >= '1' && int(key[0]-'1') < len(order):
 		a.Navigate(order[key[0]-'1'])
 	}
+}
+
+func (a *App) computerAttention(c *ui.Context, store *runtime.Store) bool {
+	if store.ReadAccess == nil {
+		return false
+	}
+	active := c.WindowActive()
+	if !a.access.loaded || !a.access.inSettings || a.access.pane != store.Guide.Pane || active && !a.access.active {
+		a.access.val = store.ReadAccess()
+		a.access.pane = store.Guide.Pane
+		a.access.loaded = true
+	}
+	a.access.active = active
+	a.access.inSettings = true
+	if a.access.val.Unbundled {
+		return false
+	}
+	return !a.access.val.ScreenRecording || !a.access.val.Accessibility
+}
+
+func statusAttention(h application.Health) bool {
+	for _, dep := range []application.Dependency{h.Microphone, h.Hearing, h.Brain, h.Voice} {
+		if dep.State == application.NotReady || dep.State == application.Unavailable {
+			return true
+		}
+	}
+	return false
+}
+
+func voiceAttention(store *runtime.Store) bool {
+	if store.Guard == nil {
+		return false
+	}
+	s := store.Guard.Status()
+	if s.Problem != "" {
+		return true
+	}
+	if s.Restricted {
+		for _, v := range s.Profiles {
+			if v.Trusted {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func langTag(cat copy.Catalog) string {

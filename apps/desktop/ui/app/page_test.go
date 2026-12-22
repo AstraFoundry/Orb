@@ -153,16 +153,24 @@ func TestGoToSettingsGroup(t *testing.T) {
 	tt := ui.NewTester(a.View, 960, 620)
 	frame := func() { tt.Advance(time.Second); tt.Frame() }
 	frame()
-	for _, tc := range []struct{ section, label string }{
-		{"computer_use", "Computer control"}, {"health", "Status"}, {"agents", "Hands"}, {"voice_protection", "Voice protection"}, {"computer_use", "Computer control"},
+	for _, tc := range []struct{ section, path, label string }{
+		{"computer_use", "/settings/computer", "Computer control"},
+		{"health", "/settings/status", "Status"},
+		{"agents", "/settings/agents", "Hands"},
+		{"voice_protection", "/settings/voice", "Voice protection"},
+		{"computer_use", "/settings/computer", "Computer control"},
+		{"appearance", "/settings/appearance", "Appearance"},
+		{"suggestions", "/settings/behavior", "Starter prompts"},
+		{"permissions", "/settings/permissions", "Permissions"},
+		{"general", "/settings/general", "General"},
 	} {
 		page := a.Store.Page()
 		res := a.Store.RunPageTool(domain.PageToolCall{Name: "go_to", Version: page.Version, Args: json.RawMessage(`{"section":"` + tc.section + `"}`)})
 		frame()
 		frame()
 		r, ok := tt.Find(tc.label)
-		if !res.OK || a.Router.Path() != "/settings" || !ok || r.Y < 0 || r.Y+r.H > 620 {
-			t.Fatalf("%s: %+v path=%s bounds=%+v found=%t", tc.section, res, a.Router.Path(), r, ok)
+		if !res.OK || a.Router.Path() != tc.path || !ok || r.Y < 0 || r.Y+r.H > 620 {
+			t.Fatalf("%s: %+v path=%s want=%s bounds=%+v found=%t", tc.section, res, a.Router.Path(), tc.path, r, ok)
 		}
 	}
 }

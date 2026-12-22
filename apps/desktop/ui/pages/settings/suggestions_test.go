@@ -23,14 +23,14 @@ func TestSettingsSuggestionsAddRemoveAndReset(t *testing.T) {
 	sync := func() { store.State = orb.Snapshot() }
 	sync()
 
-	var st suggestionsState
+	var st State
+	st.Reveal("behavior")
 	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		suggestions(c, theme.Resolve(c), store, &st)
-	}, 760, 600)
+		Render(c, theme.Apply(c), store, &st)
+	}, 760, 720)
 
 	// Add a fourth starter prompt.
-	st.adding = "  Summarize today's commits  "
+	st.suggestions.adding = "  Summarize today's commits  "
 	tt.Frame()
 	if err := tt.Click(store.Copy().Text(copy.SuggestionsAdd)); err != nil {
 		t.Fatalf("click add: %v", err)

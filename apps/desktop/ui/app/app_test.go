@@ -41,7 +41,7 @@ func TestPagesBuild(t *testing.T) {
 	for _, lang := range []application.Language{application.English, application.SimplifiedChinese} {
 		a, _ := newApp(lang, "/")
 		tt := ui.NewTester(a.View, 1280, 800)
-		for _, p := range []string{"/", "/session/s-codex", "/goals/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/goals/g-upload-race", "/goals", "/goals/missing", "/feed/missing", "/feed", "/models", "/plugins", "/plugins/brief-replies", "/plugins/focus-timer", "/plugins/standup-notes", "/plugins/pr-radar", "/plugins/meeting-prep", "/plugins/orb.voice", "/plugins/missing", "/x/focus-timer/week", "/x/weather/today", "/x/missing", "/memory", "/triggers", "/settings"} {
+		for _, p := range []string{"/", "/session/s-codex", "/goals/g-dark-mode", "/session/missing", "/feed", "/feed/p-upload-race", "/feed/p-ci-check", "/goals/g-upload-race", "/goals", "/goals/missing", "/feed/missing", "/feed", "/models", "/plugins", "/plugins/brief-replies", "/plugins/focus-timer", "/plugins/standup-notes", "/plugins/pr-radar", "/plugins/meeting-prep", "/plugins/orb.voice", "/plugins/missing", "/x/focus-timer/week", "/x/weather/today", "/x/missing", "/memory", "/triggers", "/settings", "/settings/general", "/settings/appearance", "/settings/behavior", "/settings/voice", "/settings/computer", "/settings/permissions", "/settings/agents", "/settings/status"} {
 			a.Navigate(p)
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -145,8 +145,10 @@ func TestSnapshots(t *testing.T) {
 		{"plugin-page-zh-dark", "/x/focus-timer/week", application.SimplifiedChinese, true},
 		{"plugin-page-off", "/x/weather/today", application.English, false},
 		{"triggers", "/triggers", application.English, false},
-		{"settings", "/settings", application.English, false},
-		{"settings-zh-dark", "/settings", application.SimplifiedChinese, true},
+		{"settings", "/settings/general", application.English, false},
+		{"settings-zh-dark", "/settings/general", application.SimplifiedChinese, true},
+		{"settings-computer", "/settings/computer", application.English, false},
+		{"settings-search", "/settings/general", application.English, false},
 		{"home-empty", "/", application.English, false},
 		{"account-menu", "/", application.English, false},
 		{"account-menu-zh-dark", "/", application.SimplifiedChinese, true},
@@ -157,11 +159,14 @@ func TestSnapshots(t *testing.T) {
 			continue
 		}
 		a, _ := newApp(p.lang, p.path)
-		if p.path == "/settings" {
+		if strings.HasPrefix(p.path, "/settings") {
 			a.Store.ReadAccess = func() runtime.ComputerAccess { return runtime.ComputerAccess{ScreenRecording: p.dark} }
 		}
 		if p.name == "settings-zh-dark" {
 			a.Store.Guard = previewGuard{}
+		}
+		if p.name == "settings-search" {
+			a.settingsNav.Query = "mic"
 		}
 		if p.name == "models-asr" {
 			a.models.Tab = models.TabASR
@@ -414,4 +419,116 @@ func TestInlineAnswerScope(t *testing.T) {
 	answer.Interrupted = false
 	answer.Text = strings.Repeat("a", 101)
 	check("")
+}
+
+func TestSettingsModeSidebarAndNavigation(t *testing.T) {
+	a, _ := newApp(application.English, "/goals/g-dark-mode")
+	tt := ui.NewTester(a.View, 1280, 800)
+	frame := func() { tt.Advance(time.Second); tt.Frame() }
+	frame()
+
+	for _, enter := range []string{"/settings", "/models", "/plugins"} {
+		a.Navigate("/goals/g-dark-mode")
+		frame()
+		a.Navigate(enter)
+		frame()
+		if enter == "/settings" && a.Router.Path() != "/settings/general" {
+			t.Fatalf("/settings normalized to %q, want /settings/general", a.Router.Path())
+		}
+		if a.prevPath != "/goals/g-dark-mode" {
+			t.Fatalf("%s overwrote prevPath: %q", enter, a.prevPath)
+		}
+		if !tt.HasText("Back") {
+			t.Fatalf("%s did not swap sidebar to Settings nav", enter)
+		}
+	}
+
+	// Switching between sections inside Settings preserves prevPath.
+	a.Navigate("/models")
+	frame()
+	a.Navigate("/settings/computer")
+	frame()
+	if a.prevPath != "/goals/g-dark-mode" {
+		t.Fatalf("section switch overwrote prevPath: %q", a.prevPath)
+	}
+
+	// Clicking Back restores the prior workspace page and main sidebar.
+	if err := tt.Click("Back"); err != nil {
+		t.Fatalf("click Back: %v", err)
+	}
+	frame()
+	if a.Router.Path() != "/goals/g-dark-mode" {
+		t.Fatalf("Back navigated to %q, want /goals/g-dark-mode", a.Router.Path())
+	}
+	if tt.HasText("Search settings…") {
+		t.Fatal("Settings sidebar remained after Back")
+	}
+}
+
+func TestSettingsShortcutsAndProgressiveEsc(t *testing.T) {
+	a, _ := newApp(application.English, "/feed")
+	tt := ui.NewTester(a.View, 1280, 800)
+	frame := func() { tt.Advance(time.Second); tt.Frame() }
+	frame()
+
+	// ⌘, enters Settings and remembers /feed.
+	tt.Key(ui.Cmd, ui.KeyComma)
+	frame()
+	if a.Router.Path() != "/settings/general" || a.prevPath != "/feed" {
+		t.Fatalf("⌘, enter: path=%q prev=%q", a.Router.Path(), a.prevPath)
+	}
+
+	// ⌘F requests search focus so typing updates Query.
+	tt.Key(ui.Cmd, ui.KeyF)
+	frame()
+	tt.Type("mic")
+	frame()
+	if !a.settingsNav.HasQuery() {
+		t.Fatalf("⌘F did not focus search input (Query=%q)", a.settingsNav.Query)
+	}
+
+	// First Esc clears search without exiting Settings.
+	tt.Key(0, ui.KeyEscape)
+	frame()
+	if a.settingsNav.HasQuery() {
+		t.Fatalf("first Esc did not clear search (Query=%q)", a.settingsNav.Query)
+	}
+	if a.Router.Path() != "/settings/general" {
+		t.Fatalf("first Esc exited settings to %q", a.Router.Path())
+	}
+
+	// Second Esc exits back to /feed.
+	tt.Key(0, ui.KeyEscape)
+	frame()
+	if a.Router.Path() != "/feed" {
+		t.Fatalf("second Esc navigated to %q, want /feed", a.Router.Path())
+	}
+
+	// ⌘, toggles in and back out preserving prior page.
+	tt.Key(ui.Cmd, ui.KeyComma)
+	frame()
+	if a.Router.Path() != "/settings/general" {
+		t.Fatalf("⌘, re-enter: path=%q", a.Router.Path())
+	}
+	tt.Key(ui.Cmd, ui.KeyComma)
+	frame()
+	if a.Router.Path() != "/feed" {
+		t.Fatalf("⌘, toggle exit: path=%q, want /feed", a.Router.Path())
+	}
+
+	// ⌘[ pops plugin subpage before exiting Settings mode.
+	a.Navigate("/goals")
+	frame()
+	a.Navigate("/plugins/brief-replies")
+	frame()
+	tt.Key(ui.Cmd, ui.KeyBracketLeft)
+	frame()
+	if a.Router.Path() != "/plugins" {
+		t.Fatalf("⌘[ from subpage navigated to %q, want /plugins", a.Router.Path())
+	}
+	tt.Key(ui.Cmd, ui.KeyBracketLeft)
+	frame()
+	if a.Router.Path() != "/goals" {
+		t.Fatalf("⌘[ from /plugins navigated to %q, want /goals", a.Router.Path())
+	}
 }

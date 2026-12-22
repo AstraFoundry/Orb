@@ -23,7 +23,9 @@ func TestComputerAccessFlow(t *testing.T) {
 		store.SetComputerPolicy = func(enabled, automatic bool) { store.ComputerEnabled, store.AutoNavigation = enabled, automatic }
 		var request runtime.GuidePane
 		store.OpenGuide = func(p runtime.GuidePane) bool { request = p; return p != runtime.GuideAccessibility }
-		tt := ui.NewTester(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 640, 460)
+		var st State
+		st.Reveal("computer")
+		tt := ui.NewTester(func(c *ui.Context) { Render(c, theme.Apply(c), store, &st) }, 760, 620)
 		tt.Frame()
 		if request != "" || !tt.HasText(cat.Text(copy.ComputerOpen)) {
 			t.Fatalf("initial access: %v", tt.Texts())
@@ -63,13 +65,11 @@ func TestComputerAccessFlow(t *testing.T) {
 		if !store.ComputerEnabled || store.ComputerActive || store.AutoNavigation {
 			t.Fatal("expected on-demand manual control")
 		}
-		tt.ClickAt(600, 169)
-		tt.Frame()
+		clickSwitch(t, tt, cat.Text(copy.ControlMode))
 		if store.ComputerEnabled {
 			t.Fatal("disable")
 		}
-		tt.ClickAt(600, 169)
-		tt.Frame()
+		clickSwitch(t, tt, cat.Text(copy.ControlMode))
 		if !store.ComputerEnabled {
 			t.Fatal("enable")
 		}
@@ -115,16 +115,21 @@ func TestComputerControlModesFlow(t *testing.T) {
 			store.ShareFrames = on
 		}
 		store.SetControlOptions = func(speed int, scroll bool) { store.ComputerSpeed = speed; store.AutoScroll = scroll }
-		tt := ui.NewTesterWith(func(c *ui.Context) { computerAccess(c, theme.Apply(c), store) }, 620, 510, ui.TesterOptions{Dark: lang == application.SimplifiedChinese})
+		var st State
+		st.Reveal("computer")
+		tt := ui.NewTesterWith(func(c *ui.Context) { Render(c, theme.Apply(c), store, &st) }, 760, 680, ui.TesterOptions{Dark: lang == application.SimplifiedChinese})
 		tt.Frame()
 		click := func(k copy.Key) {
 			t.Helper()
-			if y, ok := map[copy.Key]float32{copy.ControlMode: 169, copy.ControlAutomatic: 229, copy.ControlStream: 285}[k]; ok {
-				tt.ClickAt(580, y)
-			} else if err := tt.Click(cat.Text(k)); err != nil {
-				t.Fatal(err, tt.Texts())
+			switch k {
+			case copy.ControlMode, copy.ControlAutomatic, copy.ControlStream:
+				clickSwitch(t, tt, cat.Text(k))
+			default:
+				if err := tt.Click(cat.Text(k)); err != nil {
+					t.Fatal(err, tt.Texts())
+				}
+				tt.Frame()
 			}
-			tt.Frame()
 		}
 		snapshot := func(name string) {
 			if dir := os.Getenv("ORB_SNAPSHOT"); dir != "" {

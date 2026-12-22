@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"orb.local/core/application"
+	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/runtime"
 	"orb.local/desktop/ui/shared/runtime/preview"
 	"orb.local/desktop/ui/shared/theme"
@@ -30,13 +31,15 @@ func (g *guardControls) RequireTrusted(on bool) { g.state.Restricted = on }
 
 func TestVoiceProtectionControls(t *testing.T) {
 	store := runtime.New(preview.New(application.English, true))
+	cat := store.Copy()
 	g := &guardControls{}
 	g.state.Profiles = []application.Voiceprint{{ID: 1, Trusted: true}, {ID: 2}}
 	store.Guard = g
+	var st State
+	st.Reveal("voice")
 	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		protection(c, theme.Resolve(c), store)
-	}, 760, 600)
+		Render(c, theme.Apply(c), store, &st)
+	}, 760, 680)
 	tt.Frame()
 	click := func(label string) {
 		t.Helper()
@@ -45,12 +48,9 @@ func TestVoiceProtectionControls(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	// The text also names each switch. Click the control on the right.
-	tt.ClickAt(724, 52)
-	tt.Frame()
-	tt.ClickAt(724, 108)
-	tt.Frame()
-	click("Trust Voiceprint 2")
+	clickSwitch(t, tt, cat.Text(copy.GuardWake))
+	clickSwitch(t, tt, cat.Text(copy.GuardRestricted))
+	clickSwitch(t, tt, "Trust Voiceprint 2")
 	click("Delete Voiceprint 1")
 	if !g.state.Wake || !g.state.Restricted || !g.state.Profiles[1].Trusted || g.removed != 1 {
 		t.Fatalf("wrong profile or switch: %+v", g)

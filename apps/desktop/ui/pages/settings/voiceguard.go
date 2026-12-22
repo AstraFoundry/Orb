@@ -22,8 +22,9 @@ func protection(c *ui.Context, t theme.Tokens, store *runtime.Store) ui.Element 
 	}
 	busy := s.Preparing || s.Recording
 	note := func(text string) { ui.Text(c, text).FontSize(theme.Body).LineHeight(1.45).TextColor(t.Muted).Grow(1) }
-	return kit.Group(c, t, cat.Text(copy.GuardTitle), func() {
-		kit.Rows(c, t, func() {
+	var card ui.Element
+	kit.Group(c, t, cat.Text(copy.GuardTitle), func() {
+		card = kit.Rows(c.Key("card-voiceguard"), t, func() {
 			if s.Problem != "" {
 				kit.Row(c).Children(func() {
 					kit.Dot(c, t.Warning, 7)
@@ -93,4 +94,5 @@ func protection(c *ui.Context, t theme.Tokens, store *runtime.Store) ui.Element 
 			})
 		})
 	})
+	return card
 }

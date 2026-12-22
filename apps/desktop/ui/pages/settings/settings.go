@@ -1,14 +1,14 @@
-// Package settings is Orb's settings page: language, how freely it speaks
-// up, how agent permissions are handled, what it thinks with, how it looks,
-// its hands, and the state of what it needs to hear, think and speak.
+// Package settings is Orb's Settings directory views: General, Appearance,
+// Behavior, Voice, Computer use, Permissions, Hands, and Status. Each section
+// renders as its own focused page inside the Settings sidebar chrome; Models
+// and Plugins remain sibling routes navigated via SetNavigate.
 package settings
 
 import (
-	"github.com/AstraFoundry/design/packages/mygo/sunbeam"
+	"time"
+
 	"github.com/egoist/mygo/ui"
-	"orb.local/core/application"
-	"orb.local/core/domain"
-	"orb.local/desktop/ui/entities/agent"
+	"orb.local/desktop/ui/features/settingsnav"
 	"orb.local/desktop/ui/shared/copy"
 	"orb.local/desktop/ui/shared/icons"
 	"orb.local/desktop/ui/shared/kit"
@@ -16,9 +16,17 @@ import (
 	"orb.local/desktop/ui/shared/theme"
 )
 
+const highlightDuration = 900 * time.Millisecond
+
 // State is the page's own state.
 type State struct {
-	reveal      string
+	section         string
+	anchor          string
+	pendingScroll   bool
+	highlightAnchor string
+	highlightUntil  time.Time
+	navigate        func(path string)
+
 	workspace   string
 	editing     bool
 	proSel      kit.SelectState
@@ -27,119 +35,137 @@ type State struct {
 	suggestions suggestionsState
 }
 
-// Reveal scrolls once, including when Settings is already open. Later
-// frames must leave the user's own scroll position alone.
-func (st *State) Reveal(section string) { st.reveal = section }
+// Section returns the active internal section ID (defaulting to "general").
+func (st *State) Section() string {
+	if isInternalSection(st.section) {
+		return st.section
+	}
+	return "general"
+}
 
-// Render draws the page.
+// SetNavigate registers the callback used by in-page cross-links to navigate
+// to sibling routes (/models, /plugins, /settings/*).
+func (st *State) SetNavigate(fn func(path string)) { st.navigate = fn }
+
+// Reveal resolves raw via settingsnav.ResolveSection, switches the active
+// internal section when applicable, and records any anchor for a one-shot
+// scroll and temporary highlight.
+func (st *State) Reveal(raw string) {
+	sec, anchor := settingsnav.ResolveSection(raw)
+	if isInternalSection(sec) {
+		st.section = sec
+	}
+	if anchor != "" {
+		st.anchor = anchor
+		st.pendingScroll = true
+		st.highlightAnchor = anchor
+		st.highlightUntil = time.Time{}
+	} else {
+		st.clearHighlight()
+	}
+}
+
+func (st *State) clearHighlight() {
+	st.anchor = ""
+	st.pendingScroll = false
+	st.highlightAnchor = ""
+	st.highlightUntil = time.Time{}
+}
+
+func (st *State) goTo(path string) {
+	if st.navigate != nil {
+		st.navigate(path)
+	}
+}
+
+// applyAnchor scrolls el into view once when st targets id and draws a
+// temporary semantic highlight until highlightDuration elapses.
+func (st *State) applyAnchor(c *ui.Context, t theme.Tokens, el ui.Element, id string, isRow bool) {
+	if id == "" || st.highlightAnchor != id {
+		return
+	}
+	if st.pendingScroll && st.anchor == id {
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+		st.pendingScroll = false
+		st.highlightUntil = c.Now().Add(highlightDuration)
+	}
+	if st.highlightUntil.IsZero() {
+		st.highlightUntil = c.Now().Add(highlightDuration)
+	}
+	rem := st.highlightUntil.Sub(c.Now())
+	if rem <= 0 {
+		st.clearHighlight()
+		return
+	}
+	c.After(rem)
+	if isRow {
+		el.Background(t.AccentSoft.Mix(t.Card, 0.35)).Border(1.5, t.AccentInk).Radius(theme.RadiusMD)
+	} else {
+		el.Border(1.5, t.AccentInk)
+	}
+}
+
+func isInternalSection(id string) bool {
+	switch id {
+	case "general", "appearance", "behavior", "voice", "computer", "permissions", "agents", "status":
+		return true
+	default:
+		return false
+	}
+}
+
+// sectionMeta returns the heading and concise subtitle for an internal section.
+func sectionMeta(id string) (title, sub copy.Key) {
+	switch id {
+	case "appearance":
+		return copy.Appearance, copy.SettingsNavAppearanceD
+	case "behavior":
+		return copy.SettingsNavBehavior, copy.SettingsNavBehaviorD
+	case "voice":
+		return copy.SettingsNavVoice, copy.SettingsNavVoiceD
+	case "computer":
+		return copy.ComputerTitle, copy.SettingsNavComputerD
+	case "permissions":
+		return copy.SettingsNavPermissions, copy.SettingsNavPermissionsD
+	case "agents":
+		return copy.SettingsNavAgents, copy.SettingsNavAgentsD
+	case "status":
+		return copy.SettingsHealth, copy.SettingsNavStatusD
+	default:
+		return copy.SettingsNavGeneral, copy.SettingsNavGeneralD
+	}
+}
+
+// Render draws the active Settings section.
 func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State) {
 	cat := store.Copy()
-	s := store.State.Settings
-	set := func(f func(*application.Settings)) { _ = store.Orb.UpdateSettings(f) }
+	sec := st.Section()
+	titleKey, subKey := sectionMeta(sec)
 
-	kit.Page(c, t, cat.Text(copy.SettingsTitle), "", nil, func() {
-		kit.Rows(c, t, func() {
-			kit.Row(c).Children(func() {
-				label(c, t, cat.Text(copy.SettingsLanguage))
-				i := 0
-				if s.Language == application.SimplifiedChinese {
-					i = 1
-				}
-				if kit.Segmented(c, &i, cat.Text(copy.LangEnglish), cat.Text(copy.LangChinese)).Label(cat.Text(copy.SettingsLanguage)).Changed() {
-					set(func(x *application.Settings) {
-						x.Language = []application.Language{application.English, application.SimplifiedChinese}[i]
-					})
-				}
-			})
-			kit.Row(c).Children(func() {
-				desc := map[application.Proactivity]copy.Key{application.Quiet: copy.ProactivityQuietD, application.Balanced: copy.ProactivityBalD, application.Eager: copy.ProactivityEagerD}[s.Proactivity]
-				if desc == "" {
-					desc = copy.ProactivityBalD
-				}
-				ui.Column(c).Grow(1).Gap(3).Children(func() {
-					ui.Text(c, cat.Text(copy.SettingsProactivity)).FontSize(theme.Body + 1).TextColor(t.Text)
-					ui.Text(c, cat.Text(desc)).FontSize(theme.Caption).TextColor(t.Muted)
-				})
-				v := string(s.Proactivity)
-				opts := []kit.Option{
-					{Value: string(application.Quiet), Label: cat.Text(copy.ProactivityQuiet)},
-					{Value: string(application.Balanced), Label: cat.Text(copy.ProactivityBalanced)},
-					{Value: string(application.Eager), Label: cat.Text(copy.ProactivityEager)},
-				}
-				if kit.Select(c, t, &st.proSel, &v, opts).Label(cat.Text(copy.SettingsProactivity)).Changed() {
-					set(func(x *application.Settings) { x.Proactivity = application.Proactivity(v) })
-				}
-			})
-			kit.Row(c).Children(func() {
-				kit.Label(c, t, cat.Text(copy.SettingsApproval), cat.Text(copy.ApprovalD))
-				policies := []application.ApprovalPolicy{application.AskAlways, application.AllowReads}
-				i := index(policies, s.Approval, 1)
-				if kit.Segmented(c, &i, cat.Text(copy.ApprovalAsk), cat.Text(copy.ApprovalReads)).Label(cat.Text(copy.SettingsApproval)).Changed() {
-					set(func(x *application.Settings) { x.Approval = policies[i] })
-				}
-			})
-			// Increasing autonomy requires a local user action (ADR 031).
-			kit.Row(c).Children(func() {
-				kit.Label(c, t, cat.Text(copy.SelfImprove), cat.Text(copy.SelfImproveD))
-				v := string(s.SelfImprove)
-				if v == "" {
-					v = string(domain.SelfImproveAsk)
-				}
-				opts := []kit.Option{
-					{Value: string(domain.SelfImproveOff), Label: cat.Text(copy.SelfImproveOff)},
-					{Value: string(domain.SelfImproveAsk), Label: cat.Text(copy.SelfImproveAsk)},
-					{Value: string(domain.SelfImproveAuto), Label: cat.Text(copy.SelfImproveAuto)},
-				}
-				if kit.Select(c, t, &st.selfSel, &v, opts).Label(cat.Text(copy.SelfImprove)).Changed() {
-					set(func(x *application.Settings) { x.SelfImprove = domain.SelfImprove(v) })
-				}
-			})
-			kit.Row(c).Children(func() {
-				label(c, t, cat.Text(copy.SettingsWorkspace))
-				if !st.editing {
-					st.workspace = s.Workspace
-				}
-				in := ui.TextInput(c, &st.workspace).Width(280).Font(theme.MonoFont).FontSize(theme.Body)
-				st.editing = in.Focused()
-				in.OnSubmit(func() { v := st.workspace; set(func(x *application.Settings) { x.Workspace = v }) })
-				sunbeam.Field(c, in)
-			})
-		})
+	var trailing func()
+	if sec == "appearance" {
+		trailing = appearanceTrailing(c, t, store)
+	}
 
-		computer := computerAccess(c, t, store)
-		voice := protection(c, t, store)
-		appearance(c, t, store, &st.look)
-		suggestions(c, t, store, &st.suggestions)
-
-		agents := kit.Group(c, t, cat.Text(copy.SettingsAgents), func() {
-			kit.Rows(c, t, func() {
-				for _, a := range store.State.Agents {
-					hand(c.Key(a.ID), t, store, cat, a)
-				}
-			})
-			ui.Row(c).PaddingX(4).Children(func() {
-				ui.ButtonBase(c).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).OnClick(store.Orb.ProbeAgents).Children(func() {
-					ui.Icon(c, icons.RefreshCw).Size(13, 13).TextColor(t.Muted)
-					ui.Text(c, cat.Text(copy.AgentRescan)).FontSize(theme.Body).TextColor(t.Muted)
-				})
-			})
-		})
-
-		h := store.State.Health
-		health := kit.Group(c, t, cat.Text(copy.SettingsHealth), func() {
-			kit.Rows(c, t, func() {
-				dep(c, t, cat, icons.Mic, cat.Text(copy.HealthMic), h.Microphone)
-				dep(c, t, cat, icons.AudioLines, cat.Text(copy.HealthHearing), h.Hearing)
-				dep(c, t, cat, icons.Brain, cat.Text(copy.HealthBrain), h.Brain)
-				dep(c, t, cat, icons.Sparkles, cat.Text(copy.HealthVoice), h.Voice)
-			})
-		})
-		if st.reveal != "" {
-			groups := map[string]ui.Element{"computer_use": computer, "voice_protection": voice, "agents": agents, "health": health}
-			if group, ok := groups[st.reveal]; ok {
-				group.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-			}
-			st.reveal = ""
+	// Keying the page on sec resets the scroll container cleanly on section switch.
+	kit.Page(c.Key("settings-"+sec), t, cat.Text(titleKey), cat.Text(subKey), trailing, func() {
+		switch sec {
+		case "appearance":
+			appearance(c, t, store, st)
+		case "behavior":
+			behaviorSection(c, t, store, st)
+		case "voice":
+			voiceSection(c, t, store, st)
+		case "computer":
+			computerSection(c, t, store, st)
+		case "permissions":
+			permissionsSection(c, t, store, st)
+		case "agents":
+			agentsSection(c, t, store, st)
+		case "status":
+			statusSection(c, t, store, st)
+		default:
+			generalSection(c, t, store, st)
 		}
 	})
 }
@@ -157,54 +183,32 @@ func index[T comparable](list []T, v T, fallback int) int {
 	return fallback
 }
 
-func hand(c *ui.Context, t theme.Tokens, store *runtime.Store, cat copy.Catalog, a domain.Agent) {
-	kit.Row(c).Children(func() {
-		agent.Tile(c, t, a.ID, 28)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Text(c, a.Name).FontSize(theme.Body + 1).TextColor(t.Text)
-			key, color := agent.Availability(t, a.Availability)
+// linkRow renders a clickable navigation row pointing to another Settings
+// section or sibling route.
+func linkRow(c *ui.Context, t theme.Tokens, icon *ui.SVG, text string, statusDot ui.Color, statusText string, onClick func()) ui.Element {
+	e := ui.ButtonBase(c).FillWidth().MinHeight(56).Padding(12, 16).Gap(12).AlignItems(ui.Center).
+		Label(text).Cursor(ui.CursorPointer)
+	if onClick != nil {
+		e.OnClick(onClick)
+	}
+	if e.Hovered() {
+		e.Background(t.FlatFace)
+	}
+	chevron := t.Faint
+	if e.Hovered() {
+		chevron = t.Muted
+	}
+	return e.Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).Size(16, 16).TextColor(t.Muted)
+		}
+		ui.Text(c, text).FontSize(theme.Body + 1).TextColor(t.Text).Grow(1)
+		if statusText != "" {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				kit.Dot(c, color, 6)
-				detail := cat.Text(key)
-				if a.Problem != "" {
-					detail = a.Problem
-				} else if a.Version != "" && a.Availability == domain.AgentReady {
-					detail += " · " + a.Version
-				}
-				ui.Text(c, detail).FontSize(theme.Caption + 0.5).TextColor(t.Muted)
+				kit.Dot(c, statusDot, 7)
+				ui.Text(c, statusText).FontSize(theme.Body).TextColor(t.Muted)
 			})
-		})
-		if a.Availability == domain.AgentReady {
-			on := a.Enabled
-			if sunbeam.Switch(c, &on).Label(a.Name).Changed() {
-				_ = store.Orb.EnableAgent(a.ID, on)
-			}
 		}
-	})
-}
-
-func dep(c *ui.Context, t theme.Tokens, cat copy.Catalog, icon *ui.SVG, name string, d application.Dependency) {
-	kit.Row(c).Children(func() {
-		ui.Icon(c, icon).Size(16, 16).TextColor(t.Muted)
-		ui.Text(c, name).FontSize(theme.Body + 1).TextColor(t.Text).Grow(1)
-		if d.Detail != "" {
-			ui.Text(c, d.Detail).FontSize(theme.Body).TextColor(t.Muted).SingleLine()
-		}
-		var key copy.Key
-		var color ui.Color
-		switch d.State {
-		case application.Ready:
-			key, color = copy.HealthReady, t.Success
-		case application.Preparing:
-			key, color = copy.HealthPreparing, t.Faint
-		case application.Unavailable:
-			key, color = copy.HealthUnavailable, t.Danger
-		default:
-			key, color = copy.HealthNotReady, t.Warning
-		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			kit.Dot(c, color, 7)
-			ui.Text(c, cat.Text(key)).FontSize(theme.Body).TextColor(t.Text)
-		})
+		ui.Icon(c, icons.ChevronRight).Size(15, 15).TextColor(chevron)
 	})
 }
