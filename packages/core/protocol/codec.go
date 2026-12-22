@@ -55,10 +55,20 @@ type ScreenOptions struct {
 // ScreenRecordingRequired is a host permission check, never inferred from a failed frame.
 const ScreenRecordingRequired = "screen_recording_required"
 
+// FrameCursor identifies a sample within one local sharing grant.
+type FrameCursor struct {
+	Sequence uint64 `json:"sequence,omitempty"`
+	Lease    uint64 `json:"lease,omitempty"`
+}
+
+const ActionWarmWindow = "computer.warm_window"
+
 // ScreenSnapshot carries the JPEG produced by the host.
 type ScreenSnapshot struct {
-	Reason string `json:"reason,omitempty"` // Local preview diagnostics only.
-	Image  []byte `json:"image"`
+	FrameCursor
+	CapturedMS int64  `json:"captured_ms,omitempty"`
+	Reason     string `json:"reason,omitempty"` // Local preview diagnostics only.
+	Image      []byte `json:"image"`
 }
 
 type Action struct {

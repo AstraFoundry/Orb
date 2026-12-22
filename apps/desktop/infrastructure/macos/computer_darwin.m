@@ -2,6 +2,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <CoreText/CoreText.h>
 #import <QuartzCore/QuartzCore.h>
 #include "display.h"
 #include <stdatomic.h>
@@ -967,6 +968,56 @@ void orb_erase_marks(void) {
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+// Core Text gives the visible outline, independent of baseline and advance.
+// Prefer a monochrome symbol over an emoji so ink retains the requested color.
+static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *ink) {
+    // Playback interpolates the second corner and may round it back to
+    // the first. A zero-area tip is an empty frame, not a completed box.
+    if (hi.x==lo.x || hi.y==lo.y) return YES;
+    if (symbol.length<1 || symbol.length>2 || hi.x<lo.x || hi.y<lo.y) return NO;
+    UniChar chars[2];
+    [symbol getCharacters:chars range:NSMakeRange(0,symbol.length)];
+    if (symbol.length==2 && (!CFStringIsSurrogateHighCharacter(chars[0]) ||
+                             !CFStringIsSurrogateLowCharacter(chars[1]))) return NO;
+    CTFontRef primary=CTFontCreateWithName(CFSTR("AppleSymbols"),128,NULL);
+    CTFontRef font=CTFontCreateForString(primary,(__bridge CFStringRef)symbol,CFRangeMake(0,symbol.length));
+    CFRelease(primary);
+    if (!font) return NO;
+    CGGlyph glyphs[2]={0};
+    CGPathRef path=NULL;
+    if (CTFontGetGlyphsForCharacters(font,chars,glyphs,symbol.length) && glyphs[0])
+        path=CTFontCreatePathForGlyph(font,glyphs[0],NULL);
+    CFRelease(font);
+    if (!path) return NO;
+    CGRect bounds=CGPathGetPathBoundingBox(path);
+    if (CGRectIsEmpty(bounds)) {
+        CGPathRelease(path);
+        return NO;
+    }
+    CGFloat w=hi.x-lo.x,h=hi.y-lo.y;
+    CGFloat edge=MIN(1.5,MIN(w,h)/48);
+    CGFloat scale=MIN((w-edge)/bounds.size.width,(h-edge)/bounds.size.height);
+    CGContextRef context=NSGraphicsContext.currentContext.CGContext;
+    CGContextSaveGState(context);
+    CGContextTranslateCTM(context,(lo.x+hi.x)/2,(lo.y+hi.y)/2);
+    // The view is flipped. Core Text outlines use an upward y axis.
+    CGContextScaleCTM(context,scale,-scale);
+    CGContextTranslateCTM(context,-CGRectGetMidX(bounds),-CGRectGetMidY(bounds));
+    CGContextAddPath(context,path);
+    CGPathRelease(path);
+    NSColor *contrast=nil;
+    if ([ink isEqual:NSColor.whiteColor]) contrast=NSColor.blackColor;
+    if ([ink isEqual:NSColor.blackColor]) contrast=NSColor.whiteColor;
+    if (contrast) {
+        [contrast setStroke];
+        CGContextSetLineWidth(context,edge/scale);
+        CGContextSetLineJoin(context,kCGLineJoinRound);
+    }
+    CGContextDrawPath(context,contrast ? kCGPathFillStroke : kCGPathFill);
+    CGContextRestoreGState(context);
+    return YES;
+}
+
 @interface OrbCanvasView : OrbInkView
 @property(nonatomic,copy) NSArray<NSDictionary *> *strokes;
 @property(nonatomic) NSUInteger draws;
@@ -1008,14 +1059,16 @@ void orb_erase_marks(void) {
         CGFloat width=[stroke[@"Width"] doubleValue];
         // One logical mark may contain independent colored subpaths. Keep
         // the same width and opacity through preview and final playback.
-        void (^setStrokeColor)(NSDictionary *)=^(NSDictionary *point){
+        NSColor *(^strokeColor)(NSDictionary *)=^NSColor *(NSDictionary *point){
             NSString *key=point[@"Color"];
             NSColor *chosen=key.length ? orbInk(key,color) : color;
             if ([tool isEqual:@"marker"]) chosen=[chosen colorWithAlphaComponent:0.35];
-            [chosen set];
+            return chosen;
         };
-        setStrokeColor(points.firstObject);
+        NSColor *ink=strokeColor(points.firstObject);
+        [ink set];
         if (points.count==1) {
+            if (points[0][@"Glyph"]) continue;
             [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(first.x-width/2,first.y-width/2,width,width)] fill];
             continue;
         }
@@ -1032,7 +1085,14 @@ void orb_erase_marks(void) {
                 [path lineToPoint:[self location:points[i] square:square]];
                 continue;
             }
-            if ([points[start][@"Fill"] boolValue] && i-start>=4 &&
+            NSString *glyph=points[start][@"Glyph"];
+            if (glyph) {
+                // A glyph segment is a box, never a diagonal. An unavailable
+                // outline must not increment the renderer's completion receipt.
+                if (i-start>2) return;
+                if (i-start==2 && !paintCanvasGlyph(glyph,[self location:points[start] square:square],
+                    [self location:points[i-1] square:square],ink)) return;
+            } else if ([points[start][@"Fill"] boolValue] && i-start>=4 &&
                 NSEqualPoints([self location:points[start] square:square], [self location:points[i-1] square:square])) {
                 [path closePath];
                 [path fill];
@@ -1042,7 +1102,8 @@ void orb_erase_marks(void) {
             if (i<points.count) {
                 start=i;
                 [path removeAllPoints];
-                setStrokeColor(points[i]);
+                ink=strokeColor(points[i]);
+                [ink set];
                 [path moveToPoint:[self location:points[i] square:square]];
             }
         }

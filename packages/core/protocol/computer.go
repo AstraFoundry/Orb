@@ -17,6 +17,7 @@ const (
 	ActionCancel        = "action.cancel"
 
 	// Host-only operations. A display token cannot address window input.
+	PauseComputer   = "pause_control"
 	DisplayBegin    = "display_begin"
 	DisplayInk      = "display_ink"
 	DisplayClear    = "display_clear"
@@ -46,6 +47,7 @@ type DisplayRegionBox struct {
 type ComputerStep struct {
 	ReviewScope     string            `json:"review_scope,omitempty"`      // Daemon-issued user turn. Never a model-supplied permission.
 	UserTextMatched bool              `json:"user_text_matched,omitempty"` // Text supplied in this turn, checked again against native field evidence.
+	ExpectedSurface uint32            `json:"expected_surface,omitempty"`  // Host-only window constraint for a fresh observation.
 	ExpectedApp     string            `json:"expected_app,omitempty"`      // Daemon-only binding for observations after launch or skipped input.
 	PriorInk        string            `json:"prior_ink,omitempty"`         // host-only display revision target
 	Region          *DisplayRegionBox `json:"region,omitempty"`

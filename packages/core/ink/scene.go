@@ -31,6 +31,7 @@ type Point struct {
 	Move  bool   `json:",omitempty"`
 	Color string `json:",omitempty"` // optional color at a stroke start
 	Fill  bool   `json:",omitempty"` // fill a closed colored contour
+	Glyph string `json:",omitempty"` // a symbol at the first corner of a two-point box
 }
 type Stroke struct {
 	ID, Tool, Color, Text string
@@ -85,9 +86,18 @@ func path(s string) ([]Point, error) {
 		}
 		// A color belongs only to a stroke's first coordinate. It is part
 		// of the immutable point, including the final prefix comparison.
-		color, fill := "", false
+		color, glyph, fill := "", "", false
 		if name, point, colored := strings.Cut(v, ":"); colored {
-			name, fill = strings.CutSuffix(name, "!")
+			if base, code, symbol := strings.Cut(name, "@"); symbol {
+				value, err := strconv.ParseUint(code, 16, 32)
+				r := rune(value)
+				if err != nil || len(code) > 6 || !utf8.ValidRune(r) || r == utf8.RuneError || !unicode.IsPrint(r) || !unicode.IsSymbol(r) {
+					return nil, geometry
+				}
+				name, glyph = base, string(r)
+			} else {
+				name, fill = strings.CutSuffix(name, "!")
+			}
 			if len(points) != start || !slices.Contains(Colors(), name) {
 				return nil, geometry
 			}
@@ -99,12 +109,29 @@ func path(s string) ([]Point, error) {
 		if !ok || e1 != nil || e2 != nil || a > 1000 || b > 1000 {
 			return nil, geometry
 		}
-		points = append(points, Point{X: int(a), Y: int(b), Color: color, Fill: fill, Move: start > 0 && len(points) == start})
+		points = append(points, Point{X: int(a), Y: int(b), Color: color, Fill: fill, Glyph: glyph, Move: start > 0 && len(points) == start})
 	}
 	if start > 0 && len(points)-start < 2 {
 		return nil, geometry
 	}
 	return points, nil
+}
+
+// Check the cumulative stroke, including any boundary crossed by a delta.
+// A symbol is atomic and cannot turn into a line in a later packet.
+func countGlyphs(points []Point) (int, bool) {
+	n := 0
+	for i, p := range points {
+		if p.Glyph == "" {
+			continue
+		}
+		if i != 0 && !p.Move || i+1 >= len(points) || points[i+1].Move || i+2 < len(points) && !points[i+2].Move ||
+			points[i+1].X <= p.X || points[i+1].Y <= p.Y {
+			return 0, false
+		}
+		n++
+	}
+	return n, true
 }
 
 func style(u Update, points []Point) (Stroke, error) {
@@ -117,7 +144,7 @@ func style(u Update, points []Point) (Stroke, error) {
 			return Stroke{}, errors.New("omit text for a pen or marker")
 		}
 	case "text":
-		if u.Square || len(points) != 1 || strings.TrimSpace(u.Text) == "" || utf8.RuneCountInString(u.Text) > 120 || strings.ContainsFunc(u.Text, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		if len(points) != 1 || strings.TrimSpace(u.Text) == "" || utf8.RuneCountInString(u.Text) > 120 || strings.ContainsFunc(u.Text, func(r rune) bool { return !unicode.IsPrint(r) }) {
 			return Stroke{}, errors.New("text takes one point and one printable line of at most 120 characters")
 		}
 	default:
@@ -256,6 +283,27 @@ func (s Scene) apply(u Update, index int) (Scene, bool, error) {
 		}
 		next.Preview = &m
 	}
+	// DisplayBoard hides the selected layer during revision playback
+	// (ADR 042). Keep its geometry for rollback, but count the visible
+	// replacement only. Check before deletion so indices stay stable.
+	total := len(next.Preview.Points)
+	symbols, ok := countGlyphs(next.Preview.Points)
+	if !ok {
+		return s, false, geometry
+	}
+	for i, m := range next.Marks {
+		if i != index {
+			total += len(m.Points)
+			n, valid := countGlyphs(m.Points)
+			if !valid {
+				return s, false, geometry
+			}
+			symbols += n
+		}
+	}
+	if total > 8192 || symbols > 128 {
+		return s, false, bad
+	}
 	// Corrections retire exactly one mark on commit. A cancelled
 	// preview or an invalid replacement leaves the old drawing intact.
 	if u.Replace && len(next.Marks) > 0 {
@@ -266,13 +314,6 @@ func (s Scene) apply(u Update, index int) (Scene, bool, error) {
 			next.retired = append(slices.Clone(next.retired), displaced)
 		}
 		next.Marks = slices.Delete(slices.Clone(next.Marks), index, index+1)
-	}
-	total := len(next.Preview.Points)
-	for _, m := range next.Marks {
-		total += len(m.Points)
-	}
-	if total > 8192 {
-		return s, false, bad
 	}
 	next.next = u.Seq + 1
 	if u.Phase == "ready" {
@@ -311,6 +352,9 @@ func (u Update) ResolveAnchor(lo, hi Point) (Update, error) {
 	}
 	var out strings.Builder
 	for i, p := range pts {
+		if p.Glyph != "" {
+			return Update{}, bad
+		}
 		if i > 0 {
 			out.WriteByte(' ')
 		}

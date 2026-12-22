@@ -13,13 +13,16 @@ import (
 // Version is the protocol version both sides must agree on.
 const Version = 1
 
+// WindowPictureAge bounds both local reuse and delivery to a realtime provider.
+const WindowPictureAge = 750 * time.Millisecond
+
 // HostActionTimeout is how long both sides wait for one host action.
 // Opening or requesting the microphone includes the system permission prompt.
 func HostActionTimeout(name string) time.Duration {
 	switch name {
 	case ActionDiscardInk:
 		return 2 * time.Second
-	case ActionComputerFrame, ActionWindowPreview:
+	case ActionWarmWindow, ActionComputerFrame, ActionWindowPreview:
 		return 1800 * time.Millisecond
 	case actionMicStart, actionMicRequest:
 		return 2 * time.Minute

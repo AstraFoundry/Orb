@@ -208,3 +208,41 @@ func TestRevisePreservesLayerOrderAtCapacity(t *testing.T) {
 		}
 	}
 }
+
+func TestReviseCountsOnlyVisiblePointsAtCapacity(t *testing.T) {
+	var full Scene
+	for i, n := range []int{2048, 1024, 2048, 2048, 1024} {
+		full.Marks = append(full.Marks, Stroke{ID: string(rune('a' + i)), Tool: "pen", Points: make([]Point, n)})
+	}
+	const slot = 1
+	begin := Update{ID: "revision", Phase: "begin", Tool: "pen", Path: "10,20 30,40"}
+	if _, paint, err := full.Apply(begin); err == nil || paint {
+		t.Fatal("addition exceeded the point limit")
+	}
+	preview, paint, err := full.Revise(begin, slot)
+	if err != nil || !paint || preview.Preview == nil {
+		t.Fatal("the hidden original exhausted the preview budget", err)
+	}
+	cancelled, _, err := preview.Revise(Update{ID: begin.ID, Seq: 1, Phase: "cancel"}, slot)
+	if err != nil || cancelled.Preview != nil || cancelled.Marks[slot].ID != "b" {
+		t.Fatal("cancellation lost the original", err)
+	}
+	delta := Update{ID: begin.ID, Seq: 1, Phase: "delta", Path: strings.Repeat(" 50,60", 1022)}
+	preview, _, err = preview.Revise(delta, slot)
+	if err != nil || len(preview.Preview.Points) != 1024 {
+		t.Fatal("replacement could not use its full budget", err)
+	}
+	for _, tooLarge := range []Update{
+		{ID: begin.ID, Seq: 2, Phase: "delta", Path: "80,90"},
+		{ID: begin.ID, Seq: 2, Phase: "ready", Replace: true, Path: begin.Path + delta.Path + " 80,90"},
+	} {
+		if _, paint, err := preview.Revise(tooLarge, slot); err == nil || paint {
+			t.Fatal("excess point in", tooLarge.Phase)
+		}
+	}
+	revised, paint, err := preview.Revise(Update{ID: begin.ID, Seq: 2, Phase: "ready", Replace: true}, slot)
+	if err != nil || !paint || revised.Preview != nil || len(revised.Marks) != len(full.Marks) ||
+		revised.Marks[slot].ID != begin.ID || len(revised.Marks[slot].Points) != 1024 || full.Marks[slot].ID != "b" {
+		t.Fatal("replacement did not commit in place", err)
+	}
+}
