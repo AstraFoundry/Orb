@@ -3,6 +3,7 @@ package speech
 import "orb.local/qta/catalog"
 
 func init() {
+	add("speech.browser-clarification", "TestBrowserClarification")
 	add("speech.cancelled-cloud-tts-does-not-fall-back", "TestCancelledCloudTTSDoesNotFallBack")
 	add("speech.cloud-provider-error-still-falls-back", "TestCloudProviderErrorStillFallsBack")
 	add("speech.blip-does-not-abort", "TestSpeechBlipDoesNotAbortLiveResponse")

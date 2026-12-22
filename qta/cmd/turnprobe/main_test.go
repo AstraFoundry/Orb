@@ -20,6 +20,8 @@ func TestProbe(t *testing.T) {
 {"kind":"model","text":"{\"mode\":\"conversation\"}"}
 {"kind":"model","text":"Hi."}`, false},
 		{"truncated", `{"kind":"user","text":"hello"}`, true},
+		{"missing desktop receipt", `{"kind":"user","text":"Open Firefox."}
+{"kind":"model","call":"select_context","args":{"mode":"launch","activate_app":"Firefox"}}`, true},
 		{"unrequested", `{"kind":"receipt","args":{"status":"highlighted"}}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,5 +43,28 @@ func TestProbe(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestProbeDesktopBinding(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	err := run(ctx, strings.NewReader(`{"kind":"user","text":"Find a route in Firefox."}
+{"kind":"model","call":"select_context","args":{"mode":"control","activate_app":"Firefox"}}
+{"kind":"receipt","args":{"error":"declined_or_expired"}}`), &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(&out)
+	var proposal struct {
+		Tool         string
+		RequestedApp string `json:"requested_app"`
+		ContinueApp  bool   `json:"continue_app"`
+		Args         struct{ Op string }
+	}
+	if dec.Decode(&input{}) != nil || dec.Decode(&proposal) != nil || proposal.Tool != "computer_step" ||
+		proposal.Args.Op != "open_app" || proposal.RequestedApp != "Firefox" || !proposal.ContinueApp {
+		t.Fatalf("lost browser binding: %+v", proposal)
 	}
 }

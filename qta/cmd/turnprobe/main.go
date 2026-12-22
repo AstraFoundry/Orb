@@ -69,7 +69,11 @@ func run(ctx context.Context, reader io.Reader, writer io.Writer) error {
 	m := make(model)
 	p := cascade.NewCustom(m, &fakes.Hearing{}, &fakes.Speech{})
 	defer p.Close()
-	session, err := p.Open(ctx, realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{{Name: realtime.AnnotateScreen}, {Name: realtime.ToolSpawnThinking}}})
+	// Tools only produce proposals for the external observer. No native
+	// desktop adapter, live app or approval is attached to this session.
+	session, err := p.Open(ctx, realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{
+		{Name: realtime.AnnotateScreen}, {Name: realtime.ToolSpawnThinking}, {Name: "computer_step"},
+	}})
 	if err != nil {
 		return err
 	}
@@ -119,7 +123,13 @@ func run(ctx context.Context, reader io.Reader, writer io.Writer) error {
 						return err
 					}
 				case realtime.ToolCall:
-					if err := output.Encode(map[string]any{"kind": "tool", "tool": e.Tool, "args": json.RawMessage(e.Arguments), "replace": e.PriorInk != ""}); err != nil {
+					proposal := map[string]any{"kind": "tool", "tool": e.Tool, "args": json.RawMessage(e.Arguments), "replace": e.PriorInk != ""}
+					if e.Tool == "computer_step" {
+						proposal["requested_app"] = e.RequestedApp
+						proposal["expected_app"] = e.ExpectedApp
+						proposal["continue_app"] = e.ContinueApp
+					}
+					if err := output.Encode(proposal); err != nil {
 						return err
 					}
 					receipt, err := read("receipt")
