@@ -205,6 +205,43 @@ TestLiveInitiative distinguishes corrections, vetoes, incomplete targets, accept
 
 The selection test covers twelve short follow-ups. References tests distinguish older, middle, recent and ambiguous subjects. Layers verifies exact point reuse for recoloring and preservation of another object across an interrupted replacement. TestAttachment and TestBandsCoverSilhouette use recorded geometry and synthetic positive and negative cases. See [ADR 042](../decisions/042-canvas-targets.md). The palette test contrasts multicolor illustrations with a single-color outline. The feedback test checks that three subjective complaints receive a Chinese reply without a tool call. Review the suggestions for relevance and specificity. The conversation test interrupts geometry generation after an initial drawing. A continuation should produce exactly one revision with at least three colors. Questions and criticism must preserve it. Clearing should leave the board empty. Review visual quality and whether the spoken explanation is accurate independently of the automated assertions.
 
+### Layered drawing
+
+The offline tests cover selection boundaries, cross-session continuation, preview and final geometry, lost receipts, stale display handles, projection and resource limits. The independent layout grader includes deliberate alignment, visibility and occupancy errors.
+
+From the repository root, this opt-in test sends synthetic turns to DeepSeek Flash and may incur charges. It uses the production selector, runtime, annotation adapter and display board with a 1600 by 1000 memory paint sink. It requires no microphone, screen capture or desktop input.
+
+```sh
+ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -race -count=1 -v ./apps/orbd/internal/runtime -run '^TestLiveLayeredInk$'
+```
+
+Set `ORB_LAYERED_SVG` to an absolute .svg path to export the synthetic board for inspection. The test checks the unchanged base in every frame and the final layout. The opening position gives a measurable target. The live opening requires the correct standard symbol, side and cell for all 32 pieces. A freehand occupancy check alone cannot pass. A separate off-center outline case checks a centered addition and a third-turn color correction with exact point equality. SVG fonts and colors may differ from the Mac compositor.
+
+On macOS, `TestCanvasGlyphsOffscreen` builds the production canvas view in an isolated test process. It compares preview and final pixels without starting an application or touching the desktop. The vector renderer rejects symbols without a usable outline.
+
+### Object edits
+
+Run the offline protocol, projection and host tests from the repository root.
+
+```sh
+go test -race -count=1 ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/internal/runtime ./apps/desktop/infrastructure/computer
+```
+
+The translation matrix tests 396 placements on 99 rectangular grids. Each named address, numerical position and direction must produce the same projected result. The reference calculation uses the painted coordinates and checks untouched neighbors. Other tests inject a late model proposal, a lost receipt, an expired display, repeated speech holds and asynchronous cleanup.
+
+Run the opt-in live cases with the same isolated fixture and billing conditions as layered drawing.
+
+```sh
+ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -race -timeout 15m -count=1 -v ./apps/orbd/internal/runtime -run '^TestLiveObject'
+```
+
+- [Edits and interruption](../../apps/orbd/internal/runtime/object_live_test.go) grade all pieces after movement, substitution and color changes. A second layout checks relative placement, deletion and superseding an uncommitted deletion.
+- [Mirror trials](../../apps/orbd/internal/runtime/object_variation_test.go) vary dimensions and the reference column while holding the final utterances fixed.
+- [Transfer trials](../../apps/orbd/internal/runtime/object_transfer_test.go) measure freehand vertices, widths and colors after a side conversation and clarification. A question or aside must produce no canvas activity.
+- [Additional transfer trials](../../apps/orbd/internal/runtime/object_unseen_test.go) use French instructions with a negated deletion and Spanish instructions with a rectangular seating chart. Check the unchanged stroke and follow the replacement symbol across two rows.
+- [Length trials](../../apps/orbd/internal/runtime/object_lengths_test.go) swap the short and tall lines. Check for zero canvas activity during a math question and compare every vertex after the same edit in both scenes.
+- Record every run, including invalid initial scenes and clarification failures. Keep new cases and scoring criteria fixed before inference. Once used for debugging, treat each case as a regression. These local tests are diagnostic. See [external experiments](turnprobe.md) for independent acceptance.
+
 ### Progressive ink and Spaces
 
 Run the following on an isolated Mac to exercise the AppKit notifications that can accompany switching away from Orb's own full-screen window. The test posts a process-local notification during preview, extension and commit. It verifies the frame survives with unchanged display geometry, the hidden pill stays above ink without opening, and dismissal restores the pill's original level.
@@ -252,7 +289,7 @@ Run the signed bundle on an Apple silicon Mac without AUV on the system path. Ve
 6. On a Mac, check that the annotation close button removes one mark, that the underlying control remains clickable and that switching apps clears old marks. Compare the three action delays. Opt in to scrolling and confirm that clicks still pause.
 7. Test window capture with an overlapping app and verify the saved image and movie contain only the reviewed window. Decline a capture, then interrupt another one while recording. Check the contents of Downloads.
 8. With an image-capable live provider, leave sharing off and check that the provider receives no automatic frames. Enable sharing, draw over a disposable window and check that the model image excludes ink, the review panel and other apps. Click and scroll through the stroke. Interrupt an unfinished path while a previous stroke is visible. Dismiss the overlay during review. Old input must not land. Move to another display and then disable sharing mid-capture. Confirm that the in-flight frame is discarded.
-9. With DeepSeek Flash and the cascade, open a disposable chart. Ask which color is largest. Inspect request counts and image dimensions without logging contents. Expect a single foreground JPEG on a successful first observation with live sharing on. Repeat with sharing off, text-only mode, a custom endpoint, a secure field and a window crossing displays. Expect no automatic JPEG. Toggle sharing off and back on while capturing. A previous frame must be rejected. Confirm that neither tool history nor the next turn contains the image.
+9. With DeepSeek Flash and the cascade, open a disposable chart. Ask which color is largest. Inspect request counts and image dimensions without logging contents. Expect a single foreground JPEG on a successful first observation with live sharing on. Repeat by typing with the microphone off and the same image grant. Expect one eligible foreground picture again. Then try sharing off, the Text only sharing setting, a custom endpoint, a secure field and a window crossing displays. Expect no automatic JPEG. Toggle sharing off and back on while capturing. A previous frame must be rejected. Confirm that neither tool history nor the next turn contains the image.
 10. Ask to highlight a control whose displayed number differs from its item ID. Check the marked item and verify that no input was issued. Repeat with the focus changing during capture and a physical action pending. Compare [the Linux trials](duplex/vision/README.md).
 11. With a disposable offline mailbox, repeat the [recording and reply trial](duplex/capture/README.md) on the signed Mac build. Include a similarly named video that is selected by default. Change the note by voice while a review is open. Recheck the recipient, original thread, meaning of the latest note, MOV bytes and empty delivery queues outside Orb. Repeat after changing only the document title during approval, losing window focus mid-recording and canceling before publication. Inspect hidden staging directories and check for any additional review after Save.
 
@@ -297,3 +334,43 @@ For signed macOS acceptance, use a test browser profile and a harmless test page
 Run the offline Cascade continuation tests, the desktop sidebar tests and the daemon trace tests. Exercise an initial control-off receipt, a fresh user continuation, a changed target, a selection with a stale detail pane, missing images, and trace redaction and rotation. On a signed Mac, verify a launch through the normal review and then open a different Settings pane. Check that a single reviewed row selection changes the pane title and that a navigation request leaves every switch unchanged. Verify the saved reply against [desktop diagnostics](../operations/local-dev.md#desktop-diagnostics). Keep synthetic test output separate from actual host observations.
 
 For System Settings, run `TestSettingsBackgroundReadsAreDeclinable` and `TestOffscreenSettingsPaneUsesOnlyReviewedMenu`. Check both sampling paths, a pending review and a foreground change before the next timer tick. On an authorized Mac, start with a scrolled Settings window. Compare the position before and after an idle interval without repeated accessibility inspection. Request a network pane outside the visible sidebar. Confirm one review, one native action, an updated title and selected row, and no changes to the network switch. A delivered action alone is insufficient.
+
+## Desktop dialogue and browser navigation
+
+Run from the repository root. The offline suite checks state and dispatch separately from model interpretation.
+
+- `go test ./apps/orbd/infrastructure/realtime/cascade -run TestDesktopChoiceAfterObservation -count=1` checks that a choice discovered after inspection becomes a question, with a new bound read after the answer.
+- `go test -tags orbqta ./qta/cases/speech -run TestBrowserClarification -count=1` interrupts a pending input with synthetic speech, corrects the destination, and tests confirmation, cancellation and a lost receipt against a disposable host.
+- `go test ./apps/orbd/internal/runtime -run 'TestBrowserRepairsKeyAndVerifiesNewPage|TestInvalidKeyNeverConsumesHostApproval' -count=1` runs the real tool runtime and desktop session with a simulated browser driver. Check the number of submissions, reviews and fresh reads.
+- `ORB_IT=1 node --test qta/cmd/turnprobe/browser.test.cjs` requires the Playwright Node package and matching Chromium. This isolated test uses a scripted model and browser adapter. It intercepts requests locally, enters the corrected term and checks the URL, visible result and exact navigation count.
+- `ORB_IT=1 ORB_REPAIR_IT=1 go test -count=1 -v ./apps/orbd/infrastructure/realtime/cascade -run '^TestLive(DesktopSelection|DesktopClarificationFlow|LiteralAndRestrictedDesktop|DesktopReadback|OverlapDecision|OverlapPlayback)$'` sends synthetic inputs to DeepSeek and can incur usage charges. The suite checks literal queries, operation restrictions, corrections, readback claims and overlap decisions. The form lives in memory. The result identifier becomes available only on a fresh read after submission. Keep failures in evaluation records.
+
+Run `ORB_IT=1 ORB_REPAIR_IT=1 go test -count=1 -v ./apps/orbd/internal/runtime -run '^TestLiveNativeScope$'` for the native tool envelope. DeepSeek is the live text model in this check. The voice transport and host actions are simulated. The overlap playback test also uses simulated speech recognition, synthesis and playback receipts.
+
+The combined check runs with `ORB_IT=1 ORB_REPAIR_IT=1 ORB_BROWSER_IT=1 go test -count=1 -v ./apps/orbd/internal/runtime -run '^TestLiveBrowserCorrection$'`. It requires DeepSeek access and Playwright with Chromium. It uses synthetic text, real model calls, Cascade, the runtime and desktop session. The isolated driver automatically accepts reviews for a disposable form, intercepts all web requests and verifies a single corrected submission, its URL and a random record number in the final answer for each of seven search terms. The terms include literal questions, prohibitions and command names. Model calls may incur charges.
+
+For native acceptance use a separate macOS test profile with a signed build. Correct a browser query by voice while the first input is awaiting review. Confirm the revised action and verify the resulting page, then repeat with a refusal and a foreground app switch. Neither negative case should send another input. The automated tests do not establish microphone recognition, Safari Accessibility behavior or local review presentation.
+
+## Live task continuity
+
+[ADR 052](../decisions/052-live-continuity.md) defines which task details survive a correction. Start with `make check`. Then exercise cancellation, frame replacement, handoff and timing under the race detector from the checkout root.
+
+```sh
+go test -count=1 -race ./apps/desktop/infrastructure/computer ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/internal/runtime ./apps/orbd/internal/server ./packages/core/realtime
+go test -count=1 -race -tags orbqta ./qta/cases/speech -run TestBrowserClarification
+```
+
+The following opt-in suites use the configured DeepSeek keychain entry and can incur model charges. The browser tests need Node to resolve Playwright and its installed Chromium. They intercept website traffic in an isolated profile. All instructions, speech events, form data and pictures are synthetic. No real microphone, personal browser, display or review panel participates.
+
+```sh
+ORB_IT=1 ORB_REPAIR_IT=1 go test -race -count=1 -v ./apps/orbd/infrastructure/realtime/cascade -run '^TestLive(RepairPoint|PausedTaskEvidence|DesktopFieldScope|DesktopSelection|DesktopClarificationFlow|LiteralAndRestrictedDesktop|DesktopReadback)$'
+ORB_IT=1 ORB_REPAIR_IT=1 ORB_BROWSER_IT=1 ORB_STROKE_IT=1 go test -race -count=1 -v ./apps/orbd/internal/runtime -run '^TestLive(BrowserCorrection|SpokenReviewCorrections|InterleavedTasks|CrossModeCancellation)$'
+ORB_IT=1 ORB_REPAIR_IT=1 ORB_VISUAL_MODEL_IT=1 ORB_STROKE_IT=1 go test -race -count=1 -v ./apps/orbd/internal/runtime -run '^TestLive(WindowRevision|LayeredInk|LayeredLabel|LayeredBranch|RepairLayers|MulticolorDrawing)$'
+```
+
+- In the ten-turn interleaving run, stop a replacement during review, request a correction and change topics. Drawing, arithmetic, an unrelated assent and a read-only inspection must not edit the form. Return to the task and apply only the newest correction. Recolor the drawing without moving it. Submit on explicit instruction and read the fresh random identifier. Check every driver operation.
+- In the eight-turn cancellation run, alternate typed and spoken sessions after each request. An agreement after a side question and an agreement after cancellation must both leave the original form unchanged. Only the last independent request may replace the field.
+- In the speech test interrupt two reviews in succession. Only the third value may reach the browser. In the window test keep the question and accessibility tree identical across input modes. The answer must change with the current picture.
+- Inspect the paint sink for both streamed and whole-stroke previews. Check the base and side layers, projected label positions, recolors, rollback and final composition. Retain failed model runs alongside later attempts. A successful caption or tool receipt alone does not pass a case.
+
+For signed Mac acceptance, also type an unsent draft during playback and during a pending review in each composer. Check that obsolete motion and input stop, clearing the draft does not restart work and no review survives. Repeat by speaking over playback and switching modes. Compare local review, dispatch and paint bounds in the redacted trace with observed browser and display changes. Test screen revocation with a queued picture and end control while the selector is unavailable.

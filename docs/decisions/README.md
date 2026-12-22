@@ -62,5 +62,10 @@ Write an ADR when a decision:
 | [`046-desktop-recovery.md`](046-desktop-recovery.md) | Refresh skipped desktop commands without replaying input | Proposed |
 | [`047-setup-navigation.md`](047-setup-navigation.md) | Open the relevant Orb settings group for blocked requests | Proposed |
 | [`048-desktop-task-approval.md`](048-desktop-task-approval.md) | Reuse browser approval within one request and recover from skipped input | Proposed |
+| [`049-desktop-dialogue.md`](049-desktop-dialogue.md) | Bind corrections and confirmations to a verified app and recheck navigation | Proposed |
+| [`050-turn-authority.md`](050-turn-authority.md) | Separate semantic selection from tool enforcement | Proposed |
+| [`051-layered-ink.md`](051-layered-ink.md) | Place new ink relative to a confirmed layer | Proposed |
+| [`052-live-continuity.md`](052-live-continuity.md) | Keep desktop work across interruptions and side conversations | Proposed |
+| [`053-object-edits.md`](053-object-edits.md) | Edit a member of a confirmed drawing | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

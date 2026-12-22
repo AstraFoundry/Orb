@@ -151,3 +151,25 @@ rea inspect-macho-function-starts "$helper" --offset 65536 --limit 4096 --json
 ```
 
 Index 66261 should be `0x100ba070c`. A function start verifies a boundary only. Follow the callers and data references separately. No server prompt, model weights, captured network exchange or signed-device validation was available.
+
+## Continuing a drawing in build 46709
+
+The installed ChatGPT 26.1215.61830 (46709) bundled Skydive 26.1217.1002610 at `Contents/Resources/Skydive.app/Contents/MacOS/Skydive`. The arm64 image has UUID `E019DD73-15A3-34E9-A16D-E2254CE0B79A` and SHA-256 `c879ad275dd42ac5b51829d4ad0408dcc3ef4e06bcd6af3d55c6af9bab18f4aa`. REA Mach-O inspection returned `ev_5ffeb8188f15fa041e7c95f6a3c406f6310f95ddbd98e24f8f65b684fa6e5a59`. Offsets below are specific to this image.
+
+The follow-up static check resolved relative pointers from Swift type metadata to field descriptors. Selected fields appear below. These are file offsets, independent of runtime load addresses.
+
+| Descriptor offset | Type | Observed fields |
+| --- | --- | --- |
+| `0xe2d68c` | PromptMetadata | drawingContext, recentCommands, pacing, displayTime |
+| `0xe30150` | LocalAnnotationBoard | displayUUID, ink |
+| `0xe302a8` | InkPreview | id, picture, progress, ink |
+| `0xe3f42c` | DesktopDrawingOverlay | target, drawing, ink, remoteInk, tracking, annotationsVisible |
+| `0xe3f898` | ReplyProgress | previewedInkPoints, steeringRevision, displayGeneration |
+| `0xe40224` | InkLayer | content, rect, time, window, source |
+| `0xe40de0` | RasterInkSurface | size, layers, strokes, regions, obscured |
+| `0xe40eb0` | Stroke | id, writer, start, end, content, bounds |
+| `0xe42d8c` | Update | op, id, command, preview, append, inkPreview, points |
+
+Adjacent ARM64 ADRP and ADD instructions reference compiled strings about clear and absolute restart (`0x33cd74` to `0xe72160`), pause with ink retained (`0xa49740` to `0xe8b0e0`) and a new absolute stroke after interruption (`0xac85e4` to `0xe8c980`).
+
+These observations suggest distinct drawing context, retained surface state and preview accounting. Static references do not establish which paths run, what the service receives, the actual prompt, or the lifetime of a particular layer. No process execution, traffic interception or remote prompt extraction was used. [ADR 051](../decisions/051-layered-ink.md) records Orb's implementation choices.
