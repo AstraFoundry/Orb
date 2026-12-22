@@ -117,13 +117,14 @@ func TestInitiativeDuplicateRedesign(t *testing.T) {
 	defer conn.Close()
 	s := conn.(*session)
 	s.mu.Lock()
-	s.canvas = canvasState{mark: "prior", Committed: &canvasPlan{Design: "angle", contours: old, pathDigest: first.pathDigest}}
+	s.recordCanvas(&response{nextInk: "prior", drawing: &canvasPlan{Design: "angle", Color: "green", brush: "pen"}, contours: old, pathDigest: first.pathDigest}, readyAck("prior", 0))
 	s.mu.Unlock()
 	if err := s.SendText("Try a sharper angle."); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(3 * time.Second)
 	calls := 0
+	var caption string
 	for {
 		select {
 		case <-timeout:
@@ -135,7 +136,7 @@ func TestInitiativeDuplicateRedesign(t *testing.T) {
 			switch e.Kind {
 			case realtime.ToolCall:
 				calls++
-				if e.CallID != "changed" || e.PriorInk != "prior" || calls > 1 {
+				if e.CallID == "" || e.CallID == "changed" || !strings.Contains(e.Arguments, `"path":"100,100 200,250 300,100"`) || e.PriorInk != "prior" || calls > 1 {
 					t.Fatal("duplicate reached host or wrong target")
 				}
 				for _, req := range model.requests()[1:] {
@@ -144,11 +145,14 @@ func TestInitiativeDuplicateRedesign(t *testing.T) {
 						t.Fatal("resolved redesign exposed the retired subject or missed the new one")
 					}
 				}
-				if err := s.RespondTool(e.CallID, `{"status":"ink_ready","finish":true}`); err != nil {
+				if err := s.RespondTool(e.CallID, readyFor(t, e)); err != nil {
 					t.Fatal(err)
 				}
+			case realtime.ResponseText:
+				caption += e.Text
 			case realtime.ResponseDone:
-				if e.Interrupted || calls != 1 {
+				state, last := s.canvasFacts()
+				if e.Interrupted || calls != 1 || caption != "Updated." || last == nil || last.Status != "confirmed" || state == nil || state.Uncertain || len(state.Layers) != 1 || state.mark == "prior" || state.Committed == nil || state.Committed.contours != changed {
 					t.Fatal("replacement not confirmed")
 				}
 				return

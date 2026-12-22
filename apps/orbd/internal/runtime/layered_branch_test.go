@@ -21,13 +21,14 @@ import (
 	"orb.local/orbd/infrastructure/realtime/cascade"
 )
 
-// Pause on an actual preview, not a timer or a model's claim to be drawing.
+// Interrupt a staged preview, block the compositor just before presenting
+// a complete replacement, or withhold the receipt after the actual commit.
 // Only the superseding user turn may release the blocked host command.
 type branchHost struct {
 	layerHost
 	actionMu    sync.Mutex
 	pause       atomic.Bool
-	preview     chan string
+	barrier     chan string
 	phase       string
 	afterCommit bool
 	rejected    atomic.Bool
@@ -40,11 +41,15 @@ func (h *branchHost) Action(ctx context.Context, name string, arg any) (json.Raw
 		h.phase = p.Ink.Phase
 	}
 	data, err := h.layerHost.Action(ctx, name, arg)
-	if h.afterCommit && err == nil {
+	if err == nil {
 		var result computer.Result
 		if json.Unmarshal(data, &result) == nil {
-			if result.Status == "ink_ready" && h.pause.Swap(false) {
-				h.preview <- "committed_before_receipt"
+			if result.Status == "ink_begin" && !h.afterCommit && h.pause.Swap(false) {
+				h.barrier <- "staged"
+				<-ctx.Done()
+			}
+			if result.Status == "ink_ready" && h.afterCommit && h.pause.Swap(false) {
+				h.barrier <- "committed_before_receipt"
 				<-ctx.Done()
 			}
 			if p, ok := arg.(protocol.ComputerStep); ok && p.PriorInk != "" && strings.HasPrefix(result.Status, "display_changed:") {
@@ -63,15 +68,19 @@ func runLayeredBranch(t *testing.T, model llm.Model, afterCommit bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 110*time.Second)
 	defer cancel()
-	h := &branchHost{preview: make(chan string, 1), afterCommit: afterCommit}
+	h := &branchHost{barrier: make(chan string, 1), afterCommit: afterCommit}
 	h.board.Current = func(context.Context) (computer.Display, error) { return computer.Display{ID: 1, W: 1600, H: 1000}, nil }
 	h.board.Revision = func() uint64 { return 1 }
 	h.board.Paint = func(ctx context.Context, _ computer.Display, scene ink.Scene, _ uint64) error {
-		h.record(scene)
-		if !h.afterCommit && scene.Preview != nil && h.pause.Swap(false) {
-			h.preview <- h.phase
+		if !h.afterCommit && h.pause.Swap(false) {
+			if scene.Preview != nil || len(scene.Marks) != 2 || scene.Marks[1].Color != "purple" || h.phase != "ready" {
+				t.Error("replacement reached the compositor incomplete or with the wrong style")
+			}
+			h.barrier <- h.phase
 			<-ctx.Done()
+			return ctx.Err()
 		}
+		h.record(scene)
 		return nil
 	}
 	provider := cascade.NewCustom(model, &fakes.Hearing{}, &fakes.Speech{})
@@ -82,6 +91,7 @@ func runLayeredBranch(t *testing.T, model llm.Model, afterCommit bool) {
 		t.Fatal(err)
 	}
 	defer rt.Close()
+	staged := false
 	turn := func(name, words string, interrupt bool) string {
 		t.Helper()
 		h.pause.Store(interrupt)
@@ -93,10 +103,11 @@ func runLayeredBranch(t *testing.T, model llm.Model, afterCommit bool) {
 			select {
 			case <-ctx.Done():
 				t.Fatal(name, ctx.Err())
-			case phase := <-h.preview:
+			case phase := <-h.barrier:
 				if !interrupt {
-					t.Fatal("late preview")
+					t.Fatal("late compositor event")
 				}
+				staged = phase == "staged"
 				t.Logf("%s interrupted during %s", name, phase)
 				return ""
 			case ev, ok := <-rt.Events():
@@ -112,7 +123,7 @@ func runLayeredBranch(t *testing.T, model llm.Model, afterCommit bool) {
 				if ev.Kind == realtime.ResponseDone && !ev.Interrupted {
 					if interrupt {
 						frames, opens := h.snapshot()
-						t.Fatalf("%s missing interruptible preview, begins=%d frames=%d reply=%q", name, len(opens), len(frames), answer.String())
+						t.Fatalf("%s missing interruptible replacement, begins=%d frames=%d reply=%q", name, len(opens), len(frames), answer.String())
 					}
 					return answer.String()
 				}
@@ -157,12 +168,28 @@ func runLayeredBranch(t *testing.T, model llm.Model, afterCommit bool) {
 	}
 	changed := branch
 	changed.Color = "orange"
+	changed.Points = slices.Clone(branch.Points)
+	for i, pt := range changed.Points {
+		if pt.Color != "" {
+			if pt.Color != "green" {
+				t.Fatal("unexpected stroke color before recolor")
+			}
+			changed.Points[i].Color = "orange"
+		}
+	}
 	if !sameMark(corrected, changed) {
 		t.Fatalf("correction changed the wrong drawing, got %s with %d points", corrected.Color, len(corrected.Points))
 	}
 	cancelled := frames[len(before):]
-	if len(cancelled) < 3 || cancelled[0].Preview == nil || cancelled[0].Preview.Color != "purple" || len(cancelled[1].Marks) != 2 || cancelled[1].Preview != nil || !sameMark(cancelled[1].Marks[1], branch) {
-		t.Fatal("cancelled preview did not roll back to the original branch")
+	if staged {
+		if len(cancelled) != 1 {
+			t.Fatal("staged preview or discard disturbed the original artwork")
+		}
+	} else if len(cancelled) != 2 || cancelled[0].Preview != nil || len(cancelled[0].Marks) != 2 || !sameMark(cancelled[0].Marks[1], branch) {
+		t.Fatal("failed paint did not restore the complete original")
+	}
+	if last := cancelled[len(cancelled)-1]; last.Preview != nil || !sameMark(last.Marks[1], changed) {
+		t.Fatal("correction was not presented atomically")
 	}
 	turn("return", "回到最早那个蓝框，在它的中心写上红色文字「Atlas」。", false)
 	label := check("return", 3)[2]

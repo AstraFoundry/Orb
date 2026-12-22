@@ -61,6 +61,10 @@ func (s *session) localTool(ctx context.Context, r *response, call realtime.Even
 	id := "call_" + rand.Text()
 	pending := make(chan string, 1)
 	s.mu.Lock()
+	if ctx.Err() != nil || s.active != r {
+		s.mu.Unlock()
+		return id, ""
+	}
 	r.outputs = map[string]chan string{id: pending}
 	if call.Tool == "computer_step" {
 		var step struct{ Op string }

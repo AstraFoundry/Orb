@@ -38,12 +38,17 @@ func attachSupports(style ink.Update, path, raw string) (string, string) {
 	for _, record := range batch.Strokes {
 		var spec struct {
 			Path  string
+			Kind  string
 			Bands []string
 		}
 		if json.Unmarshal(record, &spec) != nil {
 			return path, raw
 		}
-		for range max(len(spec.Bands), strings.Count(spec.Path, "M")) {
+		count := strings.Count(spec.Path, "M")
+		if spec.Kind != "" {
+			count = 1
+		}
+		for range max(len(spec.Bands), count) {
 			patterned = append(patterned, len(spec.Bands) > 0)
 		}
 	}

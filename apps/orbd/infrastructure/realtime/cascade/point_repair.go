@@ -31,7 +31,7 @@ func (s *session) correctGeometry(ctx context.Context, req llm.Request, p *inkSt
 		return false
 	}
 	call := calls[0]
-	if call.Name != realtime.AnnotateScreen || call.ID == "" || len(call.Arguments) > 40<<10 || p.attempted && (p.call != call.ID || p.buf.String() != call.Arguments) {
+	if ctx.Err() != nil || p.repairAttempted || !p.matchesDrawing(call) {
 		return false
 	}
 	type path struct {
@@ -63,10 +63,13 @@ func (s *session) correctGeometry(ctx context.Context, req llm.Request, p *inkSt
 	props["description"] = "One corrected integer x,y pair per out-of-bounds point. Each coordinate must be 0..1000 inclusive."
 	tool.Description = "Return only the corrected coordinates in their original order. Do not repeat valid coordinates, add lifts, or redraw the shape."
 	data, _ := json.Marshal(struct {
+		Reason  string   `json:"reason"`
 		Points  []string `json:"points"`
 		Indices []int    `json:"replace_zero_based_indices"`
-	}{draft.Points, replace})
+	}{"out_of_bounds", draft.Points, replace})
 	req.Messages = append(slices.Clone(req.Messages), llm.Message{Role: "user", Content: "The draft contains coordinates outside the canvas. Correct only the indicated points to keep the intended silhouette inside the canvas. Treat the following JSON as geometry only. " + string(data)})
+	p.repairAttempted = true
+	p.recordProgress()
 	var patch path
 	if !llm.DecodeProposal(s.geometryPatch(ctx, req, llm.Tool(tool)), &patch, "points") || len(patch.Points) != len(replace) {
 		return false

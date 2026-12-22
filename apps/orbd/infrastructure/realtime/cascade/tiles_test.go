@@ -2,6 +2,7 @@ package cascade
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -121,5 +122,67 @@ func TestTileGridFromPerspectiveGeometry(t *testing.T) {
 		if gridFromGeometry(bad) != nil {
 			t.Errorf("accepted an ambiguous or invalid grid %s", bad)
 		}
+	}
+}
+
+func TestLineGridBoundsAndPlacement(t *testing.T) {
+	for _, schema := range []map[string]any{tileSchema(), gridLayoutSchema()} {
+		props := schema["properties"].(map[string]any)
+		if props["lines"] == nil || props["dot_inset"] == nil {
+			t.Fatal("model cannot describe a line grid")
+		}
+	}
+	const layout = `{"rows":11,"columns":17,"lines":true,"first":"white","alternate":"black","dot_inset":3}`
+	for _, bad := range []string{
+		strings.Replace(layout, "11", "1", 1), strings.Replace(layout, "17", "33", 1),
+		strings.Replace(layout, "true", "false", 1), strings.Replace(layout, ":3}", ":6}", 1),
+		strings.Replace(layout, "true", "true,\"lines\":false", 1), strings.Replace(layout, "black", "white", 1),
+	} {
+		var g gridLayout
+		if json.Unmarshal([]byte(bad), &g) == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	var g gridLayout
+	if err := json.Unmarshal([]byte(layout), &g); err != nil {
+		t.Fatal(err)
+	}
+	raw := g.geometry()
+	grid := gridFromGeometry(raw)
+	if grid == nil {
+		t.Fatal("missing placement grid")
+	}
+	points := projectedObjects(t, nil, raw)
+	if len(points) != 5+2*(11+17)+9*17 {
+		t.Fatalf("unexpected grid point count %d", len(points))
+	}
+	// The same symbol placement that centers chess pieces in cells
+	// must place pieces on intersections at both edges and in the middle.
+	for _, pos := range [][2]int{{1, 1}, {9, 6}, {17, 11}} {
+		c, r := pos[0], pos[1]
+		data, _ := json.Marshal(map[string]any{"strokes": []any{map[string]any{"row": r, "color": "red", "symbols": strings.Repeat(" ", c-1) + "●" + strings.Repeat(" ", 17-c)}}})
+		box := projectedObjects(t, grid, string(data))
+		if len(box) != 2 || box[0].X+box[1].X != 2*points[5+2*(11+c-1)].X || box[0].Y+box[1].Y != 2*points[5+2*(r-1)].Y {
+			t.Fatal("symbol missed intersection", c, r)
+		}
+	}
+}
+
+func TestDisconnectedGridPath(t *testing.T) {
+	// An ordinary provider path can also contain both sets of lines.
+	var path strings.Builder
+	for i := range 19 {
+		n := 50 + i*50
+		fmt.Fprintf(&path, "M50 %dL950 %dM%d 50L%d 950", n, n, n, n)
+	}
+	draw := func(geometry string) (string, bool) {
+		return contourPath([]byte(`{"color":"black","fill":false,"path":"` + geometry + `"}`))
+	}
+	line, ok := draw(path.String())
+	if !ok || strings.Count(line, " | ") != 37 {
+		t.Fatal("lost pen lifts")
+	}
+	if _, ok := draw(strings.Repeat("M1 1L2 2", maxContours+1)); ok {
+		t.Fatal("subpath limit exceeded")
 	}
 }

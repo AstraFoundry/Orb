@@ -205,6 +205,73 @@ TestLiveInitiative distinguishes corrections, vetoes, incomplete targets, accept
 
 The selection test covers twelve short follow-ups. References tests distinguish older, middle, recent and ambiguous subjects. Layers verifies exact point reuse for recoloring and preservation of another object across an interrupted replacement. TestAttachment and TestBandsCoverSilhouette use recorded geometry and synthetic positive and negative cases. See [ADR 042](../decisions/042-canvas-targets.md). The palette test contrasts multicolor illustrations with a single-color outline. The feedback test checks that three subjective complaints receive a Chinese reply without a tool call. Review the suggestions for relevance and specificity. The conversation test interrupts geometry generation after an initial drawing. A continuation should produce exactly one revision with at least three colors. Questions and criticism must preserve it. Clearing should leave the board empty. Review visual quality and whether the spoken explanation is accurate independently of the automated assertions.
 
+### Drawing command lifecycle
+
+Run these checks offline from the repository root.
+
+```sh
+go test -race -count=3 ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/internal/runtime -run '^Test(InkCommandContinuity|InkCommandTransfer|Drawing.*|InitiativeDuplicateRedesign|RepairUnpaintedContoursOnly|PointRepairOnlyTouchesUnpaintedCoordinates)$'
+```
+
+[Command continuity](../../apps/orbd/internal/runtime/ink_command_test.go) drives real Cascade and DisplayBoard sessions with scripted proposals and a virtual clock. An independent previously confirmed mark must survive every frame. Check the exact settled scene after preview cleanup. Require one final submission for unchanged or equivalently encoded paths. Changed points, missing tails, duplicate keys, mismatched IDs, interrupted streams and late results must leave no new mark. Count calls and clears independently from speech and receipts. The [transfer cases](../../apps/orbd/internal/runtime/ink_command_transfer_test.go) add a closed outline and a quadratic curve. Use new cases for the next independent check.
+
+[Command tests](../../apps/orbd/infrastructure/realtime/cascade/drawing_command_test.go) cover prefix extensions, interleaved fragments, input ordering, label identity and isolated correction. [Result tests](../../apps/orbd/infrastructure/realtime/cascade/drawing_result_test.go) inject mismatched receipts and reuse provider IDs across turns. Verify private feedback, human-facing captions, actual catalog state and refusal of repeated submissions separately. The host adapter tests reject ambiguous wire results before attaching correlation fields.
+
+Keep a baseline that includes any existing subject-specific projection features. Hold the scripts, observation code, budgets and prior layers fixed for each comparison. Preserve failures. Reserve additional subjects until the candidate is frozen. Repeats check stability. Count distinct scenarios separately. Model interpretation, perceived timing, occlusion and native display pixels require separate checks.
+
+### Placing symbols on an existing drawing
+
+Run from the repository root.
+
+```sh
+go test -race -count=3 ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/internal/runtime -run '^Test(SingleGridItemAndMove|AddressedSymbolValidation|SymbolRepairCountsItemsAcrossRows|PlacementReasons|PlacementRejectionIsNotBackgroundWork)$'
+```
+
+[Placement checks](../../apps/orbd/infrastructure/realtime/cascade/placement_symbol_test.go) cover single addresses, complete rows, regrouping, validation of a corrected suffix after a preview, and a follow-up question after a failed placement. The [three-turn display test](../../apps/orbd/internal/runtime/placement_symbol_test.go) uses a scripted model to draw a grid, place one item and then move it. It checks each frame for damage to the base. Verify both item positions, the selected color and symbol, and the number of geometry calls. These checks exercise the handoff to the editor. They cannot verify which position a live model chooses.
+
+### Clear followed by a new drawing
+
+Run the offline cases from the repository root.
+
+```sh
+go test -race -count=3 ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/internal/runtime -run '^Test(ComputerTracePreviewDiscard|LineGrid.*|DisconnectedGridPath|RejectedPreview.*|GeometryFailureDiagnostics)$'
+```
+
+[TestLineGridAfterClear](../../apps/orbd/internal/runtime/line_grid_test.go) uses scripted model choices and a real DisplayBoard with an in-memory paint sink. It checks every frame for an unexpected blank after one clear. After five seconds of virtual time it samples all 361 crossings, 324 interiors and nine reference dots. This verifies projection and cleanup. It does not measure model selection accuracy or native display output.
+
+[TestRejectedPreviewExplainsFailureAndKeepsPendingRequest](../../apps/orbd/infrastructure/realtime/cascade/drawing_failure_test.go) drops the final call after a preview. It checks speech delivery to the test sink, pending state, the next question and a fresh submission on explicit retry. The diagnostic tests check redaction, a successful correction, and a single frame-scoped discard.
+
+### Retained shapes
+
+For [geometric drawing and edits](../decisions/055-retained-shapes.md), run the following offline checks from the repository root.
+
+```sh
+go test -race -count=3 -run '^Test(Shape.*|Cell.*|Projected.*|GridPalette.*|GridMemberOwnershipAcrossLayers|GridCommandRequiresGeometryAndBoundAddresses|ReviewUsesOnlyConfirmedPaint|SquareUsesOneSide|IdenticalOutlineDoesNotRetireShape|Primitive.*|LineFrame.*|RetainedShapeGridCoordinates|SingleGridItemAndMove|SingleLayerRevisionIsAtomic|PlaybackRevealsOnlyCompleteFills|LayeredBranch|LineGridAfterClear|InkCommandContinuity|InkCommandTransfer)$' ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/internal/runtime ./apps/desktop/infrastructure/computer
+```
+
+- [Primitive checks](../../apps/orbd/infrastructure/realtime/cascade/primitives_test.go) cover null coordinates, bounds, wrapped arcs, aspect ratio, polygon winding and self-intersection. [Projection checks](../../apps/orbd/infrastructure/realtime/cascade/projected_area_test.go) exercise collapse and retracing after rounding. [Lattice checks](../../apps/orbd/infrastructure/realtime/cascade/lattice_test.go) require exact crossing positions, retain a frame through an individual color edit and reject stale coordinates after moving a line.
+- [Cell geometry](../../apps/orbd/infrastructure/realtime/cascade/cell_geometry_test.go) compares projected corners and diameters to independently calculated dimensions, including every integer percentage on a rectangular grid. Check that an entirely hidden fill fails and that an automatic outline cannot supply a second requested color. [Palette planning](../../apps/orbd/infrastructure/realtime/cascade/grid_plan_test.go) exercises both grid styles, interruption, malformed choices and attempts to change the layout or operation.
+- [Shape commands](../../apps/orbd/infrastructure/realtime/cascade/shape_test.go) exercise invalid styles, a changed prefix, bounded correction, occupied positions on different layers and color evidence after a mismatched receipt. [TestRetainedShapeGridCoordinates](../../apps/orbd/internal/runtime/shape_sequence_test.go) measures the same moves on a pattern and separate typed lines.
+- [TestSingleLayerRevisionIsAtomic](../../apps/desktop/infrastructure/computer/display_revision_test.go) checks all paints and discarded revisions. [TestPlaybackRevealsOnlyCompleteFills](../../apps/desktop/infrastructure/computer/display_playback_test.go) checks a fill between pen segments. Keep the initial and intermediate frames in addition to the settled image.
+
+Use the [offline pixel checks](../../scripts/inkcheck/README.md) for synthetic native recordings. Freeze expected operations and accepted replies before collection. Preserve the original score alongside any stricter [whole-frame revision checks](../../scripts/inkcheck/ATOMIC.md). Use an independent geometry measurement for each request, including foreground color, coverage, size, location and unchanged neighbors. A changed image can represent a hole in an existing object. Keep wrong completions and missing turns in the results even if the receipt says the drawing succeeded.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/inkcheck -v
+```
+
+The following opt-in test uses the same provider, isolation and billing conditions as [layered drawing](#layered-drawing).
+
+```sh
+ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -count=1 -v ./apps/orbd/internal/runtime -run '^TestLiveRetainedDrawing$'
+```
+
+[TestLiveRetainedDrawing](../../apps/orbd/internal/runtime/drawing_live_test.go) samples a filled disk inside and outside the requested shape, compares its geometry across a color change and checks the answer and absence of host calls on a read-only follow-up. Its paint sink records projected scenes. Check actual rasterization separately.
+
+For an end-to-end development trial, freeze the inputs, source, provider, pixel tests, timeouts and attempt budget before inference. Use disposable sessions. Retain every request, missing turn, failed revision and callback in the synthetic fixture only. Include clear followed by redraw, an edit on a rectangular grid, a protected neighbor and a turn that must leave the screen unchanged. Record the last input packet, final transcript, first and last paint, completion and first output samples separately. Feed synthetic PCM in 20 ms frames through the production speech recognizer. A memory audio sink can verify nonzero output. Physical devices require separate checks.
+
+Replay each callback through the production AppKit view at the host dimensions. Check opacity, placement, untouched pixels, restoration and intermediate disappearance independently of the receipt. Include a deliberately covered layer and a native render error as adverse controls. For a separate transport check, replay the recorded terminal proposals through an isolated server and desktop client with synchronous offscreen painting. Compare the final bitmaps with the original renders. These replays provide no additional model trials. Use [native display checks](#progressive-ink-and-spaces) for actual compositing and [external experiments](turnprobe.md) for independent acceptance.
+
 ### Layered drawing
 
 The offline tests cover selection boundaries, cross-session continuation, preview and final geometry, lost receipts, stale display handles, projection and resource limits. The independent layout grader includes deliberate alignment, visibility and occupancy errors.

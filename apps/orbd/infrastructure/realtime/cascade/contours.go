@@ -3,7 +3,6 @@ package cascade
 import (
 	"encoding/json"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -19,8 +18,8 @@ const maxContours = 64
 // Like Skydive's separate geometric commands, an illustration has multiple
 // independent parts. Only the local numeric ink format reaches the host.
 func contourTool(tool realtime.Tool) realtime.Tool {
-	tool.Description = `Draw a recognizable multicolor illustration on transparent glass. Use a centered square 1000 by 1000 design grid, top left origin with y increasing down. Design a large bold icon with a distinct silhouette and coherent proportions. Use several colors on the subject itself. Layer it back to front. Start with a solid filled base silhouette underneath stripes or patterns so no unintended hole can show through. Use a shared attachment point for connected parts. Every spoke or petal should begin and end inside the central hub. Extend supports behind the body. Overlap adjacent parts by at least 20 grid units. Align paired details and attach every line to its intended endpoints. Draw smooth closed filled shapes in several contrasting colors for the main parts, then add smaller expressive details. Use open lines for fine outlines. Each stroke has one path. Start with M x y. Use absolute L x y, Q cx cy x y or C c1x c1y c2x c2y x y. End a filled path with Z. Use absolute M L Q C A Z with coordinates 0..1000. For a circle use two semicircles, e.g. M 460 500 A 40 40 0 1 0 540 500 A 40 40 0 1 0 460 500 Z. No relative commands, XML or descriptive text. Include ALL parts in one strokes array, with at least two distinct colors. For an alternating grid use one filled convex quadrilateral with tiles (rows, columns, alternate). Its color starts at the top left. Never draw cells individually. For other designs aim for 6 to 16 purposeful shapes.`
-	stroke := map[string]any{"type": "object", "additionalProperties": false, "required": []string{"color", "fill", "path"}, "properties": map[string]any{
+	tool.Description = `Draw a recognizable multicolor illustration on transparent glass. Use a centered square 1000 by 1000 design grid, top left origin with y increasing down. Design a large bold icon with a distinct silhouette and coherent proportions. Use several colors on the subject itself. Layer it back to front. Start with a solid filled base silhouette underneath stripes or patterns so no unintended hole can show through. Use a shared attachment point for connected parts. Every spoke or petal should begin and end inside the central hub. Extend supports behind the body. Overlap adjacent parts by at least 20 grid units. Align paired details and attach every line to its intended endpoints. Draw smooth closed filled shapes in several contrasting colors for the main parts, then add smaller expressive details. Use open lines for fine outlines. For a custom contour use path without kind or points. Start with M x y. Use absolute L x y, Q cx cy x y or C c1x c1y c2x c2y x y. End a filled path with Z. Use absolute M L Q C A Z with coordinates 0..1000. For simple geometry use kind and points instead of path. No relative commands, XML or descriptive text. Include ALL parts in one strokes array, with at least two distinct colors. For a regular grid use one filled convex quadrilateral with tiles (rows, columns, alternate). For alternating cells its color starts at the top left. For intersecting lines set tiles.lines=true, use the background color and alternate for line color, counting lines including both boundaries. Never draw individual cells or grid lines. For other designs aim for 6 to 16 purposeful shapes.`
+	stroke := map[string]any{"type": "object", "additionalProperties": false, "required": []string{"color", "fill"}, "properties": map[string]any{
 		"color":      map[string]any{"type": "string", "enum": ink.Colors()},
 		"tiles":      tileSchema(),
 		"bands":      map[string]any{"type": "array", "minItems": 2, "maxItems": 8, "items": map[string]any{"type": "string", "enum": ink.Colors()}, "description": "Only for stripes. Ordered colors clipped across the FULL closed silhouette, vertical by default. Omit on plain shapes."},
@@ -28,6 +27,7 @@ func contourTool(tool realtime.Tool) realtime.Tool {
 		"fill":       map[string]any{"type": "boolean"},
 		"path":       map[string]any{"type": "string", "maxLength": 2048, "description": "A single contour. Example: M 300 530 Q 500 720 700 530 Q 500 620 300 530 Z"},
 	}}
+	primitiveFields(stroke["properties"].(map[string]any))
 	tool.Parameters = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"strokes"}, "properties": map[string]any{"strokes": map[string]any{"type": "array", "maxItems": maxContours, "minItems": 1, "items": stroke}}}
 	return tool
 }
@@ -122,29 +122,32 @@ func contourPath(raw json.RawMessage) (string, bool) {
 
 func parseContour(raw json.RawMessage) (string, *tileGrid) {
 	var c struct {
-		Color, Path string
-		Bands       []string
-		Tiles       json.RawMessage
-		Horizontal  bool
-		Fill        *bool
+		shapeSpec
+		Bands      []string
+		Tiles      json.RawMessage
+		Horizontal bool
 	}
-	if !llm.DecodeProposal(raw, &c, "color", "fill", "path", "bands", "horizontal", "tiles") || c.Fill == nil || !slices.Contains(ink.Colors(), c.Color) || len(c.Path) > 2048 {
+	if !llm.DecodeProposal(raw, &c, "color", "fill", "path", "kind", "points", "bands", "horizontal", "tiles") {
+		return "", nil
+	}
+	path, ok := c.outline()
+	if !ok {
 		return "", nil
 	}
 	if c.Tiles != nil {
 		if !*c.Fill || c.Bands != nil || c.Horizontal {
 			return "", nil
 		}
-		return tileContour(c.Path, c.Color, c.Tiles)
+		return tileContour(path, c.Color, c.Tiles)
 	}
 	// Independent moves in a single brush record are common for paired
 	// details. Convert each move into an explicit lift, even across chunks.
-	rawPath := strings.TrimSpace(c.Path)
+	rawPath := strings.TrimSpace(path)
 	if !strings.HasPrefix(rawPath, "M") {
 		return "", nil
 	}
 	parts := strings.Split(rawPath[1:], "M")
-	if len(parts) > 32 || c.Horizontal && c.Bands == nil || c.Bands != nil && (len(parts) != 1 || !*c.Fill) {
+	if len(parts) > maxContours || c.Horizontal && c.Bands == nil || c.Bands != nil && (len(parts) != 1 || !*c.Fill) {
 		return "", nil
 	}
 	for i, part := range parts {
@@ -262,6 +265,11 @@ func contours(raw string, final bool, skip int) ([]string, bool) {
 }
 
 func (g *tileGrid) contours(raw string, final bool, skip int) ([]string, bool) {
+	return (&inkStream{grid: g}).contourPaths(raw, final, skip)
+}
+
+func (p *inkStream) contourPaths(raw string, final bool, skip int) ([]string, bool) {
+	g := p.grid
 	var data []json.RawMessage
 	if final {
 		var out struct{ Strokes []json.RawMessage }
@@ -292,30 +300,25 @@ func (g *tileGrid) contours(raw string, final bool, skip int) ([]string, bool) {
 			data = data[:len(data)-1]
 		}
 	}
-	if len(data) <= skip || len(data) > maxContours || g != nil && !validSymbolOccupancy(data) {
+	if len(data) <= skip || len(data) > maxContours {
 		return nil, false
 	}
-	if final && g != nil && g.symbolCount > 0 {
-		total := 0
-		for _, item := range data {
-			var row struct{ Symbols string }
-			if json.Unmarshal(item, &row) != nil {
-				return nil, false
+	if g != nil {
+		if reason := g.checkMembers(data); reason != "" {
+			if final {
+				p.rejectGeometry(reason)
 			}
-			for _, glyph := range row.Symbols {
-				if glyph != ' ' {
-					total++
-				}
-			}
+			return nil, false
 		}
-		if total != g.symbolCount {
+		total, unique := symbolOccupancy(data)
+		if !unique || final && g.symbolCount > 0 && total != g.symbolCount {
 			return nil, false
 		}
 	}
 	data = data[skip:]
 	paths := make([]string, len(data))
 	for i, item := range data {
-		path, ok := g.projectContour(item)
+		path, ok := p.projectRecord(item)
 		if !ok {
 			return nil, false
 		}

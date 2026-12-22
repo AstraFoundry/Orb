@@ -43,7 +43,7 @@ func (p *canvasPlan) catalog() *objectCatalog {
 		raw = string(data)
 	}
 	c, ok := newObjectCatalog(raw, grid)
-	if !ok || grid == nil && len(c.Objects) < 2 {
+	if !ok || len(c.Objects) == 0 {
 		return nil
 	}
 	return c
@@ -98,6 +98,10 @@ func (c *objectCatalog) editRequest(plan *canvasPlan, focus int, history []llm.M
 			props["row"] = map[string]any{"type": "integer", "minimum": 1, "maximum": c.Rows}
 			prompt += " Only for an absolute numerical destination use column and row, both one-based from top left."
 		}
+		if !free {
+			props["distance"] = map[string]any{"type": "integer", "minimum": 1, "maximum": max(c.Columns, c.Rows) - 1, "description": "Number of address steps along the chosen axis."}
+			prompt += " Every item is bound to a grid address. Use one distance unit per row or column, including on a grid of intersecting lines."
+		}
 		prompt += " An occupied destination cannot be overwritten."
 	}
 	if symbols {
@@ -105,6 +109,9 @@ func (c *objectCatalog) editRequest(plan *canvasPlan, focus int, history []llm.M
 		prompt += " The Unicode name identifies the symbol and variant even when ink was changed for contrast. Color is applied paint only. For a substitution supply just the target and new Unicode symbol, preserving variant and side. Do not change its color unless requested."
 	}
 	if paths {
+		if c.grid != nil {
+			prompt += " For grid members, width and height describe the local outline before projection. Only for an outline or size change supply a replacement path in those units. " + cellGeometry
+		}
 		props["path"] = map[string]any{"type": "string", "maxLength": 2048, "description": "Only to replace a non-symbol outline. Absolute M L Q C A Z within 0..1000."}
 	}
 	if free {
@@ -188,7 +195,12 @@ func (s *session) patchObject(ctx context.Context, r *response, sketch *inkStrea
 	}
 	reply := llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{Name: realtime.AnnotateScreen, ID: "call_" + rand.Text(), Arguments: args}}}
 	if !sketch.finishDisplay(reply.ToolCalls) {
-		return empty, nil, 0, errDrawingProtocol
+		return empty, nil, 0, sketch.geometryError(ctx, sketch.rejection, 1)
+	}
+	// A rewritten outline can differ only in spacing or path syntax.
+	// Do not retire a member or announce an edit for identical geometry.
+	if d.Path != "" && sketch.pathDigest == r.previous.pathDigest {
+		return empty, nil, 0, nil
 	}
 	if d.Delete {
 		d.ID = 0

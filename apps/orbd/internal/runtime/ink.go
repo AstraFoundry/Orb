@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"orb.local/core/ink"
+	"orb.local/core/llm"
 	"orb.local/core/protocol"
 )
 
@@ -38,7 +39,15 @@ func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep)
 	var reply struct {
 		Status string `json:"status"`
 	}
-	valid := json.Unmarshal(data, &reply) == nil && ctx.Err() == nil
+	// The synchronous DisplayBoard reply has a status and optional
+	// timing. Do not synthesize an ID and sequence from a mixed result.
+	var valid bool
+	if step.Op == protocol.DisplayInk {
+		valid = llm.DecodeProposal(data, &reply, "status", "timing")
+	} else {
+		valid = json.Unmarshal(data, &reply) == nil
+	}
+	valid = valid && ctx.Err() == nil
 	if valid {
 		switch {
 		case reply.Status == "caption_unverified":
@@ -70,7 +79,7 @@ func openDisplay(ctx context.Context, host computerHost, base string) (string, s
 		return "", "", err
 	}
 	var reply struct{ Status, Frame string }
-	if json.Unmarshal(data, &reply) != nil || ctx.Err() != nil {
+	if !llm.DecodeProposal(data, &reply, "status", "frame", "timing") || ctx.Err() != nil {
 		return "", "", nil
 	}
 	if reply.Status != "canvas" {
@@ -85,7 +94,7 @@ func clearDisplay(ctx context.Context, host computerHost, frame string) (any, er
 		return nil, err
 	}
 	var reply struct{ Status string }
-	if json.Unmarshal(data, &reply) != nil || reply.Status != "cleared" || ctx.Err() != nil {
+	if !llm.DecodeProposal(data, &reply, "status", "timing") || reply.Status != "cleared" || ctx.Err() != nil {
 		return displayFailure(reply.Status), nil
 	}
 	return map[string]string{"status": "cleared"}, nil

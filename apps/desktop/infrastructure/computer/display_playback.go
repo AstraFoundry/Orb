@@ -29,9 +29,16 @@ func newMotion(d Display, stroke ink.Stroke, shown int, final bool) strokeMotion
 	}
 	lengths := make([]float64, len(points))
 	var distance float64
-	for i := max(shown, 1); i < len(points); i++ {
+	// AppKit strokes an open fill until its path closes. An animated
+	// prefix would extend by half a pen width beyond the final silhouette.
+	// Give a filled contour zero travel so a frame can only include it
+	// whole. Preserve pen travel on both sides of it.
+	fill := points[0].Fill
+	for i := 1; i < len(points); i++ {
 		a, b := points[i-1], points[i]
-		if !b.Move {
+		if b.Move {
+			fill = b.Fill
+		} else if i >= shown && !fill {
 			distance += math.Hypot(float64(b.X-a.X)*float64(d.W), float64(b.Y-a.Y)*float64(d.H)) / 1000
 		}
 		lengths[i] = distance
@@ -56,6 +63,12 @@ func (m strokeMotion) at(elapsed time.Duration) ink.Stroke {
 	}
 	distance := m.distance[len(m.distance)-1] * float64(elapsed) / float64(m.duration)
 	i, exact := slices.BinarySearch(m.distance, distance)
+	if i == 0 && out.Points[0].Fill {
+		for i+1 < len(out.Points) && !out.Points[i+1].Move {
+			i++
+		}
+		exact = true
+	}
 	// Symbol coordinates are a bounding box, not endpoints of a pen
 	// segment. Reveal the complete symbol at its original scale.
 	if m.stroke.Points[i].Glyph != "" {
@@ -75,35 +88,18 @@ func (m strokeMotion) at(elapsed time.Duration) ink.Stroke {
 	return out
 }
 
-// The wire transports one cumulative stroke per layer. A replacement
-// of multiple contours or a symbol must appear atomically in its original
-// stacking slot. A prefix preview would hide its unchanged siblings.
-func (b *DisplayBoard) compoundRevision() bool {
-	return b.revision > 0 && b.revision <= len(b.scene.Marks) &&
-		slices.ContainsFunc(b.scene.Marks[b.revision-1].Points, func(p ink.Point) bool {
-			return p.Move || p.Glyph != ""
-		})
-}
-
+// A preview of a replacement is staged. Even a single filled shape or
+// line would lose its old pixels while only the new prefix was visible.
 func (b *DisplayBoard) previewVisible() bool {
-	return b.scene.Preview != nil && !b.compoundRevision()
+	return b.scene.Preview != nil && b.revision == 0
 }
 
 // Called on the host action worker. Each AppKit draw is synchronous and the
 // main thread never waits for a frame. Only the exact final scene is saved.
 // A slow compositor skips intermediate positions instead of building a queue.
 func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status string, clock *stepClock) error {
-	// Hide the original only while presenting a valid replacement.
-	// Keep the model scene intact so cancellation can restore it.
-	marks := b.scene.Marks
-	index := len(next.Marks) - 1
-	if b.revision > 0 && (next.Preview != nil || status == "ink_ready") {
-		index = b.revision - 1
-		marks = slices.Delete(slices.Clone(marks), index, index+1)
-		if next.Preview != nil {
-			next.Marks = marks
-		}
-	}
+	// Only new layers play incrementally. A staged revision has already
+	// passed the same prefix, lease, cancellation and dispatch checks.
 	var motion strokeMotion
 	var shown int
 	if prev := b.scene.Preview; prev != nil {
@@ -113,8 +109,8 @@ func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status st
 	case "ink_begin", "ink_delta", "ink_resume":
 		motion = newMotion(b.screen, *next.Preview, shown, false)
 	case "ink_ready":
-		if !b.compoundRevision() {
-			motion = newMotion(b.screen, next.Marks[index], shown, true)
+		if b.revision == 0 {
+			motion = newMotion(b.screen, next.Marks[len(next.Marks)-1], shown, true)
 		}
 	}
 	const frame = time.Second / 60
@@ -145,7 +141,7 @@ func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status st
 				break
 			}
 			tip := motion.at(elapsed)
-			if err := b.Paint(ctx, b.screen, ink.Scene{Marks: marks, Preview: &tip}, b.epoch); err != nil {
+			if err := b.Paint(ctx, b.screen, ink.Scene{Marks: b.scene.Marks, Preview: &tip}, b.epoch); err != nil {
 				return err
 			}
 			clock.painted()

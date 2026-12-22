@@ -113,6 +113,21 @@ func (t *computerTrace) scope(response, mode string, resumed, preview bool) {
 	}
 }
 
+// Join the terminal command outcome to its preview and host events by
+// response hash. Acknowledgements describe protocol progress, not pixels.
+func (t *computerTrace) drawing(response, call, operation, status, reason string, previews int, repaired bool) {
+	if t == nil {
+		return
+	}
+	if reason == "" {
+		reason = "none"
+	}
+	const reasons = "none generation interrupted stale_context invalid_receipt missing_receipt missing_layer unresolved_edit repeated_design invalid_batch invalid_preview stream_mismatch stream_incomplete missing_final_call invalid_call argument_limit invalid_contours placement_format placement_count placement_occupied placement_conflict placement_bounds placement_width placement_symbol missing_colors invalid_label invalid_point_list invalid_point invalid_scene"
+	t.log.Info("drawing_result", "at_us", t.tick(time.Now()), "response", traceID(response), "call", traceID(call),
+		"operation", allowed(operation, "ink clear"), "status", allowed(status, "confirmed unknown cancelled failed skipped"),
+		"reason", allowed(reason, reasons), "preview_acks", previews, "repair_attempted", repaired)
+}
+
 func (t *computerTrace) picture(response, call, source, reason string, data []byte) {
 	if t == nil {
 		return

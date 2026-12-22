@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"orb.local/core/ink"
 	"orb.local/core/protocol"
@@ -187,5 +188,76 @@ func TestTraceSettingsControlsAndPosition(t *testing.T) {
 	}
 	if traceStatus("Changing window. Only readback is available.") != "unstable" {
 		t.Fatal("blocked retry misclassified")
+	}
+}
+
+func TestComputerTracePreviewDiscard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var buf bytes.Buffer
+		trace := &computerTrace{log: slog.New(slog.NewJSONHandler(&buf, nil))}
+		h := newLayerHost()
+		tool := tracedComputerSteps(h, trace)
+		turn := realtime.ToolTurn{ID: 3, ResponseID: "hidden-response", CallID: "hidden-begin", User: true, DisplayDrawing: true, GuidanceOnly: true, InkPreview: true}
+		body := strings.Replace(freehandMark, `"ready"`, `"begin"`, 1)
+		if _, err := tool.Run(realtime.WithToolTurn(t.Context(), turn), json.RawMessage(body)); err != nil {
+			t.Fatal(err)
+		}
+		tool.DiscardPreview()
+		tool.DiscardPreview()
+		synctest.Wait()
+		frames, _ := h.snapshot()
+		if len(frames) < 2 || frames[0].Preview == nil || frames[len(frames)-1].Preview != nil || len(frames[len(frames)-1].Marks) != 0 {
+			t.Fatal("expected a preview followed by rollback")
+		}
+		var event struct {
+			Msg, Response string
+			Begin         string `json:"begin_call"`
+			Delivered     bool
+		}
+		if json.Unmarshal(buf.Bytes(), &event) != nil || event.Msg != "preview_discard" || !event.Delivered || event.Response != traceID(turn.ResponseID) || event.Begin != traceID(turn.CallID) || strings.Contains(buf.String(), "hidden-") || strings.Contains(buf.String(), "400,450") {
+			t.Fatal("missing, repeated or unsafe discard trace", buf.String())
+		}
+	})
+}
+
+func TestDrawingResultTraceIsClosed(t *testing.T) {
+	var b bytes.Buffer
+	tr := &computerTrace{log: slog.New(slog.NewJSONHandler(&b, nil))}
+	tr.drawing("secret-response", "secret-call", "ink", "failed", "invalid_contours", 2, true)
+	tr.drawing("secret-response", "secret-call", "secret-op", "secret-status", "secret-detail", 0, false)
+	for _, want := range []string{traceID("secret-response"), traceID("secret-call"), `"reason":"invalid_contours"`, `"preview_acks":2`, `"repair_attempted":true`, `"reason":"other"`} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatal(b.String())
+		}
+	}
+	if strings.Contains(b.String(), "secret") {
+		t.Fatal("leaked drawing data")
+	}
+}
+
+type drawingWireReply string
+
+func (wire drawingWireReply) Action(context.Context, string, any) (json.RawMessage, error) {
+	return json.RawMessage(wire), nil
+}
+
+func TestDrawingHostRejectsMixedResults(t *testing.T) {
+	step := protocol.ComputerStep{Op: protocol.DisplayInk, Ink: &ink.Update{ID: "one", Seq: 2, Phase: "ready"}}
+	for _, wire := range []drawingWireReply{
+		`{"status":"ink_ready","error":"declined"}`,
+		`{"status":"declined","status":"ink_ready"}`,
+		`{"Status":"ink_ready"}`,
+		`{"status":"ink_ready","id":"other","seq":0}`,
+	} {
+		out, ok, err := sendInk(t.Context(), wire, step)
+		if ok || err != nil || out["status"] != nil || out["id"] != nil || out["seq"] != nil {
+			t.Fatal("minted receipt for mixed result", wire)
+		}
+	}
+	if out, err := clearDisplay(t.Context(), drawingWireReply(`{"status":"cleared","error":"declined"}`), "one"); err != nil || out.(map[string]any)["error"] == nil {
+		t.Fatal("ambiguous clear succeeded")
+	}
+	if frame, _, err := openDisplay(t.Context(), drawingWireReply(`{"status":"canvas","frame":"one","frame":"two"}`), ""); err != nil || frame != "" {
+		t.Fatal("mixed frame accepted")
 	}
 }

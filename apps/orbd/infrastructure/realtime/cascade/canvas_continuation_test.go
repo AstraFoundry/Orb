@@ -79,7 +79,7 @@ func TestCanvasMovesBetweenTypedAndSpokenTurns(t *testing.T) {
 			}
 		}
 		prior = packet.Ink.ID
-		if err := s.RespondTool(call.CallID, fmt.Sprintf(`{"status":"ink_ready","id":%q,"finish":true}`, prior)); err != nil {
+		if err := s.RespondTool(call.CallID, fmt.Sprintf(`{"status":"ink_ready","id":%q,"finish":true,"seq":0}`, prior)); err != nil {
 			t.Fatal(err)
 		}
 		waitEvent(t, s, realtime.ResponseDone)
@@ -114,7 +114,7 @@ func TestCanvasMovesBetweenTypedAndSpokenTurns(t *testing.T) {
 		} else if call.PriorInk != detailID || call.InkBase != "" || !strings.Contains(data, `"previous_geometry":`+crossbar) || strings.Contains(data, detailID) {
 			t.Fatal("revision did not target only the addition")
 		}
-		if err := s.RespondTool(call.CallID, fmt.Sprintf(`{"status":"ink_ready","id":%q,"finish":true}`, packet.Ink.ID)); err != nil {
+		if err := s.RespondTool(call.CallID, fmt.Sprintf(`{"status":"ink_ready","id":%q,"finish":true,"seq":0}`, packet.Ink.ID)); err != nil {
 			t.Fatal(err)
 		}
 		waitEvent(t, s, realtime.ResponseDone)
@@ -154,7 +154,7 @@ func TestCanvasHandoffBoundaries(t *testing.T) {
 			first := &session{provider: &Provider{Continuation: &d}, cfg: cfg}
 			r := begin(first)
 			r.nextInk, r.drawing, r.contours = "one", &canvasPlan{Request: "private request", Design: "boat", Color: "blue", brush: "pen"}, "private points"
-			first.recordCanvas(r, `{"status":"ink_ready","id":"one","finish":true}`)
+			first.recordCanvas(r, `{"status":"ink_ready","id":"one","finish":true,"seq":0}`)
 			first.canvas.Interruption, first.canvas.LastPoint = "speech", "private point"
 			first.canvas.Pending = &canvasPlan{Request: "unconfirmed"}
 			d.confirmCanvas(r, first.canvas)
@@ -175,9 +175,9 @@ func TestCanvasHandoffBoundaries(t *testing.T) {
 				next.nextInk, next.drawing, next.priorInk = "two", &canvasPlan{Design: "ship"}, "one"
 				if scenario == "late receipt" {
 					begin(second)
-					first.recordCanvas(next, `{"status":"ink_ready","id":"two","finish":true}`)
+					first.recordCanvas(next, `{"status":"ink_ready","id":"two","finish":true,"seq":0}`)
 				} else {
-					first.recordCanvas(next, `{"status":"ink_ready","id":"wrong","finish":true}`)
+					first.recordCanvas(next, `{"status":"ink_ready","id":"wrong","finish":true,"seq":0}`)
 				}
 				d.confirmCanvas(next, first.canvas)
 			}
@@ -214,14 +214,14 @@ func TestCanvasHandoffAtDispatchAndReceipt(t *testing.T) {
 		{"clear before receipt", `{"mode":"clear"}`, "clear", "", false},
 		{"replacement before receipt", recolor, "ink", "", false},
 		{"replacement rejected", recolor, "ink", `{"error":"unknown_layer"}`, false},
-		{"replacement confirmed", recolor, "ink", `{"status":"ink_ready","finish":true}`, true},
+		{"replacement confirmed", recolor, "ink", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &DesktopContinuation{}
 			old := &response{nextInk: "first", drawing: &canvasPlan{Design: "stripe", Color: "green", brush: "pen", width: 4}, contours: `{"points":["100,150","200,300","150,210"]}`}
 			d.take(old)
 			var origin session
-			origin.recordCanvas(old, `{"status":"ink_ready","id":"first","finish":true}`)
+			origin.recordCanvas(old, `{"status":"ink_ready","id":"first","finish":true,"seq":0}`)
 			d.confirmCanvas(old, origin.canvas)
 			model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: tc.selection}}}}
 			p := NewCustom(model, &fakeEar{}, fakeSpeech{})
@@ -240,6 +240,9 @@ func TestCanvasHandoffAtDispatchAndReceipt(t *testing.T) {
 			var packet inkPacket
 			if json.Unmarshal([]byte(call.Arguments), &packet) != nil || packet.Op != tc.op {
 				t.Fatal(call)
+			}
+			if tc.committed {
+				tc.receipt = readyFor(t, call)
 			}
 			if tc.receipt != "" {
 				if err := s.RespondTool(call.CallID, tc.receipt); err != nil {

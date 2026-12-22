@@ -46,7 +46,7 @@ func TestObjectGridPopulationContract(t *testing.T) {
 		t.Fatal(c, err)
 	}
 	s := &session{provider: new(Provider)}
-	s.recordCanvas(&response{nextInk: "base", contours: placementBase, drawing: &canvasPlan{square: true}}, `{"status":"ink_ready","finish":true}`)
+	s.recordCanvas(&response{nextInk: "base", contours: placementBase, drawing: &canvasPlan{square: true}}, readyAck("base", 0))
 	r := new(response)
 	s.active = r
 	c = s.prepareCanvas(r, c, "populate")
@@ -69,8 +69,8 @@ func TestObjectGridPopulationContract(t *testing.T) {
 
 func TestObjectPendingResumeAndLateReceipt(t *testing.T) {
 	s := &session{provider: new(Provider)}
-	s.recordCanvas(&response{nextInk: "grid", contours: placementBase, drawing: &canvasPlan{square: true}}, `{"status":"ink_ready","finish":true}`)
-	s.recordCanvas(&response{nextInk: "parts", contours: iconLayout, drawing: &canvasPlan{baseLayer: 1, placement: s.canvas.Committed, Design: "weather"}}, `{"status":"ink_ready","finish":true}`)
+	s.recordCanvas(&response{nextInk: "grid", contours: placementBase, drawing: &canvasPlan{square: true}}, readyAck("grid", 0))
+	s.recordCanvas(&response{nextInk: "parts", contours: iconLayout, drawing: &canvasPlan{baseLayer: 1, placement: s.canvas.Committed, Design: "weather"}}, readyAck("parts", 0))
 	original := s.canvas.Committed
 	prepare := func(c turnContext, text string) (*response, turnContext) {
 		r := new(response)
@@ -154,7 +154,7 @@ func TestObjectIdentityAcrossSessions(t *testing.T) {
 			}
 		}
 		previous = packet.Ink.ID
-		if err := ss.RespondTool(ev.CallID, fmt.Sprintf(`{"status":"ink_ready","finish":true,"id":%q}`, previous)); err != nil {
+		if err := ss.RespondTool(ev.CallID, fmt.Sprintf(`{"status":"ink_ready","finish":true,"seq":0,"id":%q}`, previous)); err != nil {
 			t.Fatal(err)
 		}
 		waitEvent(t, ss, realtime.ResponseDone)

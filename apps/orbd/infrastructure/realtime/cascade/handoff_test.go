@@ -26,7 +26,7 @@ func TestSelectorFailureRevokesControlWithoutClearingArtwork(t *testing.T) {
 			first := &response{nextInk: "art", drawing: &canvasPlan{Design: "stripe", Color: "green", brush: "pen", width: 4}, contours: `{"points":["100,150","200,300","150,210"]}`}
 			shared.take(first)
 			var origin session
-			origin.recordCanvas(first, `{"status":"ink_ready","id":"art","finish":true}`)
+			origin.recordCanvas(first, `{"status":"ink_ready","id":"art","finish":true,"seq":0}`)
 			shared.confirmCanvas(first, origin.canvas)
 			model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"mode":"unknown"}`}}}}
 			p := NewCustom(model, &fakeEar{}, fakeSpeech{})

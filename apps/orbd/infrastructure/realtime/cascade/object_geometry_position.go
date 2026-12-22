@@ -154,6 +154,7 @@ func (o *inkObject) translate(x, y int) bool {
 		return false
 	}
 	o.X, o.Y, o.path = x, y, out.String()
+	o.primitivePointsJSON = ""
 	return true
 }
 

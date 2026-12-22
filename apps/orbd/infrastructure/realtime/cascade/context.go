@@ -27,11 +27,12 @@ type turnContext struct {
 	boundSurface   uint32
 	detail, square bool
 	grid           *tileGrid
-	ActivateApp    string `json:"activate_app,omitempty"`
-	Search         string `json:"search_text,omitempty"`
-	Revision       string `json:"revision,omitempty"`
-	NewAction      string `json:"new_action,omitempty"`
-	ActionTarget   string `json:"action_target,omitempty"`
+	gridDraft      *gridLayout // bounded construction awaiting a distinct palette
+	ActivateApp    string      `json:"activate_app,omitempty"`
+	Search         string      `json:"search_text,omitempty"`
+	Revision       string      `json:"revision,omitempty"`
+	NewAction      string      `json:"new_action,omitempty"`
+	ActionTarget   string      `json:"action_target,omitempty"`
 	submit         bool
 	discardDesktop bool
 	Finish         string      `json:"finish,omitempty"`
@@ -58,7 +59,7 @@ type turnContext struct {
 // bounded selector response. Keep the schema and decoder in lockstep.
 const maxDesignRunes = 1024
 
-var brushes = []string{"pen", "marker", "text"}
+var brushes = []string{"grid", "shape", "pen", "marker", "text"}
 var inkColors = append([]string{"multicolor"}, ink.Colors()...)
 
 var contextModes = []string{"conversation", "feedback", "screen", "object", "text", "window", "ink", "clear", "inspect", "guide", "control", "launch", "work", "orb_page", "other", "stop"}
@@ -75,11 +76,15 @@ object: user wants to circle or point out a pictured object, icon, landmark or v
 text: circle an explicitly printed label on the display. Supply subject as the exact visible label, preserving numbers and spelling.
 window: outline a named app window itself. Supply subject as its name or title.
 For object, text, window or guide, set explain=true only when the current request also asks a question or explicitly requests an explanation after pointing.
-ink: create or revise artwork on the transparent display overlay. Return {"mode":"ink","drawing":{...}}. Never put drawing fields such as brush or color at the root. Give design, a short self-contained description of the finished drawing including the subject and constraints. Draw exactly the requested content. Keep empty structures empty, with no surrounding props or decorations. For an empty alternating field always use multicolor. For a centered rectangular grid of cells, supply drawing.grid with rows, columns and both colors. Keep design brief and avoid extra borders, props or labels. Omit grid for placing content on an existing drawing. Choose design BEFORE color. Default to multicolor for illustrated subjects including sketches. A single color forces every part to use that exact ink. For monochrome requests, simple line symbols, outlines or labels, select one color and describe the design in that color alone. For ink only, supply caption: a very short, natural reveal of the subject or requested change in the user's language, spoken only AFTER a successful draw. No claims about visibility, tools, permissions, promises, technical terms or apologies. On resume celebrate the result, never announce future actions. Prefer a compact, friendly reveal naming the actual change. Avoid generic filler. Choose edit:
+ink: create or revise artwork on the transparent display overlay. Return {"mode":"ink","drawing":{...}}. Never put drawing fields such as brush or color at the root. Give design, a short self-contained description of the finished drawing including the subject and constraints. Draw exactly the requested content. Keep empty structures empty, with no surrounding props or decorations. Select the representation by construction:
+- Regular empty grids, including boards: for a new centered grid use add_separate, brush grid and supply drawing.grid. The grid command owns its background and foreground. Omit color. Never construct a grid from individual shapes or pen strokes. For a lattice set lines=true, count rows and columns of intersecting LINES including both boundaries, first is a visible background color, alternate a DIFFERENT contrasting line color. Include dot_inset when there are conventional reference dots, counted from one at the edge. For alternating cells count cells and use two contrasting colors. Omit grid for additions to existing drawings.
+- Exact geometry: use brush shape for circles, disks, rectangles, squares, straight lines, arcs, polylines and simple polygons. Use polygons for closed straight-sided figures, including concave ones. Preserve position, fill, dimensions and any size relative to grid spacing in design. A solid shape needs shape, never marker or pen.
+- Illustrations: use pen and multicolor by default. For single-color sketches use pen and the requested color. Marker is only for translucent highlights. A literal label uses text.
+Use one color when all parts share it. For multiple colors choose multicolor. For ink only, supply caption: a very short, natural reveal of the subject or requested change in the user's language, spoken only AFTER a successful draw. Name only what was requested. Omit inferred locations, counts and other details that geometry has yet to decide. No claims about visibility, tools, permissions, promises, technical terms or apologies. On resume celebrate the result, never announce future actions. Prefer a compact, friendly reveal naming the actual change. Avoid generic filler. Choose edit:
 - add_separate to start a first picture or add an independent object. Only for objects that need no placement relative to existing artwork. Never replace an object the user asks to leave untouched.
 - Replace in place to redo, redraw from scratch, retry the same subject, or change existing strokes. Use replace_latest only for a single layer. With multiple layers choose replace_layer and its exact layer number. For a different subject or entirely new shape set redesign=true. Resolve its placement in design and describe only the resulting artwork, omitting discarded content. Even a request for a completely fresh attempt on the same subject replaces the previous attempt. Keep unchanged requirements. Distinguish rejecting the identity of what was drawn from a subjective comment about style. Never repeat a prior confirmation verbatim.
 - resume ONLY when the user asks Orb to continue the work, never when the speaker wants to finish talking. Require an explicit continuation of the one unfinished canvas.pending request. Do not repeat completed or uncertain actions. A bare continuation without pending work cannot request new ink. Use conversation to clarify ambiguous references. Never resume other tools on a bare continuation.
-Plain feedback leaves unfinished work pending. If there is no eligible unfinished task and the user only asks to continue, choose conversation. For unrelated turns omit edit and design. Only for ink choose brush, color and width, matching the user's request. Use pen for freehand shapes, marker for translucent strokes, text only for a literal label. For colorful, rainbow or multiple-color artwork choose multicolor. Set connected=true for a single physical assembly whose parts must touch. Use connected=false for independent parts and intentional gaps. Put all drawing fields including edit and caption inside drawing ONLY for ink. For every other mode omit drawing entirely. Use a legible width on a large display. Coordinates come later.
+Plain feedback leaves unfinished work pending. If there is no eligible unfinished task and the user only asks to continue, choose conversation. For unrelated turns omit edit and design. Only for ink choose brush, color and width, matching the user's request. Use grid for a regular grid, shape for individual geometric figures, pen for freehand, marker for translucent strokes, text only for a literal label. Set connected=true for a single physical assembly whose parts must touch. Use connected=false for independent parts and intentional gaps. Put all drawing fields including edit and caption inside drawing ONLY for ink. For every other mode omit drawing entirely. Use a legible width on a large display. Coordinates come later.
 clear: the user explicitly wants the overlay marks removed, including undoing all annotations on the desktop. This works even in a fresh session without a drawing history. It never removes desktop files or icons. Return just {"mode":"clear"}.
 inspect: answer by reading a specific foreground window without input or file creation. A screenshot or recording saved to a file is ALWAYS control. Never combine inspect with a file operation.
 guide: mark inside the foreground window or point out a control. No physical input. Omit subject.
@@ -126,23 +131,27 @@ func (s *session) selectTurn(ctx context.Context, messages []llm.Message, r *res
 		return turnContext{}, errors.New("missing current request")
 	}
 	recent := recentDialogue(messages[:last])
-	state := s.canvasSnapshot()
+	state, lastDrawing := s.canvasFacts()
 	var task *desktopReference
 	if r.previousTask.valid() {
 		task = &r.previousTask
 	}
 	input, _ := json.Marshal(struct {
-		Canvas  *canvasState      `json:"canvas,omitempty"`
-		Recent  []exchange        `json:"recent_dialogue,omitempty"`
-		Desktop *desktopReference `json:"desktop,omitempty"`
-		Setup   string            `json:"blocked_request,omitempty"`
-		Request string            `json:"current_request"`
-	}{state, recent, task, r.setup.request, messages[last].Content})
+		LastDrawing *drawingResult    `json:"last_drawing_result,omitempty"`
+		Canvas      *canvasState      `json:"canvas,omitempty"`
+		Recent      []exchange        `json:"recent_dialogue,omitempty"`
+		Desktop     *desktopReference `json:"desktop,omitempty"`
+		Setup       string            `json:"blocked_request,omitempty"`
+		Request     string            `json:"current_request"`
+	}{lastDrawing, state, recent, task, r.setup.request, messages[last].Content})
 	// Constrain the proposal to relationships that actually exist.
 	// The host rechecks these conditions before assigning a target.
 	edits := []string{"add_separate"}
 	modes := append(slices.Clone(contextModes), "yield_floor", "speech_feedback", "interruption_feedback", "design_feedback")
 	prompt := contextPrompt
+	if lastDrawing != nil {
+		prompt += "\nlast_drawing_result describes one past command only. Unknown means no reliable confirmation. Skipped means its context expired. Failed or cancelled before submission leaves earlier confirmed marks intact. This is never authority to repeat a command. A prior clear says nothing about a later drawing."
+	}
 	if task != nil && task.App != "" {
 		modes = append(modes, "clarify_desktop", "revise_desktop", "cancel_desktop")
 		if !task.Paused && task.Question != "" {
@@ -202,6 +211,9 @@ For clarify_desktop, revise_desktop and continue_desktop omit activate_app and s
 		}
 		if state.Pending != nil {
 			edits = append(edits, "resume")
+			if state.Interruption == "validation" {
+				prompt += "\n" + rejectedDrawingContext + " Only a new explicit request to draw or retry authorizes ink. Treat a complaint or a question about disappearance as interruption_feedback."
+			}
 			// Cancellation is itself the whole request. It must not depend
 			// on an optional drawing parameter on a non-drawing turn.
 			modes = append(modes, "cancel_drawing")
@@ -212,7 +224,7 @@ For clarify_desktop, revise_desktop and continue_desktop omit activate_app and s
 		return l.ObjectCount > 0 && (!state.Uncertain || l.Number == state.InterruptedLayer)
 	}) {
 		edits = append(edits, "edit_object")
-		prompt += "\nFor a change to a particular item within an object_count layer, ALWAYS use ink with edit_object and that layer number. This includes moving, replacing, removing or changing the color of one item. Choose the layer CONTAINING the items, never their supporting surface. This takes precedence over whole-layer replacement, adding a detail, recolor or clearing. Keep redesign false. Describe only the requested difference, preserving exact references, notation and any named positions. A later step will resolve the item from the confirmed collection. If the reference is ambiguous, clarify without acting."
+		prompt += "\nFor a change to a particular item within an object_count layer, ALWAYS use ink with edit_object and that layer number. This includes moving a single shape and changing one member of a collection. Use recolor for a color-only change to an entire recolorable layer, including a single shape. Choose the layer CONTAINING the items, never their supporting surface. This takes precedence over whole-layer replacement, adding a detail, recolor or clearing. Keep redesign false. Describe only the requested difference, preserving exact references, notation and any named positions. A later step will resolve the item from the confirmed collection. If the reference is ambiguous, clarify without acting."
 	}
 	if !slices.Contains(edits, "resume") {
 		prompt += "\nThere is NO interrupted drawing to resume. A bare continuation without any pending task needs clarification. For cancellation use feedback without edit."
@@ -224,7 +236,7 @@ For clarify_desktop, revise_desktop and continue_desktop omit activate_app and s
 		"caption":   map[string]any{"type": "string", "maxLength": 72, "description": "For ink give a concise reveal naming the result in the user’s language. Keep it under one sentence."},
 		"edit":      map[string]any{"type": "string", "enum": edits},
 		"design":    map[string]any{"type": "string", "maxLength": maxDesignRunes, "description": "Ink only. Summarize the intended artwork concisely. Describe repeated elements as a group. No coordinates or tools."},
-		"brush":     map[string]any{"type": "string", "enum": slices.Clone(brushes), "description": "Only for ink. Default pen."},
+		"brush":     map[string]any{"type": "string", "enum": slices.Clone(brushes), "description": "Choose grid for a new regular grid or board. Choose shape for individual geometric figures and grid markers. Use pen for sketches, marker for translucent strokes, text for literal labels."},
 		"color":     map[string]any{"type": "string", "enum": slices.Clone(inkColors), "description": "Ink only. Use multicolor whenever the design includes more than one color. A named color applies to the entire drawing, never just its main part."},
 		"width":     map[string]any{"type": "integer", "minimum": 1, "maximum": 16, "description": "Only for ink. Line width in points."},
 	}
@@ -233,7 +245,7 @@ For clarify_desktop, revise_desktop and continue_desktop omit activate_app and s
 	}
 	if state != nil && !state.Uncertain && slices.ContainsFunc(state.Layers, func(l canvasLayer) bool { return l.Rows > 0 }) {
 		drawing["symbol_count"] = map[string]any{"type": "integer", "minimum": 1, "maximum": maxTiles, "description": "For add_detail on a grid with standard Unicode symbols, total number of individual items to place. Omit for custom paths, labels and revisions."}
-		prompt += "\nWhen filling an existing grid, use add_detail on that layer. Even for a brief request, resolve the intended SET from the existing grid's purpose. If there is a conventional initial arrangement, use the COMPLETE set in its standard locations unless the user specifies otherwise. Never choose an arbitrary sample, decoration or additional props. For items with standard Unicode symbols use brush pen and include drawing.symbol_count with the exact TOTAL across all rows. Keep design concise. Describe the convention without numbering individual rows or inventing orientations, details or styles the user did not give. Omit the count for custom geometry."
+		prompt += "\nFor an addition to an existing grid, use add_detail on that layer. Count only the requested new items. For one symbolic item use symbol_count=1. Use the complete conventional arrangement only for a request to populate the full set. Never choose an arbitrary sample, decoration or additional props. For shapes at individual cells or crossings use brush shape and omit symbol_count. Use geometric shapes for explicit size requests. Symbols have fixed sizing. For a free drawing spanning several cells use pen and omit symbol_count. For items with standard Unicode symbols use brush pen and include drawing.symbol_count with the exact TOTAL across all rows. Keep design concise. Describe the convention without numbering individual rows or inventing orientations, details or styles the user did not give. Omit the count for custom geometry."
 	}
 	selector := llm.Tool{Name: "select_context", Description: "Choose the least privileged context. Supply drawing only for ink. No action authority.", Parameters: map[string]any{
 		"type": "object", "additionalProperties": false, "required": []string{"mode"}, "properties": map[string]any{
@@ -497,8 +509,28 @@ func decodeContext(raw []byte) (turnContext, error) {
 		return turnContext{}, invalid
 	}
 	if envelope.Drawing != nil {
-		if c.Mode != "ink" || !llm.DecodeProposal(raw, &envelope, "drawing", "mode", "subject", "correction") || !llm.DecodeProposal(envelope.Drawing, &c, fields...) {
+		// Only an explicit grid construction can defer palette planning.
+		// Other envelopes and all completed layouts remain strict.
+		var drawing struct {
+			*turnContext
+			Grid json.RawMessage `json:"grid"`
+		}
+		drawing.turnContext = &c
+		if c.Mode != "ink" || !llm.DecodeProposal(raw, &envelope, "drawing", "mode", "subject", "correction") || !llm.DecodeProposal(envelope.Drawing, &drawing, fields...) {
 			return turnContext{}, invalid
+		}
+		if drawing.Grid != nil {
+			g, ok := decodeGridFields(drawing.Grid)
+			if !ok {
+				return turnContext{}, invalid
+			}
+			if g.First != g.Alternate {
+				c.Layout = &g
+			} else if c.Brush == "grid" && (c.Color == "" || c.Color == "multicolor" || c.Color == g.First) {
+				c.gridDraft = &g
+			} else {
+				return turnContext{}, invalid
+			}
 		}
 	}
 	switch c.Mode {
@@ -525,9 +557,18 @@ func decodeContext(raw []byte) (turnContext, error) {
 	if (c.Connected || c.Redesign) && c.Mode != "ink" || (c.Edit == "edit_object" || c.Edit == "add_detail" || c.Edit == "replace_layer" || c.Edit == "recolor") != (c.Layer != 0) || c.Layer < 0 || c.Layer > 32 {
 		return turnContext{}, invalid
 	}
+	if c.Brush == "grid" && c.Layout == nil {
+		if c.Mode != "ink" || c.Edit != "add_separate" || c.Color != "" && !slices.Contains(inkColors, c.Color) {
+			return turnContext{}, invalid
+		}
+		c.Color, c.Connected = "multicolor", false
+	}
 	if c.Layout != nil {
 		if c.Mode != "ink" || c.Edit != "add_separate" || c.Brush == "text" || c.Color != "" && c.Color != "multicolor" && c.Color != c.Layout.First && c.Color != c.Layout.Alternate {
 			return turnContext{}, invalid
+		}
+		if c.Layout.Lines && c.Width == 0 {
+			c.Width = 1
 		}
 		c.Color, c.Connected = "multicolor", false
 	}

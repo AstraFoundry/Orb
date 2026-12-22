@@ -388,6 +388,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 	e.bindPage(provider)
 	if c, ok := provider.(*cascade.Provider); ok {
 		c.TraceScope = e.trace.scope
+		c.TraceDrawing = e.trace.drawing
 		c.Continuation = &e.continuation
 	}
 	r, err := openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
@@ -401,6 +402,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		fallback := cascade.NewCustom(model, e.ear, e.ttsRouter)
 		e.bindPage(fallback)
 		fallback.TraceScope = e.trace.scope
+		fallback.TraceDrawing = e.trace.drawing
 		fallback.Continuation = &e.continuation
 		provider, cleanup = fallback, fallback.Close
 		r, err = openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)

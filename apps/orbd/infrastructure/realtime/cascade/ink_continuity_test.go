@@ -32,7 +32,7 @@ func TestRecolorKeepsOriginalProjectionAfterParentReplacement(t *testing.T) {
 			t.Fatal(id)
 		}
 		r.nextInk, r.contours = sk.display.ID, sk.contours
-		s.recordCanvas(r, `{"status":"ink_ready","finish":true}`)
+		s.recordCanvas(r, readyAck(r.nextInk, 0))
 		var packet inkPacket
 		if err := json.Unmarshal([]byte(calls[0].Arguments), &packet); err != nil {
 			t.Fatal(err)
@@ -50,7 +50,7 @@ func TestRecolorKeepsOriginalProjectionAfterParentReplacement(t *testing.T) {
 
 func TestReviseAfterGridReplacementAndRetry(t *testing.T) {
 	s := new(session)
-	s.recordCanvas(&response{nextInk: "base", drawing: &canvasPlan{Color: "multicolor", square: true}, contours: placementBase}, `{"status":"ink_ready","finish":true}`)
+	s.recordCanvas(&response{nextInk: "base", drawing: &canvasPlan{Color: "multicolor", square: true}, contours: placementBase}, readyAck("base", 0))
 	prepare := func(choice turnContext) (*response, turnContext) {
 		r := new(response)
 		s.active = r
@@ -62,11 +62,11 @@ func TestReviseAfterGridReplacementAndRetry(t *testing.T) {
 	}
 	r.nextInk = "child"
 	r.contours = `{"strokes":[{"row":1,"symbols":" ★ ","color":"red"}]}`
-	s.recordCanvas(r, `{"status":"ink_ready","finish":true}`)
+	s.recordCanvas(r, readyAck(r.nextInk, 0))
 	replacement, _ := prepare(turnContext{Mode: "ink", Edit: "replace_layer", Layer: 1, Brush: "text", Color: "green"})
 	replacement.nextInk = "replacement"
 	replacement.contours = `{"points":["100,100"]}`
-	s.recordCanvas(replacement, `{"status":"ink_ready","finish":true}`)
+	s.recordCanvas(replacement, readyAck(replacement.nextInk, 0))
 	prepare(turnContext{Mode: "ink", Edit: "replace_layer", Layer: 2, Color: "red"})
 	retry, c := prepare(turnContext{Mode: "ink", Edit: "resume"})
 	if c.grid == nil || !c.square || retry.base == nil || retry.base.contours != placementBase || !retry.drawing.detached || retry.priorInk != "child" || retry.inkBase != "" {
@@ -84,7 +84,7 @@ func TestLabelRelativeToConfirmedGeometry(t *testing.T) {
 		if square {
 			base = placementBase
 		}
-		s.recordCanvas(&response{nextInk: "base", drawing: &canvasPlan{Color: "red", square: square}, contours: base}, `{"status":"ink_ready","finish":true}`)
+		s.recordCanvas(&response{nextInk: "base", drawing: &canvasPlan{Color: "red", square: square}, contours: base}, readyAck("base", 0))
 		r := new(response)
 		s.active = r
 		c := s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "add_detail", Layer: 1, Color: "blue", Brush: "text"}, "label on mark")
@@ -108,7 +108,7 @@ func TestLabelRelativeToConfirmedGeometry(t *testing.T) {
 			t.Fatal("label projection or style changed")
 		}
 		r.nextInk, r.contours, r.drawing.label = sk.display.ID, sk.contours, sk.label
-		s.recordCanvas(r, `{"status":"ink_ready","finish":true}`)
+		s.recordCanvas(r, readyAck(r.nextInk, 0))
 		if len(s.canvas.Layers) != 2 || s.canvas.Layers[1].Anchor || s.canvas.Layers[1].plan.contours != `{"points":["55,55"]}` {
 			t.Fatal("wrong retained label position")
 		}
@@ -136,7 +136,7 @@ func TestLabelRelativeToConfirmedGeometry(t *testing.T) {
 				t.Fatal("recolor changed the label or its position")
 			}
 			r.nextInk, r.contours, r.drawing.label = sk.display.ID, sk.contours, sk.label
-			s.recordCanvas(r, `{"status":"ink_ready","finish":true}`)
+			s.recordCanvas(r, readyAck(r.nextInk, 0))
 		}
 	}
 }
@@ -193,7 +193,7 @@ func TestExpiredPreviewCannotResume(t *testing.T) {
 	if err = json.Unmarshal([]byte(call.Arguments), &packet); err != nil {
 		t.Fatal(err)
 	}
-	if err = ss.RespondTool(call.CallID, `{"status":"ink_ready","id":"`+packet.Ink.ID+`","finish":true}`); err != nil {
+	if err = ss.RespondTool(call.CallID, `{"status":"ink_ready","id":"`+packet.Ink.ID+`","finish":true,"seq":0}`); err != nil {
 		t.Fatal(err)
 	}
 	waitEvent(t, ss, realtime.ResponseDone)
@@ -235,7 +235,7 @@ func TestInterruptedRevisionOnlyRechecksItsOldKey(t *testing.T) {
 		for _, layer := range []int{1, 2} {
 			s := new(session)
 			for _, name := range []string{"base", "branch"} {
-				s.recordCanvas(&response{nextInk: name, drawing: &canvasPlan{brush: "pen", Color: "green"}, contours: `{"points":["100,200","150,200"]}`}, `{"status":"ink_ready","finish":true}`)
+				s.recordCanvas(&response{nextInk: name, drawing: &canvasPlan{brush: "pen", Color: "green"}, contours: `{"points":["100,200","150,200"]}`}, readyAck(name, 0))
 			}
 			s.canvas.Uncertain = true
 			r := &response{priorInk: "branch", canvasCall: "revision"}
@@ -273,7 +273,7 @@ func TestDetailedPlacementSurvivesSelection(t *testing.T) {
 			t.Fatal("lost placement intent", n, err)
 		}
 		s := new(session)
-		s.recordCanvas(&response{nextInk: "base", drawing: &canvasPlan{Color: "multicolor", square: true}, contours: placementBase}, `{"status":"ink_ready","finish":true}`)
+		s.recordCanvas(&response{nextInk: "base", drawing: &canvasPlan{Color: "multicolor", square: true}, contours: placementBase}, readyAck("base", 0))
 		r := new(response)
 		s.active = r
 		if got := s.prepareCanvas(r, c, "fill this grid"); got.grid == nil || r.inkBase != "base" || r.drawing == nil || r.drawing.Design != design {

@@ -74,3 +74,28 @@ func TestDisplayPlaybackRestoresPreviousMarks(t *testing.T) {
 		})
 	}
 }
+
+func TestPlaybackRevealsOnlyCompleteFills(t *testing.T) {
+	for _, path := range []string{
+		"red!:20,20 200,20 200,200 20,20 | blue:40,300 500,300",
+		"green:10,5 900,5 | red!:20,20 200,20 200,200 20,20 | blue:40,300 500,300",
+		"green:10,5 900,5 | red!:20,20 200,20 200,200 20,20",
+	} {
+		s, _, err := (ink.Scene{}).Apply(ink.Update{ID: "art", Phase: "ready", Tool: "pen", Path: path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stroke := s.Marks[0]
+		for _, shown := range []int{0, 2} {
+			m := newMotion(Display{W: 1000, H: 1000}, stroke, shown, true)
+			for j := range 101 {
+				pts := m.at(m.duration * time.Duration(j) / 100).Points
+				for i, p := range pts {
+					if p.Fill && (i+4 > len(pts) || !slices.Equal(pts[i:i+4], stroke.Points[i:i+4])) {
+						t.Fatalf("partial fill at sample %d: %+v", j, pts)
+					}
+				}
+			}
+		}
+	}
+}

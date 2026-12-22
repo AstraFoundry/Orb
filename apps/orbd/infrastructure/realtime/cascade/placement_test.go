@@ -62,7 +62,7 @@ func TestDetailScopeAndInterruption(t *testing.T) {
 	s := new(session)
 	add := func(key, geometry string, square bool) {
 		r := &response{nextInk: key, contours: geometry, drawing: &canvasPlan{square: square}}
-		s.recordCanvas(r, `{"status":"ink_ready","finish":true}`)
+		s.recordCanvas(r, readyAck(r.nextInk, 0))
 	}
 	add("base", placementBase, true)
 	add("other", `{"points":["1,2","3,4"]}`, false)
@@ -83,11 +83,12 @@ func TestDetailScopeAndInterruption(t *testing.T) {
 		t.Fatal("single-color addition rejected")
 	}
 	r.nextInk, r.contours = stream.display.ID, stream.contours
-	s.recordCanvas(r, `{"status":"ink_ready","error":"unconfirmed","finish":true}`)
+	rejected := response{nextInk: r.nextInk, drawing: r.drawing, contours: r.contours}
+	s.recordCanvas(&rejected, `{"status":"ink_ready","error":"unconfirmed","finish":true}`)
 	if len(s.canvas.Layers) != 2 {
 		t.Fatal("ambiguous commit")
 	}
-	s.recordCanvas(r, `{"status":"ink_ready","finish":true}`)
+	s.recordCanvas(r, readyAck(r.nextInk, 0))
 	r2, rev := prepare(turnContext{Mode: "ink", Edit: "replace_layer", Layer: 3, Color: "multicolor"})
 	if r2.inkBase != "" || r2.priorInk != r.nextInk || r2.base != r.base || rev.grid == nil || !rev.detail {
 		t.Fatal("revision targeted the base")

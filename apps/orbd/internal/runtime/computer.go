@@ -51,7 +51,10 @@ func tracedComputerSteps(host computerHost, trace *computerTrace) realtime.ToolH
 	var lane sync.Mutex
 	var owner uint64
 	var reviewScope string
-	var pending atomic.Pointer[protocol.WindowPreview]
+	type pendingPreview struct {
+		frame, response, call string
+	}
+	var pending atomic.Pointer[pendingPreview]
 	var frame, pictured, drawing string
 	var responseID, callID string
 	var refused, acted, uncertainButton, restored, dialog, saveDialog bool
@@ -104,7 +107,12 @@ func tracedComputerSteps(host computerHost, trace *computerTrace) realtime.ToolH
 				go func() {
 					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 					defer cancel()
-					_, _ = host.Action(ctx, protocol.ActionDiscardInk, *req)
+					_, err := host.Action(ctx, protocol.ActionDiscardInk, protocol.WindowPreview{Frame: req.frame})
+					// A successful call confirms delivery only. A late discard
+					// may no longer own the host frame and cannot clear it.
+					if trace != nil {
+						trace.log.Info("preview_discard", "at_us", trace.tick(time.Now()), "response", traceID(req.response), "begin_call", traceID(req.call), "delivered", err == nil)
+					}
 				}()
 			}
 		},
@@ -418,7 +426,7 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 				step.Frame = frame
 				lastMark = protocol.ComputerStep{}
 				if step.Ink.Phase == "begin" {
-					pending.Store(&protocol.WindowPreview{Frame: frame})
+					pending.Store(&pendingPreview{frame: frame, response: turn.ResponseID, call: turn.CallID})
 				}
 				if turn.DisplayDrawing {
 					step.Op = protocol.DisplayInk

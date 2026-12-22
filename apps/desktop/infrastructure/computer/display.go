@@ -175,10 +175,9 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 			return stale
 		}
 		b.revision = slot
-		// Keep validating the entire sequence and its final prefix. A
-		// partial replacement cannot identify which missing contours
-		// were deleted and which simply have not arrived yet.
-		if p.Ink.Phase != "ready" && b.compoundRevision() {
+		// Keep the previous layer visible until the whole revision
+		// validates. Staged previews still advance sequence state.
+		if slot != 0 && p.Ink.Phase != "ready" {
 			paint = false
 		}
 		status = "ink_" + p.Ink.Phase

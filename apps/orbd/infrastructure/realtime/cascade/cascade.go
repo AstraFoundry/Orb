@@ -42,6 +42,7 @@ type Provider struct {
 	Page func() string
 	// TraceScope receives validated routing metadata only, never a subject or command.
 	TraceScope   func(response, mode string, resumed, preview bool)
+	TraceDrawing func(response, call, operation, status, reason string, previews int, repaired bool)
 	Continuation *DesktopContinuation
 }
 
@@ -225,6 +226,7 @@ func (s *session) Interrupt() error {
 func (s *session) abort() {
 	if s.active != nil {
 		s.canvas.interruptRevision(s.active)
+		s.interruptDrawing(s.active)
 		s.waitingDesktop().interrupt(s.active)
 		s.active.cancel()
 		s.active = nil
@@ -483,6 +485,9 @@ type response struct {
 	contours                     string
 	previous                     *canvasPlan
 	drawing                      *canvasPlan
+	result                       *drawingResult // immutable once published under session.mu
+	canvasSeq                    int
+	repaired                     bool
 	canvasCall                   string // guarded by session.mu
 	nextInk                      string
 	holdSave                     bool

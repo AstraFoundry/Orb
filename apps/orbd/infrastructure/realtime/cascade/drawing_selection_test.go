@@ -36,7 +36,7 @@ func TestDrawingSelectionRepair(t *testing.T) {
 			model := &scriptModel{script: [][]llm.Delta{{{Text: tc.draft, Done: true}}, {{Text: tc.fresh, Done: true}}}}
 			s := &session{provider: &Provider{model: model}}
 			for _, name := range []string{"left", "right"} {
-				s.recordCanvas(&response{nextInk: name, drawing: &canvasPlan{Design: name}, contours: `{"points":["100,100","200,200"]}`}, `{"status":"ink_ready","finish":true}`)
+				s.recordCanvas(&response{nextInk: name, drawing: &canvasPlan{Design: name}, contours: `{"points":["100,100","200,200"]}`}, readyAck(name, 0))
 			}
 			s.canvas.Uncertain = tc.uncertain
 			got, err := s.resolveContext(t.Context(), []llm.Message{{Role: "user", Content: "Add a red label inside the first layer."}})

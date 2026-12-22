@@ -16,6 +16,9 @@ import (
 // even when a provider sorts object keys. IDs, phases, and sequence numbers
 // belong to the local projector and never depend on model formatting.
 func (c turnContext) displayTool(tool realtime.Tool) realtime.Tool {
+	if c.usesShapes() {
+		return c.shapeTool(tool)
+	}
 	if c.detail && c.Brush != "text" {
 		tool = contourTool(tool)
 		if c.grid != nil {
@@ -58,16 +61,16 @@ func (c turnContext) squareGrid() bool {
 	if c.detail {
 		return c.square
 	}
-	return c.Color == "multicolor" && c.Brush != "text"
+	return c.Brush == "shape" || c.Color == "multicolor" && c.Brush != "text"
 }
 
 func (c turnContext) displayStyle() *ink.Update {
 	brush := c.Brush
-	if brush == "" {
+	if brush == "" || brush == "shape" || brush == "grid" {
 		brush = "pen"
 	}
 	color := c.Color
-	if (c.detail || color == "multicolor") && brush != "text" {
+	if (c.detail && !c.usesShapes() && c.Edit != "recolor" || color == "multicolor") && brush != "text" {
 		return &ink.Update{ID: rand.Text(), Tool: brush, Square: c.squareGrid(), Width: c.Width, Phase: "ready"}
 	}
 	return &ink.Update{ID: rand.Text(), Tool: brush, Color: color, Square: c.squareGrid(), Width: c.Width, Phase: "ready"}
@@ -89,7 +92,7 @@ func (p *inkStream) usesContours() bool {
 
 func (p *inkStream) previewDisplay(raw string) {
 	if p.usesContours() {
-		paths, ok := p.grid.contours(raw, false, p.consumed)
+		paths, ok := p.contourPaths(raw, false, p.consumed)
 		if !ok || json.Valid([]byte(raw)) {
 			return
 		}
@@ -150,7 +153,7 @@ func (p *inkStream) previewDisplay(raw string) {
 // Nothing here authorizes a second host action or alters previewed points.
 func (p *inkStream) combineGeometry(calls []llm.ToolCall) (llm.ToolCall, bool) {
 	var empty llm.ToolCall
-	if len(calls) > 32 || p.display.Tool == "text" || p.invalid {
+	if len(calls) < 2 || len(calls) > maxDrawingCalls || p.display.Tool == "text" || p.invalid {
 		return empty, false
 	}
 	seen := make(map[string]bool)
@@ -159,7 +162,7 @@ func (p *inkStream) combineGeometry(calls []llm.ToolCall) (llm.ToolCall, bool) {
 	size := 0
 	for _, call := range calls {
 		size += len(call.Arguments)
-		if size > 40<<10 || call.Name != p.tool() || call.ID == "" || seen[call.ID] {
+		if size > maxDrawingBytes || call.Name != p.tool() || call.ID == "" || seen[call.ID] {
 			return empty, false
 		}
 		seen[call.ID] = true
@@ -181,8 +184,20 @@ func (p *inkStream) combineGeometry(calls []llm.ToolCall) (llm.ToolCall, bool) {
 		}
 	}
 	first := calls[0]
-	if p.attempted && (first.ID != p.call || first.Arguments != p.buf.String()) {
+	if p.call != "" && (first.ID != p.call || !p.compatibleDraft(p.buf.String(), first.Arguments)) {
 		return empty, false
+	}
+	// Providers may deliver some parts only in the terminal batch.
+	// Every streamed part must still be present, in order, exactly once.
+	index := 1
+	for _, part := range p.parts {
+		for index < len(calls) && calls[index].ID != part.id {
+			index++
+		}
+		if index == len(calls) || !p.compatibleDraft(part.data.String(), calls[index].Arguments) {
+			return empty, false
+		}
+		index++
 	}
 	var raw []byte
 	if p.usesContours() {
@@ -191,9 +206,8 @@ func (p *inkStream) combineGeometry(calls []llm.ToolCall) (llm.ToolCall, bool) {
 		raw, _ = json.Marshal(map[string]any{"points": points})
 	}
 	first.Arguments = string(raw)
-	if p.attempted {
-		// The original first call matched its fragments above. Scene.Apply
-		// also checks the actual cumulative prefix after normalization.
+	if p.call != "" {
+		p.parts = nil
 		p.buf.Reset()
 		p.buf.Write(raw)
 	}
@@ -204,31 +218,58 @@ func (p *inkStream) combineGeometry(calls []llm.ToolCall) (llm.ToolCall, bool) {
 // source of the committed path. A preview can only be extended in place.
 func (p *inkStream) finishDisplay(calls []llm.ToolCall) bool {
 	if len(calls) == 0 {
-		return !p.attempted
+		if p.attempted {
+			return p.rejectGeometry("missing_final_call")
+		}
+		return true
 	}
 	if len(calls) != 1 || calls[0].Name != realtime.AnnotateScreen || calls[0].ID == "" {
-		return false
+		return p.rejectGeometry("invalid_call")
 	}
 	call := &calls[0]
-	if len(call.Arguments) > 40<<10 || p.attempted && (p.invalid || call.ID != p.call || call.Arguments != p.buf.String()) {
-		return false
+	if len(call.Arguments) > maxDrawingBytes {
+		return p.rejectGeometry("argument_limit")
+	}
+	if p.invalid {
+		return p.rejectGeometry("invalid_preview")
+	}
+	if !p.matchesDrawing(*call) {
+		return p.rejectGeometry("stream_mismatch")
 	}
 	if p.usesContours() {
-		paths, ok := p.grid.contours(call.Arguments, true, 0)
+		raw := p.grid.placementGeometry(call.Arguments)
+		p.rejection = ""
+		paths, ok := p.contourPaths(raw, true, 0)
 		if !ok {
-			return false
+			if p.rejection != "" {
+				return false
+			}
+			if p.grid != nil {
+				return p.rejectGeometry(p.grid.placementFailure(raw))
+			}
+			return p.rejectGeometry("invalid_contours")
 		}
 		// A single-color response to the multicolor contract is often
 		// just the first component. Never commit or announce it as a full edit.
 		colors := make(map[string]bool)
-		for _, path := range strings.Split(strings.Join(paths, " | "), " | ") {
-			color, _, _ := strings.Cut(path, ":")
-			colors[strings.TrimSuffix(color, "!")] = true
+		if p.grid != nil && p.shapes && p.multicolor {
+			// An automatic contrast edge is not a second requested shape color.
+			var batch struct{ Strokes []struct{ Color string } }
+			if json.Unmarshal([]byte(raw), &batch) != nil {
+				return p.rejectGeometry("invalid_contours")
+			}
+			for _, rec := range batch.Strokes {
+				colors[rec.Color] = true
+			}
+		} else {
+			for _, path := range strings.Split(strings.Join(paths, " | "), " | ") {
+				color, _, _ := strings.Cut(path, ":")
+				colors[strings.TrimSuffix(color, "!")] = true
+			}
 		}
-		if len(colors) < 2 && !p.detail {
-			return false
+		if len(colors) < 2 && (p.shapes && p.multicolor || !p.shapes && !p.detail) {
+			return p.rejectGeometry("missing_colors")
 		}
-		raw := call.Arguments
 		path := strings.Join(paths, " | ")
 		if p.connected && p.grid == nil {
 			path, raw = attachSupports(*p.display, path, raw)
@@ -249,7 +290,7 @@ func (p *inkStream) finishDisplay(calls []llm.ToolCall) bool {
 		}
 		raw := call.Arguments
 		if !llm.DecodeProposal([]byte(raw), &label, "x", "y", "text") || label.X == nil || label.Y == nil || *label.X < 0 || *label.X > 1000 || *label.Y < 0 || *label.Y > 1000 {
-			return false
+			return p.rejectGeometry("invalid_label")
 		}
 		point := strconv.Itoa(*label.X) + "," + strconv.Itoa(*label.Y)
 		if !p.finishGeometry(call, point, label.Text) {
@@ -263,11 +304,11 @@ func (p *inkStream) finishDisplay(calls []llm.ToolCall) bool {
 	}
 	var geometry struct{ Points []string }
 	if !llm.DecodeProposal([]byte(call.Arguments), &geometry, "points") || len(geometry.Points) < 2 || len(geometry.Points) > 3071 {
-		return false
+		return p.rejectGeometry("invalid_point_list")
 	}
 	for _, point := range geometry.Points {
 		if !pointItem(point) {
-			return false
+			return p.rejectGeometry("invalid_point")
 		}
 	}
 	raw := call.Arguments
@@ -285,7 +326,7 @@ func (p *inkStream) finishGeometry(call *llm.ToolCall, path, text string) bool {
 		u.Tool, u.Color, u.Width, u.Seq, u.Square = "", "", 0, p.seq, false
 	}
 	if !p.commit(call, inkPacket{Op: "ink", Ink: u}) {
-		return false
+		return p.rejectGeometry("invalid_scene")
 	}
 	p.pathDigest = sha256.Sum256([]byte(path))
 	return true

@@ -67,5 +67,7 @@ Write an ADR when a decision:
 | [`051-layered-ink.md`](051-layered-ink.md) | Place new ink relative to a confirmed layer | Proposed |
 | [`052-live-continuity.md`](052-live-continuity.md) | Keep desktop work across interruptions and side conversations | Proposed |
 | [`053-object-edits.md`](053-object-edits.md) | Edit a member of a confirmed drawing | Proposed |
+| [`054-drawing-commands.md`](054-drawing-commands.md) | Bind a drawing to one submission and one result | Proposed |
+| [`055-retained-shapes.md`](055-retained-shapes.md) | Retain geometric shapes and their coordinate frames | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

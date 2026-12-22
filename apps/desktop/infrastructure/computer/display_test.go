@@ -141,8 +141,8 @@ func TestRevisionBoundToSelectedMark(t *testing.T) {
 		t.Fatal("retired identity reused")
 	}
 	frame := begin()
-	if draw(frame, "new", "last", "begin") != "ink_begin" || visible.Preview == nil || len(visible.Marks) != 1 {
-		t.Fatal("preview overlaps original")
+	if draw(frame, "new", "last", "begin") != "ink_begin" || visible.Preview != nil || len(visible.Marks) != 2 || visible.Marks[0].ID != "edited" || b.scene.Preview == nil {
+		t.Fatal("revision must stage its prefix without replacing the original")
 	}
 	if b.Step(ctx, protocol.ComputerStep{Op: protocol.DisplayInk, Frame: frame, PriorInk: "edited", Ink: &ink.Update{ID: "new", Phase: "ready", Seq: 1, Replace: true}}).Status == "ink_ready" {
 		t.Fatal("retargeted during preview")

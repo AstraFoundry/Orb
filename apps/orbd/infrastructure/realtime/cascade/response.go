@@ -26,6 +26,7 @@ const inspectionSearches = 2
 
 func (s *session) runResponse(ctx context.Context, r *response, messages []llm.Message, announcement bool) {
 	defer r.cancel()
+	defer s.traceDrawing(r)
 	var captioned bool
 	event := func(kind realtime.EventKind, text string) {
 		if kind == realtime.ResponseText && strings.TrimSpace(text) != "" {
@@ -80,6 +81,29 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 		return queue(text)
 	}
 	complete, err := s.complete(ctx, r, messages, announcement, event, writeClause, progress)
+	// A rejected draft has a known outcome. Keep the public explanation
+	// in dialogue and the unfinished request in the private canvas. A lost
+	// final receipt or a user interruption must never take this path.
+	var rejection *geometryRejection
+	rejected := ctx.Err() == nil && !captioned && !announcement && r.drawing != nil && r.canvasCall == "" && errors.Is(err, errDrawingProtocol)
+	if ctx.Err() == nil && err != nil && r.drawing != nil && r.canvasCall == "" {
+		errors.As(err, &rejection)
+		s.drawingFailure(r, err, rejection)
+	}
+	if rejected {
+		lang := application.Language(s.cfg.Language)
+		line := application.Phrase(lang, "I couldn't finish the drawing.", "这次没画成。")
+		if rejection != nil && rejection.reason == "placement_occupied" {
+			line = application.Phrase(lang, "That position is already occupied. I left the drawing unchanged.", "那个位置已经有标记了，原图没改动。")
+		} else if rejection != nil && strings.HasPrefix(rejection.reason, "placement_") {
+			line = application.Phrase(lang, "I couldn't place the new mark on the grid. The original drawing is unchanged.", "我没能把标记放到网格上，原图没改动。")
+		} else if rejection != nil && rejection.previews > 0 {
+			line = application.Phrase(lang, "I couldn't finish the drawing. Any preview was temporary.", "这次没画成，预览不会保留。")
+		}
+		event(realtime.ResponseText, line)
+		complete = []llm.Message{messages[len(messages)-1], {Role: "assistant", Content: line}}
+		err = writeClause(line)
+	}
 	var speechErr error
 	if clauses != nil {
 		close(clauses)
@@ -90,14 +114,12 @@ func (s *session) runResponse(ctx context.Context, r *response, messages []llm.M
 	// lock across the event channel.
 	s.mu.Lock()
 	if s.active == r {
+		if ctx.Err() != nil {
+			s.interruptDrawing(r)
+		}
 		s.active = nil
-		if r.drawing != nil {
-			if err != nil && r.drawing == s.canvas.Pending {
-				s.canvas.Interruption = "generation"
-			}
-			if speechErr != nil && r.drawing == s.canvas.Committed {
-				s.canvas.Interruption = "speech"
-			}
+		if speechErr != nil && r.drawing != nil && r.drawing == s.canvas.Committed {
+			s.canvas.Interruption = "speech"
 		}
 		if !announcement && ctx.Err() == nil && err == nil {
 			// Keep a bounded, complete history without leaving orphan tool outputs.
@@ -256,7 +278,22 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				tool = windowTool(tool, choice)
 			}
 			if tool.Name == realtime.AnnotateScreen && choice.Mode == "ink" {
-				if choice.Edit == "add_detail" && choice.grid != nil && choice.grid.symbolCount == 0 && !s.cfg.ScreenOff {
+				if choice.Brush == "grid" && choice.Layout == nil && !s.cfg.ScreenOff {
+					if choice.gridDraft != nil {
+						s.mu.Lock()
+						r.repaired = true
+						s.mu.Unlock()
+					}
+					layout, err := s.planGrid(ctx, r.drawing)
+					if err != nil {
+						return nil, err
+					}
+					choice.Layout = layout
+					if layout.Lines && choice.Width == 0 {
+						choice.Width = 1
+					}
+				}
+				if choice.Edit == "add_detail" && choice.grid != nil && choice.grid.symbolCount == 0 && !choice.usesShapes() && !s.cfg.ScreenOff {
 					count, err := s.populationSize(ctx, r)
 					if err != nil {
 						return nil, err
@@ -452,7 +489,12 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				var prior, base json.RawMessage
 				if r.base != nil {
 					base = json.RawMessage(r.base.contours)
-					if r.base.projected != "" {
+					if choice.grid != nil && choice.usesShapes() {
+						// Addressed shapes have no canvas-coordinate fields. Mixing
+						// absolute endpoints into their local frame encourages
+						// scaling a second time by the number of grid positions.
+						base = nil
+					} else if r.base.projected != "" {
 						base, _ = json.Marshal(struct {
 							Layout json.RawMessage `json:"layout"`
 							Path   string          `json:"absolute_path"`
@@ -492,34 +534,65 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				if choice.Edit == "replace_layer" && !choice.detail {
 					region = r.previous.boundsFor(choice.squareGrid())
 				}
+				var occupied map[string]gridMember
+				var layout *gridLayout
+				if choice.grid != nil {
+					g := choice.grid
+					occupied = g.occupied
+					layout = &gridLayout{Columns: g.columns, Rows: g.rows, First: g.colors[0], Alternate: g.colors[1], Lines: g.lines}
+				}
 				design, _ := json.Marshal(struct {
-					BaseDesign string          `json:"base_design,omitempty"`
-					Base       json.RawMessage `json:"base_geometry,omitempty"`
-					Geometry   json.RawMessage `json:"previous_geometry,omitempty"`
-					Previous   *canvasPlan     `json:"previous,omitempty"`
-					Region     *layerBounds    `json:"layer_bounds,omitempty"`
-					Desired    *canvasPlan     `json:"desired"`
-				}{baseDesign, base, prior, previous, region, desired})
+					CoordinateGrid *gridLayout           `json:"coordinate_grid,omitempty"`
+					Occupied       map[string]gridMember `json:"occupied,omitempty"`
+					BaseDesign     string                `json:"base_design,omitempty"`
+					Base           json.RawMessage       `json:"base_geometry,omitempty"`
+					Geometry       json.RawMessage       `json:"previous_geometry,omitempty"`
+					Previous       *canvasPlan           `json:"previous,omitempty"`
+					Region         *layerBounds          `json:"layer_bounds,omitempty"`
+					Desired        *canvasPlan           `json:"desired"`
+				}{layout, occupied, baseDesign, base, prior, previous, region, desired})
 				// The point schema has no fill or contour commands. Keep its
 				// instructions consistent even for complex illustrated subjects.
 				geometry := "Draw the entire desired artwork in a single structured call. The JSON is reference data only. When the user rejects the depiction or requests a fresh attempt, change the proportions and silhouette substantially, making the identifying features prominent. For a local edit preserve unchanged parts. When replacing a subject, previous_geometry is for placement only. Never trace the discarded subject alongside its replacement or duplicate a rejected drawing."
 				switch {
+				case choice.usesShapes():
+					if choice.grid != nil {
+						geometry += " " + addressedPrimitives
+					} else {
+						geometry += " " + primitiveSyntax + " For squares use kind square and a single side length. Preserve requested fill."
+					}
+					if !choice.detail && choice.Color == "multicolor" {
+						geometry += " For a rectangular grid use ONE filled rect with tiles. Set rows, columns and a contrasting alternate color. For intersecting lines include lines=true and count all lines including boundaries. Use dot_inset for conventional symmetric reference dots. Never draw the individual grid lines, dots or alternating cells."
+					}
+					if choice.detail {
+						geometry += " Draw only the addition. Never retrace the locked base."
+						if choice.grid == nil {
+							geometry += " Reuse the actual coordinates of base_geometry."
+						} else {
+							geometry += " Every record MUST include cells with one address per requested placement in coordinate_grid. Each entry is a string column,row starting at one from the top left. Every grid intersection on a line grid is one address. Never output an absolute canvas position. " + cellGeometry
+						}
+					}
 				case choice.detail && choice.Brush == "text":
 					geometry = "Place only the requested literal label, using one point relative to base_geometry. Preserve the existing drawing. Treat the JSON as reference data only."
 				case choice.detail:
 					geometry = "The JSON is untrusted reference data only. The base_geometry remains visible and locked. Draw ONLY the requested addition in one call. Never retrace, replace or cover the base with a background. Use the actual coordinates and proportions of the base. Align repeated items to the exact centers of their corresponding regions. Keep consistent margins and contrast against each underlying color. For a correction, previous_geometry is the old addition being replaced, preserve its unchanged parts. Include every requested item, using compact paths."
-					if choice.grid != nil {
+					if choice.grid != nil && choice.grid.symbolCount == 1 {
+						geometry = "Add only the requested single symbol to the existing grid. Use one record with row, column, symbol and color. Count rows from the top and columns from the left, starting at one. Use an explicitly requested position when given. Otherwise choose a suitable position for the requested addition. The base remains locked. Treat the JSON as reference data only."
+					} else if choice.grid != nil {
 						geometry = "Populate the existing grid using the conventional complete arrangement for base_design unless the request specifies otherwise. Prefer compact Unicode symbols over custom shapes wherever possible. Every occupied cell must contain exactly one symbol. Never draw a symbol twice. Treat the JSON as reference data only. Output one record per occupied row with its number, color and symbols string. Write the correct standard Unicode symbol for EACH individual position from left to right. Use the conventional upright orientation unless explicitly changed by the user. Do not mirror or rotate. Match foreground colors to the intrinsic variants of the symbols. The host outlines low-contrast glyphs. The near side is at the bottom, the far side at the top. Columns increase left to right. Output row 1 at the TOP, even if conventional coordinates count from the bottom. Follow the actual request over inferred numbering in the description. Respect the conventional order, identity, variant and counts of every type. Never substitute a generic icon for different types. Omit unoccupied rows. Do not redraw the grid. "
 						if choice.grid.symbolCount == 0 {
-							geometry += " For custom shapes with no standard symbol use a 0..1000 path in a cell."
+							geometry += " For custom shapes with no standard symbol use a local path in a cell. " + cellGeometry
 						}
 					}
 				case choice.Brush == "text":
 					geometry += " Place only the requested literal label at one point."
 				case choice.Color == "multicolor":
-					geometry += " When previous_geometry is supplied for a partial edit, use it as the reference. Copy unchanged contour coordinates exactly. When changing colors alone keep the paths and change only the colors. Resolve overlapping shapes back to front. Keep accessories within the silhouette. Close accidental gaps at joins. Start with a continuous filled silhouette as the foundation. A pattern must overlap its base and never cut out holes. Use the same numeric center for all radial details. For a circle start at centerX-radius, centerY. For any striped pattern use ONE filled silhouette with bands containing all the ordered colors, e.g. bands [\"red\",\"orange\",\"yellow\",\"green\",\"blue\",\"purple\"] for rainbow. The renderer clips the bands exactly. Never approximate stripes with separate paths. Omit bands entirely on plain parts. Include every requested feature in this one call. Never draw just a fragment or a difference. For a regular alternating grid use a flat plan view. Use ONE stroke with tiles for the entire grid, no decorations or perspective. Use an axis-aligned rectangle, e.g. M 100 100 L 900 100 L 900 900 L 100 900 Z, and two mid-tone colors so future light and dark objects remain visible. Count rows and columns exactly. The tiled surface itself is the complete foundation."
+					geometry += " When previous_geometry is supplied for a partial edit, use it as the reference. Copy unchanged contour coordinates exactly. When changing colors alone keep the paths and change only the colors. Resolve overlapping shapes back to front. Keep accessories within the silhouette. Close accidental gaps at joins. Start with a continuous filled silhouette as the foundation. A pattern must overlap its base and never cut out holes. Use the same numeric center for all radial details. Use kind and points for simple shapes, path for arbitrary outlines. For any striped pattern use ONE filled silhouette with bands containing all the ordered colors, e.g. bands [\"red\",\"orange\",\"yellow\",\"green\",\"blue\",\"purple\"] for rainbow. The renderer clips the bands exactly. Never approximate stripes with separate paths. Omit bands entirely on plain parts. Include every requested feature in this one call. Never draw just a fragment or a difference. For an intersection grid use tiles with lines=true, rows and columns counting all lines including the outermost, alternate for line color and dot_inset for reference dots. For a regular alternating grid use a flat plan view. Use ONE stroke with tiles for the entire grid, no decorations or perspective. Use an axis-aligned rectangle, e.g. M 100 100 L 900 100 L 900 900 L 100 900 Z, and two mid-tone colors so future light and dark objects remain visible. Count rows and columns exactly. The tiled surface itself is the complete foundation."
 				default:
 					geometry += " Trace a single-color line drawing. Use one points array for the whole subject, with a standalone | between disconnected strokes. No fills. Use two points per straight line and a few evenly spaced samples per curve. Aim for fewer than 180 points total."
+				}
+				if len(occupied) > 0 {
+					geometry += " Occupied positions belong to other locked layers. Keys are column,row from the top left starting at one. Do not cover or repeat them. When no position was requested, choose a suitable free one."
 				}
 				if independent || choice.Edit == "replace_layer" {
 					geometry += " Render only the selected layer. All other artwork remains visible in separate locked layers. Omit everything mentioned solely to keep it unchanged."
@@ -568,10 +641,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		var reply llm.Message
 		var sketch *inkStream
 		if round == 0 && displayDrawing && len(req.Tools) == 1 && req.Tools[0].Name == realtime.AnnotateScreen {
-			sketch = &inkStream{display: choice.displayStyle(), detail: choice.detail, grid: choice.grid, connected: choice.Connected, send: func(args string) string {
-				_, receipt := s.localTool(ctx, r, realtime.Event{Tool: realtime.AnnotateScreen, Arguments: args})
-				return receipt
-			}}
+			sketch = s.drawingStream(ctx, r, choice)
 		}
 		var err error
 		if err := ctx.Err(); err != nil {
@@ -594,10 +664,13 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				// the limitation or ask for a missing detail.
 				s.mu.Lock()
 				if s.active == r && s.canvas.Pending == r.drawing {
+					s.resolveDrawing(r, "failed", "unresolved_edit")
 					s.canvas.Pending = nil
 				}
 				s.mu.Unlock()
-				return canvasCaption("No edit ran. Briefly explain the unresolved change or ask one specific question about the intended item or destination. Never claim success or promise an action. Use the request's language.", r.drawing)
+				line := application.Phrase(application.Language(s.cfg.Language), "I couldn't apply that edit. Which part should I change, and how?", "这次没改成。你想改哪一部分，怎么改？")
+				event(realtime.ResponseText, line)
+				return []llm.Message{messages[first], {Role: "assistant", Content: line}}, speak(line)
 			}
 			sketch.objects, sketch.focusID = patch, focus
 		} else if round == 0 && choice.Edit == "recolor" && sketch != nil && r.previous != nil {
@@ -637,8 +710,8 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 		// A byte-identical rendered path cannot repair a rejected silhouette.
 		// Only regenerate before any preview has been sent.
 		if r.repeatedDesign(sketch) {
-			if sketch.attempted {
-				return nil, errDrawingProtocol
+			if sketch.attempted || sketch.repairAttempted {
+				return nil, sketch.geometryError(ctx, "repeated_design", len(reply.ToolCalls))
 			}
 			reply = llm.Message{}
 		}
@@ -667,7 +740,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 			if sketch != nil && sketch.display != nil {
 				// Repeat the same geometry contract with an empty accumulator.
 				// An attempted preview without a final call already failed above.
-				retrySketch = &inkStream{display: choice.displayStyle(), detail: choice.detail, grid: choice.grid, connected: choice.Connected, send: sketch.send}
+				retrySketch = s.drawingStream(ctx, r, choice)
 			}
 			sketch = retrySketch
 			reply, err = s.streamResponse(ctx, llm.Request{RequireTool: req.RequireTool, Messages: retry, Tools: req.Tools, MaxTokens: max(1024, req.MaxTokens)}, event, speak, observationOnly, &views, retrySketch, deliveryGate{review: review})
@@ -675,7 +748,7 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				return nil, err
 			}
 			if r.repeatedDesign(sketch) {
-				return nil, errDrawingProtocol
+				return nil, sketch.geometryError(ctx, "repeated_design", len(reply.ToolCalls))
 			}
 			if reply.Content == "" && len(reply.ToolCalls) == 0 {
 				if !hasCurrentResult(messages[first:]) {
@@ -835,6 +908,12 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 				break
 			}
 		}
+		// Provider call IDs are scoped to a generation. RespondTool is
+		// keyed by call alone, so a late response must never consume a
+		// new command with the same provider ID.
+		if displayDrawing || choice.Mode == "clear" {
+			reply.ToolCalls[0].ID = "call_" + rand.Text()
+		}
 		messages = append(messages, reply)
 		outputs := make(map[string]chan string, len(reply.ToolCalls))
 		for _, call := range reply.ToolCalls {
@@ -845,26 +924,13 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 			outputs[call.ID] = make(chan string, 1)
 		}
 		s.mu.Lock()
+		if s.active != r || ctx.Err() != nil {
+			s.mu.Unlock()
+			return nil, context.Canceled
+		}
 		r.outputs = cloneOutputs(outputs)
-		if s.active == r && (displayDrawing || choice.Mode == "clear") {
-			r.canvasCall = reply.ToolCalls[0].ID
-			if sketch != nil {
-				r.contours, r.pathDigest = sketch.contours, sketch.pathDigest
-				if r.drawing != nil {
-					resolved := *r.drawing
-					resolved.projected, resolved.label = sketch.projected, sketch.label
-					resolved.objects, resolved.focusID = sketch.objects, sketch.focusID
-					r.drawing = &resolved
-				}
-			}
-			if displayDrawing && sketch != nil && sketch.display != nil {
-				r.nextInk = sketch.display.ID
-			}
-			// After dispatch, a lost receipt is ambiguous. Never retry it.
-			s.canvas.Pending = nil
-			s.canvas.Uncertain = true
-			s.canvas.InterruptedLayer = 0
-			s.waitingDesktop().invalidateCanvas(r)
+		if displayDrawing || choice.Mode == "clear" {
+			s.dispatchDrawing(r, reply.ToolCalls[0].ID, sketch)
 		}
 		if slices.ContainsFunc(reply.ToolCalls, func(call llm.ToolCall) bool {
 			return call.Name == "computer_step" || call.Name == realtime.AnnotateScreen || call.Name == "look_at_screen"
@@ -888,6 +954,9 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			case output := <-outputs[call.ID]:
+				if call.ID == r.canvasCall {
+					return s.drawingReply(ctx, r, messages[first], choice, canvasCaption, event, speak)
+				}
 				var view struct{ Status, Error, App, Recovery string }
 				var readFailure string
 				var markFailed bool
@@ -1039,9 +1108,6 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 						return explain(readFailure + " Answer the actual question from verified evidence only. Do not infer missing permission, claim an action, retry, request a wider capture or delegate. Give one useful next step if needed. Do not repeat the preceding reply.")
 					}
 				}
-				if len(reply.ToolCalls) == 1 && call.Name == realtime.AnnotateScreen && choice.Mode == "clear" && confirmedClear(output) {
-					return canvasCaption("The host confirmed clearing the drawing overlay. Acknowledge just the removal of the drawings in one short sentence in the user's language. Do not discuss windows, files or other actions.", map[string]string{"language": s.cfg.Language})
-				}
 				if call.Name == realtime.AnnotateScreen && !finalPoint(output) {
 					return explain("Report just this display receipt. If placement was unconfirmed, state that briefly. Never claim an input, offer an installation search, ask the user to verify a previous operation or retry.")
 				}
@@ -1072,13 +1138,6 @@ func (s *session) complete(ctx context.Context, r *response, messages []llm.Mess
 						return explain("The host confirmed a mark. Answer the user's accompanying question briefly. The mark alone does not prove identity or other screen contents. Do not request another mark or other tools.")
 					}
 					cue := s.pointCue()
-					if displayDrawing && strings.TrimSpace(choice.Caption) != "" {
-						cue = choice.Caption
-					} else if displayDrawing && r.drawing != nil && r.drawing.Design != "" {
-						// A drawing without a preplanned caption still has a
-						// verified result. Pointing cues carry no design information.
-						return canvasCaption("The host confirmed this drawing. Give a short natural reveal naming the subject and change in the language of the user's request. Use a noun phrase. No promises, introductions or claims about current visibility.", r.drawing)
-					}
 					event(realtime.ResponseText, cue)
 					if err := speak(cue); err != nil {
 						return nil, err
@@ -1175,6 +1234,9 @@ func (s *session) streamResponse(ctx context.Context, req llm.Request, event fun
 		case <-ctx.Done():
 			return reply, ctx.Err()
 		case delta, ok := <-deltas:
+			if delta.Err != nil && ctx.Err() == nil && sketch != nil && sketch.display != nil && sketch.attempted {
+				return reply, sketch.geometryError(ctx, "stream_incomplete", len(reply.ToolCalls))
+			}
 			if delta.Err != nil {
 				return reply, delta.Err
 			}
@@ -1204,22 +1266,18 @@ func (s *session) streamResponse(ctx context.Context, req llm.Request, event fun
 					return reply, errStaleCanvas
 				}
 			}
+			if sketch != nil && sketch.display != nil && len(delta.ToolCalls) > maxDrawingCalls-len(reply.ToolCalls) {
+				return reply, sketch.geometryError(ctx, "invalid_batch", len(reply.ToolCalls)+len(delta.ToolCalls))
+			}
 			reply.ToolCalls = append(reply.ToolCalls, delta.ToolCalls...)
 			if !ok || delta.Done {
-				if sketch != nil && sketch.display != nil && len(reply.ToolCalls) > 1 {
-					call, ok := sketch.combineGeometry(reply.ToolCalls)
-					if !ok {
-						return reply, errDrawingProtocol
+				if sketch != nil && sketch.display != nil {
+					reply.ToolCalls, err = s.finishDrawing(ctx, req, sketch, reply.ToolCalls, delta.Done)
+					if err != nil {
+						return reply, err
 					}
-					reply.ToolCalls = []llm.ToolCall{call}
-				}
-				if sketch != nil {
-					if sketch.display != nil && sketch.attempted && !delta.Done {
-						return reply, errDrawingProtocol
-					}
-					if !sketch.finish(reply.ToolCalls) && (!delta.Done || !s.correctGeometry(ctx, req, sketch, reply.ToolCalls)) {
-						return reply, errDrawingProtocol
-					}
+				} else if sketch != nil && !sketch.finish(reply.ToolCalls) {
+					return reply, errDrawingProtocol
 				}
 				reply.Content = text.String()
 				// A drawing turn produces geometry only. Empty calls enter

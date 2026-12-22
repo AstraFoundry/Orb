@@ -3,6 +3,7 @@ package cascade
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,23 +47,30 @@ type inkPacket struct {
 }
 
 type inkStream struct {
-	send                 func(string) string
-	call                 string
-	buf                  strings.Builder
-	start, consumed, seq int
-	scene                ink.Scene
-	invalid, attempted   bool
-	stale                bool
-	connected, detail    bool
-	display              *ink.Update
-	grid                 *tileGrid
-	objects              *objectCatalog
-	focusID              int
-	pathDigest           [32]byte
-	projected            string
-	label                string
-	contours             string // validated model-only geometry for revision
-	last                 time.Time
+	progress                  func(int, bool)
+	send                      func(string) string
+	call                      string
+	buf                       strings.Builder
+	parts                     []*drawingPart
+	received                  int
+	repairAttempted, sealed   bool
+	start, consumed, seq      int
+	scene                     ink.Scene
+	invalid, attempted        bool
+	rejection                 string // local category for failed validation, never provider data
+	stale                     bool
+	connected, detail, shapes bool
+	multicolor                bool
+	palette                   []string
+	display                   *ink.Update
+	grid                      *tileGrid
+	objects                   *objectCatalog
+	focusID                   int
+	pathDigest                [32]byte
+	projected                 string
+	label                     string
+	contours                  string // validated model-only geometry for revision
+	last                      time.Time
 }
 
 func (p *inkStream) tool() string {
@@ -76,32 +84,24 @@ func (p *inkStream) tool() string {
 // isolated display drawing, coalesce arriving points by time instead.
 // The host can paint between deliveries even when the model sends bursts.
 func (p *inkStream) accept(fragment llm.ToolCall) {
-	if p.invalid {
+	if p.invalid || p.sealed {
+		return
+	}
+	if p.display != nil {
+		p.appendDrawing(fragment)
+		if !p.invalid && fragment.ID == p.call && p.display.Tool != "text" && p.seq < 128 && time.Since(p.last) >= 50*time.Millisecond && strings.ContainsAny(fragment.Arguments, `"}`) {
+			p.previewDisplay(p.buf.String())
+		}
 		return
 	}
 	if p.call == "" {
 		p.call = fragment.ID
 	}
-	limit := 22 << 10
-	if p.display != nil {
-		limit = 40 << 10
-	}
-	// Project only the first part. Other geometry is validated against
-	// the complete batch before the single local commit.
-	if p.display != nil && fragment.ID != "" && fragment.ID != p.call && fragment.Name == p.tool() {
-		return
-	}
-	if p.call == "" || fragment.ID != p.call || fragment.Name != p.tool() || p.buf.Len()+len(fragment.Arguments) > limit {
+	if p.call == "" || fragment.ID != p.call || fragment.Name != p.tool() || p.buf.Len()+len(fragment.Arguments) > 22<<10 {
 		p.invalid = true
 		return
 	}
 	p.buf.WriteString(fragment.Arguments)
-	if p.display != nil {
-		if p.display.Tool != "text" && p.seq < 128 && time.Since(p.last) >= 50*time.Millisecond && strings.ContainsAny(fragment.Arguments, `"}`) {
-			p.previewDisplay(p.buf.String())
-		}
-		return
-	}
 	if p.seq >= 5 || !strings.Contains(fragment.Arguments, " ") {
 		return
 	}
@@ -137,19 +137,30 @@ func (p *inkStream) accept(fragment llm.ToolCall) {
 }
 
 type inkReceipt struct {
-	Status, ID, Error string
-	Seq               int
-	Finish            bool
+	Status, ID, Effect string
+	Error              *string
+	Seq                *int
+	Finish             *bool
 }
 
 func decodeInkReceipt(output string) (inkReceipt, bool) {
 	var receipt inkReceipt
-	err := json.Unmarshal([]byte(output), &receipt)
-	return receipt, err == nil
+	raw := []byte(output)
+	if llm.DecodeProposal(raw, &receipt, "status", "id", "seq", "finish", "effect") {
+		return receipt, true
+	}
+	// A host refusal is a separate result shape, never a modifier on
+	// success. Only a standalone stale error may retire local keys.
+	receipt = inkReceipt{}
+	ok := llm.DecodeProposal(raw, &receipt, "error")
+	return receipt, ok
 }
 
 func (receipt inkReceipt) stale() bool {
-	code, _, _ := strings.Cut(receipt.Error, ":")
+	if receipt.Error == nil {
+		return false
+	}
+	code, _, _ := strings.Cut(*receipt.Error, ":")
 	return code == "display_changed" || code == "display_disabled"
 }
 
@@ -164,12 +175,13 @@ func (p *inkStream) project(packet inkPacket, end int) {
 	output := p.send(string(data))
 	receipt, valid := decodeInkReceipt(output)
 	p.stale = p.display != nil && valid && receipt.stale()
-	if !valid || receipt.Error != "" || receipt.Status != "ink_"+u.Phase || receipt.ID != u.ID || receipt.Seq != u.Seq {
+	if !valid || receipt.Error != nil || receipt.Finish != nil || receipt.Status != "ink_"+u.Phase || receipt.ID != u.ID || receipt.Seq == nil || *receipt.Seq != u.Seq {
 		p.invalid = true
 		return
 	}
 	p.last = time.Now()
 	p.scene, p.consumed, p.seq = next, end, p.seq+1
+	p.recordProgress()
 }
 
 // The full call is authoritative. An inconsistent tail or late batch ends
@@ -204,8 +216,28 @@ func (p *inkStream) finish(calls []llm.ToolCall) bool {
 }
 
 func (p *inkStream) commit(call *llm.ToolCall, packet inkPacket) bool {
-	if _, _, err := p.scene.Apply(packet.Ink); err != nil {
+	next, _, err := p.scene.Apply(packet.Ink)
+	if err != nil {
 		return p.display == nil && !p.attempted
+	}
+	if p.display != nil && len(next.Marks) == 1 {
+		// Resolve applied colors from the same validated stroke sent to the
+		// host. Requested colors and the caption are not receipt evidence.
+		mark := next.Marks[0]
+		var palette []string
+		for i, pt := range mark.Points {
+			if i != 0 && !pt.Move {
+				continue
+			}
+			color := pt.Color
+			if color == "" {
+				color = mark.Color
+			}
+			if !slices.Contains(palette, color) {
+				palette = append(palette, color)
+			}
+		}
+		p.palette = palette
 	}
 	data, _ := json.Marshal(packet)
 	call.Arguments = string(data)

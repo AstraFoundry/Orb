@@ -25,20 +25,22 @@ type objectCatalog struct {
 }
 
 type inkObject struct {
-	ID            int    `json:"id"`
-	Color         string `json:"color"`
-	Symbol        string `json:"symbol,omitempty"`
-	Name          string `json:"unicode_name,omitempty"`
-	Cell          string `json:"cell,omitempty"`
-	Column        int    `json:"column,omitempty"`
-	Row           int    `json:"row,omitempty"`
-	RowFromBottom int    `json:"row_from_bottom,omitempty"`
-	X             int    `json:"x,omitempty"`
-	Y             int    `json:"y,omitempty"`
-	Width         int    `json:"width,omitempty"`
-	Height        int    `json:"height,omitempty"`
-	Fill          bool   `json:"fill,omitempty"`
-	path          string
+	ID                  int    `json:"id"`
+	Kind                string `json:"kind,omitempty"`
+	Color               string `json:"color"`
+	Symbol              string `json:"symbol,omitempty"`
+	Name                string `json:"unicode_name,omitempty"`
+	Cell                string `json:"cell,omitempty"`
+	Column              int    `json:"column,omitempty"`
+	Row                 int    `json:"row,omitempty"`
+	RowFromBottom       int    `json:"row_from_bottom,omitempty"`
+	X                   int    `json:"x,omitempty"`
+	Y                   int    `json:"y,omitempty"`
+	Width               int    `json:"width,omitempty"`
+	Height              int    `json:"height,omitempty"`
+	Fill                bool   `json:"fill,omitempty"`
+	path                string
+	primitivePointsJSON string // original free shape until its path changes
 }
 
 type objectDelta struct {
@@ -62,6 +64,11 @@ type objectDelta struct {
 // A symbol represents one occupant. Multiple paths may jointly depict a
 // figure in one cell, so only symbol records have exclusive occupancy.
 func validSymbolOccupancy(data []json.RawMessage) bool {
+	_, ok := symbolOccupancy(data)
+	return ok
+}
+
+func symbolOccupancy(data []json.RawMessage) (int, bool) {
 	occupied := make(map[[2]int]bool)
 	for _, raw := range data {
 		var rec struct {
@@ -69,7 +76,7 @@ func validSymbolOccupancy(data []json.RawMessage) bool {
 			Symbols string
 		}
 		if json.Unmarshal(raw, &rec) != nil {
-			return false
+			return 0, false
 		}
 		for col, glyph := range []rune(rec.Symbols) {
 			if glyph == ' ' {
@@ -77,12 +84,12 @@ func validSymbolOccupancy(data []json.RawMessage) bool {
 			}
 			key := [2]int{col, rec.Row}
 			if occupied[key] {
-				return false
+				return 0, false
 			}
 			occupied[key] = true
 		}
 	}
-	return true
+	return len(occupied), true
 }
 
 // Ordinal alphabetic columns extend past the first 26. Named rows count
@@ -138,19 +145,38 @@ func newObjectCatalog(raw string, grid *tileGrid) (*objectCatalog, bool) {
 	for _, record := range batch.Strokes {
 		// Never flatten a patterned base into editable foreground parts.
 		var s struct {
-			Row                  int
-			Symbols, Color, Path string
-			Fill                 bool
-			Cells                []string
+			Row     int
+			Symbols string
+			shapeSpec
+			Cells []string
 		}
-		if !llm.DecodeProposal(record, &s, "row", "symbols", "color", "path", "fill", "cells") {
+		if !llm.DecodeProposal(record, &s, "row", "symbols", "color", "path", "kind", "points", "span_percent", "fill", "cells") {
 			return nil, false
 		}
 		line, ok := grid.projectContour(record)
 		if !ok {
 			return nil, false
 		}
-		o := inkObject{Color: s.Color, path: s.Path, Fill: s.Fill}
+		o := inkObject{Color: s.Color}
+		if s.Symbols == "" {
+			o.path, ok = s.outline()
+			if !ok {
+				return nil, false
+			}
+			o.Fill = *s.Fill
+			if s.Kind != nil {
+				o.Kind = *s.Kind
+				if len(s.Cells) == 0 {
+					// Keep the typed primitive across style-only edits. In
+					// particular, a flattened path cannot prove a grid frame.
+					points, err := json.Marshal(s.Points)
+					if err != nil {
+						return nil, false
+					}
+					o.primitivePointsJSON = string(points)
+				}
+			}
+		}
 		switch {
 		case s.Symbols != "":
 			for col, r := range []rune(s.Symbols) {
@@ -164,6 +190,9 @@ func newObjectCatalog(raw string, grid *tileGrid) (*objectCatalog, bool) {
 				add(o)
 			}
 		case len(s.Cells) > 0:
+			if !o.measureOutline(true) {
+				return nil, false
+			}
 			for _, cell := range s.Cells {
 				var col, row int
 				if _, err := fmt.Sscanf(cell, "%d,%d", &col, &row); err != nil || !o.place(grid, col, row) {
@@ -182,6 +211,20 @@ func newObjectCatalog(raw string, grid *tileGrid) (*objectCatalog, bool) {
 		}
 	}
 	return c, true
+}
+
+// A grid member retains its local dimensions, independent of how many
+// positions the record occupies. Only its address specifies a center.
+func (o *inkObject) measureOutline(local bool) bool {
+	raw, _ := json.Marshal(map[string]any{"path": o.path, "color": o.Color, "fill": o.Fill})
+	line, ok := contourPath(raw)
+	if !ok || !o.measure(line) {
+		return false
+	}
+	if local {
+		o.X, o.Y = 0, 0
+	}
+	return true
 }
 
 // Bounds come from the validated renderer samples, including curve extrema
@@ -259,13 +302,9 @@ func (c *objectCatalog) apply(d objectDelta) (*objectCatalog, string, bool) {
 			if o.Symbol != "" || len(d.Path) > 2048 {
 				return nil, "", false
 			}
-			o.path = d.Path
-			if o.Cell == "" {
-				raw, _ := json.Marshal(map[string]any{"path": o.path, "color": o.Color, "fill": o.Fill})
-				line, ok := contourPath(raw)
-				if !ok || !o.measure(line) {
-					return nil, "", false
-				}
+			o.path, o.Kind, o.primitivePointsJSON = d.Path, "", ""
+			if !o.measureOutline(o.Cell != "") {
+				return nil, "", false
 			}
 		}
 		if !c.position(o, d) || *o == c.Objects[i] {
@@ -299,6 +338,8 @@ func (c *objectCatalog) geometry() (string, bool) {
 				i++
 			}
 			record["row"], record["symbols"] = o.Row, string(row)
+		} else if o.primitivePointsJSON != "" {
+			record["kind"], record["points"], record["fill"] = o.Kind, json.RawMessage(o.primitivePointsJSON), o.Fill
 		} else {
 			record["path"], record["fill"] = o.path, o.Fill
 			if o.Cell != "" {

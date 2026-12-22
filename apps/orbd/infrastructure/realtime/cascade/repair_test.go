@@ -79,7 +79,7 @@ func TestCanvasHistorySurvivesFailures(t *testing.T) {
 								t.Fatal("wrong target", index)
 							}
 							calls++
-							if err := s.RespondTool(ev.CallID, `{"status":"ink_ready","finish":true}`); err != nil {
+							if err := s.RespondTool(ev.CallID, readyFor(t, ev)); err != nil {
 								t.Fatal(err)
 							}
 						case realtime.Error:
@@ -203,7 +203,7 @@ func TestRepairExplanationAcrossSentences(t *testing.T) {
 func TestRepairCatalogResumption(t *testing.T) {
 	s := new(session)
 	for _, v := range []struct{ id, subject string }{{"privateA", "boat"}, {"privateB", "sun"}} {
-		s.recordCanvas(&response{drawing: &canvasPlan{Design: v.subject}, nextInk: v.id, contours: "privateGeometry"}, `{"status":"ink_ready","finish":true}`)
+		s.recordCanvas(&response{drawing: &canvasPlan{Design: v.subject}, nextInk: v.id, contours: "privateGeometry"}, readyAck(v.id, 0))
 	}
 	state, _ := json.Marshal(s.canvasSnapshot())
 	if strings.Contains(string(state), "private") || !strings.Contains(string(state), "boat") {
@@ -226,7 +226,7 @@ func TestRepairCatalogResumption(t *testing.T) {
 		t.Fatal("wrong resume target")
 	}
 	r.nextInk = "privateC"
-	s.recordCanvas(r, `{"status":"ink_ready","finish":true}`)
+	s.recordCanvas(r, readyAck(r.nextInk, 0))
 	if len(s.canvas.Layers) != 2 || s.canvas.Layers[0].key != "privateC" || s.canvas.Layers[1].key != "privateB" || s.canvas.Committed.Design != "blue boat" {
 		t.Fatal("invalid stacking order")
 	}
