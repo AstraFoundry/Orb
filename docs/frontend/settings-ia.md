@@ -242,7 +242,7 @@ Every `Entry` carries keywords in **both** English and Simplified Chinese, alway
 - **First result auto-selected:** typing a query immediately highlights index `0`, so pressing `Return` jumps with zero extra arrow presses.
 - **Jump-to-anchor + highlight flash:** selecting a result routes to the section (`ResolveSection`), scrolls `anchorID` into view inside the detail scroll container, moves keyboard focus to the row/control, and plays a brief highlight flash (border + subtle `t.AccentSoft` wash fading out over ~800 ms, respecting `ReduceMotion` by substituting a static border outline).
 - **Empty state:** centered quiet message using `copy.SettingsSearchEmpty` — EN: `No settings match "%s"` / zh-Hans: `没有找到与“%s”匹配的设置` — plus a one-click `Clear search` (`清除搜索`) ghost button.
-- **Accessibility:** announce result count changes and empty state politely (equivalent to `aria-live="polite"`), maintain a visible **2 px semantic focus ring**, and support full keyboard traversal (`Tab` / `Shift+Tab` / `↑` / `↓` / `Enter` / `Esc`).
+- **Accessibility:** announce result count changes and empty state politely (equivalent to `aria-live="polite"`), maintain a visible **2 px `:focus-visible` outline** on non-text controls (while the search input uses a calm neutral border shift — see [`design-system.md`](design-system.md#focus-indicators)), and support full keyboard traversal (`Tab` / `Shift+Tab` / `↑` / `↓` / `Enter` / `Esc`).
 
 ---
 
@@ -256,7 +256,7 @@ All colors, typography, radii, spacing, and motion reference Orb's semantic toke
 - **One-yellow rule:** `t.Accent` (`yellow-500`) stays reserved for the awake/docked Orb and at most one primary button on a screen. Do **not** use yellow fills for sidebar active pills or category headers.
 - **Sidebar contrast safeguard (`theme.Ink` pattern from Arion):** when adopting `ui.Sidebar`, swap sidebar icon/accent tint to ink (`t.Text` / `t.Muted`) rather than yellow (yellow icons fail 3:1 contrast on light surfaces) and clear surface override if inheriting native vibrancy.
 - **Active nav item (dual-cue):** `t.FlatHover` (or `t.FlatFace`) pill background **plus** `t.Text` weight/color shift (never color alone).
-- **Focus ring:** crisp `2 DIP` semantic accent/ink outline around the focused search field, nav row, or anchor target.
+- **Focus indicators:** the search field uses a calm neutral in-place border shift (`t.Border.Mix(t.Text, 0.25)`) paired with its caret — no opaque yellow outer halo on click — while non-text controls (nav rows, buttons, switches) keep a clear `2 DIP` `:focus-visible` outline. See [`design-system.md`](design-system.md#focus-indicators).
 - **Status & attention marks:** `kit.Dot` with `t.Success` (ready), `t.Warning` (missing macOS permission, needs attention/auth, no trusted voiceprint), `t.Danger` (load/save error), `t.Muted` (unavailable/off).
 
 ### Geometry & spacing (8 pt grid + Sunbeam constants)

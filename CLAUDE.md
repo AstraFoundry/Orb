@@ -59,6 +59,10 @@ Use [docs/README.md](docs/README.md) for the full index.
 - **English only for code, comments, identifiers, and docs.** User-facing UI copy lives in `apps/desktop/ui/shared/copy` in both English (`en`) and Simplified Chinese (`zh-Hans`).
 - **No hardcoded UI strings.** Every user-facing string must be a key in `apps/desktop/ui/shared/copy` with both `en` and `zh-Hans` entries.
 - **No redundant UI copy.** Do not repeat what a heading, icon, or control state already says.
+- **Do not multiply entities unnecessarily.**
+  - **One control per action.** Never pair two controls that produce the same result (for example, a header `×` alongside a footer `Cancel` that both discard changes).
+  - **No controls without real backing behavior.** Do not keep decorative tabs, mode selectors, or toggles that only prepend text or have no distinct backend effect; verify the backing handler and remove them when they do nothing.
+  - **One canonical primitive per concept.** Reuse shared tokens, control heights, focus rules, and dialog styles instead of creating parallel one-off copies across views or between native MyGo and the web shell.
 - **No physical colors in views.** Views use semantic tokens from `apps/desktop/ui/shared/theme` (resolved from Sunbeam).
 - **Wrap errors with `%w`.** Surface user-facing failures as short, plain sentences in domain `Problem` fields — no error codes or stack traces.
 - **Structured logging only.** Use `log/slog`. Never log secrets, raw audio, or transcripts at info level.

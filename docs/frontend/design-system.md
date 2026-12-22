@@ -58,12 +58,48 @@ On the home screen, the awake Orb itself is the yellow focal point. Feed cards t
 
 The feed page's embedded web shell (`ui/pages/feed/shell`) follows the same system in CSS. Its colors are CSS custom properties that Go sends with `theme:sync` from `theme.Tokens.CSS()`, so the shell follows the window's appearance; until the first sync, a `prefers-color-scheme` fallback with the same Sunbeam values applies. It loads the bundled faces with `@font-face`: Fraunces for headlines, IBM Plex Sans (then PingFang SC) for UI, JetBrains Mono for code, times and counts (`font-variant-numeric: tabular-nums`). Yellow stays out of it: urgent actions and the send button are ink. Tooltips (`data-tip`) carry what a label would repeat. Entrance motion is a short fade (list rows and comment threads have none, so filters and replies never replay it), and none under `prefers-reduced-motion`.
 
+## Shared modal and panel tokens
+
+[`theme/theme.go`](../../apps/desktop/ui/shared/theme/theme.go) (`Tokens.CSS()`) and [`shell/style.css`](../../apps/desktop/ui/shared/shell/style.css) export the shared Sunbeam elevation and well tokens so Goals (`index.html`), Feed (`reader.html`), and native views resolve from one source. `style.css` loads before surface stylesheets (`board.css`, `reader.css`). Both `:root[data-theme="dark"]` and `@media (prefers-color-scheme: dark)` provide dark fallbacks until the first `theme:sync`.
+
+| CSS custom property | Purpose |
+| --- | --- |
+| `--well-face` / `--well-shadow` | Recessed wells inside raised panels (editor textareas, segmented tracks) |
+| `--flat-face-pressed` | Pressed state for flat controls |
+| `--panel-face-from` / `--panel-face-to` | 180° surface gradient for raised panels and dialogs |
+| `--panel-edge` / `--panel-highlight` | Translucent outer edge and 1 px top inner highlight |
+| `--panel-shadow` | Three-layer elevation shadow for raised dialogs and panels |
+
+## Focus indicators
+
+CSS Selectors Level 4 treats text-editable `<input>` and `<textarea>` elements as **always matching `:focus-visible`**, even on mouse click or programmatic `.focus()`. Pair focus feedback with the control type so dark and light surfaces stay calm without sacrificing keyboard visibility:
+
+- **Text inputs, textareas, and search bars (web and native):** never draw a harsh bright white or opaque `#ffcc00` yellow outer ring on click. Use a calm neutral in-place border shift paired with the visible caret:
+  - **Web shell:** `outline: none;` with `border-color: color-mix(in srgb, var(--text) 22%, transparent)` inside wells and dialogs (and subtle `--border` inset / `--flat-hover` fill on sidebar search wraps).
+  - **Native MyGo:** `t.Border.Mix(t.Text, 0.25)` on the focused wrapper container (with `FocusRing(false)` on the inner input), avoiding outer `Shadow` halos in `t.Accent`.
+- **Non-text controls (buttons, links, tabs, switches, info icons):** preserve a clear `2 DIP` `:focus-visible` outline for keyboard navigation (WCAG 2.2 SC 2.4.7).
+- **Upstream MyGo `v0.8.3` quirk:** although MyGo tracks `FocusVisible()` for general controls, `kindInput` skips `ringShown()` and `inputBorder` checks `in.Focused()` while mutating `borderC = t.Accent` (`#ffcc00`). Custom-wrapped and borderless fields therefore set `FocusRing(false)` and shift the wrapper border neutrally.
+
 ## Flat chrome vs raised panels
 
 - **Flat chrome:** The window, sidebar, composer pill, list cards (`kit.Card`, `kit.Rows`), and feed cards sit in the flow with flat fills (`t.Card` + 1 DIP `t.Border`, or `t.FlatFace`), no gradients, and no drop shadows.
 - **Raised panels:** Layers that float above the window's flow take Sunbeam's raised material (`sunbeam.Panel`, `sunbeam.Dialog`, `sunbeam.Select` popups, tooltips).
   - In a session timeline, an **unanswered permission request** is rendered inside `sunbeam.Panel` because it floats above the timeline's flow until answered; its `allow_once` option is that page's one yellow `sunbeam.PrimaryButton`. Once answered, it collapses to a quiet flat row.
   - `features/newtask` uses `sunbeam.Dialog` for the same reason.
+
+## Modal dialog anatomy
+
+Reading preferences (`#prefs`), choice pickers (`#choices`), work dialogs (`.work-dialog`, including New Goal), and the native `sunbeam.Panel` fallback share one canonical Sunbeam dialog anatomy:
+
+- **Surface and backdrop:** raised panel surface (`--panel-face-from` → `--panel-face-to`, `1px solid --panel-edge`, `inset 0 1px 0 --panel-highlight`, `--panel-shadow`), `24px` radius in web (`RadiusTile` `28 DIP` native), `34%` scrim backdrop (`color-mix(in srgb, var(--scrim) 34%, transparent)`), `160ms` fade-in, `width: min(92vw, 480px)`, `22 × 24 × 20` padding.
+- **Header:** single row with a `16px / 600` UI sans title and an optional inline info hint icon.
+- **One dismiss control (restraint rule):** never pair a header `×` button with a footer `Cancel` when both perform the same discard action:
+  - **Action dialogs** (`#prefs`, `.work-dialog` for New Goal / `editor` / `confirmNext`, and the native `preferences()` fallback) omit the header `×` and rely on the footer `Cancel` pill, `Esc`, and backdrop click (matching Sunbeam `Dialog` and macOS HIG sheets).
+  - **Read-only dialogs** without a Cancel/Primary pair (such as `versionDialog`) show a single footer `Close` pill (no `×`).
+  - **Single-dismiss pickers** without a footer `Cancel` (such as `#choices`) keep one right-aligned circular `30 × 30` ghost `×` button with a localized `aria-label`.
+- **Recessed editor well:** `--well-face` + `--well-shadow`, `12px` radius, `14 × 16` padding, **`resize: none`**, `--faint` placeholder, warm-ink `::selection`, calm neutral focus border, and `⌘/Ctrl+Enter` submit.
+- **No decorative mode tabs:** only add a segmented selector when each option changes real backend behavior; **New goal** goes directly from its title to the outcome editor.
+- **Footer actions:** right-aligned with an `8px` gap — Cancel is a `40 DIP` ghost pill (no resting box), and Primary is a `40 DIP` ink pill (`--text` background, `--canvas` foreground). Destructive or confirmation prompts using `Dialog.ask` (`role="alertdialog"`) keep a non-dismissible scrim.
 
 ## Bundled typography (`ui/shared/typography`)
 
