@@ -19,6 +19,7 @@ type board struct {
 	epoch, lease uint64
 	window       Window
 	digest       [32]byte
+	tiles        tileMap
 }
 
 func (s *Session) revision() uint64 {
@@ -30,12 +31,13 @@ func (s *Session) revision() uint64 {
 
 // Caller owns the lane. The same picture may supply successive drawing
 // packets but can never subsequently supply a click or a keyboard action.
-func (s *Session) draw(parent, session context.Context, p protocol.ComputerStep) (result Result) {
+func (s *Session) draw(parent, session context.Context, p protocol.ComputerStep, clock *stepClock) (result Result) {
 	stale := Result{Status: "screen_changed: observe again before drawing"}
 	if !p.InkOnly() || s.Paint == nil {
 		return Result{Status: "invalid_step: drawing unavailable"}
 	}
 	s.mu.Lock()
+	controlID := s.controlID
 	w, proof, lease, epoch, prior := s.window, s.picture, s.picturedLease, s.frameRevision, s.board
 	valid := s.ctx == session && s.frame != "" && p.Frame == s.frame && lease%2 == 1 && s.sharingLease() == lease && !w.NoPreview && w.W > 0 && w.H > 0
 	s.mu.Unlock()
@@ -61,10 +63,18 @@ func (s *Session) draw(parent, session context.Context, p protocol.ComputerStep)
 		return stale
 	}
 	var scene ink.Scene
-	if prior.lease == lease && prior.epoch == epoch && sameSurface(prior.window, w) && same(prior.window, w) && prior.digest == proof.digest {
-		scene = prior.scene
-		if prior.frame != p.Frame {
-			scene = scene.Confirmed()
+	if prior.lease == lease && prior.epoch == epoch && sameSurface(prior.window, w) && same(prior.window, w) {
+		// As with Skydive's distinct stroke regions, a new picture can
+		// retain completed ink when only distant tiles changed. A preview
+		// remains tied to its exact frame. Never extend this to physical input.
+		confirmed := prior.scene.Confirmed()
+		if prior.digest == proof.digest {
+			scene = confirmed
+			if prior.frame == p.Frame {
+				scene = prior.scene
+			}
+		} else if prior.frame != p.Frame && prior.tiles.compatible(proof.tiles, w, confirmed) {
+			scene = confirmed
 		}
 	}
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
@@ -141,22 +151,26 @@ func (s *Session) draw(parent, session context.Context, p protocol.ComputerStep)
 		if err := s.Paint(ctx, w, next, epoch); err != nil {
 			return stale
 		}
+		if p.Ink.Phase != "cancel" {
+			clock.painted()
+		}
 	}
 	s.mu.Lock()
 	if ctx.Err() != nil || s.ctx != session || s.sharingLease() != lease || s.revision() != epoch || s.InputChanged() {
-		rollback := paint && !removeOnly && session == s.ctx && s.sharingLease() == lease && s.revision() == epoch
+		owner := s.ctx
+		rollback := paint && !removeOnly && owner != nil && s.controlID == controlID && s.sharingLease() == lease && s.revision() == epoch
 		s.mu.Unlock()
 		if rollback {
 			// Cancellation may race a synchronous main-thread paint. Restore
 			// the confirmed layer while this command still owns the lane.
-			cleanup, done := context.WithTimeout(session, 500*time.Millisecond)
+			cleanup, done := context.WithTimeout(owner, 500*time.Millisecond)
 			defer done()
 			_ = s.Paint(cleanup, w, scene.Confirmed(), epoch)
 		}
 		return stale
 	}
 	defer s.mu.Unlock()
-	s.board = board{scene: next, window: w, lease: lease, frame: p.Frame, epoch: epoch, digest: proof.digest}
+	s.board = board{scene: next, window: w, lease: lease, frame: p.Frame, epoch: epoch, digest: proof.digest, tiles: proof.tiles}
 	s.last = time.Now()
 	return Result{Status: "ink_" + p.Ink.Phase}
 }
@@ -199,4 +213,14 @@ func (s *Session) DiscardInk(ctx context.Context, frame string) {
 	if ctx.Err() == nil {
 		s.discardPreview(ctx, session, frame)
 	}
+}
+
+// Wait for a paint that may have been on the main thread when editing
+// started. An older withdrawal cannot roll back a later frame.
+func (s *Session) withdrawDraftPreview(session context.Context, frame string) {
+	s.lane.Lock()
+	defer s.lane.Unlock()
+	ctx, cancel := context.WithTimeout(session, 500*time.Millisecond)
+	defer cancel()
+	s.discardPreview(ctx, session, frame)
 }

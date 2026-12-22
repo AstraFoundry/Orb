@@ -97,15 +97,15 @@ func TestControlSnapshot(t *testing.T) {
 		if r, ok := tt.Find(store.Copy().Text(copy.ControlStop)); !ok || r != stop {
 			t.Fatalf("stop moved from %+v to %+v", stop, r)
 		}
-		if height != Height {
-			t.Fatal("one short decision must fit in one row")
+		if height != Height+reviewComposer {
+			t.Fatal("one short decision must fit above the instruction row")
 		}
 		panel.Detail = "Open · Demo.mp4"
 		if lang == application.SimplifiedChinese {
 			panel.Detail = "打开 · Demo.mp4"
 		}
 		tt = draw("selection")
-		if r, ok := tt.Find(store.Copy().Text(copy.ControlStop)); !ok || r != stop || height != Height {
+		if r, ok := tt.Find(store.Copy().Text(copy.ControlStop)); !ok || r != stop || height != Height+reviewComposer {
 			t.Fatal("short selection did not fit on one row")
 		}
 		panel.Op, panel.App, panel.Detail = "select_text", "Writer", "Friday"
@@ -113,7 +113,7 @@ func TestControlSnapshot(t *testing.T) {
 			panel.Detail = "星期五"
 		}
 		tt = draw("range")
-		if r, ok := tt.Find(store.Copy().Text(copy.ControlStop)); !ok || r != stop || height != Height {
+		if r, ok := tt.Find(store.Copy().Text(copy.ControlStop)); !ok || r != stop || height != Height+reviewComposer {
 			t.Fatal("short text selection expanded the decision")
 		}
 		if _, ok := tt.Find(panel.Detail); !ok {
@@ -200,5 +200,39 @@ func TestCompactReviewAndSharing(t *testing.T) {
 	tt = draw("compact")
 	if err := tt.Click(store.Copy().Text(copy.ControlExpand)); err != nil || panel.Compact {
 		t.Fatal(err)
+	}
+}
+
+func TestDraftCanWithdrawPendingReview(t *testing.T) {
+	typography.Register()
+	store := runtime.New(preview.New(application.English, false))
+	panel := Panel{Store: store, Op: "click", App: "Mail", Detail: "Send"}
+	panel.Decide = func(bool) { t.Fatal("typing must not approve a step") }
+	var state []bool
+	panel.Compose = func(active bool) {
+		state = append(state, active)
+		if active {
+			panel.Decide = nil
+		}
+	}
+	panel.Submit = func(value string) {
+		if value != "change" || len(state) != 2 || !state[0] || state[1] {
+			t.Fatalf("wrong submit state %v", state)
+		}
+	}
+	h := Height
+	panel.Resize = func(_, height int) { h = height }
+	tt := ui.NewTester(panel.View, Width, h)
+	tt.Frame()
+	tt.SetSize(Width, h)
+	tt.Frame()
+	tt.ClickAt(140, float32(h-inset-20))
+	tt.Type("change")
+	tt.Frame()
+	if panel.Decide != nil || panel.Draft != "change" {
+		t.Fatalf("did not withdraw review: %v", state)
+	}
+	if err := tt.Click(store.Copy().Text(copy.ComposerSend)); err != nil || panel.Draft != "" {
+		t.Fatal("submit", err)
 	}
 }

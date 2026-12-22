@@ -56,6 +56,7 @@ type peer struct {
 	mu           sync.Mutex
 	writeMu      sync.Mutex
 	pending      map[string]chan protocol.Envelope
+	timings      map[string]pendingTiming
 }
 
 // Close prevents new connections and waits for handlers after Context is cancelled.
@@ -206,7 +207,13 @@ func (s *Server) read(p *peer, commands chan<- protocol.Envelope) {
 		case protocol.ActionResult, protocol.ActionReady:
 			p.mu.Lock()
 			waiter := p.pending[e.ID]
+			var entry pendingTiming
+			if e.Type == protocol.ActionResult {
+				entry = p.timings[e.ID]
+				delete(p.timings, e.ID)
+			}
 			p.mu.Unlock()
+			entry.report(e.Payload, waiter == nil)
 			if waiter != nil {
 				select {
 				case waiter <- e:
@@ -337,6 +344,9 @@ func (s *Server) actionOn(ctx context.Context, p *peer, name string, args any) (
 	waiter := make(chan protocol.Envelope, 1)
 	p.mu.Lock()
 	p.pending[id] = waiter
+	if name == protocol.ActionComputer {
+		p.watchTiming(ctx, id)
+	}
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()

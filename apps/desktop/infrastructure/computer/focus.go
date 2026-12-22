@@ -35,13 +35,25 @@ type screenTarget struct {
 // TrackScreen binds an explicit display snapshot to a stable visible window.
 // It neither initiates an observation nor grants permission to focus it.
 func (s *Session) TrackScreen(ctx context.Context, capture func() ([]byte, error)) ([]byte, error) {
+	ctx, cancel := s.WithControl(ctx)
+	defer cancel()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	session := s.current()
 	if session == nil || s.Visible == nil {
-		return capture()
+		data, err := capture()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return data, err
 	}
 	before := s.Visible(ctx)
 	data, err := capture()
 	after := s.Visible(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if session == s.ctx {
@@ -59,7 +71,7 @@ const focusChanged = "user_takeover_or_screen_changed: stop"
 // Explicit observations alone may propose a focus transfer. The sampler,
 // prime, action validation, and post-action reads always use strict foreground
 // reads. In particular a lost window during approval can never be reacquired.
-func (s *Session) focusForObservation(ctx, session context.Context, epoch, lease uint64, prime bool) (FocusTarget, string) {
+func (s *Session) focusForObservation(ctx, session context.Context, epoch, lease uint64, prime bool, clock *stepClock) (FocusTarget, string) {
 	if s.Visible == nil || s.Activate == nil {
 		return FocusTarget{}, ""
 	}
@@ -95,10 +107,11 @@ func (s *Session) focusForObservation(ctx, session context.Context, epoch, lease
 		return FocusTarget{}, ""
 	}
 	review := Review{App: target.Name, Op: "focus", Detail: target.Title}
-	status := s.reviewFocus(ctx, session, epoch, lease, review, func() bool { return s.Visible(ctx) == target })
+	status := s.reviewFocus(ctx, session, epoch, lease, review, clock, func() bool { return s.Visible(ctx) == target })
 	if status != "" {
 		return FocusTarget{}, status
 	}
+	clock.DispatchUS = clock.offset()
 	if !s.Activate(ctx, target) {
 		return FocusTarget{}, focusChanged
 	}
@@ -112,7 +125,7 @@ type AppTarget struct {
 	Front              int
 }
 
-func (s *Session) openApp(ctx, session context.Context, epoch, lease uint64, name, scope string) Result {
+func (s *Session) openApp(ctx, session context.Context, epoch, lease uint64, name, scope string, clock *stepClock) Result {
 	if s.ResolveApp == nil || s.OpenApp == nil || name == "" || strings.TrimSpace(name) != name || utf8.RuneCountInString(name) > 100 || strings.ContainsAny(name, "/:\\") || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return Result{Status: "app_not_found"}
 	}
@@ -136,17 +149,18 @@ func (s *Session) openApp(ctx, session context.Context, epoch, lease uint64, nam
 	}
 	review := Review{Op: "open_app", Navigation: true, App: target.Name, Detail: target.Path,
 		Browse: scope != "" && protocol.BrowserApp(target.Bundle), Scope: scope, Bundle: target.Bundle}
-	if status := s.reviewFocus(ctx, session, epoch, lease, review, func() bool { return s.ResolveApp(ctx, name) == target }); status != "" {
+	if status := s.reviewFocus(ctx, session, epoch, lease, review, clock, func() bool { return s.ResolveApp(ctx, name) == target }); status != "" {
 		return Result{Status: status}
 	}
+	clock.DispatchUS = clock.offset()
 	if !s.OpenApp(ctx, target, s.approvedInput.Load()) || ctx.Err() != nil || session.Err() != nil || s.InputChanged() {
 		return Result{Status: "app_unverified"}
 	}
 	return Result{Status: "app_frontmost", App: target.Bundle}
 }
 
-func (s *Session) reviewFocus(ctx, session context.Context, epoch, lease uint64, review Review, valid func() bool) string {
-	if !s.requestReview(ctx, session, review) {
+func (s *Session) reviewFocus(ctx, session context.Context, epoch, lease uint64, review Review, clock *stepClock, valid func() bool) string {
+	if !s.requestReview(ctx, session, review, clock) {
 		if ctx.Err() != nil || session.Err() != nil {
 			return "interrupted"
 		}

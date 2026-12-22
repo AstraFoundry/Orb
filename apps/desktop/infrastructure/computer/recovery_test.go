@@ -251,3 +251,19 @@ func TestCoveredFieldDiscardsFrameWithoutRetry(t *testing.T) {
 		t.Fatal(got, d.actions)
 	}
 }
+
+func TestExpectedWindowRejectsSibling(t *testing.T) {
+	d := fixture()
+	d.w.ID = 311
+	s := Session{Driver: d}
+	s.Start(false)
+	defer s.Stop()
+	p := step{Op: "observe", ExpectedApp: d.w.App, ExpectedSurface: 19}
+	if out := s.Step(t.Context(), p); !strings.HasPrefix(out.Status, "window_not_ready") || out.Frame != "" || len(out.Items) != 0 {
+		t.Fatal("A sibling window must never supply a view")
+	}
+	p.ExpectedSurface = d.w.ID
+	if out := s.Step(t.Context(), p); out.Status != "observed" || out.Frame == "" || out.Surface != d.w.ID {
+		t.Fatal(out)
+	}
+}

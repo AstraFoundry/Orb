@@ -56,6 +56,14 @@ func (m strokeMotion) at(elapsed time.Duration) ink.Stroke {
 	}
 	distance := m.distance[len(m.distance)-1] * float64(elapsed) / float64(m.duration)
 	i, exact := slices.BinarySearch(m.distance, distance)
+	// Symbol coordinates are a bounding box, not endpoints of a pen
+	// segment. Reveal the complete symbol at its original scale.
+	if m.stroke.Points[i].Glyph != "" {
+		i++
+		exact = true
+	} else if i > 0 && m.stroke.Points[i-1].Glyph != "" {
+		exact = true
+	}
 	if exact || i == 0 {
 		out.Points = out.Points[: i+1 : i+1]
 		return out
@@ -67,10 +75,24 @@ func (m strokeMotion) at(elapsed time.Duration) ink.Stroke {
 	return out
 }
 
+// The wire transports one cumulative stroke per layer. A replacement
+// of multiple contours or a symbol must appear atomically in its original
+// stacking slot. A prefix preview would hide its unchanged siblings.
+func (b *DisplayBoard) compoundRevision() bool {
+	return b.revision > 0 && b.revision <= len(b.scene.Marks) &&
+		slices.ContainsFunc(b.scene.Marks[b.revision-1].Points, func(p ink.Point) bool {
+			return p.Move || p.Glyph != ""
+		})
+}
+
+func (b *DisplayBoard) previewVisible() bool {
+	return b.scene.Preview != nil && !b.compoundRevision()
+}
+
 // Called on the host action worker. Each AppKit draw is synchronous and the
 // main thread never waits for a frame. Only the exact final scene is saved.
 // A slow compositor skips intermediate positions instead of building a queue.
-func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status string) error {
+func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status string, clock *stepClock) error {
 	// Hide the original only while presenting a valid replacement.
 	// Keep the model scene intact so cancellation can restore it.
 	marks := b.scene.Marks
@@ -91,35 +113,54 @@ func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status st
 	case "ink_begin", "ink_delta", "ink_resume":
 		motion = newMotion(b.screen, *next.Preview, shown, false)
 	case "ink_ready":
-		motion = newMotion(b.screen, next.Marks[index], shown, true)
+		if !b.compoundRevision() {
+			motion = newMotion(b.screen, next.Marks[index], shown, true)
+		}
 	}
 	const frame = time.Second / 60
 	if motion.duration > frame {
 		start := time.Now()
 		tick := time.NewTicker(frame)
 		defer tick.Stop()
-		for elapsed := frame; elapsed < motion.duration; elapsed = time.Since(start) + frame {
+		// A speech hold can begin after the first grant. Recheck on
+		// the action worker before each new frame and the final commit.
+		// Hold time is outside the animation clock. Reacquire a grant
+		// after release, so back-to-back holds cannot skip the second one.
+		for {
+			before := time.Now()
+			held, err := inputgate.BeforeDispatch(ctx)
+			if err != nil {
+				return err
+			}
 			if !b.valid(ctx) {
 				return errDisplayChanged
+			}
+			if held {
+				start = start.Add(time.Since(before))
+				tick.Reset(frame)
+				continue
+			}
+			elapsed := time.Since(start) + frame
+			if elapsed >= motion.duration {
+				break
 			}
 			tip := motion.at(elapsed)
 			if err := b.Paint(ctx, b.screen, ink.Scene{Marks: marks, Preview: &tip}, b.epoch); err != nil {
 				return err
 			}
+			clock.painted()
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-tick.C:
 			}
 		}
-		// A hold or interruption may have arrived while the local path was
-		// playing. Check dispatch again before accepting the terminal frame.
-		if _, err := inputgate.BeforeDispatch(ctx); err != nil {
-			return err
-		}
-		if !b.valid(ctx) {
-			return errDisplayChanged
-		}
 	}
-	return b.Paint(ctx, b.screen, next, b.epoch)
+	if err := b.Paint(ctx, b.screen, next, b.epoch); err != nil {
+		return err
+	}
+	if status != "ink_cancel" {
+		clock.painted()
+	}
+	return nil
 }

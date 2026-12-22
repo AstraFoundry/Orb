@@ -85,7 +85,7 @@ func (b *DisplayBoard) capturePicture(ctx context.Context) ([]byte, tileMap, err
 	return data, proof, nil
 }
 
-func (b *DisplayBoard) markRegion(ctx context.Context, p protocol.ComputerStep) Result {
+func (b *DisplayBoard) markRegion(ctx context.Context, p protocol.ComputerStep, clock *stepClock) Result {
 	if p.Region == nil || p != (protocol.ComputerStep{Op: protocol.DisplayRegion, Frame: p.Frame, Region: p.Region}) {
 		return Result{Status: "invalid_ink: isolated display region required"}
 	}
@@ -104,7 +104,7 @@ func (b *DisplayBoard) markRegion(ctx context.Context, p protocol.ComputerStep) 
 		return Result{Status: "display_changed: drawing cancelled", Diagnostic: "region_moved"}
 	}
 	box := regionRect(r, b.screen.bounds())
-	return b.commit(ctx, p.Op, displayRing(b.scene, b.screen, box), true, "highlighted")
+	return b.commit(ctx, p.Op, displayRing(b.scene, b.screen, box), true, "highlighted", clock)
 }
 
 // Scale each edge from the original top-left coordinate space. Round outward

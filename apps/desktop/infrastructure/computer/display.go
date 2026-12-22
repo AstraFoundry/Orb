@@ -44,6 +44,7 @@ type DisplayBoard struct {
 	picture     tileMap
 	revision    int // one-based slot, zero for additions
 	canSnapshot bool
+	appendOnly  bool
 }
 
 func (b *DisplayBoard) valid(ctx context.Context) bool {
@@ -51,7 +52,9 @@ func (b *DisplayBoard) valid(ctx context.Context) bool {
 	return err == nil && ctx.Err() == nil && b.screen == d && b.Revision() == b.epoch
 }
 
-func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result {
+func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out Result) {
+	clock := stepClock{start: time.Now()}
+	defer clock.finish(&out)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// A pictured frame is reserved for one passive mark. Consume its proof
@@ -59,7 +62,7 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 	if p.Frame != "" && p.Frame == b.frame {
 		b.canSnapshot = false
 		if len(b.picture.hashes) != 0 {
-			result := b.markRegion(ctx, p)
+			result := b.markRegion(ctx, p, &clock)
 			b.picture = tileMap{}
 			if result.Diagnostic == "region_moved" {
 				// The host rejected this crop before paint. Renew only the
@@ -76,12 +79,20 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 	if ctx.Err() != nil || b.Current == nil || b.Revision == nil || b.Paint == nil {
 		return stale
 	}
-	if p == (protocol.ComputerStep{Op: protocol.DisplayBegin}) {
+	if p == (protocol.ComputerStep{Op: protocol.DisplayBegin, PriorInk: p.PriorInk}) {
 		b.retireSnapshot()
 		epoch := b.Revision()
 		screen, err := b.Current(ctx)
 		if err != nil || screen.ID == 0 || screen.W <= 0 || screen.H <= 0 || ctx.Err() != nil || epoch != b.Revision() {
 			return stale
+		}
+		// Check the selected layer before disturbing any live drawing. A
+		// continuation must never silently start on a cleared display.
+		if p.PriorInk != "" {
+			slot := slices.Index(b.keys, p.PriorInk)
+			if screen != b.screen || epoch != b.epoch || slot < 0 || slot >= len(b.scene.Marks) {
+				return stale
+			}
 		}
 		if b.ring != nil {
 			b.ring.Stop()
@@ -95,14 +106,15 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 		if screen != b.screen || epoch != b.epoch {
 			b.scene = ink.Scene{}
 			b.keys = nil
-		} else if b.scene.Preview != nil {
+		} else if b.previewVisible() {
 			if err := b.Paint(ctx, screen, b.scene.Confirmed(), epoch); err != nil {
 				return stale
 			}
 		}
 		b.screen, b.epoch, b.frame, b.scene = screen, epoch, rand.Text(), b.scene.Confirmed()
 		b.revision = 0
-		b.canSnapshot = true
+		b.appendOnly = p.PriorInk != ""
+		b.canSnapshot = !b.appendOnly
 		// A new request has its own ID namespace. Preserve only geometry
 		// and style from earlier turns. The provider cannot erase an older
 		// stroke by guessing its ID or collide with it by reusing a name.
@@ -113,6 +125,9 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 		return Result{Status: "canvas", Frame: b.frame}
 	}
 	if p.Frame == "" || p.Frame != b.frame || b.ring != nil {
+		return stale
+	}
+	if b.appendOnly && (p.Op != protocol.DisplayInk || p.PriorInk != "") {
 		return stale
 	}
 	var next ink.Scene
@@ -160,6 +175,12 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 			return stale
 		}
 		b.revision = slot
+		// Keep validating the entire sequence and its final prefix. A
+		// partial replacement cannot identify which missing contours
+		// were deleted and which simply have not arrived yet.
+		if p.Ink.Phase != "ready" && b.compoundRevision() {
+			paint = false
+		}
 		status = "ink_" + p.Ink.Phase
 	default:
 		return Result{Status: "invalid_ink: unsupported display operation"}
@@ -208,13 +229,13 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) Result
 	if !b.valid(ctx) {
 		return stale
 	}
-	return b.commit(ctx, p.Op, next, paint, status)
+	return b.commit(ctx, p.Op, next, paint, status, &clock)
 }
 
-func (b *DisplayBoard) commit(ctx context.Context, op string, next ink.Scene, paint bool, status string) Result {
+func (b *DisplayBoard) commit(ctx context.Context, op string, next ink.Scene, paint bool, status string, clock *stepClock) Result {
 	stale := Result{Status: "display_changed: drawing cancelled"}
 	if paint {
-		if err := b.paintScene(ctx, next, status); err != nil {
+		if err := b.paintScene(ctx, next, status, clock); err != nil {
 			// A failed intermediate draw must not leave a partial stroke
 			// behind. restore checks the epoch before touching the panel.
 			if op == "ink" {
@@ -278,10 +299,16 @@ func (b *DisplayBoard) Discard(frame string) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if frame == b.frame {
-		b.retireSnapshot()
-		if b.scene.Preview != nil {
-			b.restore()
-		}
+	if frame != b.frame || b.ring != nil {
+		return
 	}
+	b.retireSnapshot()
+	if b.previewVisible() {
+		b.restore()
+		return
+	}
+	// A staged revision never disturbed the panel. Retire its token
+	// even after a rejected packet or an already completed operation.
+	b.scene = b.scene.Confirmed()
+	b.frame = ""
 }

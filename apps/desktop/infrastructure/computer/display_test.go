@@ -159,3 +159,55 @@ func TestRevisionBoundToSelectedMark(t *testing.T) {
 		t.Fatal("dismissed artwork returned")
 	}
 }
+
+func TestDisplayBoardAppendOnlyFrame(t *testing.T) {
+	ctx := t.Context()
+	screen := Display{ID: 1, W: 1200, H: 800}
+	epoch := uint64(1)
+	paints := 0
+	b := DisplayBoard{
+		Current:  func(context.Context) (Display, error) { return screen, nil },
+		Revision: func() uint64 { return epoch },
+		Paint:    func(context.Context, Display, ink.Scene, uint64) error { paints++; return nil },
+	}
+	begin := func(base string) string { return b.Step(ctx, step{Op: protocol.DisplayBegin, PriorInk: base}).Frame }
+	draw := func(frame, id, prior string) string {
+		return b.Step(ctx, step{Op: protocol.DisplayInk, Frame: frame, PriorInk: prior, Ink: &ink.Update{
+			ID: id, Tool: "pen", Path: "50,50 60,60", Phase: "ready", Replace: prior != "",
+		}}).Status
+	}
+	if draw(begin(""), "first", "") != "ink_ready" || draw(begin("first"), "second", "") != "ink_ready" {
+		t.Fatal("setup")
+	}
+	cancelled := begin("first")
+	b.Discard(cancelled)
+	if cancelled == "" || draw(cancelled, "late", "") == "ink_ready" {
+		t.Fatal("discard before the first packet did not revoke the frame")
+	}
+	frame := begin("first")
+	before := paints
+	if frame == "" || b.canSnapshot || begin("missing") != "" || b.frame != frame {
+		t.Fatal("unknown base displaced a live frame or granted snapshot access")
+	}
+	if b.Step(ctx, step{Op: protocol.DisplayClear, Frame: frame}).Status == "cleared" ||
+		draw(frame, "edit", "second") == "ink_ready" || paints != before {
+		t.Fatal("an addition changed existing layers")
+	}
+	if draw(frame, "third", "") != "ink_ready" || len(b.scene.Marks) != 3 {
+		t.Fatal("could not append to an older layer")
+	}
+	if draw(begin(""), "edited", "first") != "ink_ready" || begin("first") != "" {
+		t.Fatal("retired base still accepted")
+	}
+	before = paints
+	screen.W++
+	if begin("edited") != "" {
+		t.Fatal("resized canvas accepted a continuation")
+	}
+	screen.W--
+	frame = begin("edited")
+	epoch++
+	if frame == "" || draw(frame, "late", "") == "ink_ready" || begin("edited") != "" || paints != before {
+		t.Fatal("dismissal did not invalidate the continuation")
+	}
+}

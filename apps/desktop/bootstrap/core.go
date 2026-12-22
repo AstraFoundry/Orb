@@ -53,6 +53,11 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 					return nil, fmt.Errorf("decode computer step: %w", err)
 				}
 				if step.Op == protocol.DisplaySnapshot {
+					ctx, cancel := notify.app.computer.session.WithControl(ctx)
+					defer cancel()
+					if ctx.Err() != nil {
+						return protocol.ScreenSnapshot{Reason: "session_changed"}, nil
+					}
 					if !macos.ScreenRecordingGranted() {
 						return protocol.ScreenSnapshot{Reason: protocol.ScreenRecordingRequired}, nil
 					}
@@ -94,17 +99,26 @@ func connectDaemon(log *slog.Logger, notify notifier) (*orbclient.Client, error)
 					return protocol.ScreenSnapshot{Reason: "session_changed"}, nil
 				}
 				return protocol.ScreenSnapshot{Image: data, Reason: reason}, nil
+			case protocol.ActionWarmWindow:
+				if ctx.Err() == nil {
+					notify.app.computer.session.WarmWindow()
+				}
+				return struct{}{}, nil
 			case protocol.ActionComputerFrame:
 				cc := &notify.app.computer
 				lease := cc.frames.Load()
 				if lease%2 == 0 || !cc.session.Active() {
 					return protocol.ScreenSnapshot{}, nil
 				}
-				data := cc.session.NextFrame(ctx)
+				var after protocol.FrameCursor
+				if len(action.Args) > 0 && json.Unmarshal(action.Args, &after) != nil {
+					return protocol.ScreenSnapshot{}, nil
+				}
+				sample := cc.session.NextSample(ctx, after)
 				if ctx.Err() != nil || lease != cc.frames.Load() || !cc.session.Active() {
 					return protocol.ScreenSnapshot{}, nil
 				}
-				return protocol.ScreenSnapshot{Image: data}, nil
+				return sample, nil
 			case "screen.snapshot":
 				// A missing grant is actionable. A transport or capture error
 				// alone cannot diagnose a permission problem.

@@ -412,7 +412,7 @@ func (c *Client) read(p *connection, workers *sync.WaitGroup) {
 			}
 			dst := actions
 			switch a.Name {
-			case protocol.ActionComputerFrame:
+			case protocol.ActionWarmWindow, protocol.ActionComputerFrame:
 				dst = pictures
 			case protocol.ActionDiscardInk:
 				dst = discards

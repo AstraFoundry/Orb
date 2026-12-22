@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"orb.local/core/protocol"
 )
 
-const previewAge = 750 * time.Millisecond
+const previewAge = protocol.WindowPictureAge
 
 // Called with s.mu held. A live frame can supply at most one picture.
 func (s *Session) pendingPreview() bool {

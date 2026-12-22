@@ -60,17 +60,19 @@ type Window struct {
 }
 
 type Result struct {
+	ObservedBytes int `json:"observed_bytes,omitempty"`
 	// Local diagnostics are consumed by orbd, never by the model.
-	Diagnostic string `json:"diagnostic,omitempty"`
-	Total      int    `json:"total,omitempty"`
-	Sharing    bool   `json:"sharing,omitempty"`
-	Dialog     bool   `json:"dialog,omitempty"`
-	Status     string `json:"status"`
-	LastPoint  int    `json:"last_point,omitempty"`
-	Surface    uint32 `json:"surface,omitempty"`
-	App        string `json:"app,omitempty"`
-	Frame      string `json:"frame,omitempty"`
-	Items      []Item `json:"items,omitempty"`
+	Timing     *protocol.ComputerTiming `json:"timing,omitempty"`
+	Diagnostic string                   `json:"diagnostic,omitempty"`
+	Total      int                      `json:"total,omitempty"`
+	Sharing    bool                     `json:"sharing,omitempty"`
+	Dialog     bool                     `json:"dialog,omitempty"`
+	Status     string                   `json:"status"`
+	LastPoint  int                      `json:"last_point,omitempty"`
+	Surface    uint32                   `json:"surface,omitempty"`
+	App        string                   `json:"app,omitempty"`
+	Frame      string                   `json:"frame,omitempty"`
+	Items      []Item                   `json:"items,omitempty"`
 }
 
 type Review struct {
@@ -87,7 +89,12 @@ type Driver interface {
 
 type Session struct {
 	ActivityGuard
+	controlID       uint64
 	ForegroundApp   func() string
+	composing       atomic.Bool
+	independent     map[context.Context]context.CancelFunc
+	sequence        uint64
+	warm            chan struct{}
 	published       chan struct{}
 	reviewing       bool
 	invalidation    uint64
@@ -162,7 +169,7 @@ func (s *Session) ApproveInput() {
 
 // InputChanged is safe to poll during a driver invocation.
 func (s *Session) InputChanged() bool {
-	return s.approvedInput.Load() != s.inputGeneration() || s.activityChanged()
+	return s.Composing() || s.approvedInput.Load() != s.inputGeneration() || s.activityChanged()
 }
 
 // The local pacing preference is a chance to take over before dispatch.
@@ -207,16 +214,28 @@ func (s *Session) Start(live bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stop()
+	s.controlID++
+	s.begin(live, false)
+}
+
+func (s *Session) begin(live, paused bool) {
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.published = make(chan struct{})
+	s.warm = make(chan struct{}, 1)
 	s.last = time.Now()
 	s.live = live
-	if live {
+	s.composing.Store(paused)
+	if live && !paused {
 		go s.sample(s.ctx)
 	}
 }
 
 func (s *Session) stop() {
+	for _, cancel := range s.independent {
+		cancel()
+	}
+	clear(s.independent)
+	s.composing.Store(false)
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -247,13 +266,73 @@ func (s *Session) Stop() {
 	s.stop()
 }
 
-func (s *Session) Active() bool { return s.current() != nil }
+func (s *Session) Active() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.activeLocked()
+}
+
+func (s *Session) activeLocked() bool {
+	if s.ctx != nil && time.Since(s.last) > 3*time.Minute {
+		s.stop()
+	}
+	return s.ctx != nil
+}
+
+func (s *Session) Composing() bool { return s.composing.Load() }
+
+// SetComposing revokes the old work context, including queued reads and
+// approvals. Clearing the draft starts a new observation epoch. It cannot
+// release old work. Keep only confirmed marks for later revalidation.
+func (s *Session) SetComposing(active bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Composing() == active || active && s.ctx == nil && len(s.independent) == 0 {
+		return false
+	}
+	running, live, marks := s.ctx != nil, s.live, s.board
+	s.stop()
+	if running {
+		s.board = marks
+		s.begin(live, active)
+		if marks.scene.Preview != nil {
+			// The native renderer may require the main thread. Never wait for
+			// the input lane in a composer callback.
+			go s.withdrawDraftPreview(s.ctx, marks.frame)
+		}
+	} else {
+		s.composing.Store(active)
+	}
+	return true
+}
+
+// WithControl binds independent drawing and screen reads to local takeover,
+// even when no app control session is running. It cannot open a session.
+func (s *Session) WithControl(ctx context.Context) (context.Context, context.CancelFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	child, cancel := context.WithCancel(ctx)
+	if s.Composing() {
+		cancel()
+		return child, cancel
+	}
+	if s.independent == nil {
+		s.independent = make(map[context.Context]context.CancelFunc)
+	}
+	s.independent[child] = cancel
+	return child, func() {
+		cancel()
+		s.mu.Lock()
+		delete(s.independent, child)
+		s.mu.Unlock()
+	}
+}
 
 func (s *Session) current() context.Context {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ctx != nil && time.Since(s.last) > 3*time.Minute {
-		s.stop()
+	if !s.activeLocked() || s.Composing() {
+		return nil
 	}
 	return s.ctx
 }
@@ -277,6 +356,13 @@ func (s *Session) backgroundWindow(ctx context.Context) (Window, error) {
 
 // Coalesce local live reads. Never queue stale samples behind an action.
 func (s *Session) sample(ctx context.Context) {
+	s.mu.Lock()
+	if s.ctx != ctx {
+		s.mu.Unlock()
+		return
+	}
+	warm := s.warm
+	s.mu.Unlock()
 	const interval = 500 * time.Millisecond
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -285,59 +371,60 @@ func (s *Session) sample(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			// A preview is a one-shot read. A background walk holding
-			// the lane would discard it before the capture even starts.
-			s.mu.Lock()
-			// Never block on the lane while holding the state lock.
-			lease := s.sharingLease()
-			fence := s.invalidation
-			reviewing := s.ctx == ctx && s.reviewing
-			acquired := s.ctx == ctx && !s.pendingPreview() && s.lane.TryRLock()
-			s.mu.Unlock()
-			if !acquired {
-				// A local approval can take seconds. Keep the visual feed alive on
-				// the read-only path. Never renew the action token or input baseline.
-				if reviewing && lease%2 == 1 && s.LiveCapture != nil && ctx.Err() == nil && s.Active() {
-					p := livePicture{lease: lease, epoch: s.revision(), input: s.inputGeneration(), fence: fence}
-					if w, err := s.backgroundWindow(ctx); err == nil {
-						s.collect(ctx, w, p)
-					}
-					ticker.Reset(interval)
-				}
-				continue
-			}
-			var candidate Window
-			var sample livePicture
-			if ctx.Err() == nil && s.Active() {
-				started := time.Now()
-				input := s.inputGeneration()
-				sample = livePicture{fence: fence, lease: lease, epoch: s.revision(), input: input}
-				w, err := s.backgroundWindow(ctx)
-				// A slow accessibility walk can outlive the tick. Drop any
-				// accumulated tick and leave room for an interactive request.
-				ticker.Reset(max(interval, min(time.Since(started), 5*time.Second)))
-				s.mu.Lock()
-				if s.ctx == ctx && fence == s.invalidation && sample.epoch == s.revision() && s.sharingLease() == lease {
-					s.cached = Window{}
-					s.sampled = time.Time{}
-					if err != nil {
-						s.latest = livePicture{}
-					}
-					if err != nil || !s.edit.visible(s.window, w, s.sharingLease()) {
-						s.edit = editLocation{}
-					}
-					if err == nil {
-						candidate = w
-						s.cached = w
-						s.sampledInput = input
-						s.sampled = time.Now()
-					}
-				}
-				s.mu.Unlock()
-			}
-			s.lane.RUnlock()
-			s.collect(ctx, candidate, sample)
+		case <-warm:
 		}
+		// A preview is a one-shot read. A background walk holding
+		// the lane would discard it before the capture even starts.
+		s.mu.Lock()
+		// Never block on the lane while holding the state lock.
+		lease := s.sharingLease()
+		fence := s.invalidation
+		reviewing := s.ctx == ctx && s.reviewing
+		acquired := s.ctx == ctx && !s.pendingPreview() && s.lane.TryRLock()
+		s.mu.Unlock()
+		if !acquired {
+			// A local approval can take seconds. Keep the visual feed alive on
+			// the read-only path. Never renew the action token or input baseline.
+			if reviewing && lease%2 == 1 && s.LiveCapture != nil && ctx.Err() == nil && s.Active() {
+				p := livePicture{lease: lease, epoch: s.revision(), input: s.inputGeneration(), fence: fence}
+				if w, err := s.backgroundWindow(ctx); err == nil {
+					s.collect(ctx, w, p)
+				}
+				ticker.Reset(interval)
+			}
+			continue
+		}
+		var candidate Window
+		var sample livePicture
+		if ctx.Err() == nil && s.Active() {
+			started := time.Now()
+			input := s.inputGeneration()
+			sample = livePicture{fence: fence, lease: lease, epoch: s.revision(), input: input}
+			w, err := s.backgroundWindow(ctx)
+			// A slow accessibility walk can outlive the tick. Drop any
+			// accumulated tick and leave room for an interactive request.
+			ticker.Reset(max(interval, min(time.Since(started), 5*time.Second)))
+			s.mu.Lock()
+			if s.ctx == ctx && fence == s.invalidation && sample.epoch == s.revision() && s.sharingLease() == lease {
+				s.cached = Window{}
+				s.sampled = time.Time{}
+				if err != nil {
+					s.latest = livePicture{}
+				}
+				if err != nil || !s.edit.visible(s.window, w, s.sharingLease()) {
+					s.edit = editLocation{}
+				}
+				if err == nil {
+					candidate = w
+					s.cached = w
+					s.sampledInput = input
+					s.sampled = time.Now()
+				}
+			}
+			s.mu.Unlock()
+		}
+		s.lane.RUnlock()
+		s.collect(ctx, candidate, sample)
 	}
 }
 
@@ -700,7 +787,21 @@ func project(w Window, query string) Window {
 	return w
 }
 
-func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
+func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Result) {
+	clock := stepClock{start: time.Now()}
+	defer clock.finish(&out)
+	if p.Op == protocol.PauseComputer {
+		if p != (protocol.ComputerStep{Op: protocol.PauseComputer}) {
+			return Result{Status: "invalid_step"}
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.ctx == nil {
+			return Result{Status: "inactive"}
+		}
+		s.stop()
+		return Result{Status: "paused"}
+	}
 	if p.Ink != nil && !p.InkOnly() {
 		return Result{Status: "invalid_step: mixed drawing and input"}
 	}
@@ -714,13 +815,16 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	}
 	// A queued observation belongs to the session in which it arrived.
 	session := s.current()
+	if s.Composing() {
+		return Result{Status: "interrupted"}
+	}
 	if session == nil {
 		return Result{Status: "off: start Computer use in Orb Settings or press Option+Shift+Space"}
 	}
 	s.lane.Lock()
 	defer s.lane.Unlock()
 	if p.Op == "ink" {
-		return s.draw(parent, session, p)
+		return s.draw(parent, session, p, &clock)
 	}
 	if p.Op == "observe" || p.Op == "prime" {
 		s.discardPreview(parent, session, "")
@@ -791,14 +895,17 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 		if p != (protocol.ComputerStep{Op: "open_app", Query: p.Query, ReviewScope: p.ReviewScope}) {
 			return Result{Status: "invalid_step"}
 		}
-		return s.openApp(ctx, session, epoch, lease, p.Query, p.ReviewScope)
+		return s.openApp(ctx, session, epoch, lease, p.Query, p.ReviewScope, &clock)
 	}
 	var w Window
 	var err error
 	var target FocusTarget
+	if p.ExpectedSurface != 0 && (p.ExpectedApp == "" || p.Op != "observe") {
+		return Result{Status: "invalid_step"}
+	}
 	if p.Op == "observe" && p.ExpectedApp == "" {
 		var status string
-		target, status = s.focusForObservation(ctx, session, epoch, lease, prime)
+		target, status = s.focusForObservation(ctx, session, epoch, lease, prime, &clock)
 		if status != "" {
 			return Result{Status: status}
 		}
@@ -846,6 +953,11 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	}
 	canContinue := s.edit.partial && s.ctx == session
 	s.mu.Unlock()
+	// A new request may refer to a prior target, never a prior frame.
+	// Reject a sibling window before exposing controls or issuing a frame.
+	if p.ExpectedSurface != 0 && p.ExpectedSurface != w.ID {
+		return Result{Status: "window_not_ready: bound window changed"}
+	}
 	if p.ContinueUndo && (p.Op != "key" || p.Key != "undo" || !canContinue) {
 		return Result{Status: "undo_unverified: stop and check the editor"}
 	}
@@ -1070,7 +1182,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 					}
 				}
 			}
-			approved := !interrupted() && s.requestReview(ctx, session, display)
+			approved := !interrupted() && s.requestReview(ctx, session, display, &clock)
 			if interrupted() {
 				return Result{Status: "interrupted"}
 			}
@@ -1207,6 +1319,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 			s.latest = livePicture{}
 			s.mu.Unlock()
 		}
+		clock.DispatchUS = clock.offset()
 		if err := s.Driver.Invoke(ctx, dispatch, p); err != nil {
 			if !physical {
 				return Result{Status: "mark_unconfirmed: no input requested"}
@@ -1220,6 +1333,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 					return skipped(fresh, "target_changed")
 				}
 				return Result{Status: focusChanged, Diagnostic: "target_changed"}
+			}
+			if (p.Op == "type" || p.Op == "replace") && !interrupted() {
+				return s.editFailure(ctx, session, w, Window{}, p, epoch, lease, "delivery_unknown: stop and check the app")
 			}
 			return Result{Status: "delivery_unknown: stop and check the app"}
 		}
@@ -1283,7 +1399,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 				status = "input_delivered: exact text selection verified. Text unchanged. For formatting, keep the selection and use the toolbar. To change the selected text use replace with selected_text as old."
 			} else if p.Op == "type" || p.Op == "replace" {
 				if !verifiedEdit(beforeEdit, full, p.Target, review.Detail) {
-					return Result{Status: "edit_not_verified: stop and ask the user to check the field; do not retry"}
+					return s.editFailure(ctx, session, beforeEdit, full, p, epoch, lease, "edit_not_verified: stop and ask the user to check the field; do not retry")
 				}
 				status = "edit_verified"
 				if field, ok := TextSpan(beforeEdit, p); ok && !full.NoPreview {
@@ -1378,5 +1494,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) Result {
 	if s.sharingLease() != lease {
 		lease = 0
 	}
-	return Result{Diagnostic: diagnostic, Sharing: lease%2 == 1, Total: len(full.Items), Status: status, App: w.App, Dialog: w.Dialog, LastPoint: lastPoint, Surface: w.ID, Frame: s.frame, Items: documentView(full, items, lease)}
+	var observed int
+	if status == "edit_verified" {
+		observed = observedPrefix(previous, full, p)
+	}
+	return Result{ObservedBytes: observed, Diagnostic: diagnostic, Sharing: lease%2 == 1, Total: len(full.Items), Status: status, App: w.App, Dialog: w.Dialog, LastPoint: lastPoint, Surface: w.ID, Frame: s.frame, Items: documentView(full, items, lease)}
 }

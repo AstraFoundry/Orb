@@ -3,11 +3,14 @@ package computer
 import (
 	"context"
 	"time"
+
+	"orb.local/core/protocol"
 )
 
 // Only the most recent authorized foreground picture is retained. It grants
 // neither a computer action nor an ink update. A tool still needs Preview.
 type livePicture struct {
+	sequence                   uint64
 	view                       Window
 	image                      []byte
 	started                    time.Time
@@ -33,7 +36,7 @@ func (s *Session) ForgetPicture() {
 
 // A review waits on the user without reading controls. During other steps
 // the foreground walker has priority over background sampling.
-func (s *Session) requestReview(ctx, session context.Context, display Review) bool {
+func (s *Session) requestReview(ctx, session context.Context, display Review, clock *stepClock) bool {
 	s.mu.Lock()
 	if s.ctx != session || ctx.Err() != nil || s.Review == nil {
 		s.mu.Unlock()
@@ -48,7 +51,10 @@ func (s *Session) requestReview(ctx, session context.Context, display Review) bo
 		}
 		s.mu.Unlock()
 	}()
-	return s.Review(ctx, display)
+	start := time.Now()
+	approved := s.Review(ctx, display)
+	clock.ReviewUS = max(1, time.Since(start).Microseconds())
+	return approved
 }
 
 // Called by the single sampling worker outside the input lane. Check both
@@ -79,6 +85,8 @@ func (s *Session) collect(session context.Context, w Window, p livePicture) {
 	defer s.mu.Unlock()
 	if s.ctx == session && s.invalidation == p.fence && s.sharingLease() == p.lease && p.epoch == s.revision() && p.input == s.inputGeneration() && ctx.Err() == nil {
 		p.view, p.image = w, data
+		s.sequence++
+		p.sequence = s.sequence
 		s.latest = p
 		close(s.published)
 		s.published = make(chan struct{})
@@ -104,36 +112,58 @@ func (s *Session) validPicture(session context.Context, w Window, p livePicture)
 // LiveFrame never falls back to a display grab. Reject a frame if the
 // document or protected state changed after the sample was encoded.
 func (s *Session) LiveFrame(ctx context.Context) []byte {
+	return s.checkedFrame(ctx, protocol.FrameCursor{}).Image
+}
+
+// WarmWindow coalesces speech onset into the existing local sampler.
+// It never returns pixels, updates input approval or issues a frame.
+func (s *Session) WarmWindow() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil || s.Composing() || s.sharingLease()%2 == 0 || time.Since(s.latest.started) < previewAge/2 {
+		return
+	}
+	select {
+	case s.warm <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Session) checkedFrame(ctx context.Context, after protocol.FrameCursor) protocol.ScreenSnapshot {
 	session := s.current()
 	if session == nil || s.Front == nil || s.Sharing == nil || s.Sharing()%2 == 0 || ctx.Err() != nil {
-		return nil
+		return protocol.ScreenSnapshot{}
 	}
 	// Never wait behind an accessibility walk when no image is ready.
 	// Validate the specific picture that existed before this recheck.
 	s.mu.Lock()
 	p := s.latest
 	s.mu.Unlock()
-	if len(p.image) == 0 || time.Since(p.started) > previewAge {
-		return nil
+	if p.lease == after.Lease && p.sequence <= after.Sequence || len(p.image) == 0 || time.Since(p.started) > previewAge {
+		return protocol.ScreenSnapshot{}
 	}
 	w, err := s.backgroundWindow(ctx)
 	if err != nil || w.ID == 0 || w.NoPreview || !s.Front(ctx, w) || ctx.Err() != nil {
-		return nil
+		return protocol.ScreenSnapshot{}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.validPicture(session, w, p) || p.fence != s.invalidation || ctx.Err() != nil {
-		return nil
+	if p.sequence != s.latest.sequence || !s.validPicture(session, w, p) || p.fence != s.invalidation || ctx.Err() != nil {
+		return protocol.ScreenSnapshot{}
 	}
-	return p.image
+	return protocol.ScreenSnapshot{FrameCursor: protocol.FrameCursor{Sequence: p.sequence, Lease: p.lease}, CapturedMS: p.started.UnixMilli(), Image: p.image}
 }
 
 // NextFrame waits for a single fresh sample, never the entire backlog.
 // Use the same sharing generation throughout the wait.
 func (s *Session) NextFrame(parent context.Context) []byte {
+	return s.NextSample(parent, protocol.FrameCursor{}).Image
+}
+
+func (s *Session) NextSample(parent context.Context, after protocol.FrameCursor) protocol.ScreenSnapshot {
 	session := s.current()
 	if session == nil || s.LiveCapture == nil {
-		return nil
+		return protocol.ScreenSnapshot{}
 	}
 	ctx, cancel := context.WithTimeout(parent, 1400*time.Millisecond)
 	defer cancel()
@@ -141,7 +171,7 @@ func (s *Session) NextFrame(parent context.Context) []byte {
 	lease := s.sharingLease()
 	s.mu.Unlock()
 	if lease%2 == 0 {
-		return nil
+		return protocol.ScreenSnapshot{}
 	}
 	for {
 		s.mu.Lock()
@@ -149,16 +179,16 @@ func (s *Session) NextFrame(parent context.Context) []byte {
 		current := s.ctx == session && lease == s.sharingLease()
 		s.mu.Unlock()
 		if !current {
-			return nil
+			return protocol.ScreenSnapshot{}
 		}
-		if data := s.LiveFrame(ctx); len(data) > 0 && ctx.Err() == nil && session.Err() == nil && lease == s.Sharing() {
+		if data := s.checkedFrame(ctx, after); len(data.Image) > 0 && ctx.Err() == nil && session.Err() == nil && lease == s.Sharing() {
 			return data
 		}
 		select {
 		case <-session.Done():
-			return nil
+			return protocol.ScreenSnapshot{}
 		case <-ctx.Done():
-			return nil
+			return protocol.ScreenSnapshot{}
 		case <-wake:
 		}
 	}

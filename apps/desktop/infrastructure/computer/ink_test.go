@@ -15,7 +15,7 @@ import (
 )
 
 func TestInkFrame(t *testing.T) {
-	for _, mode := range []string{"complete", "cancel", "stop", "retake", "revoked", "changed", "moved", "dismissed", "speech", "after preview", "review", "mixed", "not pictured", "new view"} {
+	for _, mode := range []string{"complete", "cancel", "compose", "compose and send", "compose during paint", "stop", "retake", "revoked", "changed", "moved", "dismissed", "speech", "after preview", "review", "mixed", "not pictured", "new view"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				d := fixture()
@@ -28,6 +28,15 @@ func TestInkFrame(t *testing.T) {
 						seen = append(seen, scene)
 						return nil
 					}}
+				if mode == "compose during paint" {
+					paint := s.Paint
+					s.Paint = func(ctx context.Context, w Window, scene ink.Scene, e uint64) error {
+						if scene.Preview != nil {
+							s.SetComposing(true)
+						}
+						return paint(ctx, w, scene, e)
+					}
+				}
 				s.Start(true)
 				defer s.Stop()
 				ctx := t.Context()
@@ -72,6 +81,17 @@ func TestInkFrame(t *testing.T) {
 				}
 				got := s.Step(ctx, first)
 				switch mode {
+				case "compose", "compose and send", "compose during paint":
+					if mode != "compose during paint" {
+						s.SetComposing(true)
+					}
+					if mode == "compose and send" {
+						s.SetComposing(false)
+					}
+					synctest.Wait()
+					if len(seen) != 2 || seen[0].Preview == nil || seen[1].Preview != nil || s.board.scene.Preview != nil || s.frame != "" {
+						t.Fatal("withdrawal", len(seen), got.Status)
+					}
 				case "complete", "cancel", "new view", "after preview":
 					if len(seen) != 1 || got.Status != "ink_begin" {
 						t.Fatal(got)

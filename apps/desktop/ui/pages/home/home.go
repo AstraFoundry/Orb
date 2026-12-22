@@ -114,6 +114,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 					composer.Render(c, t, cat, &st.Composer, composer.Props{
 						Phase:       s.Voice.Phase,
 						Placeholder: cat.Text(copy.ComposerHint),
+						OnCompose:   store.ComposeInstruction,
 						OnSend:      func(text string) { st.CancelFeedEdit(); store.Orb.Say(text) },
 						OnStop:      store.Orb.Interrupt,
 						Hints:       props.Hints,

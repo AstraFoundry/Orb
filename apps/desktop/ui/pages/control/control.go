@@ -18,7 +18,8 @@ import (
 )
 
 const (
-	Width = 400
+	Width          = 400
+	reviewComposer = 40 + theme.GapRelated
 	// Sunbeam includes a one-point border outside the tile inset.
 	inset     = int(sunbeam.SpaceTileInset) + 1
 	Height    = 40 + 2*inset
@@ -33,6 +34,7 @@ type Panel struct {
 	Decide                 func(bool)
 	AllowNavigation        func()
 	Submit                 func(string)
+	Compose                func(bool)
 	Interrupt              func()
 	Compact                bool
 	Resize                 func(int, int)
@@ -77,7 +79,8 @@ func (p *Panel) content(c *ui.Context) {
 	sunbeam.Panel(c.Key("control"), func() {
 		if p.Decide != nil {
 			h += p.review(c, t, cat)
-			return
+			h += reviewComposer
+			answer = ""
 		}
 		if !compact && answer != "" {
 			height := textHeight(c, answer, 37)
@@ -99,17 +102,21 @@ func (p *Panel) content(c *ui.Context) {
 			send := func() {
 				if v := strings.TrimSpace(p.Draft); v != "" {
 					p.Draft = ""
+					p.draftChanged()
 					p.Submit(v)
 				}
 			}
 			placeholder := cat.Text(copy.ControlPrompt)
-			if p.Status != "" && answer == "" {
+			if p.Decide == nil && p.Status != "" && answer == "" {
 				placeholder = cat.Text(p.Status)
 			}
 			input := sunbeam.TextInput(c.Key("instruction"), &p.Draft, placeholder)
-			input.Grow(1).MinWidth(0).Height(40).Radius(20).PaddingX(16).TextColor(t.Text).PlaceholderColor(t.Muted).OnSubmit(send)
+			input.Grow(1).MinWidth(0).Height(40).Radius(20).PaddingX(16).TextColor(t.Text).PlaceholderColor(t.Muted).OnChange(p.draftChanged).OnSubmit(send)
 			if strings.TrimSpace(p.Draft) != "" {
 				sunbeam.IconButton(c.Key("send"), icons.ArrowUp, cat.Text(copy.ComposerSend)).OnClick(send)
+			}
+			if p.Decide != nil {
+				return
 			}
 			if p.Resize != nil && strings.TrimSpace(p.Draft) == "" {
 				sunbeam.IconButton(c.Key("collapse"), icons.Minus, cat.Text(copy.ControlCollapse)).OnClick(func() { p.Compact = true })
@@ -123,6 +130,12 @@ func (p *Panel) content(c *ui.Context) {
 		p.Resize(width, h)
 	}
 
+}
+
+func (p *Panel) draftChanged() {
+	if p.Compose != nil {
+		p.Compose(strings.TrimSpace(p.Draft) != "")
+	}
 }
 
 func (p *Panel) stop(c *ui.Context, cat copy.Catalog) {

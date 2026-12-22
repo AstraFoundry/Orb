@@ -147,7 +147,20 @@ func (a *App) mountComputer() {
 		return !macos.EscapeStop() && !cc.session.InputChanged() && macos.FrontMatches(ctx, w)
 	})
 	cc.session.Review = a.reviewComputer
-	cc.panel = control.Panel{Store: a.store, Interrupt: func() { a.orb.Interrupt(); cc.panel.Status = ""; a.hud.Invalidate() },
+	a.store.ComposeInstruction = func(active bool) {
+		if cc.session.SetComposing(active) && active {
+			cc.browsing = browserGrant{}
+			cc.stepID.Add(1)
+			cc.panel.Status = ""
+			cc.panel.Compact = false
+			cc.review++
+			cc.panel.Decide, cc.panel.AllowNavigation = nil, nil
+			cc.panel.Detail = ""
+			a.orb.Interrupt()
+			a.hud.Invalidate()
+		}
+	}
+	cc.panel = control.Panel{Store: a.store, Compose: a.store.ComposeInstruction, Interrupt: func() { a.orb.Interrupt(); cc.panel.Status = ""; a.hud.Invalidate() },
 		Resize: func(width, height int) {
 			if cc.height == height && cc.width == width {
 				return
@@ -258,6 +271,12 @@ func (a *App) pollComputer() {
 }
 
 func (a *App) endComputer() {
+	macos.ClearDisplayInk()
+	a.pauseComputer()
+}
+
+// Revoking control does not revoke the user's committed desktop artwork.
+func (a *App) pauseComputer() {
 	cc := &a.computer
 	if cc.frames.Load()%2 == 1 {
 		cc.frames.Add(1)
@@ -265,7 +284,6 @@ func (a *App) endComputer() {
 	a.store.ShareFrames = false
 	cc.session.Stop()
 	cc.browsing = browserGrant{}
-	macos.ClearDisplayInk()
 	if !a.store.ComputerActive {
 		return
 	}
@@ -289,7 +307,7 @@ func (a *App) reviewComputer(ctx context.Context, r computer.Review) bool {
 	cc := &a.computer
 	answer := make(chan bool, 1)
 	mygo.RunOnMain(func() {
-		if ctx.Err() != nil || !a.store.ComputerActive {
+		if ctx.Err() != nil || !a.store.ComputerActive || cc.session.Composing() {
 			answer <- false
 			return
 		}
@@ -354,16 +372,40 @@ func (a *App) computerStep(ctx context.Context, p protocol.ComputerStep) compute
 	cc := &a.computer
 	// Freehand drawings cannot open a control session or sample the desktop.
 	switch p.Op {
+	case protocol.PauseComputer:
+		// Serialize revocation with the control toggle and idle timer.
+		done := make(chan computer.Result, 1)
+		mygo.RunOnMain(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			result := cc.session.Step(ctx, p)
+			if result.Status == "paused" {
+				a.pauseComputer()
+			}
+			done <- result
+		})
+		select {
+		case result := <-done:
+			return result
+		case <-ctx.Done():
+			return computer.Result{Status: "interrupted"}
+		}
 	case protocol.DisplayBegin, protocol.DisplayInk, protocol.DisplayClear, protocol.DisplayCircle, protocol.DisplayWindow, protocol.DisplayRegion:
 		if !cc.canvasEnabled.Load() {
 			return computer.Result{Status: "display_disabled"}
 		}
+		ctx, cancel := cc.session.WithControl(ctx)
+		defer cancel()
 		return cc.canvas.Step(ctx, p)
 	case "stop":
 		mygo.RunOnMain(macos.ClearDisplayInk)
 	}
 	// Automatic reads require explicit frame sharing, including during
 	// text turns. Never clear a mark, extend the lease or flash the panel.
+	if p.Op != "stop" && cc.session.Composing() {
+		return computer.Result{Status: "interrupted"}
+	}
 	if p.Op == "ink" {
 		return cc.session.Step(ctx, p)
 	}

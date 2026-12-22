@@ -28,6 +28,7 @@ type Props struct {
 	Phase       domain.VoicePhase
 	Placeholder string
 	OnSend      func(text string)
+	OnCompose   func(bool)
 	OnStop      func()
 	// Hints shows the typing and interruption shortcuts while ⌘ is held.
 	Hints bool
@@ -37,18 +38,25 @@ type Props struct {
 func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Props) ui.Element {
 	pill := ui.Row(c).MinHeight(48).Padding(6, 6, 6, 16).FillWidth().Radius(24).Gap(4).AlignItems(ui.Center).Background(t.FlatFace)
 	return pill.Children(func() {
+		draftChanged := func(text string) {
+			if props.OnCompose != nil {
+				props.OnCompose(strings.TrimSpace(text) != "")
+			}
+		}
 		send := func() {
 			text := strings.TrimSpace(st.Draft)
 			if text == "" {
 				return
 			}
 			st.Draft = ""
+			draftChanged("")
 			st.Focus()
 			props.OnSend(text)
 		}
 		in := ui.TextArea(c, &st.Draft).Lines(1, 4).Placeholder(props.Placeholder).Grow(1).MinHeight(36).
 			Background(ui.Transparent).Border(0, ui.Transparent).FontSize(theme.Heading).PlaceholderColor(t.Faint).TextColor(t.Text).
 			FocusRing(false).FocusBind(&st.focused, true)
+		in.OnChange(func() { draftChanged(st.Draft) })
 		// MyGo TextArea.OnTextKey preserves the editor and IME state.
 		// Enter submits, while Shift+Enter inserts a newline.
 		in.OnTextKey(func(k ui.TextKey) bool {
@@ -58,6 +66,7 @@ func Render(c *ui.Context, t theme.Tokens, cat copy.Catalog, st *State, props Pr
 			text := strings.TrimSpace(k.Text())
 			if text != "" {
 				k.SetText("")
+				draftChanged("")
 				st.Focus()
 				props.OnSend(text)
 			}

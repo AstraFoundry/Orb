@@ -92,6 +92,12 @@ func (a tileMap) compatible(b tileMap, w Window, scene ink.Scene) bool {
 		var r image.Rectangle
 		for _, p := range m.Points {
 			x, y := p.X*a.size.X/1000, p.Y*a.size.Y/1000
+			if m.Square {
+				// Match the centered projection used by OrbCanvasView.
+				side := min(w.W, w.H)
+				x = ((w.W-side)*500 + p.X*side) * a.size.X / (1000 * w.W)
+				y = ((w.H-side)*500 + p.Y*side) * a.size.Y / (1000 * w.H)
+			}
 			r = r.Union(image.Rect(x, y, x+1, y+1))
 		}
 		if m.Tool == "text" {
