@@ -296,7 +296,7 @@ func (a *App) pluginPage(path string) (domain.PluginView, bool) {
 
 // notices turns what happened off screen into toasts: failures of plugin
 // actions, and each change Orb made to itself, said once with a way back
-// (ADR 031). The full record is Plugins → History.
+// (ADR 031).
 func (a *App) notices(c *ui.Context, cat copy.Catalog) {
 	store := a.Store
 	for _, n := range store.TakeNotices() {

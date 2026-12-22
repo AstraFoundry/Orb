@@ -163,7 +163,9 @@ The host reuses Arion’s nonactivating, tray-owned flyout. It follows the Syste
 
 ## Plugins page (`ui/pages/plugins`)
 
-What Orb can use, under the `Plugins` title with a two-way segmented control for the tabs:
+The segmented control switches between Plugins, Skills and Connectors.
+
+- **Plugins:** installed and built-in plugins, each with its own detail page.
 
 - **Skills:** the learn field (a website address or an app; drop a file onto it), then each skill's kind icon, name, a badge for what it drives (Website, App, Command; none for a plain instruction skill), description, commands as mono chips, a learning shimmer or a failure line, and a trash ghost on hover.
 - **Connectors:** each MCP server by its own icon, per MCP's icon protocol (`serverInfo.icons`: `src`, `mimeType`, `sizes`, `theme`; `entities/connector`). Orb shows an icon drawn for the window's appearance before one for either and never one for the other, then a scalable one, else the smallest at least twice the tile size. It only renders base64 `data:` PNG, JPEG, WebP or SVG whose bytes match the type, with no script or `foreignObject` in an SVG; anything else falls back to a plug. The tile is half-opaque when the connector is off. Then the server's name, a `Local` (stdio) or `Remote` badge, the redacted command or URL in mono, and a remove ghost on hover. Empty: "No connectors yet · Ask Orb to connect an app or a service".

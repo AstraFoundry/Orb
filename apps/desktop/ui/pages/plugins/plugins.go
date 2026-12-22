@@ -1,9 +1,8 @@
 // Package plugins is the page of everything Orb is made of and can use
-// (ADR 031), in four tabs: Plugins (what Orb made for itself, what the user
+// (ADR 031), in three tabs: Plugins (what Orb made for itself, what the user
 // added, and Orb's own built-in parts), Skills (websites, apps, tools and
 // instructions Orb knows how to use), Connectors (the tool servers it can
-// call) and History (every change to Orb, by the user or by Orb, with a way
-// back). A plugin opens on its own page, /plugins/{id}. Whatever Orb took
+// call). A plugin opens on its own page, /plugins/{id}. Whatever Orb took
 // over from another agent's setup sits here as its own, with no mark of
 // where it came from.
 package plugins
@@ -25,11 +24,10 @@ const (
 	TabPlugins = iota
 	TabSkills
 	TabConnectors
-	TabHistory
 )
 
 // tabNames are the tabs as Orb names them in page tools.
-var tabNames = []string{"plugins", "skills", "connectors", "history"}
+var tabNames = []string{"plugins", "skills", "connectors"}
 
 // State is the page's own state.
 type State struct {
@@ -70,7 +68,7 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 	cat := store.Copy()
 	kit.Page(c, t, cat.Text(copy.NavPlugins), "", func() {
 		kit.Segmented(c, &st.Tab, cat.Text(copy.PluginsTabPlugins), cat.Text(copy.PluginsSkills),
-			cat.Text(copy.PluginsConnectors), cat.Text(copy.PluginsTabHistory))
+			cat.Text(copy.PluginsConnectors))
 	}, func() {
 		// Switching tabs swaps the content at once: nothing fades or rises.
 		ui.Column(c.Key(st.Tab)).FillWidth().Gap(theme.GapGroup).Children(func() {
@@ -79,8 +77,6 @@ func Render(c *ui.Context, t theme.Tokens, store *runtime.Store, st *State, prop
 				skills(c, t, store, cat, st)
 			case TabConnectors:
 				connectors(c, t, store, cat)
-			case TabHistory:
-				history(c, t, store, cat, props)
 			default:
 				list(c, t, store, cat, st, props)
 			}

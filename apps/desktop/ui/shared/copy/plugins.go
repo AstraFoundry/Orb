@@ -2,15 +2,14 @@ package copy
 
 import "orb.local/core/domain"
 
-// Plugins (ADR 031): the Plugins page's tabs, a plugin's own page, the
-// history of changes to Orb, plugin views in the window, and the
+// Plugins (ADR 031): the Plugins page's tabs, a plugin's own page,
+// plugin views in the window, and the
 // Self-improvement and theme settings. A contribution's kind and a
 // permission's kind are keyed by value, "plugin.adds.card",
 // "plugin.can.network", so the page names whatever the contract holds;
 // TestPluginCopy keeps every value named.
 const (
 	PluginsTabPlugins Key = "plugins.tab.plugins"
-	PluginsTabHistory Key = "plugins.tab.history"
 
 	PluginsAdded        Key = "plugins.added"
 	PluginsBuiltIn      Key = "plugins.builtin"
@@ -64,12 +63,7 @@ const (
 	PluginProtected   Key = "plugin.protected"
 	PluginFolder      Key = "plugin.folder"
 
-	HistoryEmpty       Key = "history.empty"
-	HistoryEmptyDetail Key = "history.empty.detail"
-	HistoryYou         Key = "history.you"
-	HistoryOrb         Key = "history.orb"
-	HistoryUndo        Key = "history.undo"
-	HistoryUndone      Key = "history.undone"
+	HistoryUndo Key = "history.undo"
 
 	ViewAtAGlance Key = "view.atAGlance"
 	ViewPageOff   Key = "view.pageOff"
@@ -96,8 +90,8 @@ func Can(k domain.PermissionKind) Key { return Key("plugin.can." + string(k)) }
 
 func init() {
 	for k, v := range map[Key]string{
-		PluginsTabPlugins: "Plugins", PluginsTabHistory: "History",
-		PluginsAdded: "Added by you", PluginsBuiltIn: "Built in",
+		PluginsTabPlugins: "Plugins",
+		PluginsAdded:      "Added by you", PluginsBuiltIn: "Built in",
 		PluginsBuiltInD:    "The parts Orb is made of. Plugins can tune the ones that allow it; the protected ones decide what Orb may change and are out of every plugin's reach.",
 		PluginsEmpty:       "No plugins yet",
 		PluginsEmptyDetail: "Ask Orb for something it can't do yet, like a focus timer on Home, and it can build one for itself.",
@@ -121,14 +115,13 @@ func init() {
 		PluginNotFound: "This plugin is gone.", PluginRequired: "Orb needs this part to run.",
 		PluginProtected: "Protected: no plugin can change it.", PluginFolder: "Folder",
 
-		HistoryEmpty: "Nothing changed yet", HistoryEmptyDetail: "Every change to Orb, yours or its own, shows up here with a way back.",
-		HistoryYou: "You", HistoryOrb: "Orb", HistoryUndo: "Undo", HistoryUndone: "Undone",
+		HistoryUndo: "Undo",
 
 		ViewAtAGlance: "At a glance", ViewPageOff: "This page's plugin is off",
 		ViewPageOffD: "Turn it on in Plugins to see this page again.", ViewLoading: "Loading", ViewWebOff: "This page needs Orb's window to show.",
 
 		SelfImprove:    "Self-improvement",
-		SelfImproveD:   "How freely Orb changes itself. It always asks before adding a plugin or a new permission, and every change can be undone in Plugins → History.",
+		SelfImproveD:   "How freely Orb changes itself. It always asks before adding a plugin or a new permission.",
 		SelfImproveOff: "Only when I ask", SelfImproveAsk: "Ask me first", SelfImproveAuto: "Within limits",
 		ThemeLabel: "Theme", ThemeOwn: "Orb's own",
 
@@ -146,8 +139,8 @@ func init() {
 		en[k] = v
 	}
 	for k, v := range map[Key]string{
-		PluginsTabPlugins: "插件", PluginsTabHistory: "历史",
-		PluginsAdded: "你添加的", PluginsBuiltIn: "内置",
+		PluginsTabPlugins: "插件",
+		PluginsAdded:      "你添加的", PluginsBuiltIn: "内置",
 		PluginsBuiltInD:    "组成 Orb 的各个部分。插件可以调整允许调整的部分；受保护的部分决定 Orb 能改什么，任何插件都碰不到。",
 		PluginsEmpty:       "还没有插件",
 		PluginsEmptyDetail: "让 Orb 做一件它还不会的事，比如在首页放个专注计时器，它可以自己做一个。",
@@ -171,14 +164,13 @@ func init() {
 		PluginNotFound: "这个插件已经不在了。", PluginRequired: "Orb 运行离不开这个部分。",
 		PluginProtected: "受保护：任何插件都改不了它。", PluginFolder: "文件夹",
 
-		HistoryEmpty: "还没有变更", HistoryEmptyDetail: "你或 Orb 对 Orb 的每次改动都会记在这里，随时可以撤销。",
-		HistoryYou: "你", HistoryOrb: "Orb", HistoryUndo: "撤销", HistoryUndone: "已撤销",
+		HistoryUndo: "撤销",
 
 		ViewAtAGlance: "一览", ViewPageOff: "这个页面的插件已关闭",
 		ViewPageOffD: "在插件里重新开启，就能再看到这个页面。", ViewLoading: "载入中", ViewWebOff: "这个页面需要在 Orb 的窗口里显示。",
 
 		SelfImprove:    "自我改进",
-		SelfImproveD:   "Orb 改变自己的自由度。添加插件或新权限前它总会先问你，每次改动都能在 插件 → 历史 里撤销。",
+		SelfImproveD:   "Orb 改变自己的自由度。添加插件或新权限前它总会先问你。",
 		SelfImproveOff: "只在我要求时", SelfImproveAsk: "先问我", SelfImproveAuto: "在限度内自动",
 		ThemeLabel: "主题", ThemeOwn: "Orb 默认",
 

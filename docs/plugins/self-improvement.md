@@ -54,7 +54,7 @@ Evaluation and permission checks precede activation. Health monitoring can resto
 5. **Propose.** A Feed post says what changes, in one line, and why; shows the difference (a prompt diff, settings
    before and after, a preview of a card); gives the eval result in one line ("12/12 cases; replies 30% shorter; no
    task missed"); lists any permission in plain words; and asks **Turn on** / **Not now**. Under `auto`, a candidate
-   that passed and asks for no new permission skips the ask and goes live, landing in the history with **Undo**.
+   that passed and asks for no new permission skips the ask and goes live, with **Undo** in the notification.
    Only a proposal that went through the eval gate ships this way: an Orb-made plugin's files edited by hand, and
    picked up by the file watcher, still ask, even under `auto`.
 6. **Go live** through the hot swap (spec §8): staged, swapped in one step, the old generation archived. A voice
@@ -70,11 +70,11 @@ Evaluation and permission checks precede activation. Health monitoring can resto
 
 | Change | Under `off` | Under `ask` (default) | Under `auto` |
 | --- | --- | --- | --- |
-| The user asks for it | asked in the Feed | asked in the Feed | live after evals, Undo in history |
-| Orb proposes it on its own | never | asked in the Feed | live after evals, Undo in history |
+| The user asks for it | asked in the Feed | asked in the Feed | live after evals, Undo in the notification |
+| Orb proposes it on its own | never | asked in the Feed | live after evals, Undo in the notification |
 | A new plugin | asked | asked | asked |
 | A new permission | asked | asked | asked |
-| A theme or Orb look the user asked for aloud | live, Undo in history (ADR 028) | same | same |
+| A theme or Orb look the user asked for aloud | live, Undo in the notification (ADR 028) | same | same |
 
 Only the user loosens Self-improvement, and only by hand in Settings. No tool, plugin, patch or page tool can raise
 it. The Settings page offers Orb one page tool, `lower_self_improvement` (`off` or `ask`), so the user can rein Orb in

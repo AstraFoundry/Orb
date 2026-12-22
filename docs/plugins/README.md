@@ -22,7 +22,7 @@ Code map:
 | Host: loader, watcher, hot swap, connectors, hooks, views, web entries, evals | `apps/orbd/infrastructure/plugins`, `apps/orbd/internal/runtime` |
 | Self-improvement: drafts, `orb_plugin_*` tools, frozen suite, gate, policy, signals, watch and rollback | `apps/orbd/infrastructure/plugins` (`drafts.go`, `evalrun.go`, `frozen.go`, `improve.go`, `signals.go`), `packages/core/plugin` (`bullets.go`, `policy.go`) |
 | Example plugins that install, check clean and stage | `examples/plugins` (`focus-timer`, `brief-replies`, `shell-guard`) |
-| Window: Plugins page (list, detail, settings form, history) | `apps/desktop/ui/pages/plugins` |
+| Window: Plugins page (list, detail, settings form) | `apps/desktop/ui/pages/plugins` |
 | Window: Orb View renderer, plugin tiles, web entries | `apps/desktop/ui/entities/plugin` |
 | Window: slots | `apps/desktop/ui/widgets/board` (`home.board`), `apps/desktop/ui/pages/xpage` (`page`), `apps/desktop/ui/widgets/sidebar` |
 | Window: toasts with Undo, sub-pages | `apps/desktop/ui/shared/kit` (`Toasts`, `SubPage`) |

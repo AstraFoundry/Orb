@@ -100,6 +100,12 @@ func TestPageTools(t *testing.T) {
 	if res := run("switch_tab", `{"tab":"connectors"}`); !res.OK || a.plugins.Tab != plugins.TabConnectors {
 		t.Fatalf("switch_tab: %+v", res)
 	}
+	if res := run("switch_tab", `{"tab":"history"}`); res.OK || a.plugins.Tab != plugins.TabConnectors {
+		t.Fatalf("unexpected history navigation: %+v", res)
+	}
+	if _, ok := tool("undo_change"); ok {
+		t.Error("Plugins still exposes undo_change")
+	}
 	if x, _ := tool("remove_connector"); x.Risk != domain.PageDestructive {
 		t.Errorf("remove_connector risk %s", x.Risk)
 	}

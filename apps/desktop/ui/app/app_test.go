@@ -133,8 +133,6 @@ func TestSnapshots(t *testing.T) {
 		{"plugins-connectors-dark", "/plugins", application.English, true},
 		{"plugins-dark", "/plugins", application.English, true},
 		{"plugins-zh", "/plugins", application.SimplifiedChinese, false},
-		{"plugins-history", "/plugins", application.English, false},
-		{"plugins-history-zh-dark", "/plugins", application.SimplifiedChinese, true},
 		{"plugin-orb-made", "/plugins/brief-replies", application.English, false},
 		{"plugin-user", "/plugins/focus-timer", application.English, false},
 		{"plugin-user-dark", "/plugins/focus-timer", application.English, true},
@@ -176,9 +174,6 @@ func TestSnapshots(t *testing.T) {
 		}
 		if p.name == "plugins-connectors-zh" || p.name == "plugins-connectors-dark" {
 			a.plugins.Tab = plugins.TabConnectors
-		}
-		if strings.HasPrefix(p.name, "plugins-history") {
-			a.plugins.Tab = plugins.TabHistory
 		}
 		if p.name == "home-empty" {
 			_ = a.Store.Orb.UpdateSettings(func(*application.Settings) {})

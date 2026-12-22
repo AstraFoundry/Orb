@@ -12,7 +12,7 @@ import (
 )
 
 // Tools is what the Plugins page tells Orb (ADR 013): the tab or the plugin
-// shown, the plugins, skills, connectors and recent changes with their
+// shown, the plugins, skills and connectors with their
 // state, and what Orb may do there, as the user would. Orb cannot change
 // Self-improvement here or anywhere: only the user does, in Settings.
 func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
@@ -29,14 +29,7 @@ func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
 	for _, k := range s.Connectors {
 		connectors = append(connectors, map[string]any{"name": k.Name, "transport": k.Transport, "enabled": k.Enabled})
 	}
-	var changes []map[string]any
-	for i, ch := range s.Changes {
-		if i == 10 {
-			break
-		}
-		changes = append(changes, map[string]any{"id": ch.ID, "title": ch.Title, "by": ch.By, "kind": ch.Kind, "plugin": ch.Plugin, "undoable": ch.Undoable && ch.Undone == "", "undone": ch.Undone != ""})
-	}
-	ctx := map[string]any{"tab": tabNames[st.Tab], "plugins": plugins, "skills": skills, "connectors": connectors, "changes": changes}
+	ctx := map[string]any{"tab": tabNames[st.Tab], "plugins": plugins, "skills": skills, "connectors": connectors}
 	if id, ok := PluginOf(props.Path); ok {
 		if p, found := store.Plugin(id); found {
 			ctx = map[string]any{"plugin": p}
@@ -56,7 +49,7 @@ func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
 		Context: ctx,
 		Actions: []runtime.PageAction{
 			{
-				Tool: domain.PageTool{Name: "switch_tab", Risk: domain.PageRead, Description: "Show the Plugins, Skills, Connectors or History tab.",
+				Tool: domain.PageTool{Name: "switch_tab", Risk: domain.PageRead, Description: "Show the Plugins, Skills or Connectors tab.",
 					Parameters: runtime.Schema([]string{"tab"}, map[string]any{"tab": runtime.Str("The tab.", tabNames...)})},
 				Run: func(raw json.RawMessage) (string, error) {
 					var a struct{ Tab string }
@@ -126,17 +119,6 @@ func Tools(store *runtime.Store, st *State, props Props) runtime.PageDecl {
 						return "", err
 					}
 					return fmt.Sprintf("Put back version %d.", a.Version), store.Orb.RollbackPlugin(p.ID, a.Version)
-				},
-			},
-			{
-				Tool: domain.PageTool{Name: "undo_change", Risk: domain.PageWrite, Description: "Undo a change in the History by its ID.",
-					Parameters: runtime.Schema([]string{"id"}, map[string]any{"id": runtime.Str("The change's ID.")})},
-				Work: func(raw json.RawMessage) (string, error) {
-					var a struct{ ID string }
-					if err := runtime.Args(raw, &a); err != nil {
-						return "", err
-					}
-					return "Undone.", store.Orb.UndoChange(domain.ChangeID(a.ID))
 				},
 			},
 			{
