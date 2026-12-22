@@ -1,6 +1,7 @@
 package settingsnav
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
@@ -237,5 +238,63 @@ func TestSearchKeyboardNavigationAndCallbacks(t *testing.T) {
 	ctrl.ClearSearch()
 	if ctrl.HasQuery() || ctrl.Query != "" || ctrl.Selected != 0 {
 		t.Fatalf("ClearSearch left Query=%q Selected=%d", ctrl.Query, ctrl.Selected)
+	}
+}
+
+func TestSearchFocusHasNoYellowRing(t *testing.T) {
+	store := newStore(application.English)
+	cat := store.Copy()
+	placeholder := cat.Text(copy.SettingsSearchPlaceholder)
+
+	for _, dark := range []bool{false, true} {
+		name := "light"
+		if dark {
+			name = "dark"
+		}
+		t.Run(name, func(t *testing.T) {
+			var ctrl Controller
+			var tokens theme.Tokens
+			tt := ui.NewTester(func(c *ui.Context) {
+				tokens = theme.Apply(c)
+				Render(c, tokens, store, Props{
+					Path:       "/settings/general",
+					Controller: &ctrl,
+				})
+			}, 260, 800)
+			tt.SetDark(dark)
+			tt.Frame()
+
+			ctrl.RequestFocus()
+			tt.Frame()
+			tt.Frame()
+			if !tt.Focused(placeholder) {
+				t.Fatalf("search input did not receive focus")
+			}
+
+			r, ok := tt.Find(placeholder)
+			if !ok {
+				t.Fatalf("missing bounds for search input %q", placeholder)
+			}
+			img := tt.Image()
+			accent := tokens.Accent
+			isYellow := func(c color.RGBA) bool {
+				return c.R >= accent.R-10 && c.G >= accent.G-15 && c.B <= 40 && c.A > 200
+			}
+			// Scan bands just above and below the focused search box where a 2-DIP
+			// shadow halo would appear (avoiding the interior text caret).
+			b := img.Bounds()
+			yTopMin, yTopMax := max(b.Min.Y, int(r.Y)-5), max(b.Min.Y, int(r.Y)-1)
+			yBotMin, yBotMax := min(b.Max.Y-1, int(r.Y+r.H)+1), min(b.Max.Y-1, int(r.Y+r.H)+5)
+			for x := b.Min.X; x < b.Max.X; x++ {
+				for _, span := range [][2]int{{yTopMin, yTopMax}, {yBotMin, yBotMax}} {
+					for y := span[0]; y <= span[1]; y++ {
+						px := img.RGBAAt(x, y)
+						if isYellow(px) {
+							t.Fatalf("found yellow focus halo pixel %v at (%d,%d) around search input %+v", px, x, y, r)
+						}
+					}
+				}
+			}
+		})
 	}
 }

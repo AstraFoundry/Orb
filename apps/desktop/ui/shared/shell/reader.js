@@ -969,7 +969,6 @@ function settings() {
             icon("info"),
           ),
       ),
-      ib("close", "x", () => prefs.close()),
     ),
     h(
       "div",

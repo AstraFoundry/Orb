@@ -25,45 +25,46 @@ function boardGroups(rows) {
   return [{ key: view, label: W(view), rows: ordered }];
 }
 function popup(title) {
-  const dialog = h("dialog", { class: "work-dialog", "aria-label": title });
+  const body = h("div", { class: "orb-dialog-body" }, h("div", { class: "orb-dialog-head" }, h("h2", { text: title })));
+  const dialog = h("dialog", { class: "orb-dialog work-dialog", "aria-label": title }, body);
   dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
   document.body.append(dialog);
-  dialog.append(h("h2", { text: title }));
-  return dialog;
+  return { dialog, body };
 }
 function startGoal() {
-  const dialog = popup(W("new"));
-  const field = h("textarea", { placeholder: W("outcome"), "aria-label": W("outcome") });
-  dialog.append(
-    h(
-      "div",
-      { class: "work-bar" },
-      ["delivery", "investigate", "monitor"].map((k) =>
-        workButton(k, () => {
-          field.value = W(k) + " " + field.value;
-          field.focus();
-        }),
-      ),
-    ),
+  const { dialog, body } = popup(W("new"));
+  const field = h("textarea", {
+    class: "orb-editor",
+    placeholder: W("outcome"),
+    "aria-label": W("outcome"),
+    onkeydown: (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        submit();
+      }
+    },
+  });
+  const submit = async () => {
+    const text = field.value.trim();
+    if (!text) return;
+    try {
+      await call("Start", text);
+      dialog.close();
+    } catch (e) {
+      failed(e);
+    }
+  };
+  body.append(
     field,
     h(
       "div",
-      { class: "work-bar" },
-      workButton("cancel", () => dialog.close()),
-      workButton(
-        "new",
-        async () => {
-          if (!field.value.trim()) return;
-          try {
-            await call("Start", field.value);
-            dialog.close();
-          } catch (e) {
-            failed(e);
-          }
-        },
-        "work-primary",
-      ),
+      { class: "orb-dialog-actions" },
+      h("button", { type: "button", class: "orb-dialog-cancel", text: W("cancel"), onclick: () => dialog.close() }),
+      h("button", { type: "button", class: "orb-dialog-primary", text: W("new"), onclick: submit }),
     ),
   );
   dialog.showModal();
@@ -82,7 +83,7 @@ function selectField(values, current) {
   );
 }
 function editor(b, card) {
-  const dialog = popup(card?.title || W("edit"));
+  const { dialog, body } = popup(card?.title || W("edit"));
   const ops = card
     ? ["title", "next", "order", ...(card.tasks?.length ? [] : ["move"])]
     : [
@@ -100,7 +101,7 @@ function editor(b, card) {
     ops[0],
   );
   op.setAttribute("aria-label", W("edit"));
-  const panel = h("div"),
+  const panel = h("div", { class: "orb-dialog-panel" }),
     message = h("div", { role: "status" });
   let base = b.revision,
     field,
@@ -132,7 +133,17 @@ function editor(b, card) {
       );
     else if (key === "order") field = h("input", { type: "number", min: 0, value });
     else if (["pause", "resume", "retire", "complete", "reopen"].includes(key)) field = null;
-    else field = h("textarea", { text: value || "", placeholder: W(key) });
+    else field = h("textarea", {
+      class: "orb-editor",
+      text: value || "",
+      placeholder: W(key),
+      onkeydown: (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.isComposing) {
+          e.preventDefault();
+          if (!save.disabled) save.click();
+        }
+      },
+    });
     if (field) {
       field.setAttribute("aria-label", W(key));
       panel.append(field);
@@ -181,60 +192,64 @@ function editor(b, card) {
   }
   op.onchange = update;
   update();
-  const save = workButton(
-    "save",
-    async () => {
-      const cmd = {
-        op: op.value,
-        base,
-        cardId: op.value === "add" ? newCard : card?.id || "",
-        value: field?.value || "",
-        position: op.value === "order" ? Number(field.value) : 0,
-        subtree: !!subtree?.checked,
-      };
-      if (JSON.stringify(cmd) !== fingerprint) {
-        fingerprint = JSON.stringify(cmd);
-        requestId = workID();
-      }
-      save.disabled = true;
-      try {
-        await call("Change", b.id, { ...cmd, requestId });
-        dialog.close();
-        await loadFeed();
-        if (card) flashCard(card.id);
-      } catch (e) {
-        message.textContent = W("failed");
-        if (String(e).includes("conflict")) {
-          const latest = await call("Board", b.id, 0);
-          if (latest.revision !== base) {
-            const subject = card ? latest.cards?.find((c) => c.id === card.id) : latest;
-            message.textContent =
-              W("conflict") + " · " + (subject?.[card && op.value === "next" ? "note" : op.value] || latest.title);
-            base = latest.revision;
-          }
+  const save = h(
+    "button",
+    {
+      type: "button",
+      class: "orb-dialog-primary",
+      text: W("save"),
+      onclick: async () => {
+        const cmd = {
+          op: op.value,
+          base,
+          cardId: op.value === "add" ? newCard : card?.id || "",
+          value: field?.value || "",
+          position: op.value === "order" ? Number(field.value) : 0,
+          subtree: !!subtree?.checked,
+        };
+        if (JSON.stringify(cmd) !== fingerprint) {
+          fingerprint = JSON.stringify(cmd);
+          requestId = workID();
         }
-      } finally {
-        save.disabled = false;
-      }
+        save.disabled = true;
+        try {
+          await call("Change", b.id, { ...cmd, requestId });
+          dialog.close();
+          await loadFeed();
+          if (card) flashCard(card.id);
+        } catch (e) {
+          message.textContent = W("failed");
+          if (String(e).includes("conflict")) {
+            const latest = await call("Board", b.id, 0);
+            if (latest.revision !== base) {
+              const subject = card ? latest.cards?.find((c) => c.id === card.id) : latest;
+              message.textContent =
+                W("conflict") + " · " + (subject?.[card && op.value === "next" ? "note" : op.value] || latest.title);
+              base = latest.revision;
+            }
+          }
+        } finally {
+          save.disabled = false;
+        }
+      },
     },
-    "work-primary",
   );
-  dialog.append(
+  body.append(
     op,
     panel,
     message,
     h(
       "div",
-      { class: "work-bar" },
-      workButton("cancel", () => dialog.close()),
+      { class: "orb-dialog-actions" },
+      h("button", { type: "button", class: "orb-dialog-cancel", text: W("cancel"), onclick: () => dialog.close() }),
       save,
     ),
   );
   dialog.showModal();
 }
 function versionDialog(b, start) {
-  const dialog = popup(W("version"));
-  const panel = h("section");
+  const { dialog, body } = popup(W("version"));
+  const panel = h("section", { class: "orb-dialog-panel" });
   async function show(n) {
     try {
       const item = await call("Board", b.id, n);
@@ -269,7 +284,7 @@ function versionDialog(b, start) {
         ),
         h(
           "div",
-          { class: "work-bar" },
+          { class: "orb-version-nav" },
           n > 1 && workButton("previous", () => show(n - 1)),
           n < b.revision && workButton("newer", () => show(n + 1)),
           n < b.revision &&
@@ -288,9 +303,13 @@ function versionDialog(b, start) {
       failed(e);
     }
   }
-  dialog.append(
+  body.append(
     panel,
-    workButton("close", () => dialog.close()),
+    h(
+      "div",
+      { class: "orb-dialog-actions" },
+      h("button", { type: "button", class: "orb-dialog-primary", text: W("close"), onclick: () => dialog.close() }),
+    ),
   );
   dialog.showModal();
   show(start);

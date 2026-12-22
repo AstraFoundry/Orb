@@ -14,7 +14,8 @@
   --text: #14110f; --muted: #6c6660; --faint: #988f86; --subtle: #efece6;
   --accent: #ffcc00; --accent-text: #14110f; --accent-soft: #fff3c2; --accent-ink: #8a6700;
   --success: #1f9e5e; --danger: #e03f1f; --warning: #e6780a; --info: #335ddb; --scrim: #14110f;
-  --flat: #14120e0d; --flat-hover: #14120e14;
+  --flat: #14120e0d; --flat-hover: #14120e14; --flat-face-pressed: rgb(20 18 14 / 0.11);
+  --well-face: rgb(20 18 14 / 0.055); --well-shadow: inset 0 1px 2px rgb(20 18 14 / 0.06);
   --raised-face-from: #ffffff; --raised-face-to: hsl(40 12% 95%); --raised-edge: rgb(20 18 14 / 0.08); --raised-highlight: rgb(255 255 255 / 0.95);
   --shadow-3: 0 2px 0 rgb(20 18 14 / 0.04), 0 10px 24px -4px rgb(20 18 14 / 0.1);
   --raised-shadow: 0 1px 1px rgb(20 18 14 / 0.04), 0 2px 6px -1px rgb(20 18 14 / 0.08); --raised-face-pressed: hsl(40 10% 93.5%);
@@ -41,7 +42,8 @@
     --canvas: #090706; --sidebar: #110f0e; --card: #221e1b; --border: #322d29; --hairline: #2a2622;
     --text: #faf8f5; --muted: #c0b9af; --faint: #988f86; --subtle: #38322e;
     --accent-soft: #382d0a; --accent-ink: #ffda47; --warning: #f29233;
-    --flat: #ffffff12; --flat-hover: #ffffff1a;
+    --flat: #ffffff12; --flat-hover: #ffffff1a; --flat-face-pressed: rgb(255 255 255 / 0.13);
+    --well-face: rgb(255 255 255 / 0.06); --well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
     --raised-face-from: hsl(30 4% 29%); --raised-face-to: hsl(30 4% 23.5%); --raised-edge: rgb(0 0 0 / 0.42); --raised-highlight: rgb(255 255 255 / 0.15);
     --shadow-3: 0 2px 0 rgb(0 0 0 / 0.3), 0 10px 24px -4px rgb(0 0 0 / 0.55);
     --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.2), 0 2px 6px -1px rgb(0 0 0 / 0.45); --raised-face-pressed: hsl(30 4% 21.5%);
@@ -49,6 +51,20 @@
     --panel-face-from: hsl(30 3% 22.5%); --panel-face-to: hsl(30 3% 20.5%); --panel-edge: rgb(0 0 0 / 0.4); --panel-highlight: rgb(255 255 255 / 0.12);
     --panel-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.5), 0 32px 64px -16px rgb(0 0 0 / 0.45);
   }
+}
+
+:root[data-theme="dark"] {
+  --canvas: #090706; --sidebar: #110f0e; --card: #221e1b; --border: #322d29; --hairline: #2a2622;
+  --text: #faf8f5; --muted: #c0b9af; --faint: #988f86; --subtle: #38322e;
+  --accent-soft: #382d0a; --accent-ink: #ffda47; --warning: #f29233;
+  --flat: #ffffff12; --flat-hover: #ffffff1a; --flat-face-pressed: rgb(255 255 255 / 0.13);
+  --well-face: rgb(255 255 255 / 0.06); --well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
+  --raised-face-from: hsl(30 4% 29%); --raised-face-to: hsl(30 4% 23.5%); --raised-edge: rgb(0 0 0 / 0.42); --raised-highlight: rgb(255 255 255 / 0.15);
+  --shadow-3: 0 2px 0 rgb(0 0 0 / 0.3), 0 10px 24px -4px rgb(0 0 0 / 0.55);
+  --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.2), 0 2px 6px -1px rgb(0 0 0 / 0.45); --raised-face-pressed: hsl(30 4% 21.5%);
+  --raised-primary-edge: rgb(0 0 0 / 0.35); --raised-primary-highlight: rgb(255 255 255 / 0.4);
+  --panel-face-from: hsl(30 3% 22.5%); --panel-face-to: hsl(30 3% 20.5%); --panel-edge: rgb(0 0 0 / 0.4); --panel-highlight: rgb(255 255 255 / 0.12);
+  --panel-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -8px rgb(0 0 0 / 0.5), 0 32px 64px -16px rgb(0 0 0 / 0.45);
 }
 
 * { box-sizing: border-box; }
@@ -667,6 +683,144 @@ button.role.link-pill .icon { width: 10px; height: 10px; }
 .toast .dot { width: 8px; height: 8px; border-radius: 4px; }
 .toast button.undo { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
+/* ---- Shared Sunbeam raised dialogs (#prefs, #choices, .work-dialog) ---- */
+.orb-dialog,
+#prefs,
+#choices {
+  padding: 0;
+  border-radius: 24px;
+  border: 1px solid var(--panel-edge);
+  background:
+    linear-gradient(var(--panel-face-from), var(--panel-face-to)) padding-box,
+    var(--panel-face-to);
+  color: var(--text);
+  box-shadow:
+    inset 0 1px 0 var(--panel-highlight),
+    var(--panel-shadow);
+  width: min(92vw, 480px);
+  max-width: 92vw;
+  max-height: 86vh;
+  overflow: auto;
+}
+.orb-dialog[open],
+#prefs[open],
+#choices[open] {
+  animation: feedFade 160ms var(--ease);
+}
+.orb-dialog::backdrop,
+#prefs::backdrop,
+#choices::backdrop {
+  background: color-mix(in srgb, var(--scrim) 34%, transparent);
+}
+.orb-dialog ::selection,
+#prefs ::selection,
+#choices ::selection {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  color: var(--text);
+}
+.orb-dialog-body {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px 20px;
+  gap: 16px;
+}
+.orb-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.orb-dialog-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+.orb-editor,
+.orb-dialog :is(select, input:not([type="checkbox"]), textarea) {
+  display: block;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: var(--well-face);
+  box-shadow: var(--well-shadow);
+  color: var(--text);
+  font: 400 14.5px/1.65 var(--font-ui);
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 120ms var(--ease);
+}
+.orb-editor,
+.orb-dialog textarea {
+  padding: 14px 16px;
+  min-height: 140px;
+  max-height: 48vh;
+  resize: none;
+}
+:lang(zh-Hans) .orb-editor,
+:lang(zh) .orb-editor,
+:lang(zh-Hans) .orb-dialog textarea,
+:lang(zh) .orb-dialog textarea {
+  line-height: 1.72;
+}
+.orb-editor::placeholder,
+.orb-dialog :is(input, textarea)::placeholder {
+  color: var(--faint);
+}
+.orb-editor:focus-visible,
+.orb-dialog :is(select, input:not([type="checkbox"]), textarea):focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.orb-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+.orb-dialog-actions .spacer {
+  flex: 1;
+}
+.orb-dialog-cancel,
+.orb-dialog-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font: 500 13.5px/1 var(--font-ui);
+  white-space: nowrap;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease);
+}
+.orb-dialog-cancel {
+  background: transparent;
+  color: var(--muted);
+}
+.orb-dialog-cancel:hover:not(:disabled) {
+  background: var(--flat);
+  color: var(--text);
+}
+.orb-dialog-cancel:active:not(:disabled) {
+  background: var(--flat-face-pressed);
+}
+.orb-dialog-primary {
+  background: var(--text);
+  color: var(--canvas);
+}
+.orb-dialog-primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+.orb-dialog-primary:disabled,
+.orb-dialog-cancel:disabled {
+  opacity: 0.4;
+}
+
+@keyframes feedFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(28px); } }
 @keyframes spin { to { transform: rotate(360deg); } }

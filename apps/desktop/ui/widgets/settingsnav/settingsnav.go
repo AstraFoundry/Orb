@@ -149,12 +149,14 @@ func renderBack(c *ui.Context, t theme.Tokens, cat copy.Catalog, onBack func()) 
 func renderSearch(c *ui.Context, t theme.Tokens, cat copy.Catalog, ctrl *Controller, results []nav.Result, onSelect func(sectionID, anchorID string)) {
 	placeholder := cat.Text(copy.SettingsSearchPlaceholder)
 	box := ui.Row(c).Height(32).FillWidth().PaddingX(8).Gap(6).Radius(theme.RadiusMD).
-		AlignItems(ui.Center).Background(t.Card).Border(1, t.Border)
+		AlignItems(ui.Center).Background(t.Card)
 	focused := box.FocusWithin() || ctrl.focusTarget
+	border := t.Border
 	if focused {
-		// Shadow draws a 2-DIP focus ring without shifting text layout.
-		box.Shadow(0, 0, 0, 2, t.Accent)
+		// Quiet border shift avoids a bright yellow ring without shifting text layout.
+		border = t.Border.Mix(t.Text, 0.25)
 	}
+	box.Border(1, border)
 	box.Children(func() {
 		ui.Icon(c, icons.Search).Size(14, 14).TextColor(pick(focused, t.Text, t.Muted))
 		in := ui.TextInputBase(c, &ctrl.Query).

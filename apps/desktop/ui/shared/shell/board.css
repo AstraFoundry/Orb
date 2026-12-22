@@ -156,43 +156,71 @@
   color: var(--muted);
   cursor: pointer;
 }
-.work-dialog {
-  width: min(456px, 90vw);
+.work-dialog p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.work-dialog blockquote {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--well-face);
+  box-shadow: var(--well-shadow);
   color: var(--text);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--panel-shadow);
-  padding: 24px;
-  max-height: 84vh;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.work-dialog::backdrop {
-  background: color-mix(in srgb, var(--scrim) 28%, transparent);
+.work-dialog .orb-dialog-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.work-dialog h2 {
-  margin: 0 0 16px;
-  font-size: 18px;
+.work-dialog .orb-dialog-panel:empty {
+  display: none;
 }
 .work-dialog .work-bar {
-  margin: 18px 0 0;
-  justify-content: flex-end;
+  margin: 0;
 }
-.work-dialog :is(select, input:not([type="checkbox"]), textarea) {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px;
-  background: var(--canvas);
+.work-dialog label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
   color: var(--text);
-  font: inherit;
-  width: 100%;
-  margin: 8px 0;
+  cursor: pointer;
 }
-.work-dialog textarea {
-  min-height: 110px;
-  resize: vertical;
+.work-dialog ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
 }
-.work-dialog [role="status"] {
+.work-dialog [role="status"]:empty {
+  display: none;
+}
+.work-dialog [role="status"]:not(:empty) {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--well-face);
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--danger);
+}
+.work-dialog .orb-version-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.work-dialog .orb-version-nav .work-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
 }
 @container (max-width:735px) {
   .work-grid {

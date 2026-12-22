@@ -208,6 +208,10 @@ func For(dark bool) Tokens {
 // shown inside the window (the feed's embedded shell) paints with the same
 // tokens as the native views.
 func (t Tokens) CSS() map[string]string {
+	p := sunbeam.Light()
+	if t.Dark {
+		p = sunbeam.Dark()
+	}
 	hex := func(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A) }
 	shadow := func(list []sunbeam.Shadow) string {
 		var out []string
@@ -228,13 +232,14 @@ func (t Tokens) CSS() map[string]string {
 		"--panel-highlight": hex(t.PanelHighlight), "--panel-shadow": shadow(t.PanelShadow),
 		"--raised-face-from": hex(t.RaisedFrom), "--raised-face-to": hex(t.RaisedTo),
 		"--raised-edge": hex(t.RaisedEdge), "--raised-highlight": hex(t.RaisedHighlight),
-		"--shadow-3": shadow(t.Shadow3),
-		"--canvas":   hex(t.Canvas), "--sidebar": hex(t.Sidebar), "--card": hex(t.Card),
+		"--shadow-3":  shadow(t.Shadow3),
+		"--well-face": hex(p.WellFace), "--well-shadow": shadow(p.WellShadow),
+		"--canvas": hex(t.Canvas), "--sidebar": hex(t.Sidebar), "--card": hex(t.Card),
 		"--border": hex(t.Border), "--hairline": hex(t.Hairline),
 		"--text": hex(t.Text), "--muted": hex(t.Muted), "--faint": hex(t.Faint), "--subtle": hex(t.Subtle),
 		"--accent": hex(t.Accent), "--accent-text": hex(t.AccentText), "--accent-soft": hex(t.AccentSoft), "--accent-ink": hex(t.AccentInk),
 		"--success": hex(t.Success), "--danger": hex(t.Danger), "--warning": hex(t.Warning), "--info": hex(t.Info),
-		"--scrim": hex(t.Scrim), "--flat": hex(t.FlatFace), "--flat-hover": hex(t.FlatHover),
+		"--scrim": hex(t.Scrim), "--flat": hex(t.FlatFace), "--flat-hover": hex(t.FlatHover), "--flat-face-pressed": hex(p.FlatFacePressed),
 	}
 }
 

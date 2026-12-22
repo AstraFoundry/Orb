@@ -393,3 +393,182 @@ assert.deepStrictEqual(menuPlace(50, 50, 200, 150, 220, 160), { left: 8, top: 8 
 		t.Fatalf("context menu test failed: %v\n%s", err, out)
 	}
 }
+
+// TestUnifiedDialogSystem verifies shared Sunbeam tokens, stylesheet load order,
+// calm text-input focus styles, the single-dismiss restraint rule (footer Cancel
+// without a duplicate header ×), and startGoal's segmented mode behavior.
+func TestUnifiedDialogSystem(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+		b, err := fs.ReadFile(Assets, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	indexHTML := read("index.html")
+	styleCSS := read("style.css")
+	readerCSS := read("reader.css")
+	boardCSS := read("board.css")
+	readerJS := read("reader.js")
+	boardJS := read("board.js")
+
+	// index.html loads style.css before board.css so shared tokens and dialog rules cascade cleanly.
+	styleIdx := strings.Index(indexHTML, `href="style.css"`)
+	boardIdx := strings.Index(indexHTML, `href="board.css"`)
+	if styleIdx < 0 || boardIdx < 0 || styleIdx > boardIdx {
+		t.Fatalf("index.html must load style.css before board.css (style=%d board=%d)", styleIdx, boardIdx)
+	}
+
+	// Shared Sunbeam well/pressed tokens and feedFade live in style.css, not duplicated in reader.css.
+	if !strings.Contains(styleCSS, `:root[data-theme="dark"]`) {
+		t.Error(`style.css missing :root[data-theme="dark"] fallback block`)
+	}
+	for _, tok := range []string{"--well-face:", "--well-shadow:", "--flat-face-pressed:", "@keyframes feedFade"} {
+		if !strings.Contains(styleCSS, tok) {
+			t.Errorf("style.css missing shared token/rule %q", tok)
+		}
+		if strings.Contains(readerCSS, tok) {
+			t.Errorf("reader.css still duplicates %q", tok)
+		}
+	}
+
+	// Text inputs and textareas use calm border shifts, not harsh 2px solid outlines, and editors set resize: none.
+	for _, check := range []struct {
+		file, name, snippet string
+	}{
+		{"style.css", "dialog editor resize: none", "resize: none;"},
+		{"style.css", "dialog editor outline: none", "outline: none;\n  border-color: color-mix(in srgb, var(--text) 22%, transparent);"},
+		{"reader.css", "prefs editor outline: none", "#prefs .prefs-editor:focus-visible {\n  outline: none;"},
+		{"reader.css", "discussion textarea outline: none", "#reading #discussion textarea:focus-visible {\n  outline: none;"},
+	} {
+		src := styleCSS
+		if check.file == "reader.css" {
+			src = readerCSS
+		}
+		if !strings.Contains(src, check.snippet) {
+			t.Errorf("%s missing %s", check.file, check.name)
+		}
+	}
+	if strings.Contains(boardCSS, "resize: vertical") {
+		t.Error("board.css still allows resize: vertical on dialog textareas")
+	}
+
+	// Non-text controls keep keyboard :focus-visible outline.
+	if !strings.Contains(styleCSS, ":focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }") {
+		t.Error("style.css lost global :focus-visible outline for non-text controls")
+	}
+
+	// Restraint rule: action dialogs keep footer Cancel without a duplicate header ×.
+	if strings.Contains(readerJS, `ib("close", "x", () => prefs.close())`) {
+		t.Error("reader.js #prefs must not pair a header × close button with footer Cancel")
+	}
+	if !strings.Contains(readerJS, `btn("cancel", () => prefs.close(), "prefs-cancel")`) {
+		t.Error("reader.js #prefs lost footer Cancel button")
+	}
+	if !strings.Contains(boardJS, `if (e.target === dialog) dialog.close();`) {
+		t.Error("board.js popup() must close on backdrop click")
+	}
+	if strings.Contains(boardJS, `icon("x")`) {
+		t.Error("board.js dialogs must not render a duplicate header × close button")
+	}
+	if !regexp.MustCompile(`"orb-dialog-actions"\s*\},\s*h\("button",\s*\{\s*type:\s*"button",\s*class:\s*"orb-dialog-primary",\s*text:\s*W\("close"\)`).MatchString(boardJS) {
+		t.Error("board.js versionDialog() must wrap Close inside .orb-dialog-actions")
+	}
+
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	harness := `
+const assert = require("assert");
+class Node {}
+class El extends Node {
+  constructor(tag, props = {}, ...kids) {
+    super();
+    this.tag = tag;
+    this.attrs = {};
+    this.listeners = {};
+    this.kids = [];
+    this.value = "";
+    this.open = false;
+    this.removed = false;
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === "text") this.textContent = v;
+      else if (k === "class") this.attrs.class = v;
+      else if (k.startsWith("on")) this.listeners[k.slice(2)] = [v];
+      else this.attrs[k] = String(v);
+    }
+    this.append(...kids.flat().filter(Boolean));
+  }
+  get className() { return this.attrs.class || ""; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k]; }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  dispatch(type, ev = {}) { for (const fn of this.listeners[type] || []) fn({ target: this, preventDefault() {}, stopPropagation() {}, ...ev }); }
+  append(...kids) { for (const k of kids.flat()) if (k != null && k !== false) this.kids.push(k); }
+  focus() { this.focused = true; }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.dispatch("close"); }
+  remove() { this.removed = true; }
+  all(pred, out = []) {
+    if (pred(this)) out.push(this);
+    for (const k of this.kids) if (k instanceof El) k.all(pred, out);
+    return out;
+  }
+}
+const appended = [];
+global.document = { body: { append: (el) => appended.push(el) }, querySelector: () => null };
+global.h = (tag, props, ...kids) => new El(tag, props, ...kids);
+const started = [];
+global.call = async (method, arg) => { started.push([method, arg]); };
+global.failed = (e) => { throw e; };
+global.crypto = { getRandomValues: (a) => a };
+` + boardJS + `
+workLabels = {
+  new: "新目标",
+  cancel: "取消",
+  outcome: "描述你想要的结果",
+};
+
+(async () => {
+  startGoal();
+  const dialog = appended[appended.length - 1];
+  assert.strictEqual(dialog.tag, "dialog");
+  assert(dialog.className.includes("orb-dialog") && dialog.className.includes("work-dialog"), dialog.className);
+  assert.strictEqual(dialog.open, true);
+
+  // Restraint rule: no header close × button and no fake mode tabs; footer has Cancel + primary.
+  const allButtons = dialog.all((el) => el.tag === "button");
+  assert.strictEqual(allButtons.some((b) => b.textContent === "×" || b.attrs["aria-label"] === "Close"), false);
+  assert.strictEqual(dialog.all((el) => el.className === "orb-seg").length, 0);
+  const cancelBtn = dialog.all((el) => el.className === "orb-dialog-cancel")[0];
+  const submitBtn = dialog.all((el) => el.className === "orb-dialog-primary")[0];
+  assert(cancelBtn && submitBtn, "missing footer cancel/primary buttons");
+
+  const field = dialog.all((el) => el.tag === "textarea")[0];
+  assert.strictEqual(field.className, "orb-editor");
+  field.value = "上线 v2";
+
+  // ⌘+Enter submits raw goal text directly.
+  field.dispatch("keydown", { metaKey: true, key: "Enter", isComposing: false });
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(started, [["Start", "上线 v2"]]);
+  assert.strictEqual(dialog.open, false);
+
+  // Clicking backdrop (target === dialog) closes; clicking body does not.
+  startGoal();
+  const d2 = appended[appended.length - 1];
+  const body2 = d2.kids[0];
+  d2.dispatch("click", { target: body2 });
+  assert.strictEqual(d2.open, true);
+  d2.dispatch("click", { target: d2 });
+  assert.strictEqual(d2.open, false);
+})().catch((e) => { console.error(e); process.exit(1); });
+`
+	cmd := exec.Command(node, "-e", harness)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("unified dialog system test failed: %v\n%s", err, out)
+	}
+}

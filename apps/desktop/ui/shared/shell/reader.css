@@ -9,26 +9,17 @@
   --measure-stream: 840px;
   --measure-read: 650px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --well-face: rgb(20 18 14 / 0.055);
-  --well-shadow: inset 0 1px 2px rgb(20 18 14 / 0.06);
   --image-outline: rgb(0 0 0 / 0.09);
-  --flat-face-pressed: rgb(20 18 14 / 0.11);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --well-face: rgb(255 255 255 / 0.06);
-    --well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
     --image-outline: rgb(255 255 255 / 0.1);
-    --flat-face-pressed: rgb(255 255 255 / 0.13);
   }
 }
 
 :root[data-theme="dark"] {
-  --well-face: rgb(255 255 255 / 0.06);
-  --well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
   --image-outline: rgb(255 255 255 / 0.1);
-  --flat-face-pressed: rgb(255 255 255 / 0.13);
 }
 
 :root:lang(zh-Hans),
@@ -37,15 +28,8 @@
   --font-ui: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
 }
 
-@keyframes feedFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* Override style.css's yellow ::selection only inside reader surfaces. */
+/* Override style.css's yellow ::selection inside reader surfaces. */
 #paper ::selection,
-#prefs ::selection,
-#choices ::selection,
 #feedback ::selection {
   background: color-mix(in srgb, var(--text) 14%, transparent);
   color: var(--text);
@@ -1216,9 +1200,8 @@ body:has(#feedback:not(:empty)) #status {
 }
 
 #reading #discussion textarea:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-  border-color: var(--text);
+  outline: none;
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
 .read-actions {
@@ -1251,38 +1234,7 @@ body:has(#feedback:not(:empty)) #status {
   background: var(--flat);
 }
 
-/* ---- Cohesive raised dialogs (#prefs and #choices) ---- */
-#prefs,
-#choices {
-  padding: 0;
-  border-radius: 24px;
-  border: 1px solid var(--panel-edge);
-  background:
-    linear-gradient(var(--panel-face-from), var(--panel-face-to)) padding-box,
-    var(--panel-face-to);
-  color: var(--text);
-  box-shadow:
-    inset 0 1px 0 var(--panel-highlight),
-    var(--panel-shadow);
-  overflow: auto;
-}
-
-#prefs[open],
-#choices[open] {
-  animation: feedFade 160ms var(--ease-out);
-}
-
-#prefs::backdrop,
-#choices::backdrop {
-  background: color-mix(in srgb, var(--scrim) 34%, transparent);
-}
-
-#prefs {
-  width: min(92vw, 480px);
-  max-width: 92vw;
-  max-height: 86vh;
-}
-
+/* ---- Cohesive raised dialogs (#prefs and #choices inherit surface from style.css) ---- */
 #prefs form {
   display: flex;
   flex-direction: column;
@@ -1341,12 +1293,6 @@ body:has(#feedback:not(:empty)) #status {
   transform: translateX(-50%);
 }
 
-#prefs .preference-title .icon-button {
-  width: 30px;
-  height: 30px;
-  margin-right: -6px;
-}
-
 #prefs .prefs-body {
   display: grid;
   gap: 10px;
@@ -1380,9 +1326,8 @@ body:has(#feedback:not(:empty)) #status {
 }
 
 #prefs .prefs-editor:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-  border-color: transparent;
+  outline: none;
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
 #prefs .prefs-hint {
@@ -1438,13 +1383,18 @@ body:has(#feedback:not(:empty)) #status {
 }
 
 #prefs .read-actions .prefs-cancel {
-  color: var(--text);
+  color: var(--muted);
   background: transparent;
-  transition: background-color 120ms var(--ease-out);
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
 }
 
 #prefs .read-actions .prefs-cancel:hover:not(:disabled) {
   background: var(--flat);
+  color: var(--text);
+}
+
+#prefs .read-actions .prefs-cancel:active:not(:disabled) {
+  background: var(--flat-face-pressed);
 }
 
 #prefs button:disabled {

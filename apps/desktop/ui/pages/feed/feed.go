@@ -443,35 +443,63 @@ func saveProfile(s *runtime.Store, st *State, next editorial.Profile) {
 }
 
 func preferences(c *ui.Context, t theme.Tokens, s *runtime.Store, st *State) {
+	if c.Shortcut(0, ui.KeyEscape) {
+		st.settings = false
+	}
+	pill := func(text string, primary bool, fn func()) {
+		b := ui.ButtonBase(c).Label(text).Height(40).PaddingX(18).Radius(theme.RadiusPill).
+			Center().Cursor(ui.CursorPointer).OnClick(fn)
+		fg := t.Muted
+		if primary {
+			b.Background(t.Text)
+			fg = t.Canvas
+			if b.Hovered() {
+				b.Opacity(0.88)
+			}
+		} else if b.Hovered() {
+			b.Background(t.FlatFace)
+			fg = t.Text
+		}
+		b.Children(func() {
+			ui.Text(c, text).FontSize(theme.Body).FontWeight(500).TextColor(fg).SingleLine()
+		})
+	}
 	profile := s.Reader.Page.Profile
 	panel := sunbeam.Panel(c.Key("feed-prefs"), func() {
-		ui.Column(c).FillWidth().Padding(8).Gap(14).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
-					ui.Text(c, label(s, "controls")).Font(theme.DisplayFont).FontWeight(400).FontSize(theme.Title + 2).
-						LetterSpacing(displayTracking(s, -0.02)).TextColor(t.Text)
-					kit.Hint(c, t, label(s, "prefsHint"))
-				})
-				kit.Ghost(c, t, icons.X, label(s, "close")).OnClick(func() { st.settings = false })
+		// sunbeam.Panel adds SpaceTileInset (8); 14×16×12×16 yields 22×24×20 total.
+		ui.Column(c).FillWidth().Padding(14, 16, 12, 16).Gap(14).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Text(c, label(s, "controls")).FontWeight(600).FontSize(theme.Heading + 1).
+					TextColor(t.Text)
+				kit.Hint(c, t, label(s, "prefsHint"))
 			})
-			ui.TextArea(c, &st.instructions).Lines(8, 16).MinHeight(200).FillWidth().
-				Padding(12, 14).Radius(12).Background(t.FlatFace).Border(0, ui.Transparent).
-				FontSize(theme.Body + 1.5).TextColor(t.Text).PlaceholderColor(t.Faint).
-				Placeholder(label(s, "prefsPlaceholder")).Label(label(s, "controls"))
+			// Wrap TextAreaBase so the neutral focus border is never overwritten by MyGo's Accent inputBorder.
+			well := ui.Column(c).FillWidth().Radius(12).Background(t.FlatFace)
+			border := ui.Transparent
+			if well.FocusWithin() {
+				border = t.Border.Mix(t.Text, 0.22)
+			}
+			well.Border(1, border).Children(func() {
+				ui.TextAreaBase(c, &st.instructions).Lines(8, 16).MinHeight(200).FillWidth().
+					Padding(14, 16).Background(ui.Transparent).Border(0, ui.Transparent).
+					FontSize(theme.Body + 1.5).TextColor(t.Text).PlaceholderColor(t.Faint).
+					Placeholder(label(s, "prefsPlaceholder")).Label(label(s, "controls")).
+					FocusRing(false)
+			})
 			if profile.Paused {
 				ui.Text(c, label(s, "paused")).FontSize(theme.Caption + 0.5).TextColor(t.Muted).LineHeight(displayLeading(s, 1.45, 1.6))
 			}
 			ui.Row(c).FillWidth().Padding(4, 0, 0, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 				if len(profile.History) > 0 {
-					action(c, t, label(s, "undo"), false, func() {
+					pill(label(s, "undo"), false, func() {
 						next := profile
 						next.Action = "undo"
 						saveProfile(s, st, next)
 					})
 				}
 				ui.Box(c).Grow(1)
-				action(c, t, label(s, "cancel"), false, func() { st.settings = false })
-				primaryAction(c, t, label(s, "apply"), func() {
+				pill(label(s, "cancel"), false, func() { st.settings = false })
+				pill(label(s, "apply"), true, func() {
 					// Preserve all deterministic profile fields untouched; update only natural-language instructions.
 					next := profile
 					next.Action = ""

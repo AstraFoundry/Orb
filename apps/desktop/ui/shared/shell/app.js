@@ -1257,8 +1257,8 @@ function renderComposer() {
   }
   composerEl.replaceChildren(h("div", { class: "inner" }, decisionStrip(d), context, h("div", { class: "compose" }, field,S.card?.goal===d.id?workButton("setNext",()=>{
  const value=input.value.trim();if(!value)return;
- const dialog=popup(W("confirmNext"));
- dialog.append(h("p",{text:S.card.title}),h("blockquote",{text:value}),h("div",{class:"work-bar"},workButton("cancel",()=>dialog.close()),workButton("save",()=>{dialog.close();if(S.detail?.id===d.id&&input.isConnected)submit(false,true)},"work-primary")));
+ const {dialog,body}=popup(W("confirmNext"));
+ body.append(h("p",{text:S.card.title}),h("blockquote",{text:value}),h("div",{class:"orb-dialog-actions"},h("button",{type:"button",class:"orb-dialog-cancel",text:W("cancel"),onclick:()=>dialog.close()}),h("button",{type:"button",class:"orb-dialog-primary",text:W("save"),onclick:()=>{dialog.close();if(S.detail?.id===d.id&&input.isConnected)submit(false,true)}})));
  dialog.showModal();
  }):null,d.board?workButton("delegate",()=>submit(true)):null)));
 }
