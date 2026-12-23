@@ -114,6 +114,11 @@ func Excerpt(text, query string, radius int) string {
 		radius = 80
 	}
 	runes := []rune(text)
+	// Spend the existing excerpt budget on evidence. A subject near the
+	// start of a short turn should not clip the value at its other end.
+	if len(runes) <= 2*radius {
+		return text
+	}
 	lower := []rune(strings.ToLower(text))
 	best := 0
 	found := false
@@ -127,14 +132,8 @@ func Excerpt(text, query string, radius int) string {
 	if !found {
 		return clipRunes(runes, radius*2)
 	}
-	start := best - radius
-	if start < 0 {
-		start = 0
-	}
-	end := best + radius
-	if end > len(runes) {
-		end = len(runes)
-	}
+	start := min(max(0, best-radius), len(runes)-2*radius)
+	end := start + 2*radius
 	out := string(runes[start:end])
 	if start > 0 {
 		out = "…" + out

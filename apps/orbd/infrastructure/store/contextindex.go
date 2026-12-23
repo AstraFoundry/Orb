@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,8 +40,13 @@ func (s *Store) Upsert(ctx context.Context, rec contextindex.Record) error {
 	if files == "" {
 		files = "[]"
 	}
-	fileText := strings.Join(paths, " ")
-	cjk := contextindex.CJKBigrams(strings.Join([]string{rec.Title, rec.Body, fileText}, "\n"))
+	indexTitle, fileText := rec.Title, strings.Join(paths, " ")
+	if rec.Kind == contextindex.KindTurn {
+		// Preserve attribution in context_records only. Do not let a
+		// speaker or file reference affect the FTS score or CJK column.
+		indexTitle, fileText = "", ""
+	}
+	cjk := contextindex.CJKBigrams(strings.Join([]string{indexTitle, rec.Body, fileText}, "\n"))
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("store: context index: %w", err)
@@ -74,7 +80,7 @@ func (s *Store) Upsert(ctx context.Context, rec contextindex.Record) error {
 		return fmt.Errorf("store: context index: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO context_fts(rowid, title, body, files, cjk) VALUES (?, ?, ?, ?, ?)`,
-		rowid, rec.Title, rec.Body, fileText, cjk); err != nil {
+		rowid, indexTitle, rec.Body, fileText, cjk); err != nil {
 		return fmt.Errorf("store: context index: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -98,8 +104,37 @@ func (s *Store) Search(ctx context.Context, q contextindex.Query) ([]contextinde
 	if limit > 50 {
 		limit = 50
 	}
+	if !q.ValidChronology() {
+		return nil, errors.New("store: invalid conversation filter")
+	}
 	filters := []string{`context_fts MATCH ?`}
 	args := []any{match}
+	// Obelisk separates navigation metadata from source evidence. The
+	// title of a turn is its speaker. Matching that column can otherwise
+	// return every reply even when none mentions the requested subject.
+	// Constrain existing indexes before ranking and limiting, including
+	// mixed searches where titles still matter for other record kinds.
+	bodyMatch := "{body cjk} : (" + match + ")"
+	if len(q.Kinds) == 1 && q.Kinds[0] == contextindex.KindTurn {
+		args[0] = bodyMatch
+	} else if len(q.Kinds) == 0 || slices.Contains(q.Kinds, contextindex.KindTurn) {
+		filters = append(filters, `(r.kind <> ? OR r.rowid IN (SELECT rowid FROM context_fts WHERE context_fts MATCH ?))`)
+		args = append(args, string(contextindex.KindTurn), bodyMatch)
+	}
+	if q.Speaker != "" {
+		filters = append(filters, `r.title = ?`)
+		args = append(args, q.Speaker)
+	}
+	// As in Obelisk, apply structural constraints before selecting
+	// excerpts. Strip the UTC suffix so whole seconds sort before their
+	// fractional timestamps, including sub-millisecond turns.
+	order := "r.noise ASC, bm25(context_fts) ASC, r.updated_at DESC"
+	switch q.Order {
+	case "earliest":
+		order = "rtrim(r.updated_at, 'Z') ASC, r.rowid ASC"
+	case "latest":
+		order = "rtrim(r.updated_at, 'Z') DESC, r.rowid DESC"
+	}
 	if q.GoalID != "" {
 		filters = append(filters, `r.goal_id = ?`)
 		args = append(args, q.GoalID)
@@ -125,7 +160,7 @@ func (s *Store) Search(ctx context.Context, q contextindex.Query) ([]contextinde
 		FROM context_fts
 		JOIN context_records r ON r.rowid = context_fts.rowid
 		WHERE `+strings.Join(filters, " AND ")+`
-		ORDER BY r.noise ASC, bm25(context_fts) ASC, r.updated_at DESC
+		ORDER BY `+order+`
 		LIMIT ?`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: context index: %w", err)
@@ -163,6 +198,9 @@ func scanHit(rows scanner, query string) (contextindex.Hit, error) {
 		return contextindex.Hit{}, err
 	}
 	source := strings.TrimSpace(title + "\n" + body + "\n" + strings.Join(files, " "))
+	if contextindex.RecordKind(kind) == contextindex.KindTurn {
+		source = body
+	}
 	rec := contextindex.Record{
 		ID: id, Kind: contextindex.RecordKind(kind), Title: title, Body: body, Files: files,
 		Evidence: contextindex.EvidenceRef{

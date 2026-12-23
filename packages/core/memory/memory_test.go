@@ -333,3 +333,180 @@ func TestPreferenceContextPreservesCompleteParagraphs(t *testing.T) {
 		t.Fatal("changed content within budget")
 	}
 }
+
+func TestMemoryToolReportsNoOpAndSkipsSensitiveLines(t *testing.T) {
+	ctx := t.Context()
+	const data = "- Report in metric units.\n- password is synthetic.\n"
+	m := Service{Store: &fakeStore{selected: "work", docs: map[string]Documents{"work": {User: data, Facts: data}}}}
+	tool := m.Tool("work")
+	unchanged, err := tool.Run(ctx, json.RawMessage(`{"action":"append","document":"user","content":"- Report in metric units."}`))
+	if err != nil || unchanged.(map[string]any)["status"] != "unchanged" || unchanged.(map[string]any)["changed"] != false {
+		t.Fatal(unchanged, err)
+	}
+	prefs, err := m.Preferences(ctx, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, err := m.Retrieve(ctx, "metric")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := tool.Run(ctx, json.RawMessage(`{"action":"read"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := json.Marshal(read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{prefs, facts, string(view)} {
+		if strings.Contains(s, "synthetic") || !strings.Contains(s, "metric") {
+			t.Fatal(s)
+		}
+	}
+}
+
+func TestMemoryTopicAcrossSavedDocuments(t *testing.T) {
+	for _, scope := range []Scope{Facts, User} {
+		t.Run(string(scope), func(t *testing.T) {
+			store := &fakeStore{selected: "work", docs: map[string]Documents{"work": {}, "other": {Facts: "- Packing material is elsewhere."}}}
+			m := Service{Store: store}
+			if err := m.Apply(t.Context(), "work", Change{Scope: scope, Append: "- Preferred packing material is Juneflax.\n- Packing tape is blue.\n- Studio is Marble."}); err != nil {
+				t.Fatal(err)
+			}
+			tool := m.Tool("work")
+			read := func(raw string) string {
+				t.Helper()
+				data, err := tool.Run(t.Context(), json.RawMessage(raw))
+				if err != nil {
+					t.Fatal(err)
+				}
+				view, err := json.Marshal(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(view)
+			}
+			got := read(`{"action":"read","document":"all","query":"packing preference Juneflax"}`)
+			if !strings.Contains(got, "Juneflax") || strings.Contains(got, "Marble") || strings.Contains(got, "blue") || strings.Contains(got, "elsewhere") {
+				t.Fatal(got)
+			}
+			other := User
+			if scope == User {
+				other = Facts
+			}
+			for _, missing := range []string{`{"action":"read","document":"` + string(other) + `","query":"packing"}`, `{"action":"read","document":"all","query":"????"}`, `{"action":"read","query":"absent"}`} {
+				if got := read(missing); !strings.Contains(got, "not_found") {
+					t.Fatal(got)
+				}
+			}
+		})
+	}
+}
+
+func TestTopicAnchorSeparatesRelatedRecords(t *testing.T) {
+	const input = "- Marla delivers the instrument after sunset.\n- Marlborough delivers instruments at night.\n- The morning rehearsal is at Marla's.\n- 键盘由星云保管。"
+	for _, tc := range []struct{ subject, query, want string }{
+		{"Marla", "night", "- Marla delivers the instrument after sunset.\n- The morning rehearsal is at Marla's."},
+		{"marla", "rehearsal", "- The morning rehearsal is at Marla's."},
+		{"Marl", "morning", ""},
+		{"North", "night", ""},
+		{"星云", "missing", "- 键盘由星云保管。"},
+		{"...", "rehearsal", ""},
+	} {
+		if got := matchingLines(input, tc.query, tc.subject); got != tc.want {
+			t.Errorf("subject %s returned %q", tc.subject, got)
+		}
+	}
+}
+
+func TestTopicAnchorNeverRecallsFilteredLines(t *testing.T) {
+	docs := Documents{
+		User:  "- Privet uses clear caps.\n<!-- Privet inherited label Mistfield -->",
+		Facts: "- Privet password is synthetic.\n- Privet Hillhouse uses fragile caps.\n- Riverton uses clear caps.",
+	}
+	store := &fakeStore{selected: "work", docs: map[string]Documents{"work": docs}}
+	tool := Service{Store: store}.Tool("work")
+	result, err := tool.Run(t.Context(), json.RawMessage(`{"action":"read","document":"all","query":"clear","subject":"Privet"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := string(data)
+	if !strings.Contains(view, "Privet uses clear caps.") {
+		t.Fatal(view)
+	}
+	for _, denied := range []string{"Mistfield", "synthetic", "Riverton"} {
+		if strings.Contains(view, denied) {
+			t.Errorf("unsafe line in %s", view)
+		}
+	}
+}
+
+func TestMemoryReadDoesNotBroadenOrExposePartialLines(t *testing.T) {
+	prefix := strings.Repeat("X", injectionLimit)
+	store := &fakeStore{selected: "work", docs: map[string]Documents{"work": {Facts: prefix + "suffix\n- Stable entry."}}}
+	tool := Service{Store: store}.Tool("work")
+	for _, input := range []string{`{"action":"read","query":"  "}`, `{"action":"read","query":null}`, `{"action":"read","subject":""}`} {
+		out := callTool(t, tool, []byte(input))
+		if out["status"] != "rejected" {
+			t.Fatal(out)
+		}
+	}
+	out, err := tool.Run(t.Context(), []byte(`{"action":"read"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil || strings.Contains(string(raw), prefix) || !strings.Contains(string(raw), "Stable entry.") {
+		t.Fatal(string(raw), err)
+	}
+}
+
+func TestMemoryDurableChangeRequiresCommittedRevision(t *testing.T) {
+	store := &fakeStore{selected: "work", docs: map[string]Documents{"work": {}}}
+	tool := Service{Store: store}.Tool("work")
+	for _, step := range []struct {
+		command, effect, state string
+	}{
+		{`{"action":"append","document":"memory","content":"- The meeting room is Alpine."}`, "added", "- The meeting room is Alpine."},
+		{`{"action":"append","document":"memory","content":"- The meeting room is Alpine."}`, "", "- The meeting room is Alpine."},
+		{`{"action":"replace","document":"memory","old_text":"- The meeting room is Alpine.","new_text":"- The meeting room is Beacon."}`, "replaced", "- The meeting room is Beacon."},
+		{`{"action":"replace","document":"memory","old_text":"- The meeting room is Alpine.","new_text":""}`, "", "- The meeting room is Beacon."},
+		{`{"action":"replace","document":"memory","old_text":"- The meeting room is Beacon.","new_text":""}`, "removed", ""},
+	} {
+		out, err := tool.Run(t.Context(), json.RawMessage(step.command))
+		data, _ := json.Marshal(out)
+		var receipt struct {
+			Effect  string `json:"durable_change"`
+			Status  string
+			Changed bool
+		}
+		if err != nil || json.Unmarshal(data, &receipt) != nil || receipt.Effect != step.effect ||
+			receipt.Changed != (step.effect != "") || (receipt.Status == "updated") != receipt.Changed ||
+			strings.Contains(string(data), "meeting room") || strings.TrimSpace(store.docs["work"].Facts) != step.state {
+			t.Fatalf("command %q: got %s, %v", step.command, data, err)
+		}
+	}
+}
+
+func TestInteractiveReplacementRefusesChangedLineAndHiddenInsertions(t *testing.T) {
+	const original = "- The meeting starts at noon on Wednesday."
+	store := &fakeStore{selected: "work", docs: map[string]Documents{"work": {Facts: original}}}
+	tool := Service{Store: store}.Tool("work")
+	for _, line := range []string{"- The meeting starts at noon", original} {
+		for _, update := range []string{"", " ", "- Another day.\n- Second edit.", "\x00"} {
+			if line == original && update == "" {
+				continue
+			}
+			raw, _ := json.Marshal(map[string]string{"action": "replace", "document": "memory", "old_text": line, "new_text": update})
+			out, err := tool.Run(t.Context(), raw)
+			if err != nil || store.docs["work"].Facts != original {
+				t.Fatal(out, err)
+			}
+		}
+	}
+}

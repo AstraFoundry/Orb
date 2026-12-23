@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMatchQueryUsesCJKBigramsAndLatinWords(t *testing.T) {
@@ -95,5 +96,99 @@ func TestRecallToolRejectsAnUnknownKind(t *testing.T) {
 	raw, _ := json.Marshal(out)
 	if !strings.Contains(string(raw), `"found":false`) || idx.query.Text != "" {
 		t.Fatalf("unknown kind searched anyway: %s query=%+v", raw, idx.query)
+	}
+}
+
+type recordingIndex struct {
+	Index
+	queries []Query
+	result  []Hit
+	err     error
+}
+
+func (idx *recordingIndex) Search(_ context.Context, q Query) ([]Hit, error) {
+	idx.queries = append(idx.queries, q)
+	return idx.result, idx.err
+}
+
+func TestRecallToolKeepsRequiredSubjectAndSource(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		hits  []Hit
+		err   error
+		count int
+	}{
+		{"narrow match", []Hit{{Record: Record{ID: "prior", Kind: KindTurn}}}, nil, 2},
+		{"narrow miss", nil, nil, 2},
+		{"failed", nil, context.Canceled, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			idx := &recordingIndex{result: tc.hits, err: tc.err}
+			_, err := RecallTool(idx).Run(t.Context(), []byte(`{"query":"Blue Harbor","detail":"entrance","kind":"turn","limit":2}`))
+			if err != tc.err || len(idx.queries) != tc.count {
+				t.Fatal(idx.queries, err)
+			}
+			for i, q := range idx.queries {
+				want := []string{"Blue Harbor entrance", "Blue Harbor"}[i]
+				if q.Text != want || len(q.Kinds) != 1 || q.Kinds[0] != KindTurn || q.Limit != 2 {
+					t.Fatal(q)
+				}
+			}
+		})
+	}
+}
+
+type timelineIndex struct{ recordingIndex }
+
+func (idx *timelineIndex) Search(_ context.Context, q Query) ([]Hit, error) {
+	idx.queries = append(idx.queries, q)
+	if len(idx.queries) == 1 {
+		return idx.result[1:], nil
+	}
+	return idx.result, nil
+}
+func TestAttributedRecallIncludesEarlierVersionWithDifferentDescription(t *testing.T) {
+	at := time.Now()
+	idx := new(timelineIndex)
+	idx.result = []Hit{
+		{Record: Record{ID: "old", Kind: KindTurn, UpdatedAt: at}, Snippet: "Moonwhale is docked at North."},
+		{Record: Record{ID: "new", Kind: KindTurn, UpdatedAt: at.Add(time.Minute)}, Snippet: "Change Moonwhale's dockyard to South."},
+	}
+	out, err := RecallTool(idx).Run(t.Context(), []byte(`{"query":"Moonwhale","detail":"dockyard","speaker":"user","kind":"turn","limit":2}`))
+	if err != nil || len(idx.queries) != 2 {
+		t.Fatal(idx.queries, err)
+	}
+	q := idx.queries[1]
+	if q.Text != "Moonwhale" || q.Order != "earliest" || q.Speaker != "user" || q.Limit != 2 || len(q.Kinds) != 1 || q.Kinds[0] != KindTurn {
+		t.Fatal(q)
+	}
+	hits := out.(map[string]any)["hits"].([]hitView)
+	if len(hits) != 2 || hits[0].ID != "old" || hits[1].ID != "new" || hits[0].Updated == "" {
+		t.Fatal(hits)
+	}
+}
+
+func TestRecallToolRequiresAnIndexableSubject(t *testing.T) {
+	for _, raw := range []string{
+		`{"query":"...","detail":"text"}`, `{"query":"💬","detail":"another"}`, `{"detail":"something"}`, `{"query":" ","detail":"specific"}`,
+	} {
+		idx := new(recordingIndex)
+		out, err := RecallTool(idx).Run(t.Context(), []byte(raw))
+		if err != nil || len(idx.queries) != 0 || out.(map[string]any)["found"] != false {
+			t.Fatalf("unexpected search %#v %v %v", idx.queries, out, err)
+		}
+	}
+}
+
+func TestExcerptPreservesShortStatementsAndRespectsTheBudget(t *testing.T) {
+	const statement = "Caravel opened the new studio after a four-week renovation. The welcoming party was hosted by Dana."
+	if got := Excerpt(statement, "Caravel", 60); got != statement {
+		t.Fatalf("short turn lost the answer: %q", got)
+	}
+	for _, term := range []string{"Caravel", "renovation", "Dana"} {
+		got := Excerpt(statement, term, 13)
+		if !strings.Contains(got, term) || len([]rune(strings.Trim(got, "…"))) != 26 {
+			t.Fatalf("excerpt for %s = %q", term, got)
+		}
 	}
 }

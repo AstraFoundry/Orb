@@ -63,13 +63,14 @@ func (e *Extractor) Consolidate(ctx context.Context, library string, dialogue []
 		return nil
 	}
 	status := "failed"
-	defer func() {
+	// The shorter model context is canceled before this defer runs.
+	defer func(auditCtx context.Context) {
 		if e.Audit != nil {
-			resultErr = errors.Join(resultErr, e.Audit(ctx, ExtractionAudit{
+			resultErr = errors.Join(resultErr, e.Audit(auditCtx, ExtractionAudit{
 				At: time.Now(), Library: id, Status: status,
 			}))
 		}
-	}()
+	}(ctx)
 	defer func() {
 		e.mu.Lock()
 		delete(e.busy, id)
@@ -98,10 +99,14 @@ func (e *Extractor) Consolidate(ctx context.Context, library string, dialogue []
 		status = "empty"
 		return nil
 	}
-	if err := e.Memory.Apply(ctx, id, changes...); err != nil {
+	changed, err := e.Memory.apply(ctx, id, changes...)
+	if err != nil {
 		return err
 	}
-	status = "applied"
+	status = "empty"
+	if changed {
+		status = "applied"
+	}
 	return nil
 }
 
@@ -282,4 +287,15 @@ func collect(ctx context.Context, model llm.Model, request llm.Request) (string,
 			}
 		}
 	}
+}
+
+// SafeForRecall applies the same sensitive-data boundary to an historical
+// record as to durable memory. A truncated excerpt can hide the marker.
+func SafeForRecall(fields ...string) bool {
+	for _, field := range fields {
+		if sensitive.MatchString(field) {
+			return false
+		}
+	}
+	return true
 }

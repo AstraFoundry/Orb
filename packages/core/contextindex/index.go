@@ -58,6 +58,20 @@ type Query struct {
 	GoalID    string
 	SessionID string
 	Limit     int
+	// Speaker and Order apply to conversation turns before truncation.
+	// The title of each KindTurn is its authoritative speaker.
+	Speaker string
+	Order   string
+}
+
+// ValidChronology keeps attribution and temporal ordering local to turns.
+func (q Query) ValidChronology() bool {
+	if q.Speaker == "" && q.Order == "" {
+		return true
+	}
+	return len(q.Kinds) == 1 && q.Kinds[0] == KindTurn &&
+		(q.Speaker == "" || q.Speaker == "user" || q.Speaker == "orb") &&
+		(q.Order == "" || q.Order == "earliest" || q.Order == "latest")
 }
 
 // Hit is one ranked search result.

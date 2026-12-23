@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -210,4 +211,147 @@ func firstSnippet(hits []contextindex.Hit) string {
 		return ""
 	}
 	return hits[0].Snippet
+}
+
+func TestConversationScopeBeforeLimit(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	ctx := t.Context()
+	at := time.Date(2026, 4, 1, 1, 2, 3, 0, time.UTC)
+	entries := []contextindex.Record{
+		{ID: "updated", Title: "user", Body: "The new Elmrail collection point is Barley", UpdatedAt: at.Add(time.Nanosecond)},
+		{ID: "original", Title: "user", Body: "When this project began the Elmrail pickup point was Bailey", UpdatedAt: at},
+		{ID: "false", Title: "orb", Body: "Elmrail is Byron", UpdatedAt: at.Add(time.Hour)},
+	}
+	for _, r := range entries {
+		r.Kind = contextindex.KindTurn
+		if err := s.Upsert(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 30; i++ {
+		if err := s.Upsert(ctx, contextindex.Record{ID: fmt.Sprint(i), Kind: contextindex.KindTurn, Title: "orb", Body: "Elmrail", UpdatedAt: at.Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q := contextindex.Query{Kinds: []contextindex.RecordKind{contextindex.KindTurn}, Text: "Elmrail", Speaker: "user", Limit: 1}
+	for order, want := range map[string]string{"earliest": "original", "latest": "updated"} {
+		q.Order = order
+		got, err := s.Search(ctx, q)
+		if err != nil || len(got) != 1 || got[0].Record.ID != want {
+			t.Fatalf("%s %v %v", order, got, err)
+		}
+	}
+	q.Speaker = "orb"
+	hits, err := s.Search(ctx, q)
+	if err != nil || len(hits) != 1 || hits[0].Record.Title != "orb" {
+		t.Fatal(hits, err)
+	}
+	q.Kinds = nil
+	if _, err := s.Search(ctx, q); err == nil {
+		t.Error("conversation order admitted without a turn scope")
+	}
+}
+
+// A conversation label can be the name of a topic too. Speaker metadata
+// alone is never a statement about that topic, even on old database rows.
+func TestTurnEvidenceMustMatchTheUtterance(t *testing.T) {
+	ctx := t.Context()
+	s := openTest(t, t.TempDir())
+	add := func(id string, kind contextindex.RecordKind, title, text string) {
+		t.Helper()
+		if err := s.Upsert(ctx, contextindex.Record{ID: id, Kind: kind, Title: title, Body: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 7 {
+		add(fmt.Sprint(i), contextindex.KindTurn, string(domain.SpeakerOrb), "Noted.")
+	}
+	add("question", contextindex.KindTurn, string(domain.SpeakerUser), "Search our earlier Orb conversations for the visiting speaker.")
+	add("statement", contextindex.KindTurn, string(domain.SpeakerUser), "The visiting speaker came from Westhaven.")
+	// Existing installations have the role duplicated in the FTS title.
+	// Leave some legacy rows in place next to the new body-only rows.
+	if _, err := s.db.Exec(`UPDATE context_fts SET title = 'orb' WHERE rowid IN
+		(SELECT rowid FROM context_records WHERE id IN ('0','1','2'))`); err != nil {
+		t.Fatal(err)
+	}
+	for _, kinds := range [][]contextindex.RecordKind{{contextindex.KindTurn}, nil, {contextindex.KindEntry, contextindex.KindTurn}} {
+		hits, err := s.Search(ctx, contextindex.Query{Text: "Orb", Kinds: kinds})
+		if err != nil || len(hits) != 1 || hits[0].Record.ID != "question" {
+			t.Fatalf("role leaked into topic search %v: %v %v", kinds, hitIDs(hits), err)
+		}
+		if hits[0].Record.Title != string(domain.SpeakerUser) || hits[0].Snippet != hits[0].Record.Body {
+			t.Fatal("speaker and utterance were not separated", hits[0])
+		}
+	}
+	add("title", contextindex.KindEntry, "Orb", "Release notes.")
+	add("quote", contextindex.KindTurn, string(domain.SpeakerOrb), "The Orb release notes are ready.")
+	for _, tc := range []struct {
+		q    contextindex.Query
+		want string
+	}{
+		{contextindex.Query{Text: "Orb", Kinds: []contextindex.RecordKind{contextindex.KindTurn}, Speaker: "orb", Order: "earliest", Limit: 1}, "quote"},
+		{contextindex.Query{Text: "user Westhaven"}, ""},
+		{contextindex.Query{Text: "Orb", Kinds: []contextindex.RecordKind{contextindex.KindEntry}}, "title"},
+	} {
+		hits, err := s.Search(ctx, tc.q)
+		if err != nil || tc.want == "" && len(hits) != 0 || tc.want != "" && (len(hits) != 1 || hits[0].Record.ID != tc.want) {
+			t.Fatalf("query %v: hits %v, err %v", tc.q, hitIDs(hits), err)
+		}
+	}
+}
+
+func TestRecallFullDetailPageRetainsOrderedVersions(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	ctx := t.Context()
+	at := time.Date(2026, 2, 20, 10, 0, 0, 0, time.UTC)
+	add := func(id, speaker, text string) {
+		t.Helper()
+		at = at.Add(time.Second)
+		if err := s.Upsert(ctx, contextindex.Record{ID: id, Kind: contextindex.KindTurn, Title: speaker, Body: text, UpdatedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("another facility", "user", "Copper Lake delivery point for packages is Eastbay.")
+	add("guess", "orb", "Copper Ridge delivery point for packages is Pinkbank.")
+	add("first", "user", "At Copper Ridge leave packages at the library.")
+	for i := range 12 {
+		add(fmt.Sprint(i), "user", fmt.Sprintf("Copper Ridge delivery point for packages now uses gate %d.", i))
+	}
+	add("last", "user", "At Copper Ridge drop parcels off at the depot.")
+	for order, want := range map[string]string{"earliest": "library", "latest": "depot"} {
+		args := fmt.Sprintf(`{"query":"Copper Ridge","kind":"turn","speaker":"user","order":"%s","detail":"delivery point packages","limit":4}`, order)
+		result, err := contextindex.RecallTool(s).Run(ctx, []byte(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(result)
+		var evidence struct{ Hits []struct{ Snippet string } }
+		if err != nil || json.Unmarshal(raw, &evidence) != nil || len(evidence.Hits) != 4 || !strings.Contains(evidence.Hits[0].Snippet, want) ||
+			!strings.Contains(string(raw), "gate") || strings.Contains(string(raw), "Pinkbank") || strings.Contains(string(raw), "Eastbay") {
+			t.Fatalf("%s timeline: %s", order, raw)
+		}
+	}
+}
+
+func TestRecallRelevanceIncludesStatementWhenOnlyQuestionMatchesClue(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	ctx := t.Context()
+	for i, statement := range []string{
+		"The Oriole Bay expedition sailed aboard Crestfall.",
+		"The Oriole Rock expedition chartered a vessel called Starlight.",
+		"What vessel did we charter for Oriole Bay?",
+	} {
+		if err := s.Upsert(ctx, contextindex.Record{ID: fmt.Sprint(i), Kind: contextindex.KindTurn, Title: "user", Body: statement, UpdatedAt: time.Unix(int64(100+i), 0)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := contextindex.RecallTool(s).Run(ctx, []byte(`{"kind":"turn","query":"Oriole Bay","detail":"vessel charter","limit":2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(result)
+	var evidence struct{ Hits []struct{ Snippet string } }
+	if err != nil || json.Unmarshal(raw, &evidence) != nil || len(evidence.Hits) != 2 || !strings.Contains(string(raw), "Crestfall") || !strings.Contains(string(raw), "What vessel") || strings.Contains(string(raw), "Starlight") {
+		t.Fatalf("incomplete or unscoped evidence %s", raw)
+	}
 }

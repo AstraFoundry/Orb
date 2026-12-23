@@ -66,10 +66,11 @@ type Edit struct {
 }
 
 type Change struct {
-	Scope    Scope  `json:"document"`
-	Edits    []Edit `json:"edits"`
-	Append   string `json:"append"`
-	Revision string `json:"-"`
+	wholeLine bool   // interactive replacements are bound to a complete read line
+	Scope     Scope  `json:"document"`
+	Edits     []Edit `json:"edits"`
+	Append    string `json:"append"`
+	Revision  string `json:"-"`
 }
 
 type Service struct{ Store Store }
@@ -87,19 +88,25 @@ func (s Service) Read(ctx context.Context, library string) ([]Document, error) {
 }
 
 func (s Service) Apply(ctx context.Context, library string, changes ...Change) error {
+	_, err := s.apply(ctx, library, changes...)
+	return err
+}
+
+// apply reports a change only when the store committed a new revision.
+func (s Service) apply(ctx context.Context, library string, changes ...Change) (bool, error) {
 	id, err := s.resolve(ctx, library)
 	if err != nil {
-		return err
+		return false, err
 	}
 	current, err := s.Store.Load(ctx, id)
 	if err != nil {
-		return fmt.Errorf("read memory before editing: %w", err)
+		return false, fmt.Errorf("read memory before editing: %w", err)
 	}
 	next := current
 	seen := make(map[Scope]bool)
 	for _, change := range changes {
 		if seen[change.Scope] {
-			return fmt.Errorf("duplicate memory scope %q", change.Scope)
+			return false, fmt.Errorf("duplicate memory scope %q", change.Scope)
 		}
 		seen[change.Scope] = true
 		var target *string
@@ -109,20 +116,20 @@ func (s Service) Apply(ctx context.Context, library string, changes ...Change) e
 		case Facts:
 			target = &next.Facts
 		default:
-			return fmt.Errorf("unknown memory scope %q", change.Scope)
+			return false, fmt.Errorf("unknown memory scope %q", change.Scope)
 		}
 		*target, err = prepare(*target, change)
 		if err != nil {
-			return fmt.Errorf("edit %s: %w", change.Scope, err)
+			return false, fmt.Errorf("edit %s: %w", change.Scope, err)
 		}
 	}
 	if next == current {
-		return nil
+		return false, nil
 	}
 	if err := s.Store.Commit(ctx, id, current, next); err != nil {
-		return fmt.Errorf("commit memory: %w", err)
+		return false, fmt.Errorf("commit memory: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 // Preferences returns only the library's visible standing preferences.
@@ -133,7 +140,7 @@ func (s Service) Preferences(ctx context.Context, library string) (string, error
 	if err != nil {
 		return "", err
 	}
-	text := preferenceContext(visible(docs[0].Markdown))
+	text := preferenceContext(withoutSensitiveLines(visible(docs[0].Markdown)))
 	if text == "" {
 		return "", nil
 	}
@@ -150,8 +157,8 @@ func (s Service) Retrieve(ctx context.Context, query string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	directives := visible(docs[0].Markdown)
-	facts := relevant(visible(docs[1].Markdown), query)
+	directives := withoutSensitiveLines(visible(docs[0].Markdown))
+	facts := relevant(withoutSensitiveLines(visible(docs[1].Markdown)), query)
 	var sections []string
 	if directives != "" {
 		sections = append(sections, "Standing user preferences:\n"+preferenceContext(directives))
@@ -209,7 +216,11 @@ func prepare(current string, change Change) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		next = next[:offset] + clean(edit.New) + next[offset+len(clean(edit.Old)):]
+		end := offset + len(clean(edit.Old))
+		if change.wholeLine && (offset > 0 && next[offset-1] != '\n' || end < len(next) && next[end] != '\n') {
+			return "", ErrStale
+		}
+		next = next[:offset] + clean(edit.New) + next[end:]
 	}
 	if addition := strings.TrimSpace(clean(change.Append)); addition != "" {
 		if len(change.Edits) == 0 {
