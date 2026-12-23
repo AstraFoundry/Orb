@@ -408,7 +408,7 @@ func TestTopicAnchorSeparatesRelatedRecords(t *testing.T) {
 	const input = "- Marla delivers the instrument after sunset.\n- Marlborough delivers instruments at night.\n- The morning rehearsal is at Marla's.\n- 键盘由星云保管。"
 	for _, tc := range []struct{ subject, query, want string }{
 		{"Marla", "night", "- Marla delivers the instrument after sunset.\n- The morning rehearsal is at Marla's."},
-		{"marla", "rehearsal", "- The morning rehearsal is at Marla's."},
+		{"marla", "rehearsal", "- Marla delivers the instrument after sunset.\n- The morning rehearsal is at Marla's."},
 		{"Marl", "morning", ""},
 		{"North", "night", ""},
 		{"星云", "missing", "- 键盘由星云保管。"},
@@ -507,6 +507,15 @@ func TestInteractiveReplacementRefusesChangedLineAndHiddenInsertions(t *testing.
 			if err != nil || store.docs["work"].Facts != original {
 				t.Fatal(out, err)
 			}
+		}
+	}
+}
+
+func TestScopedCorrectionSurvivesLexicalRanking(t *testing.T) {
+	const history = "- Archive: release date was April (obsolete)\n- Archive: launch moved to May (current)"
+	for _, query := range []string{"release date", "launch", "date launch", ""} {
+		if got := matchingLines(history+"\n- ArchiveX: release date July", query, "Archive"); got != history {
+			t.Fatalf("lost correction or crossed topic: %s", got)
 		}
 	}
 }

@@ -186,6 +186,7 @@ func matchingLines(markdown, query, subject string) string {
 	terms := queryTerms(query)
 	var best int
 	var hits []string
+	const maxLines = 8
 	for line := range strings.SplitSeq(markdown, "\n") {
 		lower := strings.ToLower(line)
 		score := 0
@@ -193,7 +194,13 @@ func matchingLines(markdown, query, subject string) string {
 			if !containsEntity(lower, subject) {
 				continue
 			}
-			score++
+			// Topic clues can describe an obsolete version more literally than
+			// a correction. Preserve the document order of scoped evidence.
+			hits = append(hits, line)
+			if len(hits) > maxLines {
+				hits = hits[1:]
+			}
+			continue
 		}
 		for _, term := range terms {
 			if strings.Contains(lower, term) {
@@ -207,7 +214,7 @@ func matchingLines(markdown, query, subject string) string {
 			hits = hits[:0]
 			best = score
 		}
-		if len(hits) < 8 {
+		if len(hits) < maxLines {
 			hits = append(hits, line)
 		}
 	}
