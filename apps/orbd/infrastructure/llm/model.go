@@ -135,6 +135,10 @@ func (m *model) read(ctx context.Context, provider *republic.Provider, stream *r
 		}
 	}
 	var final *republic.Response
+	// Keep normal streaming until a possible in-band marker. A split
+	// envelope must not reach transcripts, speech, or a proposal decoder.
+	var pending strings.Builder
+	filter := format == "chat" && m.profile.Kind == core.OpenAICompatible
 	for event, err := range stream.Events() {
 		if err != nil {
 			if ctx.Err() == nil {
@@ -148,6 +152,10 @@ func (m *model) read(ctx context.Context, provider *republic.Provider, stream *r
 				return
 			}
 		case "text_delta":
+			if filter && (pending.Len() != 0 || strings.Contains(event.Chunk, "<")) {
+				pending.WriteString(event.Chunk)
+				continue
+			}
 			if event.Chunk != "" && !emit(core.Delta{Text: event.Chunk}) {
 				return
 			}
@@ -162,6 +170,16 @@ func (m *model) read(ctx context.Context, provider *republic.Provider, stream *r
 		return
 	}
 	message := finalize(format, final.Message)
+	if filter {
+		text, err := publicChatText(pending.String())
+		if err != nil || cleanChatParts(&message) != nil {
+			emit(core.Delta{Err: brokenEnvelope})
+			return
+		}
+		if text != "" && !emit(core.Delta{Text: text}) {
+			return
+		}
+	}
 	state, err := json.Marshal(message)
 	if err != nil {
 		emit(core.Delta{Err: err})
@@ -194,18 +212,28 @@ func requestOptions(profile core.Profile, format, dialect string, request core.R
 	case "gemini":
 		geminiReasoning(profile, opts)
 	case "chat":
-		if dialect == "deepseek" && deepseekHost(profile.BaseURL) {
-			// Republic forwards tool_choice for chat. DeepSeek does not
-			// support parallel_tool_calls, so validate cardinality locally.
-			if request.RequireTool && len(request.Tools) == 1 && !profile.Reasoning {
-				opts["tool_choice"] = "required"
-				opts["temperature"] = 0.2
-			}
+		deepseek := dialect == "deepseek" && deepseekHost(profile.BaseURL)
+		// Republic forwards tool_choice for chat. Keep cardinality, argument
+		// and permission checks at the caller even on supporting endpoints.
+		if (deepseek || profile.Kind == core.OpenAICompatible && profile.SupportsToolChoice) &&
+			request.RequireTool && len(request.Tools) == 1 && !profile.Reasoning {
+			opts["tool_choice"] = "required"
+			opts["temperature"] = 0.2
+		}
+		if deepseek {
 			mode := "disabled"
 			if profile.Reasoning {
 				mode = "enabled"
 			}
 			opts["extra_body"] = map[string]any{"thinking": map[string]any{"type": mode}}
+		} else if profile.SendReasoningEffort && profile.Kind == core.OpenAICompatible {
+			// Some local gateways count reasoning against the tool's
+			// completion budget even when no reasoning was requested.
+			level := "none"
+			if profile.Reasoning {
+				level = "high"
+			}
+			opts["extra_body"] = map[string]any{"reasoning_effort": level}
 		}
 	case "responses":
 		if profile.Reasoning {

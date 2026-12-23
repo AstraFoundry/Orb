@@ -26,6 +26,12 @@ type Profile struct {
 	KeyRef  string
 	// Reasoning turns thinking on or off where the model supports it.
 	Reasoning bool
+	// SendReasoningEffort opts a compatible chat endpoint into explicit
+	// effort control. Omitting this option preserves the server default.
+	SendReasoningEffort bool `json:",omitempty"`
+	// SupportsToolChoice allows required single-tool requests on a compatible
+	// chat endpoint. It does not grant permission to execute the result.
+	SupportsToolChoice bool `json:",omitempty"`
 }
 
 // Message is one chat message.

@@ -33,3 +33,29 @@ func TestRequiredProposalOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestCompatibleChoiceDoesNotDependOnReasoningOption(t *testing.T) {
+	for _, send := range []bool{true, false} {
+		p := core.Profile{Kind: core.OpenAICompatible, SupportsToolChoice: true, SendReasoningEffort: send}
+		req := core.Request{RequireTool: true, Tools: []core.Tool{{Name: "evaluate"}}}
+		for _, tc := range []string{"required", "unsupported", "optional", "multiple", "absent", "reasoning"} {
+			prof, request := p, req
+			switch tc {
+			case "unsupported":
+				prof.SupportsToolChoice = false
+			case "optional":
+				request.RequireTool = false
+			case "multiple":
+				request.Tools = append(request.Tools, core.Tool{Name: "other"})
+			case "absent":
+				request.Tools = nil
+			case "reasoning":
+				prof.Reasoning = true
+			}
+			opts := requestOptions(prof, "chat", "", request)
+			if (opts["tool_choice"] == "required") != (tc == "required") || (opts["temperature"] != nil) != (tc == "required") || opts["parallel_tool_calls"] != nil {
+				t.Errorf("%s: %v", tc, opts)
+			}
+		}
+	}
+}
