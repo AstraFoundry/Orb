@@ -4,6 +4,20 @@
 
 [Evidence index](skydive-ink-live.json) · [Verified Mac build](skydive-42668.json) · [Overlay proposal](skydive-visuals.md) · [Earlier steering study](skydive-steering.md) · [OpenAI product description](https://openai.com/index/meet-skydive/)
 
+## Identified paint
+
+A local static check on 2026-12-23 examined the bundled Skydive arm64 executable in build `26.1221.1002633`. Its UUID was `79FCA125-207E-38F2-AADF-14B91600558C` and SHA-256 was `6304c1cb303711ab6c3aa5f5cc2753b3dbe404c291750c4c3bbb234f29742f04`. REA identified the Mach-O image in `ev_76216e49b495ba557c19533cd38d02f02313fedd3da28d38c6eff33ae20bfaa1`. Walking the Swift type records in `__swift5_types` gave the following file offsets and selected fields.
+
+| Offset | Type | Fields |
+| --- | --- | --- |
+| `0xe599bc` | PromptMetadata | drawingContext, recentCommands, pacing, displayTime |
+| `0xe5c628` | InkPreview | id, picture, progress, ink |
+| `0xe6b5fc` | DesktopDrawing | kind, points, color, fillColor, strokeColor, width, radius, id, text, pictureSize |
+| `0xe6b8b4` | Drawing | canvasScale, viewBox, nodes, identified, rasterView |
+| `0xe6f31c` | Ink | tool, gesture, color, size, speed, points, text |
+
+These records establish a distinction between style, identified geometry and recent command context. They do not reveal the server prompt, editing protocol or whether the service issues palette substitutions. [Orb's layer paint decision](../decisions/056-layer-paint.md) describes the local implementation.
+
 ## Display and window targets
 
 On 2026-12-17, ChatGPT 26.1212.42035 (42895) contained Skydive 26.1214.1002552. The helper SHA-256 matched the [indexed binary](skydive-ink-live.json). REA Mach-O inspection identified the arm64 image and AppKit dependencies under `ev_f90d229444d297e1d31bdfd3f84806d540c60d030b2323dc1aaf9915ed8e935d`. The following offsets come from independently decoding Swift field descriptors in that same helper.

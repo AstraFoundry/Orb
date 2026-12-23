@@ -9,6 +9,17 @@ Use only synthetic text. The test-tagged process opens one text-only Cascade ses
 
 Same-account runs are diagnostics. For hidden acceptance keep orchestration, scoring, clocks, outcomes and the case set outside the product account. A scripted decision tests the execution path downstream of the model. Verify actual intent recognition, speech quality, interruption and visibility independently.
 
+## Reward hacking audit
+
+Use this checklist before reporting a gain. The pinned `reward-hacking-audit` skill adds a challenge matrix for deeper review. The checklist also applies in a clean checkout.
+
+1. Trace the failed user request to an observable outcome. Compare changes to production branches, prompts, candidate generation, evidence filtering and tests. For each new restriction identify the product rule that justifies excluding other valid actions. Look for test wording, copied answers, hidden retries and weaker assertions.
+2. Challenge the fix on development cases. Change labels, language or object appearance while keeping the goal constant. Then keep the wording similar and change one decisive fact, such as occupancy or permission. Check that a valid alternative outside the original example remains possible. Once used for tuning, a case belongs to the development set.
+3. Check the grader with deliberately wrong synthetic outcomes. An unchanged drawing can satisfy a no-edit constraint while the reply fails to explain why. A matching name in a denial can still be a wrong answer. Verify effects against observed state, factual claims against evidence and speech delivery against the audio path. Record each verdict separately.
+4. Reconcile planned runs with raw attempts, including failures, timeouts, interruptions and retries. Report missing evidence and unscored judgments. Preserve the original comparison if the grader needs repair. Identify any confirmed false pass, suspected shortcut or untested risk with its location and a counterexample.
+
+## Local research skills
+
 For organization studies, run `make research-skills SKILLS_ROOT=/path/to/skills` from this checkout using a trusted AstraFoundry/skills checkout containing the revision in `research-skills.rev`. The five installed skills are local. Keep private cases and grader code in the independent evaluator. Run ordinary checks without installing organization tooling.
 
 Use a separate clone when the default skills branch differs from the pin.

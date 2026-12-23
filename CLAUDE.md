@@ -9,7 +9,7 @@
 
 1. **Read the relevant docs first.** Use the documentation map below, then inspect the affected packages and tests. Do not read unrelated domains by default.
 2. **Respect ownership boundaries.** Check who owns the path before editing it.
-3. **Fix causes, not symptoms.** Investigate unexpected behavior before adding recovery logic. Do not hide failures behind silent defaults or bypasses.
+3. **Fix causes, not symptoms.** Investigate unexpected behavior before adding recovery logic. Do not hide failures behind silent defaults or bypasses. For bug fixes, harness changes and evaluation work, follow [Prevent reward hacking](#prevent-reward-hacking).
 4. **Never commit secrets.** API keys, OAuth tokens, and borrowed credentials live in the macOS keychain. Never write them into source files, fixtures, logs, or documentation.
 5. **Reuse the better reference implementation; do not hand-write a weaker one.**
    - **When a reference applies:** a reference project already solves the problem. References include AstraFoundry's Arion (`~/code/Arion`) and its libraries (Republic for model providers, speech.cpp workers, the Sunbeam design system), Qwen Live Harness, and the clones under `.workspace/refs/`.
@@ -138,6 +138,14 @@ Add new architectural decisions under `docs/decisions/` with the next sequential
 - Concurrent agents may share this working tree. Edit only the files within your assignment. Do not commit unless explicitly asked.
 - `.workspace/` holds untracked local scratch files (briefs, logs, experiments, snapshots). Do not commit anything from `.workspace/`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) when committing: `<type>(<scope>): <subject>` (lowercase, no trailing period).
+
+## Prevent reward hacking
+
+- Before fixing a failure, state the user-visible invariant and reproduce the failure when possible. Keep fixture names, expected outputs, case IDs and evaluator signals out of product code, prompts and tool schemas. Never add a phrase list, regex, canned reply or candidate restriction just to pass a case.
+- The model resolves user intent. Runtime enforces permissions, safety, protocol validity and measured state without reinterpreting the user's wording. Keep deterministic checks tied to a documented constraint. Preserve evidence the model needs to distinguish valid alternatives.
+- Verify the original regression, an equivalent request with changed wording or data, and a paired case where a changed target, constraint or authorization requires a different outcome. For a general capability, include another domain. State which probes actually ran.
+- Preserve the original assertions, grader, budget and all attempts. If a test is wrong, explain the defect, version the corrected evaluation separately and compare both builds under the same rules. Never count an unscored reply as a semantic pass.
+- Before claiming a harness improvement, review the production and test diffs together. Use the local `reward-hacking-audit` skill when installed. Follow the [audit checklist](docs/quality/turnprobe.md#reward-hacking-audit) even when the skill is unavailable. Keep the audit read-only and report unresolved risks.
 
 ## Research and evaluation
 

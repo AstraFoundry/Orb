@@ -154,6 +154,22 @@ The daemon sets a result cutoff when opening a conversation. Ordinary tasks comp
 
 [Object edits](../decisions/053-object-edits.md) use an immutable member catalog within each confirmed drawing layer. Cascade resolves a typed delta against the latest confirmed version and emits one validated layer replacement. The host stages compound changes until the complete frame is ready. No additional capture, input permission or desktop intent classification is required.
 
+[Object motion and correction](../decisions/057-confirmed-motion.md) feed a short history of confirmed scene changes back into selection. The model chooses whether to explain, revise or reverse a prior change. The host can withdraw a mistaken addition and play a translation on the original layer in one revision. Only the final matched receipt publishes the new member catalog. A separate speech step describes its actual changes and cannot invoke display operations.
+
+[Layer paint](../decisions/056-layer-paint.md) follows the same ownership boundary. Cascade chooses a layer and resolves simultaneous color substitutions against its confirmed palette. Only the replacement goes to the display host. A matching receipt publishes the new paint and updates attached coordinate frames. Caption generation cannot issue or replay a command.
+
+```mermaid
+flowchart LR
+    A[Confirmed layer] --> B[Select paint changes]
+    B --> C{Valid replacement?}
+    C -->|No| D[Explain without drawing]
+    C -->|Yes| E[Stage one layer]
+    E --> F{Matching receipt?}
+    F -->|Yes| G[Publish palette and attachments]
+    F -->|No| H[Withhold confirmation]
+    G --> I[Describe applied colors]
+```
+
 Cascade hearing keeps a short rolling pre-roll and waits for 120 ms of Silero activity above a stream-local adaptive level threshold before scheduling recognition. A gap of 80 ms resets an unconfirmed onset. The default 500 ms endpoint extends to 900 ms for resumed speech, short fragments and continuation punctuation. Native realtime providers own their own audio detection. See [voice interference and conversational relevance](../research/voice-interference.md).
 
 - **Delivery invariant (`packages/core/realtime`, `packages/core/task`):** `Accepted ≠ Completed ≠ Heard`. Proactive completions and permissions flow through `DeliveryQueue`. A voice session confirms a result only when the host emits `playback.started` / `playback.completed`. A text-only session has no playback: opening it holds the backlog until the typed turn is answered, a completed announcement is heard once, and stopping drops that announcement and holds the rest until the next user turn. This matches qwen-audio-agent, which confirms a non-voice client on response completion (`realtime-presentation-runtime.mjs`).
@@ -343,6 +359,16 @@ A new generation is checked and staged in a scope of its own; only a clean stage
 current voice turn settles, and the old scope's effects are disposed with it. Approvals live in the Feed: a plugin
 whose permissions are new or grew waits there. Orb writes plugins for itself through the same path, under the user's
 Self-improvement setting and a frozen evaluator ([docs/plugins/self-improvement.md](../plugins/self-improvement.md)).
+
+## Task continuity across Cascade turns
+
+[ADR 058](../decisions/058-task-evidence.md) pairs a bounded, in-memory record of attempted operations with the confirmed scene. DesktopContinuation transfers both across typed and spoken sessions. Each of the eight most recent attempts expires three minutes after publication. The latest operation in a turn can replace an intermediate status. Accepted delegation, delivered input and observed results are distinct. Only the matching host receipt can commit a drawing. The most recent tool-free reply can explain a deliberate non-action without granting permission.
+
+[ADR 059](../decisions/059-movement-history.md) separates continued access to confirmed artwork within the daemon from historical recall. The drawing handoff lasts up to 30 minutes. A library-scoped SQLite record can supply the last eligible movement or rejection for 24 hours across restarts. This restores no authority, surface or pending action.
+
+The selector can bind a prescribed edit directly to a unique collection. Delegated steps use a narrower move-only proposal. The model chooses a legal action using the catalog, previous changes and vacant positions. For a prescribed move the reviewer receives the measured displacement and the destination relative to other members in a single coordinate system. Display input still requires independent authority.
+
+The selector and member planner use the available references to choose the next step. A pre-dispatch check evaluates the actual proposed changes. The passive reviewer and replacement answer receive a reduced view of the same evidence. They have no action tools. See the [harness comparison](../research/task-harness.md) for design trade-offs and the [recall audit](../research/orb-memory-recall.md) for the separate historical lookup path.
 
 ## Orb-only SQLite FTS5 context index and memory
 

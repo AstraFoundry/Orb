@@ -69,5 +69,9 @@ Write an ADR when a decision:
 | [`053-object-edits.md`](053-object-edits.md) | Edit a member of a confirmed drawing | Proposed |
 | [`054-drawing-commands.md`](054-drawing-commands.md) | Bind a drawing to one submission and one result | Proposed |
 | [`055-retained-shapes.md`](055-retained-shapes.md) | Retain geometric shapes and their coordinate frames | Proposed |
+| [`056-layer-paint.md`](056-layer-paint.md) | Edit paint on a confirmed layer | Proposed |
+| [`057-confirmed-motion.md`](057-confirmed-motion.md) | Correct drawing operations from confirmed changes | Proposed |
+| [`058-task-evidence.md`](058-task-evidence.md) | Carry attempts alongside confirmed changes | Proposed |
+| [`059-movement-history.md`](059-movement-history.md) | Retain a movement outcome across restarts | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

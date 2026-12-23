@@ -272,6 +272,23 @@ For an end-to-end development trial, freeze the inputs, source, provider, pixel 
 
 Replay each callback through the production AppKit view at the host dimensions. Check opacity, placement, untouched pixels, restoration and intermediate disappearance independently of the receipt. Include a deliberately covered layer and a native render error as adverse controls. For a separate transport check, replay the recorded terminal proposals through an isolated server and desktop client with synchronous offscreen painting. Compare the final bitmaps with the original renders. These replays provide no additional model trials. Use [native display checks](#progressive-ink-and-spaces) for actual compositing and [external experiments](turnprobe.md) for independent acceptance.
 
+### Layer paint
+
+Run the [palette](../decisions/056-layer-paint.md) checks from the repository root. The offline cases exercise simultaneous swaps, protected and excluded colors, patterns, disconnected paths, geometric objects, labels, child placement, selector rejection, malformed plans, interruption, receipt mismatch and failed replies.
+
+```sh
+go test -race -count=3 -run '^Test(Style.*|DrawingFeedback.*|ConfirmedDrawingBadCaptionNeverReplays|DeclinedDrawing.*|DrawingResultTraceIsClosed)$' ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/internal/runtime
+```
+
+The opt-in trials use DeepSeek Flash with synthetic requests, the production runtime, annotation adapter and a memory display. They can consume provider credits.
+
+```sh
+ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -race -count=2 -timeout 12m -v ./apps/orbd/internal/runtime -run '^TestLiveStyle'
+ORB_IT=1 ORB_REPAIR_IT=1 go test -race -count=1 -v ./apps/orbd/infrastructure/realtime/cascade -run '^TestLive(PaletteFeedbackReview|DraftReview)$'
+```
+
+[Conversation and illustration cases](../../apps/orbd/internal/runtime/style_live_test.go) grade the actual painted colors, every projected path, preserved layers, atomic updates and host silence during a side question. [Transfer cases](../../apps/orbd/internal/runtime/style_transfer_test.go) include repeated colors, a rectangular plot and a spoken sequence with a delegated palette, interruption question, named color and short follow-up. The voice fixture injects final hearing events and checks caption equality against a synthetic speech sink. A previously applied color or ambiguous follow-up can leave the scene unchanged. The separate review trials check whether the draft gate withholds unsupported colors while releasing accurate answers and clarifications. Review the relevance of each actual clarification separately. These checks do not measure microphone recognition, physical audio or native compositing.
+
 ### Layered drawing
 
 The offline tests cover selection boundaries, cross-session continuation, preview and final geometry, lost receipts, stale display handles, projection and resource limits. The independent layout grader includes deliberate alignment, visibility and occupancy errors.
@@ -284,9 +301,21 @@ ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -race -count=1 -v ./apps/
 
 Set `ORB_LAYERED_SVG` to an absolute .svg path to export the synthetic board for inspection. The test checks the unchanged base in every frame and the final layout. The opening position gives a measurable target. The live opening requires the correct standard symbol, side and cell for all 32 pieces. A freehand occupancy check alone cannot pass. A separate off-center outline case checks a centered addition and a third-turn color correction with exact point equality. SVG fonts and colors may differ from the Mac compositor.
 
+On macOS, [TestCanvasTranslationOffscreen](../../apps/desktop/infrastructure/macos/canvas_translation_darwin_test.go) sends a corrected motion through DisplayBoard. It rasterizes the captured frames in the native canvas renderer, measures successive glyph positions and compares the stationary sibling against its original pixels. Run it with `go test -count=1 ./apps/desktop/infrastructure/macos -run TestCanvasTranslationOffscreen`. No visible application window is opened.
+
 On macOS, `TestCanvasGlyphsOffscreen` builds the production canvas view in an isolated test process. It compares preview and final pixels without starting an application or touching the desktop. The vector renderer rejects symbols without a usable outline.
 
 ### Object edits
+
+[Movement recovery](../../apps/orbd/internal/runtime/movement_recovery_live_test.go) drives synthetic final speech through a live model, fake hearing and speech, and the production display board with an in-memory paint sink. Run from the repository root.
+
+```sh
+ORB_IT=1 ORB_STROKE_IT=1 ORB_VISUAL_MODEL_IT=1 go test -count=1 -timeout 8m -parallel 3 -v ./apps/orbd/internal/runtime -run '^TestLiveMovementRecovery$'
+```
+
+The delegated opening leaves the move to the model. Three cases seed a mistaken addition through the normal geometry path. They test a single indirect correction, a series of objections and transfer to a different kind of symbol. The correction uses the live model. Other cases switch targets after a digression, restore only part of a color change and resize a shape. Check the painted endpoints, unchanged siblings, intermediate travel, lack of input on a question, delivered text and synthetic audio separately. A separate context of the same model judges speech relevance. Keep the raw diagnostic outcome and inspect any grading disagreement. This does not establish independent acceptance or microphone and speaker quality.
+
+[Offline report tests](../../apps/orbd/infrastructure/realtime/cascade/effect_report_test.go) hold a requested move constant across a true translation, an addition and a lost receipt. They inject unsupported reports and verify that withholding speech cannot execute another action.
 
 Run the offline protocol, projection and host tests from the repository root.
 
@@ -441,3 +470,108 @@ ORB_IT=1 ORB_REPAIR_IT=1 ORB_VISUAL_MODEL_IT=1 ORB_STROKE_IT=1 go test -race -co
 - Inspect the paint sink for both streamed and whole-stroke previews. Check the base and side layers, projected label positions, recolors, rollback and final composition. Retain failed model runs alongside later attempts. A successful caption or tool receipt alone does not pass a case.
 
 For signed Mac acceptance, also type an unsent draft during playback and during a pending review in each composer. Check that obsolete motion and input stop, clearing the draft does not restart work and no review survives. Repeat by speaking over playback and switching modes. Compare local review, dispatch and paint bounds in the redacted trace with observed browser and display changes. Test screen revocation with a queued picture and end control while the selector is unavailable.
+
+## Installed task continuity trials
+
+See [ADR 058](../decisions/058-task-evidence.md), [evidence sources](../research/orb-memory-recall.md) and the [external evaluation policy](turnprobe.md). Use synthetic inputs. Keep cases, hard predicates, model choice, the judge rubric and the repeat count fixed for a comparison. Save original artifacts even when setup fails. Never overwrite a run with a retry. A changed case, transport or scoring rule starts a separate cohort.
+
+### Offline gates
+
+Run `make check`. The regression suite follows a failed member edit through the next selector, both spoken drafts and both reviews. It covers the case where nothing was dispatched and the refusal itself is the reference. It checks generation ownership, expiry through a digression, cancellation, speech provenance, an untrusted verdict, a rejected rewrite, an occupied destination and a later explicit retry. Memory tests exercise the Runtime queue, scope binding and actual storage. The browser QTA case requires the post-cancel response to remain tool-free even when the passive reviewer still sees an earlier outcome.
+
+### Real inference with a packaged daemon
+
+The [installed driver](../../apps/orbd/integration/installed_test.go) starts the actual packaged orbd executable in a fresh profile. Its desktop peer is the checkout's production WebSocket client and offscreen DisplayBoard. The native application shell, physical monitor and microphone are outside this test. Screen inspection, real keyboard events and unrelated host actions are blocked. The speech chain uses generated PCM, real recognition and synthesis, and waits for playback. It requires the local VAD model and, for the default cloud speech path, the configured provider in Keychain. A run incurs inference charges.
+
+From the repository root, give each experiment a fresh output directory and collect the exit code. The command below uses the standard installed location. A separately installed signed build can be selected by setting `ORB_TRIAL_DAEMON` to its absolute packaged executable path.
+
+```sh
+mkdir -p .workspace
+export ORB_IT=1 ORB_INSTALLED_IT=1
+export ORB_TRIAL_DAEMON="${ORB_TRIAL_DAEMON:-/Applications/Orb.app/Contents/Resources/orbd}"
+export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/installed.XXXXXXXX")"
+shasum -a 256 "$ORB_TRIAL_DAEMON" apps/orbd/integration/*_test.go > "$ORB_TRIAL_OUTPUT/inputs.sha256"
+go test -count=2 -parallel=5 -timeout=10m -v -run '^TestInstalled$' ./apps/orbd/integration > "$ORB_TRIAL_OUTPUT/run.log" 2>&1
+```
+
+Repeat with a fresh directory and `-run '^TestInstalledTransfer$'` for the separate ten-turn storage-map case. It combines movement, a durable write, an occupied target, a short explanation request, unrelated arithmetic, a relative correction and a paraphrased memory read. Keep this result separate from the original cohort. A transfer case used during debugging is no longer a hidden evaluation.
+
+| Chain | Independent observations |
+| --- | --- |
+| Opening | Recolor before placement, both complete sides, side conversation, three legal movements from the actual state, then an explanation |
+| Markers | Stable membership during motion, destination occupied by another member, no alternative chosen, previous success, authorized retry |
+| Tokens | No invented object, reason for non-action, revised target, correct last displacement |
+| Speech | Actual recognized words, sound and delivery, intermediate frames, participant and movement, relevance of the reply |
+| Memory | Document after the write, no extra writes, separate process on the same profile, actual read and search receipts and answer values |
+
+Inspect per-turn artifacts and the process log. Count all attempts including missing results, first failures, unscored or interrupted runs. A result file with `machine_checks_passed` covers only the predicates of that fixture. Inspect before and after paint, actual operands and command counts. Speech can be incomplete even when geometry passes. A restarted daemon can restore conversation history. Require evidence of a real lookup independently of the answer.
+
+### Continuation and retrieval transfer cases
+
+Run `TestInstalledTransferChains` with the same installed test environment and local speech enabled. Give every launch a new output directory. These cases are a separate cohort. Keep the original nine cases and their graders frozen.
+
+| Chain | Independent observations |
+| --- | --- |
+| Print line, 12 turns | Define a repeatable operation on a rectangular tray, interrupt it with arithmetic, resume, change actor, align to the last mover, refuse an occupied cell, explain and revise |
+| Aquarium, 10 spoken turns | Check recognition, returned audio, two colored marks, relative placement after two arithmetic turns, rejection, follow-up, recovery and final locations |
+| Archive, 12 turns | Use three processes, similarly named subjects, a separate attribute and three versions of a value. Require five searches, correct responses, no host activity and no change to durable memory |
+
+Use `TestInstalledCounterMotion` separately to measure transfer after freezing a candidate. Two gauges use opposite increments. Vary whether shape distinguishes them and preserve their actual paint. Check repeated ticks for the same participant, a passive readback, a digression, an actor switch, alignment and refusal. Do not fold these cases into the original denominator.
+
+The post-hoc reviewer registry includes these five additions. It uses the actual grid dimensions and marks process boundaries for historical questions. The mechanical checks for stillness and refusal establish only that the host received no change. Independently review whether the answer addresses the question, distinguishes non-dispatch from lack of permission and preserves subject identity. Record incomplete, unreviewed and uncertain turns separately. Do not replace an original grade or call a scripted model test a semantic pass.
+
+Observe the first divergence and all downstream failures. A valid final position cannot erase a skipped step. Reconstruct displacement from consecutive frames independently of the model report. A search receipt alone cannot show whether the source statement reached answer generation.
+
+### Local model gateway for installed trials
+
+The installed test driver can use a local Chat Completions gateway such as TT switch. Start with the same gated test environment, a fresh output directory and a daemon built with the current profile support. Use a provider-specific loopback URL that lists the actor model. The example uses TT switch's OpenCode route. Substitute the actual local port and provider ID. Do not put credentials in the URL.
+
+```sh
+export ORB_TRIAL_BASE_URL="http://127.0.0.1:15721/opencode/${TT_PROVIDER_ID:?set the local provider ID}/v1"
+export ORB_TRIAL_MODEL=hy4std
+unset ORB_TRIAL_JUDGE_MODEL ORB_SEMANTIC_IT
+export ORB_TRIAL_AUDIT=1 ORB_TRIAL_SPEECH=local ORB_TRIAL_TOOL_CHOICE=required
+export ORB_TRIAL_REASONING_EFFORT=none
+export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/hy4.XXXXXXXX")"
+shasum -a 256 "$ORB_TRIAL_DAEMON" apps/orbd/integration/*_test.go > "$ORB_TRIAL_OUTPUT/inputs.sha256"
+go test -count=2 -timeout=10m -v -run '^TestInstalledCheckpoint$' ./apps/orbd/integration > "$ORB_TRIAL_OUTPUT/run.log" 2>&1
+```
+
+This example runs only the standard actor. Review replies separately against the actual evidence. For optional independent semantic review, unset the audit and tool choice overrides and set ORB_TRIAL_JUDGE_MODEL to a distinct model available on the route. Without a gateway and model override, the original DeepSeek actor and judge remain the defaults. A local actor requires an explicit, different local judge for review. The driver checks the requested model against the recorded profiles in each process. The loopback profile has no key reference. The gateway handles upstream credentials and can forward synthetic inputs to its provider. The actor setting does not switch speech recognition or synthesis.
+
+The optional effort setting sends `reasoning_effort=none` through Republic for compatible chat models that count hidden reasoning against the completion budget. Omit it to retain the server default. An older installed daemon can ignore that profile field. Verify the executable hash and the actual gateway route. Treat changes of actor, judge or inference settings as new cohorts. Two models in the same family can share errors.
+
+The optional tool choice capability asks compatible adapters for a required call in single-tool proposal phases only. Leave it unset when replaying older baselines. With audit enabled, an isolated test observer forwards synthetic traffic to the loopback gateway. It inserts only a missing disabled-effort field for older binaries. It records the request budget, finish reason, latency, HTTP status and tool structure. It can also record allowlisted mode, reference, verdict, source and ordering enums. For known synthetic history probes, it counts retrieved excerpts and records whether the expected value occurred in user evidence before answer generation. It does not retain prompts or free-form arguments. The observer never adds expected answers to model input. A response with HTTP 200 can still contain a truncated proposal. Never direct a resident profile or private conversation at the observer.
+
+Local speech trials link the installed Arion Qwen3 ASR 1.7B and Orb Qwen3 TTS 0.6B model directories into the disposable profile. The driver sends paced synthetic speech through the actual WebSocket audio path and checks returned audio and playback. Inspect recognized text, movement and spoken meaning independently. An inactive desktop pause must be acknowledged consistently with the desktop client. Unexpected pauses still fail the fixture. Keep startup failures alongside completed runs.
+
+Run `TestInstalledContinuation` separately to replay the opening with the seventh instruction taken from the speech chain. Its geometry checks stay identical. Keep the original wording, including the ambiguous ordinal, in the main suite.
+
+### Semantic review
+
+For a separate, tool-free critique of a completed synthetic run, keep the same `ORB_TRIAL_OUTPUT` and set a distinct output location. The [semantic reviewer](../../apps/orbd/integration/semantic_test.go) sends only synthetic case data and observed outcomes to a different model from the same provider. Do not point it at real user data.
+
+```sh
+export ORB_SEMANTIC_OUTPUT="$(mktemp -d "$PWD/.workspace/review.XXXXXXXX")"
+ORB_SEMANTIC_IT=1 go test -count=1 -parallel=4 -v -run '^TestGradeSemantic$' ./apps/orbd/integration > "$ORB_SEMANTIC_OUTPUT/run.log" 2>&1
+```
+
+Preserve malformed grades and disagreements. A second model can share the actor's errors or reject valid arithmetic. Physically verified facts outrank the grader. Review the first divergence manually, including correct answers followed by unsupported speculation. Report repeated whole-chain success separately from per-turn rates and evaluator failures. External acceptance still needs a separately controlled, previously unseen case set.
+
+See [installed trial findings](../research/task-evaluation.md) for the limitations of the original baseline. `TestLiveVetoFollowUp` is a separate controlled diagnostic with `ORB_IT=1 ORB_REPAIR_IT=1`. It seeds only the preceding failed operation, then runs real answer selection and review. The hard checks require both proposed endpoints and no new host action. Inspect the rejection explanation for attribution, technical labels and unsupported speculation.
+
+### Continuation and retrieval transfer cases
+
+Run each group in a new private output directory using the same signed daemon, two repetitions, input hashes and opt-in flags above. Keep generated profiles isolated. Use the exact test name in the `-run` expression.
+
+| Test | What is checked independently of the spoken answer |
+| --- | --- |
+| `TestInstalledRoutes` | Two twelve-turn chains in different languages. Stage lighting combines a blocked move, arithmetic, relative placement and reversal. The travel map includes repeated displacement, a switch of subject, adjacency and correction. Verify symbol identity, paint, frame counts and every position. |
+| `TestInstalledRecall` | Three fresh processes, two saved facts, a transient statement, a revision and questions about current and superseded values. Check both documents and the ordered read, write and search receipts. |
+| `TestInstalledCheckpoint` | Stop the process after an occupied target. Verify the rejected source, target and category on disk. Restart with no live scene. Require both requested addresses in the answer and zero desktop mutations. |
+| `TestInstalledSignals` | Two identical glyphs with different paint, a digression, movement, a conflict and a revised destination. Exact glyph identity matters. A visually similar path is a failure under this protocol. |
+| `TestInstalledStudio` | A thirteen-turn workshop seating plan switches the reference member twice, pauses for a calculation, declines an occupied destination, explains it, moves the previously blocked chair and reverses just that slide. Check both chairs at every turn. |
+
+Keep the extended groups separate from the original five scenarios and warehouse case. Use the same post-hoc semantic review command for each synthetic cohort. A rejected answer, an incomplete evaluation and a missed endpoint are distinct outcomes. Include every launch even if failure occurs before the first response. The absence of visible symbols is not evidence that no grid was drawn. The semantic observations describe the grid dimensions independently of its population. This change to observations prevents direct comparison with earlier dialogue-only grading.
+
+The [second continuity investigation](../research/continuity-followup.md) documents the failure mechanisms and the limits of the experiment. New scenarios stop being hidden once their transcripts have been inspected.
