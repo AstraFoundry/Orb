@@ -104,15 +104,15 @@ func TestDetailScopeAndInterruption(t *testing.T) {
 	}
 }
 
-func TestRecolorOnlyUniformContours(t *testing.T) {
+func TestRecolorChangesOnlyAuthoredSources(t *testing.T) {
 	const dot = `{"strokes":[{"color":"red","fill":true,"path":"M 10 30 L 20 30 L 15 10 Z"}]}`
 	p := canvasPlan{baseLayer: 1, contours: dot, Color: "red"}
-	got, ok := p.recolored("green")
+	got, ok := p.restyle(map[string]string{"red": "green"})
 	if !ok || p.contours != dot {
 		t.Fatal("color change lost its source")
 	}
 	a, valid := contours(dot, true, 0)
-	b, changed := contours(got, true, 0)
+	b, changed := contours(got.contours, true, 0)
 	if !valid || !changed || len(b) != 1 || b[0] != strings.Replace(a[0], "red", "green", 1) {
 		t.Fatal("path changed")
 	}
@@ -122,8 +122,77 @@ func TestRecolorOnlyUniformContours(t *testing.T) {
 		`{"strokes":[{"color":"red","symbols":"★","row":1}]}`,
 	} {
 		p.contours = raw
-		if _, ok := p.recolored("green"); ok {
-			t.Fatal("recolored a structured or multicolor layer")
+		if _, ok := p.restyle(map[string]string{"mint": "green"}); ok {
+			t.Fatal("recolored a missing source in a structured layer")
+		}
+	}
+}
+
+func TestBottomAddressProjection(t *testing.T) {
+	g := gridFromGeometry(placementBase)
+	g.symbolCount = 4
+	const raw = `{"strokes":[{"row_from_bottom":1,"color":"orange","symbols":"☀ ☂"},{"row_from_bottom":2,"color":"blue","symbols":"♥ ★"}]}`
+	canonical := g.placementGeometry(raw)
+	c, ok := newObjectCatalog(canonical, g)
+	if !ok || c.Objects[0].Cell != "a1" || c.Objects[3].Cell != "c2" || g.placementGeometry(canonical) != canonical {
+		t.Fatal(canonical, c)
+	}
+	preview, ok := g.contours(raw, false, 0)
+	final, done := g.contours(canonical, true, 0)
+	if !ok || !done || len(preview) != 1 || preview[0] != final[0] {
+		t.Fatal(preview, final)
+	}
+	for _, bad := range []string{`"row":2`, `"row_from_bottom":3`, `"row_from_bottom":1,"row":2`, `"row_from_bottom":1,"row_from_bottom":2`} {
+		wire := strings.Replace(raw, `"row_from_bottom":1`, bad, 1)
+		if _, ok := g.contours(g.placementGeometry(wire), true, 0); ok {
+			t.Fatal(wire)
+		}
+	}
+	g.symbolCount = 1
+	single := g.placementGeometry(`{"strokes":[{"row_from_bottom":1,"column":2,"color":"orange","symbol":"☀"}]}`)
+	if c, ok := newObjectCatalog(single, g); !ok || c.Objects[0].Cell != "b1" {
+		t.Fatal(single)
+	}
+}
+
+func TestNoMixedFramePreviewAfterCommittedPrefix(t *testing.T) {
+	g := gridFromGeometry(placementBase)
+	g.symbolCount = 4
+	prefix := `{"strokes":[{"row_from_bottom":1,"color":"blue","symbols":"★  "},`
+	if _, ok := g.contours(prefix, false, 0); !ok {
+		t.Fatal("no first row")
+	}
+	for _, suffix := range []string{`{"row":2,"color":"orange","symbols":"☀  "},`, `{"row_from_bottom":3,"color":"orange","symbols":"☀  "},`} {
+		if _, ok := g.contours(prefix+suffix, false, 1); ok {
+			t.Fatal("unsafe preview", suffix)
+		}
+	}
+	invalid := g.placementGeometry(prefix + `{"row_from_bottom":3,"color":"orange","symbols":"☀  "}]}`)
+	var batch contourBatch
+	if json.Unmarshal([]byte(invalid), &batch) != nil || len(batch.Strokes) != 2 {
+		t.Fatal(invalid)
+	}
+	if _, ok := g.projectContour(batch.Strokes[0]); !ok {
+		t.Fatal("valid sibling lost")
+	}
+	if _, ok := g.projectContour(batch.Strokes[1]); ok || !(&inkStream{grid: g}).contourEnvelope(batch.Strokes[1]) {
+		t.Fatal("range error lost", invalid)
+	}
+}
+
+func TestEncodedDrawingUsesSameStrictSchema(t *testing.T) {
+	const drawing = `{"edit":"add_separate","grid":{"rows":3,"columns":5,"first":"gray","alternate":"mint"}}`
+	encode := func(value string) []byte {
+		raw, _ := json.Marshal(map[string]string{"mode": "ink", "drawing": value})
+		return raw
+	}
+	c, err := decodeContext(encode(drawing))
+	if err != nil || c.Layout == nil || c.Layout.Rows != 3 || c.Layout.Columns != 5 {
+		t.Fatal(c, err)
+	}
+	for _, bad := range []string{"prefix " + drawing, drawing + "{}", strings.Replace(drawing, `"edit":`, `"edit":"resume","edit":`, 1), strings.Replace(drawing, `"rows":3`, `"rows":3,"rows":1`, 1), `{"mode":"control"}`, `{"edit":"add_separate","activate_app":"App"}`} {
+		if _, err := decodeContext(encode(bad)); err == nil {
+			t.Fatal(bad)
 		}
 	}
 }

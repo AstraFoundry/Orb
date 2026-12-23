@@ -179,3 +179,19 @@ func TestPlacementReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestSparseCellsRetainAddressThroughProjection(t *testing.T) {
+	grid := gridFromGeometry(placementBase)
+	grid.symbolCount = 2
+	const request = `{"strokes":[{"cell":"A1","symbol":"★","color":"red"},{"cell":"c1","symbol":"☂","color":"blue"}]}`
+	raw := grid.placementGeometry(request)
+	c, ok := newObjectCatalog(raw, grid)
+	if !ok || len(c.Objects) != 2 || c.Objects[0].Cell != "a1" || c.Objects[1].Cell != "c1" || c.Objects[1].Symbol != "☂" {
+		t.Fatal("address conversion", raw)
+	}
+	for _, bad := range []string{strings.Replace(request, "c1", "A1", 1), strings.Replace(request, "c1", "x8", 1), strings.Replace(request, `"cell":"c1"`, `"cell":"c1","row":1`, 1)} {
+		if _, ok := grid.contours(grid.placementGeometry(bad), true, 0); ok {
+			t.Fatal("accepted inconsistent sparse addresses")
+		}
+	}
+}

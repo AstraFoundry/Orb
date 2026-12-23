@@ -50,6 +50,8 @@ type ComputerStep struct {
 	ExpectedSurface uint32            `json:"expected_surface,omitempty"`  // Host-only window constraint for a fresh observation.
 	ExpectedApp     string            `json:"expected_app,omitempty"`      // Daemon-only binding for observations after launch or skipped input.
 	PriorInk        string            `json:"prior_ink,omitempty"`         // host-only display revision target
+	TranslateInk    bool              `json:"translate_ink,omitempty"`     // host-only motion of identified members
+	RetireInk       string            `json:"retire_ink,omitempty"`        // host-only layer to remove on commit
 	Region          *DisplayRegionBox `json:"region,omitempty"`
 	Ink             *ink.Update       `json:"ink,omitempty"`
 	// Restrict a follow-up proposal to an unfinished, verified Undo.

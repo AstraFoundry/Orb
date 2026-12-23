@@ -906,13 +906,14 @@ func (c *conversation) nextTool() {
 		return
 	}
 	req := c.waiting[0]
+	needsScope := requiresFinalWords(req.Tool) || c.contextSelector && memoryTool(req.Tool)
 	needsWords := req.Tool == ToolRespondPermission && len(req.permissions) > 0 ||
-		requiresFinalWords(req.Tool)
+		needsScope
 	if needsWords && req.origin == task.FromVoice && !c.userInput && time.Since(req.queuedAt) < 2*time.Second {
 		return // Native transcription can arrive after the function call.
 	}
 	req.haveUserInput = c.userInput
-	if requiresFinalWords(req.Tool) {
+	if needsScope {
 		req.currentWords = c.currentWords
 		c.bindScope(&req)
 	}

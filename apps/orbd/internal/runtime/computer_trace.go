@@ -109,7 +109,7 @@ func allowed(value, vocabulary string) string {
 
 func (t *computerTrace) scope(response, mode string, resumed, preview bool) {
 	if t != nil {
-		t.log.Info("scope", "at_us", t.tick(time.Now()), "response", traceID(response), "mode", allowed(mode, "conversation feedback control clarify_desktop stop guide inspect launch screen orb_page work ink object window text clear"), "resumed", resumed, "preview_enabled", preview)
+		t.log.Info("scope", "at_us", t.tick(time.Now()), "response", traceID(response), "mode", allowed(mode, "selection_failed conversation feedback control clarify_desktop stop guide inspect launch screen orb_page work ink object window text clear recall saved_memory remember"), "resumed", resumed, "preview_enabled", preview)
 	}
 }
 
@@ -122,7 +122,7 @@ func (t *computerTrace) drawing(response, call, operation, status, reason string
 	if reason == "" {
 		reason = "none"
 	}
-	const reasons = "none generation interrupted stale_context invalid_receipt missing_receipt missing_layer unresolved_edit repeated_design invalid_batch invalid_preview stream_mismatch stream_incomplete missing_final_call invalid_call argument_limit invalid_contours placement_format placement_count placement_occupied placement_conflict placement_bounds placement_width placement_symbol missing_colors invalid_label invalid_point_list invalid_point invalid_scene"
+	const reasons = "none generation interrupted stale_context invalid_receipt missing_receipt missing_layer unresolved_edit unresolved_style style_generation invalid_selection unavailable_edit repeated_design invalid_batch invalid_preview stream_mismatch stream_incomplete missing_final_call invalid_call argument_limit invalid_contours placement_format placement_count placement_occupied placement_conflict placement_bounds placement_width placement_symbol missing_colors invalid_label invalid_point_list invalid_point invalid_scene"
 	t.log.Info("drawing_result", "at_us", t.tick(time.Now()), "response", traceID(response), "call", traceID(call),
 		"operation", allowed(operation, "ink clear"), "status", allowed(status, "confirmed unknown cancelled failed skipped"),
 		"reason", allowed(reason, reasons), "preview_acks", previews, "repair_attempted", repaired)
@@ -294,7 +294,7 @@ func (t *computerTrace) step(turn realtime.ToolTurn, step protocol.ComputerStep,
 		case step.PriorInk != "":
 			binding = "replace"
 		}
-		logger = logger.With("binding", binding)
+		logger = logger.With("binding", binding, "translated", step.TranslateInk, "retired", step.RetireInk != "")
 	}
 	logger.Info("step", "at_us", t.tick(time.Now()), "observed_bytes", view.ObservedBytes, "blocked_before_input", blocked,
 		"response", traceID(turn.ResponseID), "call", traceID(turn.CallID), "turn", turn.ID,
@@ -305,3 +305,19 @@ func (t *computerTrace) step(turn realtime.ToolTurn, step protocol.ComputerStep,
 }
 
 const traceReasons = "partial_edit value_observed available capture_failed busy expired not_shared invalid_image manual_input window_pending unexpected_app stale_context geometry window focus title controls protection read_failed invalid_frame permission session_changed display_changed preview_changed scroll_position no_match selected pane_pending pane_open unchanged"
+
+// Trace only bounded validator categories and the fact of a second
+// response sample. Never retain a model draft or a user utterance here.
+func (t *computerTrace) task(response, initial, final string, retries int) {
+	if t == nil {
+		return
+	}
+	const issues = "none wrong_member wrong_effect wrong_direction wrong_distance blocked_path inconsistent_step inference_deadline unverified_change no_target invalid_proposal invalid_reference invalid_position target_occupied no_change invalid_style invalid_geometry invalid_reversal invalid_removal"
+	if initial == "" {
+		initial = "none"
+	}
+	if final == "" {
+		final = "none"
+	}
+	t.log.Info("task_review", "response", traceID(response), "initial_issue", allowed(initial, issues), "last_issue", allowed(final, issues), "reply_retries", retries)
+}

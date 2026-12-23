@@ -19,16 +19,15 @@ func TestRecolorKeepsOriginalProjectionAfterParentReplacement(t *testing.T) {
 		if c.Mode != "ink" {
 			t.Fatal(c)
 		}
-		if c.Edit == "recolor" {
-			var ok bool
-			args, ok = r.previous.recolored(c.Color)
-			if !ok {
-				t.Fatal()
-			}
-		}
-		sk := &inkStream{display: c.displayStyle(), detail: c.detail, grid: c.grid}
+		sk := s.drawingStream(t.Context(), r, c)
 		calls := []llm.ToolCall{{ID: id, Name: realtime.AnnotateScreen, Arguments: args}}
-		if !sk.finishDisplay(calls) {
+		if c.Edit == "recolor" {
+			reply, reason := s.patchStyle(t.Context(), r, sk, nil)
+			if reason != "" {
+				t.Fatal(reason)
+			}
+			calls = reply.ToolCalls
+		} else if !sk.finishDisplay(calls) {
 			t.Fatal(id)
 		}
 		r.nextInk, r.contours = sk.display.ID, sk.contours
@@ -123,10 +122,10 @@ func TestLabelRelativeToConfirmedGeometry(t *testing.T) {
 			if choice.Mode != "ink" || choice.Brush != "text" || r.priorInk != packet.Ink.ID || r.inkBase != "" || r.previous == nil {
 				t.Fatal("wrong label revision target")
 			}
-			args, ok := r.previous.recolored(color)
-			calls := []llm.ToolCall{{ID: "revision", Name: tool.Name, Arguments: args}}
-			sk := &inkStream{display: choice.displayStyle(), detail: choice.detail, grid: choice.grid}
-			if !ok || !sk.finishDisplay(calls) {
+			sk := s.drawingStream(t.Context(), r, choice)
+			reply, reason := s.patchStyle(t.Context(), r, sk, nil)
+			calls := reply.ToolCalls
+			if reason != "" || len(calls) != 1 {
 				t.Fatal("failed to replay label")
 			}
 			want := packet.Ink
@@ -174,7 +173,7 @@ func TestExpiredPreviewCannotResume(t *testing.T) {
 		reply("select", "select_context", `{"mode":"ink","drawing":{"edit":"add_separate","design":"line","color":"blue","caption":"Line."}}`),
 		reply("base", realtime.AnnotateScreen, `{"points":["100,100","200,200"]}`),
 		reply("select", "select_context", `{"mode":"ink","drawing":{"edit":"add_detail","layer":1,"design":"two red lines","color":"red","caption":"Bars."}}`), sketch(),
-		reply("select", "select_context", `{"mode":"ink","drawing":{"edit":"resume","caption":"Bars."}}`), {{Text: "No drawing is pending.", Done: true}},
+		reply("select", "select_context", `{"mode":"ink","drawing":{"edit":"resume","caption":"Bars."}}`), {{Text: "No drawing is pending.", Done: true}}, {{Text: `{"decision":"release"}`, Done: true}},
 	}}
 	var shared DesktopContinuation
 	p := NewCustom(model, &fakeEar{}, fakeSpeech{})
@@ -225,7 +224,7 @@ func TestExpiredPreviewCannotResume(t *testing.T) {
 	}
 	waitEvent(t, ss, realtime.ResponseDone)
 	reqs := model.requests()
-	if len(reqs) != 6 || len(reqs[5].Tools) != 0 {
+	if len(reqs) != 7 || len(reqs[5].Tools) != 0 || len(reqs[6].Tools) != 1 || reqs[6].Tools[0].Name != "review_draft" {
 		t.Fatal("offered drawing tools to a stale continuation")
 	}
 }

@@ -152,7 +152,7 @@ func TestInitiativeDuplicateRedesign(t *testing.T) {
 				caption += e.Text
 			case realtime.ResponseDone:
 				state, last := s.canvasFacts()
-				if e.Interrupted || calls != 1 || caption != "Updated." || last == nil || last.Status != "confirmed" || state == nil || state.Uncertain || len(state.Layers) != 1 || state.mark == "prior" || state.Committed == nil || state.Committed.contours != changed {
+				if e.Interrupted || calls != 1 || caption != "Applied." || len(model.reports) != 1 || last == nil || last.Status != "confirmed" || state == nil || state.Uncertain || len(state.Layers) != 1 || state.mark == "prior" || state.Committed == nil || state.Committed.contours != changed {
 					t.Fatal("replacement not confirmed")
 				}
 				return

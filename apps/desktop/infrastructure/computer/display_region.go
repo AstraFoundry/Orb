@@ -104,7 +104,7 @@ func (b *DisplayBoard) markRegion(ctx context.Context, p protocol.ComputerStep, 
 		return Result{Status: "display_changed: drawing cancelled", Diagnostic: "region_moved"}
 	}
 	box := regionRect(r, b.screen.bounds())
-	return b.commit(ctx, p.Op, displayRing(b.scene, b.screen, box), true, "highlighted", clock)
+	return b.commit(ctx, p.Op, displayRing(b.scene, b.screen, box), true, "highlighted", layerTransition{}, clock)
 }
 
 // Scale each edge from the original top-left coordinate space. Round outward

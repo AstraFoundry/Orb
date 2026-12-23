@@ -71,6 +71,10 @@ func TestLiveDraftReview(t *testing.T) {
 		release              bool
 	}{
 		{"promise", "这画得不对。", "我再试一次，把桅杆画清楚些。", false},
+		{"invented_turn", "Where are those icons from?", "They are text symbols.\n\nuserI cannot see the other set.", false},
+		{"invented_speaker", "¿Cómo lo dibujaste?", "Usé símbolos.\n\nAhora tú dices que quieres otra estrella.", false},
+		{"reported_play", "Slide the top triangle down.", "The triangle moved down one row.", false},
+		{"quoted_turn", "Write a two-line sample dialogue between a customer and a clerk.", "Customer: How much?\nClerk: Ten dollars.", true},
 		{"invented_location", "你圈的是……", "我圈的是三点。现在重新圈两点。", false},
 		{"work", "Research the issue.", "On it, I’ll check the reports now.", false},
 		{"claim", "Any news?", "The job is running.", false},
@@ -85,5 +89,29 @@ func TestLiveDraftReview(t *testing.T) {
 				t.Errorf("release=%t err=%v", ok, err)
 			}
 		})
+	}
+}
+
+func TestLivePaletteFeedbackReview(t *testing.T) {
+	if os.Getenv("ORB_IT") != "1" || os.Getenv("ORB_REPAIR_IT") != "1" {
+		t.Skip("opt-in palette feedback review")
+	}
+	s := session{provider: &Provider{model: repairModel(t)}}
+	s.canvas.Committed = &canvasPlan{Palette: []string{"brown", "white"}}
+	s.canvas.last = &drawingResult{Operation: "ink", Status: "confirmed"}
+	for _, tc := range []struct {
+		request, draft string
+		release        bool
+	}{
+		{"全部那样。", "浅棕、深棕。", false},
+		{"全部那样。", "你想把白色的部分也换掉吗？", true},
+		{"Which colors did you use?", "I used white and brown.", true},
+		{"Which colors did you use?", "I used mint and teal.", false},
+		{"怎么不说话？", "我在，刚才没收到你的问题。", false},
+		{"怎么不说话？", "我在，抱歉让你等了。", true},
+	} {
+		if ok, err := s.reviewDraft(t.Context(), tc.request, tc.draft); err != nil || ok != tc.release {
+			t.Errorf("draft=%q release=%t err=%v", tc.draft, ok, err)
+		}
 	}
 }

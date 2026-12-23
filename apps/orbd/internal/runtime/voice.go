@@ -151,6 +151,7 @@ type voiceRun struct {
 	playing      bool
 	playDone     chan playbackResult
 	dialogue     []llm.Message
+	library      string
 	cascade      bool
 	started      time.Time
 	firstAudio   time.Duration
@@ -318,6 +319,16 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		settings = e.speechReg.VoiceSettings(settings)
 	}
 	ctx, cancel := context.WithCancel(e.ctx)
+	// The prompt, tool calls and session-end extraction must address
+	// one library even if the user changes selection while we drain.
+	if e.memory != nil && settings.MemoryLibrary == "" {
+		library, err := e.memory.Selected(ctx)
+		if err != nil {
+			cancel()
+			return nil, fmt.Errorf("resolve voice library: %w", err)
+		}
+		settings.MemoryLibrary = library
+	}
 	// Optional tools stay out of the fixed voice prompt (qwen-audio-agent deep-dive §3).
 	quietFrom, quietUntil := settings.QuietFrom, settings.QuietUntil
 	tools := e.optionalVoiceTools(host, model, settings)
@@ -340,6 +351,9 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		},
 		OnPresence: e.requestPresence,
 		OnTool: func(name, args, summary string, ok bool) {
+			if name == memory.ToolName || name == contextindex.ToolName {
+				return
+			}
 			if name == realtime.AnnotateScreen {
 				if e.log != nil {
 					if op, status := annotationOutcome(args, summary, ok); status != "" {
@@ -389,7 +403,8 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 	if c, ok := provider.(*cascade.Provider); ok {
 		c.TraceScope = e.trace.scope
 		c.TraceDrawing = e.trace.drawing
-		c.Continuation = &e.continuation
+		c.TraceTask = e.trace.task
+		c.Continuation = e.continuationFor(settings.MemoryLibrary)
 	}
 	r, err := openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
 	if err != nil && id != "cascade" {
@@ -403,7 +418,8 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		e.bindPage(fallback)
 		fallback.TraceScope = e.trace.scope
 		fallback.TraceDrawing = e.trace.drawing
-		fallback.Continuation = &e.continuation
+		fallback.TraceTask = e.trace.task
+		fallback.Continuation = e.continuationFor(settings.MemoryLibrary)
 		provider, cleanup = fallback, fallback.Close
 		r, err = openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
 	}
@@ -414,7 +430,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		cancel()
 		return nil, fmt.Errorf("open voice session: %w", err)
 	}
-	call := &voiceRun{Runtime: r, ctx: ctx, cancel: cancel, cleanup: cleanup, audio: audio, playDone: make(chan playbackResult, 2), cascade: provider.ID() == "cascade"}
+	call := &voiceRun{library: settings.MemoryLibrary, Runtime: r, ctx: ctx, cancel: cancel, cleanup: cleanup, audio: audio, playDone: make(chan playbackResult, 2), cascade: provider.ID() == "cascade"}
 	if audio {
 		err := e.audio.Start(ctx, func(pcm []float32) {
 			_ = r.SendAudio(protocol.PCMFrame(protocol.AudioIn, pcm)[1:])
@@ -454,13 +470,13 @@ func (e *engine) optionalVoiceTools(host *server.Server, model llm.Model, settin
 		if tools == nil {
 			tools = map[string]realtime.ToolHandler{}
 		}
-		tools[memory.ToolName] = memory.Service{Store: e.memory}.Tool(settings.MemoryLibrary)
+		tools[memory.ToolName] = e.trace.memoryTool(memory.Service{Store: e.memory}.Tool(settings.MemoryLibrary))
 	}
 	if e.store != nil {
 		if tools == nil {
 			tools = map[string]realtime.ToolHandler{}
 		}
-		tools[contextindex.ToolName] = contextindex.RecallTool(e.store.ContextIndex())
+		tools[contextindex.ToolName] = e.trace.memoryTool(contextindex.RecallTool(voiceHistory{Index: e.store.ContextIndex(), engine: e}))
 	}
 	if host != nil {
 		if tools == nil {
@@ -1083,13 +1099,13 @@ func (c *voiceRun) addDialogue(message llm.Message) {
 }
 
 func (e *engine) consolidate(call *voiceRun, model llm.Model) {
-	if e.ctx.Err() != nil || len(call.dialogue) == 0 {
+	if e.ctx.Err() != nil || len(call.dialogue) == 0 || e.memory == nil {
 		return
 	}
-	extractor := memory.Extractor{Memory: memory.Service{Store: e.memory}, Model: model}
+	extractor := memory.Extractor{Memory: memory.Service{Store: e.memory}, Model: model, Audit: e.memory.Audit}
 	ctx, cancel := context.WithTimeout(e.ctx, 20*time.Second)
 	defer cancel()
-	if err := extractor.Consolidate(ctx, "", call.dialogue); err != nil && e.ctx.Err() == nil {
+	if err := extractor.Consolidate(ctx, call.library, call.dialogue); err != nil && e.ctx.Err() == nil {
 		e.log.Warn("consolidate conversation memory", "err", err)
 	}
 }

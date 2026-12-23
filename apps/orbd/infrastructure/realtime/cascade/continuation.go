@@ -16,15 +16,19 @@ import (
 // sessions. Earlier input and confirmed artwork are reference data, never
 // a command to replay. Pending artwork stays with the originating session.
 type DesktopContinuation struct {
-	mu          sync.Mutex
-	generation  uint64
-	pending     blockedRequest
-	recent      []llm.Message
-	task        desktopReference
-	interrupted desktopIntent
-	expires     time.Time
-	canvas      canvasState
-	canvasUntil time.Time
+	attempts     []taskAttempt
+	outcome      movementCheckpoint
+	writeOutcome func([]byte)
+	passiveTurn  uint64
+	mu           sync.Mutex
+	generation   uint64
+	pending      blockedRequest
+	recent       []llm.Message
+	task         desktopReference
+	interrupted  desktopIntent
+	expires      time.Time
+	canvas       canvasState
+	canvasUntil  time.Time
 }
 
 type blockedRequest struct {
@@ -93,6 +97,16 @@ func (d *DesktopContinuation) take(r *response) ([]llm.Message, desktopIntent) {
 	defer d.mu.Unlock()
 	d.generation++
 	r.generation = d.generation
+	now := time.Now()
+	r.evidence = d.evidenceAt(r.generation, now)
+	// A tool-free answer can itself be the subject of the next
+	// question. It carries no receipt and cannot authorize an action.
+	if r.evidence != nil && d.passiveTurn+1 == r.generation && now.Before(d.expires) && len(d.recent) >= 2 {
+		pair := d.recent[len(d.recent)-2:]
+		if pair[0].Role == "user" && pair[1].Role == "assistant" {
+			r.evidence.Exchange = recentDialogue(pair)
+		}
+	}
 	if time.Now().Before(d.pending.until) {
 		r.setup = d.pending
 	}
@@ -187,7 +201,7 @@ func (d *DesktopContinuation) confirmCanvas(r *response, state canvasState) {
 	if r.generation != d.generation {
 		return
 	}
-	confirmed := canvasState{Layers: slices.Clone(state.Layers), mark: state.mark, recent: true}
+	confirmed := canvasState{Recent: slices.Clone(state.Recent), Layers: slices.Clone(state.Layers), mark: state.mark, recent: true}
 	for i := range confirmed.Layers {
 		layer := &confirmed.Layers[i]
 		plan := *layer.plan
@@ -201,7 +215,7 @@ func (d *DesktopContinuation) confirmCanvas(r *response, state canvasState) {
 		}
 	}
 	d.canvas = confirmed
-	d.canvasUntil = time.Now().Add(3 * time.Minute)
+	d.canvasUntil = time.Now().Add(30 * time.Minute)
 }
 
 // Invalidate at dispatch. A lost result cannot prove that the old version
@@ -210,6 +224,7 @@ func (d *DesktopContinuation) invalidateCanvas(r *response) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if r.generation == d.generation {
+		d.updateOutcome(movementCheckpoint{})
 		d.canvas = canvasState{}
 	}
 }
@@ -274,6 +289,8 @@ func (d *DesktopContinuation) publish(r *response, dialogue []llm.Message, stop 
 		d.task = desktopReference{}
 	}
 	if stop {
+		d.updateOutcome(movementCheckpoint{})
+		d.attempts = nil
 		d.interrupted = desktopIntent{}
 		d.canvas = canvasState{}
 		return
@@ -287,6 +304,11 @@ func (d *DesktopContinuation) publish(r *response, dialogue []llm.Message, stop 
 		d.task = r.parked
 	} else if r.task.App != "" && r.task.valid() && r.blocked.request == "" {
 		d.task = r.task
+	}
+	passive := r.result == nil && (r.mode == "conversation" || r.mode == "feedback")
+	rejected := r.result != nil && r.result.Status == "failed" && r.canvasCall == ""
+	if (passive || rejected) && len(dialogue) == 2 && dialogue[0].Role == "user" && dialogue[1].Role == "assistant" && dialogue[1].Content != "" && len(dialogue[1].ToolCalls) == 0 {
+		d.passiveTurn = r.generation
 	}
 	for _, m := range dialogue {
 		if (m.Role == "user" || m.Role == "assistant") && len(m.ToolCalls) == 0 && m.Content != "" {

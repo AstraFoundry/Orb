@@ -75,7 +75,7 @@ func TestReviewCannotChangeOrExtendDraft(t *testing.T) {
 		s := &session{provider: &Provider{model: m}}
 		result, _ := s.reviewRewrite(t.Context(), "Change both.", v, p)
 		req := m.requests()[0]
-		if req.WindowPreview != nil || len(req.Messages) != 2 || len(req.Tools) != 1 || req.Tools[0].Name != reviewDraft || strings.Contains(req.Messages[0].Content, "1st") {
+		if !req.RequireTool || req.WindowPreview != nil || len(req.Messages) != 2 || len(req.Tools) != 1 || req.Tools[0].Name != reviewDraft || strings.Contains(req.Messages[0].Content, "1st") {
 			t.Fatal("review leaked context")
 		}
 		if tc.want == "" {

@@ -48,6 +48,9 @@ func TestCanvasHistorySurvivesFailures(t *testing.T) {
 				second = []llm.Delta{{Err: errors.New("injected generation error")}}
 			}
 			model := &scriptModel{script: [][]llm.Delta{choice(`{"mode":"ink","brush":"pen","color":"green","width":4}`), stroke("stroke1"), choice(`{"mode":"ink","brush":"pen","color":"red","edit":"replace_latest","width":4,"correction":true}`), second, choice(`{"mode":"conversation"}`), {{Text: "Probe complete.", Done: true}}, {{Text: `{"decision":"release"}`, Done: true}}}}
+			if scenario == "cached_cue" {
+				model.reportScript = [][]llm.Delta{{{Done: true, Text: "Here."}}, {{Done: true, Text: "Here."}}}
+			}
 			voice := &probeVoice{cached: scenario == "cached_cue"}
 			p := &Provider{model: model, ear: &fakeEar{}, voice: voice, close: func() {}}
 			s, err := p.Open(t.Context(), realtime.Config{Language: "en", Tools: []realtime.Tool{{Name: realtime.AnnotateScreen, Parameters: map[string]any{"type": "object"}}}})
@@ -253,7 +256,7 @@ func TestRepairEvidence(t *testing.T) {
 func TestRepairNoActionProjection(t *testing.T) {
 	for _, mode := range []string{"conversation", "speech_feedback", "design_feedback", "interruption_feedback"} {
 		c, err := decodeContext([]byte(`{"mode":"` + mode + `","brush":"pen","connected":true,"edit":"replace_layer","layer":1,"color":"green","caption":"draft"}`))
-		if err != nil || c.Layer != 0 || c.Edit != "" || c.Caption != "" || c.allows(realtime.AnnotateScreen) {
+		if err != nil || c.Layer != 0 || c.Edit != "" || c.allows(realtime.AnnotateScreen) {
 			t.Fatal(mode, c, err)
 		}
 	}

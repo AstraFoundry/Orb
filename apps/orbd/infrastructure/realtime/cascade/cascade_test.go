@@ -50,6 +50,14 @@ func (fakeSpeech) Speak(context.Context, string, application.Language, string) (
 }
 
 type scriptModel struct {
+	objectChecks   []llm.Request
+	objectVerdicts []string
+	// Result reporting is a separate, tool-free sampling step. Keep its
+	// fixtures and verdicts independent from the action script.
+	reports       []llm.Request
+	reportScript  [][]llm.Delta
+	reportReviews []llm.Request
+	rejectReport  bool
 	// Track readback vetoes separately from the planner. Tests of the
 	// reviewer protocol supply adversarial decisions and verify its input.
 	reviews  []llm.Request
@@ -62,6 +70,47 @@ type scriptModel struct {
 
 func (m *scriptModel) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
 	m.mu.Lock()
+	if len(req.Tools) == 1 && req.Tools[0].Name == verifyObjectTool {
+		m.objectChecks = append(m.objectChecks, req)
+		verdict := `{"decision":"accept"}`
+		if _, ok := req.Tools[0].Parameters["properties"].(map[string]any)["reference"]; ok {
+			verdict = `{"reference":"independent","decision":"accept"}`
+		}
+		if len(m.objectVerdicts) > 0 {
+			verdict, m.objectVerdicts = m.objectVerdicts[0], m.objectVerdicts[1:]
+		}
+		m.mu.Unlock()
+		out := make(chan llm.Delta, 1)
+		out <- llm.Delta{Done: true, Text: verdict}
+		close(out)
+		return out, nil
+	}
+	if len(req.Tools) == 0 && len(req.Messages) > 0 && strings.HasPrefix(req.Messages[0].Content, effectPrompt) {
+		m.reports = append(m.reports, req)
+		deltas := []llm.Delta{{Text: "Applied.", Done: true}}
+		if len(m.reportScript) > 0 {
+			deltas, m.reportScript = m.reportScript[0], m.reportScript[1:]
+		}
+		m.mu.Unlock()
+		out := make(chan llm.Delta, len(deltas))
+		for _, d := range deltas {
+			out <- d
+		}
+		close(out)
+		return out, nil
+	}
+	if len(req.Tools) == 1 && req.Tools[0].Name == "verify_drawing_report" {
+		m.reportReviews = append(m.reportReviews, req)
+		verdict := `{"supported":true}`
+		if m.rejectReport {
+			verdict = `{"supported":false}`
+		}
+		m.mu.Unlock()
+		out := make(chan llm.Delta, 1)
+		out <- llm.Delta{Done: true, Text: verdict}
+		close(out)
+		return out, nil
+	}
 	if len(req.Tools) == 1 && req.Tools[0].Name == readbackTool {
 		m.reviews = append(m.reviews, req)
 		verdict := m.verdict
@@ -768,7 +817,8 @@ func TestEmptyInitialCompletionRetriesOnce(t *testing.T) {
 func TestTypedMemoryWaitsForReceipt(t *testing.T) {
 	for _, result := range []string{"updated", "rejected"} {
 		model := &scriptModel{script: [][]llm.Delta{
-			{{Text: "Saved."}, {ToolCalls: []llm.ToolCall{{ID: "save", Name: "memory", Arguments: "{}"}}}},
+			{{Text: `{"mode":"remember","memory_request":"Remember my preference for metric units."}`, Done: true}},
+			{{Text: "Saved."}, {Done: true, ToolCalls: []llm.ToolCall{{ID: "save", Name: "memory", Arguments: `{"action":"append","document":"user","content":"Use metric units."}`}}}},
 			{{Text: result, Done: true}},
 		}}
 		p := &Provider{model: model, ear: failingEar{}, voice: failingSpeech{}, close: func() {}}
@@ -777,10 +827,11 @@ func TestTypedMemoryWaitsForReceipt(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer session.Close()
-		if err := session.SendText("Remember my preference"); err != nil {
+		if err := session.SendText("Remember my preference for metric units."); err != nil {
 			t.Fatal(err)
 		}
 		var got strings.Builder
+		calls := 0
 		timeout := time.After(3 * time.Second)
 	loop:
 		for {
@@ -792,7 +843,8 @@ func TestTypedMemoryWaitsForReceipt(t *testing.T) {
 				case realtime.ResponseText:
 					got.WriteString(e.Text)
 				case realtime.ToolCall:
-					if got.Len() != 0 {
+					calls++
+					if got.Len() != 0 || e.Tool != "memory" || e.SelectedMode != "remember" || !realtime.MemoryScopeAllows(e.SelectedMode, e.Tool, []byte(e.Arguments)) {
 						t.Fatal("premature confirmation")
 					}
 					if err := session.RespondTool(e.CallID, `{"status":"`+result+`"}`); err != nil {
@@ -802,6 +854,10 @@ func TestTypedMemoryWaitsForReceipt(t *testing.T) {
 					break loop
 				}
 			}
+		}
+		reqs := model.requests()
+		if calls != 1 || len(reqs) != 3 || len(reqs[2].Tools) != 0 || !strings.Contains(reqs[2].Messages[1].Content, `"status":"`+result+`"`) {
+			t.Fatal("missing scoped dispatch or receipt")
 		}
 		if got.String() != result {
 			t.Fatalf("wrong receipt: %q", got.String())

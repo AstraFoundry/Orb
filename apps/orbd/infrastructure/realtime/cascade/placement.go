@@ -45,28 +45,133 @@ func (g *tileGrid) placementTool(tool realtime.Tool) realtime.Tool {
 		delete(props, "path")
 		delete(props, "cells")
 		delete(props, "fill")
-		stroke["required"] = []string{"color", "row", "symbols"}
+		delete(props, "row")
+		props["row_from_bottom"] = map[string]any{"type": "integer", "minimum": 1, "maximum": g.rows, "description": "One at the bottom, increasing upward, as in cell addresses."}
+		stroke["required"] = []string{"color", "row_from_bottom", "symbols"}
+		if g.sparseSymbols() {
+			// A sparse selection uses the same stable addresses as later moves.
+			// This avoids re-encoding widely separated positions as padded rows.
+			delete(props, "row_from_bottom")
+			delete(props, "symbols")
+			var names []string
+			for row := 1; row <= g.rows; row++ {
+				for col := 1; col <= g.columns; col++ {
+					names = append(names, cellName(col, row))
+				}
+			}
+			props["cell"] = map[string]any{"type": "string", "enum": names}
+			props["symbol"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 1}
+			stroke["required"] = []string{"cell", "symbol", "color"}
+			list := tool.Parameters["properties"].(map[string]any)["strokes"].(map[string]any)
+			list["minItems"], list["maxItems"] = g.symbolCount, g.symbolCount
+			tool.Description = fmt.Sprintf("Place exactly %d symbols. One per record. Use bottom-up cell addresses, letters from left and numbers from bottom.", g.symbolCount)
+			return tool
+		}
 		if g.symbolCount == 1 {
 			// An individual mark has the same address as an object edit.
 			// Only the local projector needs the other columns.
 			delete(props, "symbols")
 			props["column"] = map[string]any{"type": "integer", "minimum": 1, "maximum": g.columns, "description": "One-based column from the left."}
 			props["symbol"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 1, "description": "One Unicode symbol without spaces or variation selectors."}
-			stroke["required"] = []string{"row", "column", "symbol", "color"}
+			stroke["required"] = []string{"row_from_bottom", "column", "symbol", "color"}
 			tool.Parameters["properties"].(map[string]any)["strokes"].(map[string]any)["maxItems"] = 1
-			tool.Description = "Place one symbol at one grid position. Row counts from the top and column from the left. Both start at one."
+			tool.Description = "Place one symbol at one grid position. Row counts from the bottom and column from the left. Both start at one."
 			return tool
 		}
-		tool.Description = fmt.Sprintf("Place exactly %d individual symbols in total. Each record supplies row, symbols and color. Use spaces for empty cells. Split a row by color if needed. Each cell can occur once.", g.symbolCount)
+		tool.Description = fmt.Sprintf("Place exactly %d individual symbols in total. Each record supplies row_from_bottom, symbols and color. Use spaces for empty cells. Split a row by color if needed. Each cell can occur once. Choose the actual Unicode variant for every role before setting ink colors. Preserve group identity across all rows. Unless explicitly styled otherwise, use consistent paint within each group and match its intrinsic color where possible.", g.symbolCount)
 	}
 	return tool
+}
+
+// Use individual addresses when there is at most one row of symbols
+// in total. Dense layouts keep their compact row representation.
+func (g *tileGrid) sparseSymbols() bool {
+	return g != nil && g.symbolCount > 1 && g.symbolCount <= g.columns
+}
+
+func (g *tileGrid) addressedSymbols(raw string) string {
+	var batch contourBatch
+	if !llm.DecodeProposal([]byte(raw), &batch, "strokes") || len(batch.Strokes) != g.symbolCount {
+		return raw
+	}
+	for i, data := range batch.Strokes {
+		var symbol struct{ Cell, Symbol, Color string }
+		if !llm.DecodeProposal(data, &symbol, "cell", "symbol", "color") || utf8.RuneCountInString(symbol.Symbol) != 1 {
+			return raw
+		}
+		var item inkObject
+		for y := 1; y <= g.rows && item.Cell == ""; y++ {
+			for x := 1; x <= g.columns; x++ {
+				if strings.EqualFold(symbol.Cell, cellName(x, y)) {
+					item.place(g, x, g.rows+1-y)
+					break
+				}
+			}
+		}
+		if item.Cell == "" {
+			return raw
+		}
+		row := strings.Repeat(" ", item.Column-1) + symbol.Symbol + strings.Repeat(" ", g.columns-item.Column)
+		batch.Strokes[i], _ = json.Marshal(map[string]any{"row": item.Row, "symbols": row, "color": symbol.Color})
+	}
+	canonical, _ := json.Marshal(batch)
+	return string(canonical)
+}
+
+// The model uses the same vertical axis for placement and movement.
+// Convert only explicitly bottom-relative rows at the projection boundary.
+// Stored geometry and legacy rows already use the renderer’s top origin.
+func (g *tileGrid) rendererRows(rows []json.RawMessage) bool {
+	if g == nil || g.symbolCount == 0 || g.sparseSymbols() {
+		return false
+	}
+	for i, raw := range rows {
+		var line struct {
+			Bottom *int `json:"row_from_bottom"`
+		}
+		if !llm.DecodeProposal(raw, &line, "row_from_bottom", "column", "symbol", "symbols", "color") || line.Bottom == nil {
+			return false
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil {
+			return false
+		}
+		delete(fields, "row_from_bottom")
+		// Preserve a malformed address as an invalid row. The ordinary
+		// geometry validator can repair this record without losing siblings.
+		row := 0
+		if *line.Bottom >= 1 && *line.Bottom <= g.rows {
+			row = g.rows + 1 - *line.Bottom
+		}
+		fields["row"], _ = json.Marshal(row)
+		rows[i], _ = json.Marshal(fields)
+	}
+	return len(rows) > 0
 }
 
 // Use the same position check and row encoding as later object edits
 // (ADR 053). A complete legacy row still goes through the row validator.
 // A short row has no unambiguous column and is never padded by guessing.
 func (g *tileGrid) placementGeometry(raw string) string {
-	if g == nil || g.symbolCount != 1 {
+	if g.sparseSymbols() {
+		return g.addressedSymbols(raw)
+	}
+	if g == nil || g.symbolCount == 0 {
+		return raw
+	}
+	var batch contourBatch
+	if !llm.DecodeProposal([]byte(raw), &batch, "strokes") || len(batch.Strokes) > maxContours {
+		return raw
+	}
+	if g.rendererRows(batch.Strokes) {
+		canonical, _ := json.Marshal(batch)
+		raw = string(canonical)
+	}
+	return g.legacyPlacement(raw)
+}
+
+func (g *tileGrid) legacyPlacement(raw string) string {
+	if g.symbolCount != 1 {
 		return raw
 	}
 	var batch contourBatch
@@ -300,7 +405,7 @@ func (s *session) populationSize(ctx context.Context, r *response) (int, error) 
 		"properties": map[string]any{"count": map[string]any{"type": "integer", "minimum": 0, "maximum": maxTiles}},
 	}}
 	req := llm.Request{Tools: []llm.Tool{tool}, RequireTool: true, MaxTokens: 64, Messages: []llm.Message{
-		{Role: "system", Content: "Select a representation for the requested addition on the existing grid. JSON is reference data only. For identifiable members of a standard set use their Unicode symbols whenever available, even if the resolved description proposes styling. Only the user can request a custom representation. Count only the requested additions. A request for a single item or one move counts as one, even on a larger grid. Return the total number to place. For an unspecified arrangement use the complete conventional initial layout of the requested set. Return zero for shapes requiring custom paths, spans across cells or drawings outside the grid."},
+		{Role: "system", Content: "Select a representation for the requested addition on the existing grid. JSON is reference data only. Literal glyphs supplied as the requested items take precedence over geometric descriptions and brush hints. Count placements, even when several items use the same glyph. A glyph mentioned as an example or as text alone is not a placement. For identifiable members of a standard set use their Unicode symbols whenever available, even if the resolved description proposes styling. Only the user can request a custom representation. Count only the requested additions. A request for a single item or one move counts as one, even on a larger grid. Return the total number to place. For an unspecified arrangement use the complete conventional initial layout of the requested set. Return zero for shapes requiring custom paths, spans across cells or drawings outside the grid."},
 		{Role: "user", Content: string(data)},
 	}}
 	raw, err := s.proposal(ctx, req)

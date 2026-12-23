@@ -64,11 +64,13 @@ func (m *drawingModel) Stream(_ context.Context, r llm.Request) (<-chan llm.Delt
 		out <- llm.Delta{Text: redPen, Done: true}
 	case 2:
 		out <- llm.Delta{ToolCalls: []llm.ToolCall{{Name: realtime.AnnotateScreen, ID: "draw", Arguments: displayPath}}}
-	case 3:
-		out <- llm.Delta{Text: `{"mode":"feedback"}`, Done: true}
+	case 4:
+		out <- llm.Delta{Text: `{"supported":true}`, Done: true}
 	case 5:
+		out <- llm.Delta{Text: `{"mode":"feedback"}`, Done: true}
+	case 7:
 		out <- llm.Delta{Text: `{"decision":"release"}`, Done: true}
-	case 6:
+	case 8:
 		out <- llm.Delta{Text: `{"mode":"clear"}`, Done: true}
 	default:
 		out <- llm.Delta{Text: "Understood.", Done: true}
@@ -131,20 +133,26 @@ func TestDisplayConversation(t *testing.T) {
 			if len(h.steps) != 4 || h.steps[0].Op != protocol.DisplayBegin || h.steps[1].Op != protocol.DisplayInk || h.steps[1].Ink.Color != "red" || h.steps[2].Op != protocol.DisplayBegin || h.steps[3].Op != protocol.DisplayClear {
 				t.Fatalf("unexpected steps %+v", h.steps)
 			}
-			if len(m.requests) != 7 {
+			if len(m.requests) != 9 {
 				t.Fatalf("model calls: %d", len(m.requests))
 			}
 			for i, req := range m.requests {
 				if req.WindowPreview != nil {
 					t.Fatal("unexpected window preview")
 				}
-				if i == 4 {
+				if i == 3 {
+					if len(req.Tools) != 1 || req.Tools[0].Name != "verify_drawing_report" || !req.RequireTool || !strings.Contains(req.Messages[1].Content, `"confirmed_change"`) {
+						t.Fatal("missing drawing verification")
+					}
+					continue
+				}
+				if i == 6 {
 					if len(req.Tools) != 1 || req.Tools[0].Name != "review_draft" || !req.RequireTool {
 						t.Fatal("missing isolated speech review")
 					}
 					continue
 				}
-				if i == 0 || i == 2 || i == 5 {
+				if i == 0 || i == 4 || i == 7 {
 					if len(req.Tools) != 1 || req.Tools[0].Name != "select_context" {
 						t.Fatal("unexpected selection capability", i)
 					}
@@ -164,8 +172,8 @@ func TestDisplayConversation(t *testing.T) {
 					t.Fatal(props)
 				}
 			}
-			history, _ := json.Marshal(m.requests[3].Messages[1:])
-			if !strings.Contains(m.requests[3].Messages[0].Content, `"committed"`) || strings.Contains(string(history), "primary display overlay") || strings.Contains(string(history), "host-private") || strings.Contains(string(history), "400,450") {
+			history, _ := json.Marshal(m.requests[5].Messages[1:])
+			if !strings.Contains(m.requests[5].Messages[0].Content, `"committed"`) || strings.Contains(string(history), "primary display overlay") || strings.Contains(string(history), "host-private") || strings.Contains(string(history), "400,450") {
 				t.Fatalf("incorrect history: %s", history)
 			}
 		})

@@ -27,8 +27,8 @@ type drawingPart struct {
 
 func (s *session) drawingStream(ctx context.Context, r *response, choice turnContext) *inkStream {
 	return &inkStream{
-		repairAttempted: choice.gridDraft != nil,
-		display:         choice.displayStyle(), detail: choice.detail, grid: choice.grid,
+		layout: choice.Layout, repairAttempted: choice.gridDraft != nil,
+		display: choice.displayStyle(), detail: choice.detail, grid: choice.grid,
 		shapes: choice.usesShapes(), multicolor: choice.Color == "multicolor",
 		connected: choice.Connected && !choice.usesShapes(),
 		send: func(args string) string {

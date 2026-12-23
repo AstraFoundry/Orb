@@ -26,6 +26,8 @@ func (m *placedItemScript) Stream(_ context.Context, req llm.Request) (<-chan ll
 	name := req.Tools[0].Name
 	var args string
 	switch name {
+	case "verify_member_change":
+		args = `{"decision":"accept"}`
 	case "select_context":
 		m.selects++
 		switch m.selects {
@@ -49,7 +51,7 @@ func (m *placedItemScript) Stream(_ context.Context, req llm.Request) (<-chan ll
 		}
 		strokes := req.Tools[0].Parameters["properties"].(map[string]any)["strokes"].(map[string]any)
 		props := strokes["items"].(map[string]any)["properties"].(map[string]any)
-		if strokes["maxItems"] != 1 || props["row"] == nil || props["column"] == nil || props["symbol"] == nil || props["symbols"] != nil || props["path"] != nil {
+		if strokes["maxItems"] != 1 || props["row"] != nil || props["row_from_bottom"] == nil || props["column"] == nil || props["symbol"] == nil || props["symbols"] != nil || props["path"] != nil {
 			return nil, fmt.Errorf("expected one explicitly addressed symbol")
 		}
 		args = `{"strokes":[` + m.placement + `]}`
@@ -72,9 +74,9 @@ func TestSingleGridItemAndMove(t *testing.T) {
 		x, y, nextX                  int
 		plan                         bool
 	}{
-		{"intersection", `{"lines":true,"rows":19,"columns":19,"first":"yellow","alternate":"black","dot_inset":4}`, `{"row":16,"column":4,"symbol":"●","color":"black"}`, "●", 247, 753, 289, false},
-		{"edge", `{"lines":true,"rows":13,"columns":13,"first":"gray","alternate":"white"}`, `{"row":7,"column":1,"symbol":"▲","color":"black"}`, "▲", 131, 500, 192, true},
-		{"checker", `{"rows":3,"columns":5,"first":"yellow","alternate":"white"}`, `{"row":2,"column":1,"symbol":"★","color":"black"}`, "★", 180, 500, 340, false},
+		{"intersection", `{"lines":true,"rows":19,"columns":19,"first":"yellow","alternate":"black","dot_inset":4}`, `{"row_from_bottom":4,"column":4,"symbol":"●","color":"black"}`, "●", 247, 753, 289, false},
+		{"edge", `{"lines":true,"rows":13,"columns":13,"first":"gray","alternate":"white"}`, `{"row_from_bottom":7,"column":1,"symbol":"▲","color":"black"}`, "▲", 131, 500, 192, true},
+		{"checker", `{"rows":3,"columns":5,"first":"yellow","alternate":"white"}`, `{"row_from_bottom":2,"column":1,"symbol":"★","color":"black"}`, "★", 180, 500, 340, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

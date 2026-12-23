@@ -16,9 +16,9 @@ import (
 // distinct provider representations. Neither the edit nor the grader can
 // depend on the selector remembering which one was used.
 type coordinateModel struct {
-	geometry           string
-	radius             int
-	turn, draws, edits int
+	geometry                      string
+	radius                        int
+	turn, draws, edits, decisions int
 }
 
 func (m *coordinateModel) Stream(_ context.Context, req llm.Request) (<-chan llm.Delta, error) {
@@ -28,6 +28,20 @@ func (m *coordinateModel) Stream(_ context.Context, req llm.Request) (<-chan llm
 	name := req.Tools[0].Name
 	var args string
 	switch name {
+	case "plan_placement":
+		if m.turn != 2 || m.draws != 1 || !strings.Contains(req.Messages[1].Content, "Add a purple point.") {
+			return nil, fmt.Errorf("unexpected representation proposal")
+		}
+		m.decisions++
+		args = `{"count":0}`
+	case "verify_member_change":
+		args = `{"decision":"accept"}`
+		if _, required := req.Tools[0].Parameters["properties"].(map[string]any)["reference"]; required {
+			if m.turn != 4 || !strings.Contains(req.Messages[1].Content, `"last_mover"`) {
+				return nil, fmt.Errorf("unexpected movement reference")
+			}
+			args = `{"decision":"accept","reference":"independent"}`
+		}
 	case "select_context":
 		m.turn++
 		switch m.turn {
@@ -90,7 +104,7 @@ func TestRetainedShapeGridCoordinates(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					model := &coordinateModel{geometry: initial, radius: radius}
 					h := runLayeredInk(t, model, "Draw a coordinate plot.", "Add a purple point.", "Move it two columns right.", "Move it up one row.")
-					if model.draws != 2 || model.edits != 2 {
+					if model.decisions != 1 || model.draws != 2 || model.edits != 2 {
 						t.Fatal("regenerated a retained shape")
 					}
 					for i, want := range [][2]int{{640, 500}, {960, 500}, {960, 300}} {

@@ -52,3 +52,44 @@ func TestDrawingSelectionRepair(t *testing.T) {
 		})
 	}
 }
+
+func TestUnboundPopulationRequiresModelFrame(t *testing.T) {
+	const proposal = `{"mode":"ink","drawing":{"brush":"pen","color":"multicolor","connected":false,"design":"private proposal","edit":"add_separate","symbol_count":2}}`
+	for _, tc := range []struct {
+		name, draft, reply, mode string
+		calls                    int
+		uncertain                bool
+	}{
+		{"bound", proposal, `{"layer":2}`, "ink", 2, false},
+		{"abstain", proposal, `{"layer":0}`, "conversation", 2, false},
+		{"unrelated", proposal, `{"layer":1}`, "", 2, false},
+		{"mixed", proposal, `{"layer":2,"mode":"clear"}`, "", 2, false},
+		{"too many", strings.Replace(proposal, ":2}", ":7}", 1), "", "", 1, false},
+		{"other action", strings.Replace(proposal, "add_separate", "replace_layer", 1), "", "", 1, false},
+		{"uncertain", proposal, "", "", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &scriptModel{script: [][]llm.Delta{{{Text: tc.draft, Done: true}}, {{Text: tc.reply, Done: true}}}}
+			s := &session{provider: &Provider{model: m}}
+			s.recordCanvas(&response{nextInk: "private-first", contours: `{"points":["100,150","220,320"]}`, drawing: &canvasPlan{Design: "line"}}, readyAck("private-first", 0))
+			s.recordCanvas(&response{nextInk: "private-grid", contours: placementBase, drawing: &canvasPlan{square: true, Design: "grid"}}, readyAck("private-grid", 0))
+			s.canvas.Uncertain = tc.uncertain
+			got, err := s.resolveContext(t.Context(), []llm.Message{{Role: "user", Content: "Add the two marks in the upper corners."}})
+			reqs := m.requests()
+			if len(reqs) != tc.calls || (err == nil) != (tc.mode != "") || got.Mode != tc.mode || got.Mode == "ink" && (got.Layer != 2 || got.Edit != "add_detail" || got.SymbolCount != 2 || got.Color != "multicolor") {
+				t.Fatalf("calls=%d choice=%+v err=%v", len(reqs), got, err)
+			}
+			if len(reqs) == 2 {
+				r := reqs[1]
+				if len(r.Tools) != 1 || r.Tools[0].Name != "bind_symbol_grid" || !r.RequireTool {
+					t.Fatal("repair has broad authority")
+				}
+				for _, msg := range r.Messages {
+					if strings.Contains(msg.Content, "private") {
+						t.Fatal("repair leaked draft or private handle")
+					}
+				}
+			}
+		})
+	}
+}

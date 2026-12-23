@@ -103,13 +103,19 @@ func (o *inkObject) relative(g *tileGrid, ref inkObject, relation string, gap in
 // translate. Arc radii, rotation and flags remain in their own units.
 // Input has already passed contourPath; project the result again on commit.
 func (o *inkObject) translate(x, y int) bool {
+	return o.transform(x, y, 1)
+}
+
+// Scale the retained outline about its measured center. Arc radii scale
+// uniformly, while rotation, sweep and large-arc flags keep their values.
+func (o *inkObject) transform(x, y int, scale float64) bool {
 	if x < 0 || x > 1000 || y < 0 || y > 1000 {
 		return false
 	}
-	if x == o.X && y == o.Y {
+	if x == o.X && y == o.Y && scale == 1 {
 		return true
 	}
-	dx, dy := x-o.X, y-o.Y
+	dx, dy := float64(x)-scale*float64(o.X), float64(y)-scale*float64(o.Y)
 	reader := pathReader(o.path)
 	var out strings.Builder
 	var op byte
@@ -134,15 +140,17 @@ func (o *inkObject) translate(x, y int) bool {
 		switch {
 		case op == 'A':
 			switch index % 7 {
+			case 0, 1:
+				v *= scale
 			case 5:
-				v += float64(dx)
+				v = v*scale + dx
 			case 6:
-				v += float64(dy)
+				v = v*scale + dy
 			}
 		case index%2 == 0:
-			v += float64(dx)
+			v = v*scale + dx
 		default:
-			v += float64(dy)
+			v = v*scale + dy
 		}
 		if v < 0 || v > 1000 {
 			return false

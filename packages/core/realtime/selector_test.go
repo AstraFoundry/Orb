@@ -132,3 +132,36 @@ func TestInkBaseOnlyReachesLocalDrawingHandler(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateDrawingTransitionScope(t *testing.T) {
+	var got ToolTurn
+	r := &Runtime{contextSelector: true, options: RuntimeOptions{OptionalTools: map[string]ToolHandler{
+		AnnotateScreen: {Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+			got, _ = ToolTurnFrom(ctx)
+			return nil, nil
+		}},
+	}}}
+	req := toolRequest{
+		Event: Event{Tool: AnnotateScreen, SelectedMode: "ink", Arguments: `{"op":"ink"}`,
+			PriorInk: "revised", RetireInk: "duplicate", TranslateInk: true},
+		scopeBound: true, origin: task.FromTyped, haveUserInput: true,
+	}
+	data, err := json.Marshal(req.Event)
+	var external Event
+	if err != nil || json.Unmarshal(data, &external) != nil || external.PriorInk != "" || external.RetireInk != "" || external.TranslateInk {
+		t.Fatal("local transition escaped through the event")
+	}
+	if _, err := r.executeTool(t.Context(), req); err != nil || got.RetireInk != req.RetireInk || !got.TranslateInk || !got.ReplacePriorInk || got.PriorInk != req.PriorInk {
+		t.Fatal("lost private transition", err)
+	}
+	for _, mutate := range []func(*Event){
+		func(e *Event) { e.InkPreview = true }, func(e *Event) { e.PriorInk = "" }, func(e *Event) { e.RetireInk = e.PriorInk },
+		func(e *Event) { e.InkBase = "other" }, func(e *Event) { e.Arguments = `{"op":"clear"}` }, func(e *Event) { e.SelectedMode = "clear" },
+	} {
+		bad := req
+		mutate(&bad.Event)
+		if _, err := r.executeTool(t.Context(), bad); err == nil {
+			t.Fatal("accepted conflicting private transition")
+		}
+	}
+}

@@ -3,6 +3,7 @@ package cascade
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -304,6 +305,20 @@ func (p *inkStream) contourPaths(raw string, final bool, skip int) ([]string, bo
 		return nil, false
 	}
 	if g != nil {
+		if !final && len(data) > 0 {
+			// A mixed or incomplete draft cannot change the coordinate frame.
+			if normalized := slices.Clone(data); g.rendererRows(normalized) {
+				data = normalized
+			} else if g.symbolCount > 0 {
+				// Validate the whole prefix, including already projected
+				// rows. A later record cannot change its coordinate frame.
+				for _, item := range data {
+					if !llm.DecodeProposal(item, &struct{}{}, "row", "symbols", "color") {
+						return nil, false
+					}
+				}
+			}
+		}
 		if reason := g.checkMembers(data); reason != "" {
 			if final {
 				p.rejectGeometry(reason)

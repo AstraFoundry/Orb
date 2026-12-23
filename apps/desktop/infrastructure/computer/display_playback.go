@@ -97,7 +97,7 @@ func (b *DisplayBoard) previewVisible() bool {
 // Called on the host action worker. Each AppKit draw is synchronous and the
 // main thread never waits for a frame. Only the exact final scene is saved.
 // A slow compositor skips intermediate positions instead of building a queue.
-func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status string, clock *stepClock) error {
+func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status string, transition layerTransition, clock *stepClock) error {
 	// Only new layers play incrementally. A staged revision has already
 	// passed the same prefix, lease, cancellation and dispatch checks.
 	var motion strokeMotion
@@ -114,7 +114,8 @@ func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status st
 		}
 	}
 	const frame = time.Second / 60
-	if motion.duration > frame {
+	duration := max(motion.duration, transition.duration)
+	if duration > frame {
 		start := time.Now()
 		tick := time.NewTicker(frame)
 		defer tick.Stop()
@@ -122,6 +123,7 @@ func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status st
 		// the action worker before each new frame and the final commit.
 		// Hold time is outside the animation clock. Reacquire a grant
 		// after release, so back-to-back holds cannot skip the second one.
+		first := true
 		for {
 			before := time.Now()
 			held, err := inputgate.BeforeDispatch(ctx)
@@ -137,14 +139,24 @@ func (b *DisplayBoard) paintScene(ctx context.Context, next ink.Scene, status st
 				continue
 			}
 			elapsed := time.Since(start) + frame
-			if elapsed >= motion.duration {
+			if transition.slot != 0 && first {
+				elapsed = min(elapsed, duration/2)
+			}
+			if elapsed >= duration {
 				break
 			}
-			tip := motion.at(elapsed)
-			if err := b.Paint(ctx, b.screen, ink.Scene{Marks: b.scene.Marks, Preview: &tip}, b.epoch); err != nil {
+			var scene ink.Scene
+			if transition.slot != 0 {
+				scene = transition.at(b.scene, next, elapsed)
+			} else {
+				tip := motion.at(elapsed)
+				scene = ink.Scene{Marks: b.scene.Marks, Preview: &tip}
+			}
+			if err := b.Paint(ctx, b.screen, scene, b.epoch); err != nil {
 				return err
 			}
 			clock.painted()
+			first = false
 			select {
 			case <-ctx.Done():
 				return ctx.Err()

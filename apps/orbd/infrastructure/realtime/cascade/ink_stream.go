@@ -62,6 +62,8 @@ type inkStream struct {
 	connected, detail, shapes bool
 	multicolor                bool
 	palette                   []string
+	restyled                  *canvasPlan
+	layout                    *gridLayout
 	display                   *ink.Update
 	grid                      *tileGrid
 	objects                   *objectCatalog

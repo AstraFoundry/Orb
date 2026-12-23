@@ -17,14 +17,15 @@ import (
 
 // Use a separate main thread for AppKit without starting NSApplication.
 // Exercise the real scene parser, JSON bridge, preview and committed paths.
-func TestCanvasGlyphsOffscreen(t *testing.T) {
+func offscreenCanvas(t *testing.T) func(ink.Scene) image.Image {
+	t.Helper()
 	render := filepath.Join(t.TempDir(), "render")
 	build := exec.CommandContext(t.Context(), "xcrun", "clang", "-fobjc-arc", "-framework", "Cocoa", "-framework", "ApplicationServices",
 		"-framework", "CoreText", "-framework", "QuartzCore", "testdata/render_canvas.m", "-o", render)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build offscreen renderer: %v\n%s", err, out)
 	}
-	paint := func(scene ink.Scene) image.Image {
+	return func(scene ink.Scene) image.Image {
 		t.Helper()
 		data, err := json.Marshal(scene)
 		if err != nil {
@@ -42,7 +43,10 @@ func TestCanvasGlyphsOffscreen(t *testing.T) {
 		}
 		return img
 	}
+}
 
+func TestCanvasGlyphsOffscreen(t *testing.T) {
+	paint := offscreenCanvas(t)
 	// The square grid is centered in a 600x400 bitmap. Include a non-BMP
 	// symbol, an asymmetric upright triangle and a normal line after a lift.
 	symbols := []rune("♔♕♖♗♘♙♚♛♜♝♞♟★♥𝄞▲")

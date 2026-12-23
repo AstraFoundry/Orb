@@ -64,6 +64,11 @@ func privateOutput(text string) bool {
 func containsCall(value any) bool {
 	switch value := value.(type) {
 	case map[string]any:
+		// A provider may emit the private selector arguments directly as
+		// text. Require the nested envelope, never match ordinary prose.
+		if _, ok := value["drawing"].(map[string]any); ok && value["mode"] == "ink" {
+			return true
+		}
 		var callable, arguments bool
 		for key, child := range value {
 			switch strings.ToLower(key) {

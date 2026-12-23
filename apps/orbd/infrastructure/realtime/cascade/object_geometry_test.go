@@ -226,3 +226,15 @@ func TestLayerPlacementAfterRedesign(t *testing.T) {
 		t.Fatalf("expected absolute projection %v", got)
 	}
 }
+
+// Geometry checks that only need a binary verdict use the same typed
+// validator as the planner. Diagnostics are checked separately.
+func (c *objectCatalog) apply(d objectDelta) (*objectCatalog, string, bool) {
+	next, raw, issue := c.applyDelta(d)
+	return next, raw, issue == ""
+}
+
+func (c *objectCatalog) corrected(d objectDelta, recovery *objectRecovery) (*objectCatalog, string, objectChange, bool) {
+	next, raw, change, issue := c.correctDelta(d, recovery)
+	return next, raw, change, issue == ""
+}

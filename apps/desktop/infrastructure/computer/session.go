@@ -60,7 +60,9 @@ type Window struct {
 }
 
 type Result struct {
-	ObservedBytes int `json:"observed_bytes,omitempty"`
+	Translated    bool `json:"translated,omitempty"`
+	Retired       bool `json:"retired,omitempty"`
+	ObservedBytes int  `json:"observed_bytes,omitempty"`
 	// Local diagnostics are consumed by orbd, never by the model.
 	Timing     *protocol.ComputerTiming `json:"timing,omitempty"`
 	Diagnostic string                   `json:"diagnostic,omitempty"`

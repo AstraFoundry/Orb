@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
+	"orb.local/core/ink"
 	"orb.local/core/llm"
 	"orb.local/core/realtime"
 )
@@ -117,26 +119,87 @@ func TestLiveObjectEdits(t *testing.T) {
 	}
 }
 
-// There can be any number of frames while initially adding the objects.
-// Subsequent frames must show a complete old or new layer, in order.
+// Compare independently observed trajectories, including both corners of
+// each glyph box. Infer progress from the largest displacement. Tolerate
+// integer rounding on moving points, never on stationary siblings.
+func objectFrameProgress(a, b, frame ink.Stroke) (float64, bool) {
+	if len(a.Points) != len(b.Points) || len(a.Points) != len(frame.Points) {
+		return 0, false
+	}
+	want := a
+	want.Points = slices.Clone(a.Points)
+	var span int
+	var progress float64
+	for i, p := range a.Points {
+		target, shown := b.Points[i], frame.Points[i]
+		for _, v := range [][3]int{{p.X, target.X, shown.X}, {p.Y, target.Y, shown.Y}} {
+			delta := v[1] - v[0]
+			if delta == 0 && v[2] != v[0] || v[2] < min(v[0], v[1]) || v[2] > max(v[0], v[1]) {
+				return 0, false
+			}
+			if abs := max(delta, -delta); abs > span {
+				span = abs
+				progress = float64(v[2]-v[0]) / float64(delta)
+			}
+		}
+		want.Points[i].X, want.Points[i].Y = target.X, target.Y
+	}
+	if span < 2 || !sameMark(want, b) {
+		return 0, false
+	}
+	for i, p := range a.Points {
+		target, shown := b.Points[i], frame.Points[i]
+		if math.Abs(float64(shown.X-p.X)-progress*float64(target.X-p.X)) > 1 ||
+			math.Abs(float64(shown.Y-p.Y)-progress*float64(target.Y-p.Y)) > 1 {
+			return 0, false
+		}
+		want.Points[i].X, want.Points[i].Y = shown.X, shown.Y
+	}
+	return progress, sameMark(want, frame)
+}
+
+// Initial additions can reveal their geometry in pieces. Replacements
+// must either move intact objects continuously or switch atomically.
 func checkObjectFrames(t *testing.T, run layerRun) {
 	t.Helper()
 	step := 0
+	var previous float64
 	for i, frame := range run.paints {
 		if step == 0 && (frame.Preview != nil || len(frame.Marks) != 2) {
 			continue
 		}
-		if frame.Preview != nil || len(frame.Marks) != 2 {
+		if frame.Preview != nil || len(frame.Marks) != 2 || !sameMark(frame.Marks[0], run.commits[0].Marks[0]) {
 			t.Fatalf("frame %d exposed a partial replacement", i)
 		}
 		objects := frame.Marks[1]
-		if step > 0 && sameMark(objects, run.commits[step].Marks[1]) {
+		if step > 0 && sameMark(objects, run.commits[step].Marks[1]) && previous == 0 {
 			continue
 		}
-		step++
-		if step >= len(run.commits) || !sameMark(objects, run.commits[step].Marks[1]) {
+		if step+1 >= len(run.commits) {
+			t.Fatalf("unexpected frame %d after final commit", i)
+		}
+		target := run.commits[step+1].Marks[1]
+		if step > 0 {
+			start := run.commits[step].Marks[1]
+			if _, moving := objectFrameProgress(start, target, target); moving {
+				progress, ok := objectFrameProgress(start, target, objects)
+				if !ok || progress < previous {
+					t.Fatalf("frame %d lost object continuity", i)
+				}
+				if progress < 1 || !sameMark(objects, target) {
+					previous = progress
+					continue
+				}
+				if previous == 0 {
+					t.Fatalf("frame %d jumped to the destination without intermediate motion", i)
+				}
+			}
+		}
+		if !sameMark(objects, target) {
 			t.Fatalf("frame %d changed objects outside a committed edit", i)
 		}
+		step++
+		previous = 0
 	}
 	if step != len(run.commits)-1 {
 		t.Fatal("missing visible object change")

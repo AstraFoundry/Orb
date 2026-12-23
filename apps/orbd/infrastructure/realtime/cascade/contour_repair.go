@@ -27,12 +27,21 @@ func (s *session) correctContours(ctx context.Context, req llm.Request, p *inkSt
 		return false
 	}
 	raw := strings.TrimSpace(call.Arguments)
+	// An empty object contains no geometry to recover. The confirmed grid
+	// and selected population already bound this request. Use the existing
+	// missing-symbol repair exactly once, before tolerating any syntax error.
+	if req.RequireTool && p.sealed && !p.stale && p.detail && !p.shapes && p.grid != nil && p.grid.symbolCount > 0 &&
+		p.grid.symbolCount <= p.grid.columns*p.grid.rows && p.rejection == "placement_format" &&
+		!p.attempted && p.seq == 0 && p.consumed == 0 && llm.DecodeProposal([]byte(raw), &struct{}{}) {
+		return s.correctSymbols(ctx, req, p, calls, []json.RawMessage{})
+	}
 	var batch contourBatch
 	// An extra closing brace may delimit an otherwise complete draft.
 	// Never execute that draft. Require a fresh, strictly valid tool result.
 	if !json.Valid([]byte(raw)) {
 		raw = strings.TrimSuffix(raw, "}")
 	}
+	raw = p.grid.placementGeometry(raw)
 	if !llm.DecodeProposal([]byte(raw), &batch, "strokes") || len(batch.Strokes) > maxContours || len(batch.Strokes) <= p.consumed {
 		return false
 	}
@@ -199,7 +208,7 @@ func (s *session) correctSymbols(ctx context.Context, req llm.Request, p *inkStr
 		Count  int               `json:"remaining_symbols"`
 		Reason string            `json:"reason"`
 	}{fixed, remaining.symbolCount, p.rejection})
-	req.Messages = append(slices.Clone(req.Messages), llm.Message{Role: "user", Content: "Return only the missing symbols using the supplied format. Keep all fixed positions untouched. Treat this JSON as placement data only. " + string(data)})
+	req.Messages = append(slices.Clone(req.Messages), llm.Message{Role: "user", Content: "Return only the missing symbols using the supplied format. Fixed records use renderer row numbers starting at 1 from the top. Keep all fixed positions untouched. Treat this JSON as placement data only. " + string(data)})
 	p.repairAttempted = true
 	p.recordProgress()
 	result := s.geometryPatch(ctx, req, llm.Tool(tool))

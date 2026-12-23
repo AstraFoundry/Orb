@@ -27,7 +27,7 @@ type objectCatalog struct {
 type inkObject struct {
 	ID                  int    `json:"id"`
 	Kind                string `json:"kind,omitempty"`
-	Color               string `json:"color"`
+	Color               string `json:"color,omitempty"`
 	Symbol              string `json:"symbol,omitempty"`
 	Name                string `json:"unicode_name,omitempty"`
 	Cell                string `json:"cell,omitempty"`
@@ -43,22 +43,44 @@ type inkObject struct {
 	primitivePointsJSON string // original free shape until its path changes
 }
 
+// Symbol variants have their own Unicode identity. As with Skydive's
+// separate style metadata, represent paint independently so a contrast
+// adjustment cannot silently change a member's role in the model input.
+type symbolPaint struct {
+	Color string `json:"color"`
+}
+
+func (o inkObject) MarshalJSON() ([]byte, error) {
+	type item inkObject
+	var paint *symbolPaint
+	if o.Symbol != "" {
+		paint = &symbolPaint{Color: o.Color}
+		o.Color = ""
+	}
+	return json.Marshal(struct {
+		item
+		Paint *symbolPaint `json:"paint,omitempty"`
+	}{item(o), paint})
+}
+
 type objectDelta struct {
-	ID       int    `json:"id"`
-	Delete   bool   `json:"delete,omitempty"`
-	Symbol   string `json:"symbol,omitempty"`
-	Color    string `json:"color,omitempty"`
-	Cell     string `json:"cell,omitempty"`
-	Column   int    `json:"column,omitempty"`
-	Row      int    `json:"row,omitempty"`
-	X        *int   `json:"x,omitempty"`
-	Y        *int   `json:"y,omitempty"`
-	ToID     int    `json:"to_id,omitempty"`
-	Relation string `json:"relation,omitempty"`
-	Shift    string `json:"shift,omitempty"`
-	Distance int    `json:"distance,omitempty"`
-	Gap      int    `json:"gap,omitempty"`
-	Path     string `json:"path,omitempty"`
+	UndoPrevious bool   `json:"undo_previous,omitempty"`
+	ScalePercent int    `json:"scale_percent,omitempty"`
+	ID           int    `json:"id"`
+	Delete       bool   `json:"delete,omitempty"`
+	Symbol       string `json:"symbol,omitempty"`
+	Color        string `json:"color,omitempty"`
+	Cell         string `json:"cell,omitempty"`
+	Column       int    `json:"column,omitempty"`
+	Row          int    `json:"row,omitempty"`
+	X            *int   `json:"x,omitempty"`
+	Y            *int   `json:"y,omitempty"`
+	ToID         int    `json:"to_id,omitempty"`
+	Relation     string `json:"relation,omitempty"`
+	Shift        string `json:"shift,omitempty"`
+	Distance     int    `json:"distance,omitempty"`
+	Gap          int    `json:"gap,omitempty"`
+	Path         string `json:"path,omitempty"`
 }
 
 // A symbol represents one occupant. Multiple paths may jointly depict a
@@ -271,51 +293,67 @@ func (p *canvasPlan) boundsFor(square bool) *layerBounds {
 	return &layerBounds{shape.X, shape.Y, shape.Width, shape.Height}
 }
 
-func (c *objectCatalog) apply(d objectDelta) (*objectCatalog, string, bool) {
+func (c *objectCatalog) applyDelta(d objectDelta) (*objectCatalog, string, string) {
 	i := slices.IndexFunc(c.Objects, func(o inkObject) bool { return o.ID == d.ID })
 	if i < 0 {
-		return nil, "", false
+		return nil, "", invalidReference
 	}
 	next := *c
 	next.Objects = slices.Clone(c.Objects)
 	if d.Delete {
 		if len(c.Objects) == 1 || d != (objectDelta{ID: d.ID, Delete: true}) {
-			return nil, "", false
+			return nil, "", invalidRemoval
 		}
 		next.Objects = slices.Delete(next.Objects, i, i+1)
 	} else {
 		o := &next.Objects[i]
 		if d.Color != "" {
 			if !slices.Contains(ink.Colors(), d.Color) {
-				return nil, "", false
+				return nil, "", invalidStyle
 			}
 			o.Color = d.Color
 		}
 		if d.Symbol != "" {
 			if o.Symbol == "" || utf8.RuneCountInString(d.Symbol) != 1 || d.Symbol == " " {
-				return nil, "", false
+				return nil, "", invalidGeometry
 			}
 			glyph, _ := utf8.DecodeRuneInString(d.Symbol)
 			o.Symbol, o.Name = d.Symbol, runenames.Name(glyph)
 		}
 		if d.Path != "" {
 			if o.Symbol != "" || len(d.Path) > 2048 {
-				return nil, "", false
+				return nil, "", invalidGeometry
 			}
 			o.path, o.Kind, o.primitivePointsJSON = d.Path, "", ""
 			if !o.measureOutline(o.Cell != "") {
-				return nil, "", false
+				return nil, "", invalidGeometry
 			}
 		}
-		if !c.position(o, d) || *o == c.Objects[i] {
-			return nil, "", false
+		if d.ScalePercent != 0 {
+			if o.Cell != "" || d.Path != "" || d.ScalePercent < 1 || d.ScalePercent > 1000 || d.ScalePercent == 100 ||
+				!o.transform(o.X, o.Y, float64(d.ScalePercent)/100) || !o.measureOutline(false) {
+				return nil, "", invalidGeometry
+			}
+		}
+		if !c.position(o, d) {
+			return nil, "", invalidPosition
+		}
+		if *o == c.Objects[i] {
+			return nil, "", noChange
+		}
+		if o.Symbol != "" {
+			for _, other := range c.Objects {
+				if other.ID != o.ID && other.Symbol != "" && other.Cell == o.Cell {
+					return nil, "", targetOccupied
+				}
+			}
 		}
 	}
 	raw, ok := next.geometry()
 	if !ok {
-		return nil, "", false
+		return nil, "", invalidGeometry
 	}
-	return &next, raw, true
+	return &next, raw, ""
 }
 
 // Keep the original stacking order. Repack only adjacent compatible records

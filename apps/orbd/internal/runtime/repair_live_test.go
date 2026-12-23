@@ -214,7 +214,18 @@ func TestLiveRepairLayers(t *testing.T) {
 	checkSide(other, true, "blue")
 	untouched := slices.Clone(other.Points)
 	send("把最早那个三角形改成绿色，方框原样保留。", false)
-	if len(h.scene.Marks) != 2 || !slices.Equal(original.Points, h.scene.Marks[0].Points) || h.scene.Marks[0].Color != "green" || h.scene.Marks[0].Width != original.Width {
+	// Typed contours store paint on stroke starts as well as the mark.
+	// Require the requested change at both levels and exact coordinates.
+	want := slices.Clone(original.Points)
+	for i, p := range want {
+		if p.Color != "" {
+			if p.Color != "red" {
+				t.Fatal("unexpected original outline color")
+			}
+			want[i].Color = "green"
+		}
+	}
+	if len(h.scene.Marks) != 2 || !slices.Equal(want, h.scene.Marks[0].Points) || h.scene.Marks[0].Color != "green" || h.scene.Marks[0].Width != original.Width || h.scene.Marks[0].Square != original.Square || h.scene.Marks[0].Tool != original.Tool || !sameMark(other, h.scene.Marks[1]) {
 		t.Fatal("color-only edit changed geometry")
 	}
 	m.fail = true

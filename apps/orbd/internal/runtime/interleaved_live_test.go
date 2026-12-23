@@ -39,6 +39,36 @@ func (h *interleavedHost) Invoke(ctx context.Context, w computer.Window, p proto
 	return h.catalogDriver.Invoke(ctx, w, p)
 }
 
+// Stroke starts may carry a color override. Check it independently of
+// the geometry so an unchanged layer with stale local paint still fails.
+func sameRecoloredPath(original, current []ink.Point, paint string) bool {
+	return slices.EqualFunc(original, current, func(a, b ink.Point) bool {
+		if b.Color != "" && b.Color != paint {
+			return false
+		}
+		a.Color, b.Color = "", ""
+		return a == b
+	})
+}
+
+func TestInterleavedRecolorOracle(t *testing.T) {
+	before := []ink.Point{{Color: "red"}, {X: 1}, {X: 2, Move: true, Color: "red"}, {X: 3}}
+	after := slices.Clone(before)
+	after[0].Color, after[2].Color = "green", ""
+	if !sameRecoloredPath(before, after, "green") {
+		t.Fatal("explicit and inherited paint should match")
+	}
+	for _, p := range []ink.Point{
+		{X: 2, Move: true, Color: "red"}, {X: 4, Move: true}, {X: 2, Y: 1, Move: true},
+		{X: 2}, {X: 2, Move: true, Fill: true}, {X: 2, Move: true, Glyph: "A"},
+	} {
+		after[2] = p
+		if sameRecoloredPath(before, after, "green") {
+			t.Fatalf("missed unexpected point %+v", p)
+		}
+	}
+}
+
 // Keep the actual browser, display and model on a single conversation.
 // Interrupt the first update during review. Insert unrelated chat and ink
 // while a question is pending, then alternate the two tasks. A stale yes,
@@ -127,8 +157,8 @@ func TestLiveInterleavedTasks(t *testing.T) {
 			if original == nil {
 				original = slices.Clone(marks[0].Points)
 			}
-			if !slices.Equal(original, marks[0].Points) {
-				t.Fatal("an unrelated turn or style edit changed geometry")
+			if !sameRecoloredPath(original, marks[0].Points, paint) {
+				t.Fatalf("unexpected geometry or local paint after %q, expected %s on %+v, got %+v", words, paint, original, marks[0].Points)
 			}
 		}
 		if field == "" {

@@ -3,7 +3,6 @@ package cascade
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"orb.local/core/application"
 	"orb.local/core/llm"
@@ -26,6 +25,15 @@ func (s *session) dispatchDrawing(r *response, call string, sketch *inkStream) {
 	if sketch != nil && sketch.display != nil && r.drawing != nil {
 		r.contours, r.pathDigest = sketch.contours, sketch.pathDigest
 		resolved := *r.drawing
+		if sketch.layout != nil && resolved.Edit == "add_separate" {
+			resolved.layout, resolved.gridDraft = sketch.layout, nil
+			resolved.width = sketch.display.Width
+		}
+		if sketch.restyled != nil {
+			resolved = *sketch.restyled
+			resolved.Request, resolved.Edit, resolved.layer = r.drawing.Request, r.drawing.Edit, r.drawing.layer
+			resolved.Design = r.previous.description()
+		}
 		resolved.projected, resolved.label = sketch.projected, sketch.label
 		resolved.Palette = sketch.palette
 		resolved.objects, resolved.focusID = sketch.objects, sketch.focusID
@@ -51,6 +59,7 @@ func (s *session) resolveDrawing(r *response, status, reason string) {
 	}
 	r.result = &drawingResult{op, status, reason}
 	s.canvas.last = r.result
+	s.rememberDrawing(r)
 }
 
 func (s *session) interruptDrawing(r *response) {
@@ -81,13 +90,17 @@ func (s *session) drawingFailure(r *response, err error, rejection *geometryReje
 }
 
 func (s *session) traceDrawing(r *response) {
-	if s.provider == nil || s.provider.TraceDrawing == nil {
+	if s.provider == nil {
 		return
 	}
 	s.mu.Lock()
+	initial, final, retries := r.firstEditIssue, r.editIssue, r.replyRetries
 	result, previews, repaired, call := r.result, r.canvasSeq, r.repaired, r.canvasCall
 	s.mu.Unlock()
-	if result != nil {
+	if s.provider.TraceTask != nil && (initial != "" || final != "" || retries > 0) {
+		s.provider.TraceTask(r.id, initial, final, retries)
+	}
+	if result != nil && s.provider.TraceDrawing != nil {
 		s.provider.TraceDrawing(r.id, call, result.Operation, result.Status, result.Reason, previews, repaired)
 	}
 }
@@ -104,13 +117,33 @@ func (s *session) drawingReply(ctx context.Context, r *response, request llm.Mes
 		if r.result.Operation == "clear" {
 			return caption("The host confirmed clearing the drawing overlay. Acknowledge just the removal of the drawings in one short sentence in the user's language. Do not discuss windows, files or other actions.", map[string]string{"language": s.cfg.Language})
 		}
-		line = choice.Caption
-		if strings.TrimSpace(line) == "" && r.drawing.Design == "" {
-			line = s.pointCue()
+		var retained []memberLocation
+		if r.effect.Action == "append" {
+			state, _ := s.canvasFacts()
+			if state != nil && state.Committed == r.drawing {
+				for _, l := range state.Layers {
+					if l.On == r.effect.On && l.Number != r.effect.Layer && len(retained)+len(l.Members) <= maxTiles {
+						retained = append(retained, l.Members...)
+					}
+				}
+			}
 		}
-		if strings.TrimSpace(line) == "" {
-			return caption("The host confirmed this drawing. Give a short natural reveal naming the subject and change in the language of the user's request. Use a noun phrase. No promises, introductions or claims about current visibility.", r.drawing)
+		// Ordinals are local to each layer. The report must not join
+		// unchanged objects to new members that reuse an ordinal.
+		for i := range retained {
+			retained[i].ID = 0
 		}
+		// A member patch already identifies its subjects. A named symbol
+		// appended to existing members is similarly self-describing. Keep
+		// the intended action and earlier state out of both speech passes.
+		subject := request.Content
+		if r.effect.selfDescribing(len(retained) > 0) {
+			subject = ""
+		}
+		return caption(effectPrompt+r.effect.reportingScope(), effectReport{
+			Retained: retained,
+			Language: s.cfg.Language, Request: subject, Effect: r.effect.spokenEffect(), Members: reportMembers(r.drawing.objects, r.effect),
+		})
 	} else if choice.Mode == "clear" {
 		line = application.Phrase(lang, "I couldn't confirm the drawings were cleared.", "我没能确认画面是否已经清空。")
 	}

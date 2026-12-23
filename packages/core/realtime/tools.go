@@ -103,6 +103,8 @@ type ToolTurn struct {
 	ContinueApp                  bool
 	RequestedApp                 string
 	PriorInk                     string
+	TranslateInk                 bool
+	RetireInk                    string
 	InkBase                      string
 	InkPreview                   bool
 	InspectionOnly               bool
@@ -214,6 +216,14 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 		return nil, errors.New("Invalid tool arguments.")
 	}
 	if handler, ok := r.options.OptionalTools[call.Tool]; ok {
+		// History and the selected library are separate capabilities.
+		// Bind only the selected scope, never infer intent from the query.
+		if r.contextSelector && memoryTool(call.Tool) {
+			if !call.scopeBound || !call.haveUserInput || (call.origin != task.FromTyped && call.origin != task.FromVoice) ||
+				!MemoryScopeAllows(call.SelectedMode, call.Tool, args) {
+				return nil, errors.New("Invalid memory scope.")
+			}
+		}
 		turn := ToolTurn{
 			currentWords: call.currentWords,
 			ResponseID:   call.ResponseID, CallID: call.CallID,
@@ -252,12 +262,16 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 			turn.OverlayOnly = call.SelectedMode == "ink" || call.SelectedMode == "clear"
 			turn.GuidanceOnly = turn.OverlayOnly
 			if r.contextSelector {
-				if call.InkBase != "" {
+				transition := call.TranslateInk || call.RetireInk != ""
+				if call.InkBase != "" || transition {
 					var step struct{ Op string }
-					if call.PriorInk != "" || call.SelectedMode != "ink" || json.Unmarshal(args, &step) != nil || step.Op != "ink" {
+					if call.SelectedMode != "ink" || json.Unmarshal(args, &step) != nil || step.Op != "ink" ||
+						call.InkBase != "" && call.PriorInk != "" ||
+						transition && (call.InkPreview || call.PriorInk == "" || call.PriorInk == call.RetireInk) {
 						return nil, errors.New("Invalid drawing scope.")
 					}
 				}
+				turn.TranslateInk, turn.RetireInk = call.TranslateInk, call.RetireInk
 				turn.ReplacePriorInk = call.PriorInk != ""
 				turn.PriorInk = call.PriorInk
 				turn.InkBase = call.InkBase

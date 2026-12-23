@@ -71,7 +71,7 @@ func TestDrawingResultControlsSpeechAndCatalog(t *testing.T) {
 			spoken := waitEvent(t, ss, realtime.ResponseText).Text
 			waitEvent(t, ss, realtime.ResponseDone)
 			state, last := ss.(*session).canvasFacts()
-			if (spoken == "Done!") != tc.confirm || strings.Contains(spoken, "private") || state == nil || (state.Committed != nil) != tc.confirm || state.Uncertain == tc.confirm || last == nil || (last.Status == "confirmed") != tc.confirm || len(model.requests()) != 2 {
+			if spoken == "Done!" || (spoken == "Applied.") != tc.confirm || (len(model.reports) == 1) != tc.confirm || (len(model.reportReviews) == 1) != tc.confirm || strings.Contains(spoken, "private") || state == nil || (state.Committed != nil) != tc.confirm || state.Uncertain == tc.confirm || last == nil || (last.Status == "confirmed") != tc.confirm || len(model.requests()) != 2 {
 				t.Fatal("inconsistent publication", spoken, last)
 			}
 			if err := ss.SendText("What happened?"); err != nil {
@@ -92,7 +92,7 @@ func TestDrawingResultOwnershipAcrossGenerations(t *testing.T) {
 	m := &scriptModel{script: [][]llm.Delta{pick, draw, pick, draw,
 		{{Done: true, Text: `{"mode":"ink","drawing":{"edit":"edit_object","layer":1,"caption":"Moved!"}}`}},
 		{{Done: true, ToolCalls: []llm.ToolCall{{Name: "edit_object", ID: "edit", Arguments: `{"id":99,"delete":true}`}}}},
-		{{Done: true, Text: "Moved!"}},
+		{{Done: true, Text: "Moved!"}}, {{Done: true, Text: `{"decision":"withhold"}`}},
 	}}
 	p := NewCustom(m, &fakeEar{}, fakeSpeech{})
 	defer p.Close()
@@ -139,7 +139,7 @@ func TestDrawingResultOwnershipAcrossGenerations(t *testing.T) {
 	}
 	waitEvent(t, ss, realtime.ResponseDone)
 	state, last := ss.(*session).canvasFacts()
-	if state == nil || state.Committed != before.Committed || state.Pending != nil || last == nil || last.Reason != "unresolved_edit" || len(m.requests()) != 6 {
+	if state == nil || state.Committed != before.Committed || state.Pending != nil || last == nil || last.Reason != "unresolved_edit" || len(m.requests()) != 8 || len(m.requests()[6].Tools) != 0 || m.requests()[7].Tools[0].Name != "review_draft" {
 		t.Fatal("unresolved edit changed catalog or requested a caption")
 	}
 	if err := ss.Close(); err != nil {

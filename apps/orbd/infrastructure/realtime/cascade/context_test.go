@@ -2,6 +2,7 @@ package cascade
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func TestContextProposalModes(t *testing.T) {
 		}
 		raw, _ := json.Marshal(c)
 		got, err := decodeContext(raw)
-		if err != nil || got != c {
+		if err != nil || !reflect.DeepEqual(got, c) {
 			t.Fatalf("advertised mode %q failed to decode", mode)
 		}
 		if call, ok := got.firstCall(); ok && !got.allowsCall(call) {

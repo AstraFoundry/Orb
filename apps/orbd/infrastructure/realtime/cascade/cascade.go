@@ -42,6 +42,7 @@ type Provider struct {
 	Page func() string
 	// TraceScope receives validated routing metadata only, never a subject or command.
 	TraceScope   func(response, mode string, resumed, preview bool)
+	TraceTask    func(response, initial, final string, replyRetries int)
 	TraceDrawing func(response, call, operation, status, reason string, previews int, repaired bool)
 	Continuation *DesktopContinuation
 }
@@ -422,7 +423,7 @@ func (s *session) submitSpeech(ctx context.Context, ev application.HearingEvent,
 		}
 		s.emit(ctx, realtime.Event{Kind: realtime.TranscriptFinal, Text: ev.Text, At: ev.At})
 		s.emit(ctx, realtime.Event{Kind: realtime.SpeechStopped, At: ev.At})
-		_, _ = s.start(ctx, ev.Text, userRequest, interrupted)
+		_, _ = s.start(ctx, ev.Text, spokenRequest, interrupted)
 		return
 	}
 	final, decision := realtime.PendingTranscript(ev.Text, ev.At)
@@ -431,7 +432,7 @@ func (s *session) submitSpeech(ctx context.Context, ev application.HearingEvent,
 	case <-ctx.Done():
 	case reply := <-decision:
 		if reply {
-			_, _ = s.start(ctx, ev.Text, userRequest, interrupted)
+			_, _ = s.start(ctx, ev.Text, spokenRequest, interrupted)
 		}
 	}
 }
@@ -464,6 +465,14 @@ func (s *session) waitingDesktop() *DesktopContinuation {
 }
 
 type response struct {
+	rejectedStep   *rejectedTravel
+	spokenInput    bool
+	firstEditIssue string
+	replyRetries   int
+	editIssue      string        // local validation category, guarded by session.mu
+	evidence       *taskEvidence // immutable projection, pointer guarded by session.mu
+	objectChange
+	effect                       drawingEffect
 	generation                   uint64
 	input                        string   // user text only, available before selection
 	actionPending                bool     // guarded by session.mu
@@ -503,6 +512,7 @@ type responseSource uint8
 
 const (
 	userRequest responseSource = iota
+	spokenRequest
 	modelAnnouncement
 	preparedAnnouncement
 )
@@ -521,7 +531,7 @@ func (s *session) pageContext() string {
 }
 
 func (s *session) start(ctx context.Context, text string, source responseSource, interrupted desktopIntent) (string, error) {
-	announcement := source != userRequest
+	announcement := source != userRequest && source != spokenRequest
 	// Read the page before taking the session lock. The callback only reads
 	// daemon state, and holding the lock across it would stall the session.
 	var pageLine string
@@ -544,7 +554,7 @@ func (s *session) start(ctx context.Context, text string, source responseSource,
 	}
 	s.abort()
 	ctx, cancel := context.WithCancel(s.ctx)
-	r := &response{id: rand.Text(), cancel: cancel, verbatim: source == preparedAnnouncement}
+	r := &response{id: rand.Text(), cancel: cancel, spokenInput: source == spokenRequest, verbatim: source == preparedAnnouncement}
 	if !announcement {
 		prior, snapshot := s.waitingDesktop().take(r)
 		var switched bool

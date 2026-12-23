@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"orb.local/core/ink"
-	"orb.local/core/llm"
 )
 
 func TestPrimitiveCoordinatesRejectMissingOrCoercedNumbers(t *testing.T) {
@@ -212,10 +211,10 @@ func TestPrimitiveRecolorPreservesGap(t *testing.T) {
 	if r.previous == nil {
 		t.Fatal("missing source layer")
 	}
-	args, ok := r.previous.recolored(choice.Color)
 	stream := s.drawingStream(t.Context(), r, choice)
-	calls := []llm.ToolCall{geometryCall("change", args)}
-	if !ok || !stream.finishDisplay(calls) {
+	reply, reason := s.patchStyle(t.Context(), r, stream, nil)
+	calls := reply.ToolCalls
+	if reason != "" || len(calls) != 1 {
 		t.Fatal("rejected recolor")
 	}
 	var packet inkPacket

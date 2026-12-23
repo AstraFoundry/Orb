@@ -23,6 +23,8 @@ const (
 	annotationOnly
 	workOnly
 	pageOnly
+	historyOnly
+	libraryOnly
 	otherTools
 )
 
@@ -41,6 +43,10 @@ func SelectedLimits(mode string) TurnLimits {
 		return TurnLimits{workOnly}
 	case "orb_page":
 		return TurnLimits{pageOnly}
+	case "recall":
+		return TurnLimits{historyOnly}
+	case "saved_memory", "remember":
+		return TurnLimits{libraryOnly}
 	case "other":
 		return TurnLimits{otherTools}
 	default:
@@ -64,8 +70,14 @@ func (l TurnLimits) Allows(name string) bool {
 		return name == ToolSpawnThinking || name == ToolUpdateTask || name == ToolTaskStatus || name == ToolCancelTask
 	case pageOnly:
 		return name == "look_at_page" || name == "use_page"
+	case historyOnly:
+		return name == "recall_evidence"
+	case libraryOnly:
+		return name == "memory"
 	case otherTools:
 		switch name {
+		case "memory", "recall_evidence":
+			return false
 		case "look_at_page", "use_page", ToolSpawnThinking, ToolUpdateTask, ToolCancelTask, "computer_step", "look_at_screen", AnnotateScreen:
 			return false
 		}

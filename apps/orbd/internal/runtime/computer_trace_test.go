@@ -224,6 +224,12 @@ func TestDrawingResultTraceIsClosed(t *testing.T) {
 	var b bytes.Buffer
 	tr := &computerTrace{log: slog.New(slog.NewJSONHandler(&b, nil))}
 	tr.drawing("secret-response", "secret-call", "ink", "failed", "invalid_contours", 2, true)
+	for _, reason := range []string{"unresolved_style", "style_generation", "invalid_selection", "unavailable_edit"} {
+		tr.drawing("secret-response", "", "ink", "failed", reason, 0, false)
+		if !strings.Contains(b.String(), `"reason":"`+reason+`"`) {
+			t.Fatal("missing pre-dispatch reason", reason)
+		}
+	}
 	tr.drawing("secret-response", "secret-call", "secret-op", "secret-status", "secret-detail", 0, false)
 	for _, want := range []string{traceID("secret-response"), traceID("secret-call"), `"reason":"invalid_contours"`, `"preview_acks":2`, `"repair_attempted":true`, `"reason":"other"`} {
 		if !strings.Contains(b.String(), want) {
@@ -259,5 +265,14 @@ func TestDrawingHostRejectsMixedResults(t *testing.T) {
 	}
 	if frame, _, err := openDisplay(t.Context(), drawingWireReply(`{"status":"canvas","frame":"one","frame":"two"}`), ""); err != nil || frame != "" {
 		t.Fatal("mixed frame accepted")
+	}
+}
+
+func TestTaskReviewRedactsUnknownReasons(t *testing.T) {
+	var b bytes.Buffer
+	tr := &computerTrace{log: slog.New(slog.NewJSONHandler(&b, nil))}
+	tr.task("private-id", "target_occupied", "private-detail", 1)
+	if strings.Contains(b.String(), "private") || !strings.Contains(b.String(), `"initial_issue":"target_occupied"`) || !strings.Contains(b.String(), `"last_issue":"other"`) || !strings.Contains(b.String(), `"reply_retries":1`) {
+		t.Fatal(b.String())
 	}
 }

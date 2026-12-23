@@ -68,10 +68,10 @@ func TestBrowserClarification(t *testing.T) {
 					[]llm.Delta{{Text: "Understood.", Done: true}},
 					call("review-decline", "review_draft", `{"decision":"release"}`),
 					call("stale", "select_context", fmt.Sprintf(`{"mode":%q}`, later)),
-					[]llm.Delta{{Text: "What did you mean?", Done: true}})
-				if trial == "park" {
-					model.script = append(model.script, call("review-later", "review_draft", `{"decision":"release"}`))
-				}
+					[]llm.Delta{{Text: "What did you mean?", Done: true}},
+					// A previous desktop receipt requires passive review even
+					// when the active task and its approval were discarded.
+					call("review-later", "review_draft", `{"decision":"release"}`))
 			} else if trial == "replay" {
 				model.script = append(model.script,
 					call("confirm", "select_context", `{"mode":"continue_desktop"}`),
@@ -172,10 +172,13 @@ func TestBrowserClarification(t *testing.T) {
 				say("その通りです。")
 				finish(false)
 				requests := model.requests()
-				if len(requests) < beforeAnswer+5 {
+				if len(requests) != beforeAnswer+6 {
 					t.Fatalf("missing late selector or reply after cancellation, got %d requests", len(requests)-beforeAnswer)
 				}
 				qt.Equal(t, "late confirmation has no tools", len(requests[beforeAnswer+4].Tools), 0)
+				if tools := requests[beforeAnswer+5].Tools; len(tools) != 1 || tools[0].Name != "review_draft" {
+					t.Fatal("only a passive reviewer may follow the late reply")
+				}
 				var late struct{ Desktop *struct{ Paused bool } }
 				qt.NoError(t, "inspect the late confirmation context", json.Unmarshal([]byte(requests[beforeAnswer+3].Messages[1].Content), &late))
 				if trial == "cancel" {

@@ -131,6 +131,7 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 		return stale
 	}
 	var next ink.Scene
+	var transition layerTransition
 	var ring displayMatch
 	var relocated bool
 	paint, status := true, "cleared"
@@ -157,6 +158,20 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 		if p.Ink.Phase == "erase" {
 			return stale
 		}
+		if p.TranslateInk || p.RetireInk != "" {
+			// Resolve both capabilities against the same locked scene. A
+			// correction can withdraw only the newest extra layer, never
+			// a predecessor or the layer being animated.
+			if slot == 0 || p.Ink.Phase != "ready" ||
+				p.RetireInk != "" && (slot >= len(b.keys) || b.keys[len(b.keys)-1] != p.RetireInk) {
+				return stale
+			}
+			transition.retire = p.RetireInk != ""
+			if p.TranslateInk {
+				transition.slot = slot
+			}
+			p.TranslateInk, p.RetireInk = false, ""
+		}
 		p.PriorInk = ""
 		p.Op = "ink"
 		if !p.InkOnly() || p.Ink.Anchor != "" {
@@ -173,6 +188,17 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 		}
 		if paint && p.Ink.Phase == "ready" && slices.Contains(b.keys, p.Ink.ID) {
 			return stale
+		}
+		if transition.slot != 0 || transition.retire {
+			if !paint || len(next.Marks) != len(b.keys) {
+				return stale
+			}
+			if transition.slot != 0 && !transition.plan(b.screen, b.scene.Marks[slot-1], next.Marks[slot-1]) {
+				return Result{Status: "invalid_ink: incompatible motion"}
+			}
+			if transition.retire {
+				next.Marks = next.Marks[: len(next.Marks)-1 : len(next.Marks)-1]
+			}
 		}
 		b.revision = slot
 		// Keep the previous layer visible until the whole revision
@@ -228,13 +254,13 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 	if !b.valid(ctx) {
 		return stale
 	}
-	return b.commit(ctx, p.Op, next, paint, status, &clock)
+	return b.commit(ctx, p.Op, next, paint, status, transition, &clock)
 }
 
-func (b *DisplayBoard) commit(ctx context.Context, op string, next ink.Scene, paint bool, status string, clock *stepClock) Result {
+func (b *DisplayBoard) commit(ctx context.Context, op string, next ink.Scene, paint bool, status string, transition layerTransition, clock *stepClock) Result {
 	stale := Result{Status: "display_changed: drawing cancelled"}
 	if paint {
-		if err := b.paintScene(ctx, next, status, clock); err != nil {
+		if err := b.paintScene(ctx, next, status, transition, clock); err != nil {
 			// A failed intermediate draw must not leave a partial stroke
 			// behind. restore checks the epoch before touching the panel.
 			if op == "ink" {
@@ -267,6 +293,9 @@ func (b *DisplayBoard) commit(ctx context.Context, op string, next ink.Scene, pa
 	if paint && status == "ink_ready" {
 		if b.revision > 0 {
 			b.keys[b.revision-1] = next.Marks[b.revision-1].ID
+			if transition.retire {
+				b.keys = slices.Delete(b.keys, len(b.keys)-1, len(b.keys))
+			}
 		} else {
 			b.keys = append(b.keys, next.Marks[len(next.Marks)-1].ID)
 		}
@@ -275,7 +304,7 @@ func (b *DisplayBoard) commit(ctx context.Context, op string, next ink.Scene, pa
 		b.keys = nil
 		b.frame = ""
 	}
-	return Result{Status: status}
+	return Result{Status: status, Translated: transition.slot != 0, Retired: transition.retire}
 }
 
 // Only the window server may advance the display epoch. An old cancellation

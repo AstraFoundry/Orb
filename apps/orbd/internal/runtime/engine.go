@@ -48,23 +48,25 @@ const owner = "local"
 
 type engine struct {
 	application.Orb
-	ctx          context.Context
-	log          *slog.Logger
-	trace        *computerTrace
-	continuation cascade.DesktopContinuation
-	store        *store.Store
-	tasks        *task.Runtime
-	catalog      *gateway.Registry
-	sessions     *gateway.SessionRegistry
-	keys         *keychain.Store
-	models       llm.Registry
-	slot         *modelSlot
-	memory       *memoryDisk.Markdown
-	observe      *perception.Context
-	scheduler    *proactive.Scheduler
-	lookout      *proactive.Lookout
-	consolidator *memory.Consolidator
-	surfaces     *surface.Store
+	ctx                 context.Context
+	log                 *slog.Logger
+	trace               *computerTrace
+	continuation        *cascade.DesktopContinuation
+	continuationMu      sync.Mutex
+	continuationLibrary string
+	store               *store.Store
+	tasks               *task.Runtime
+	catalog             *gateway.Registry
+	sessions            *gateway.SessionRegistry
+	keys                *keychain.Store
+	models              llm.Registry
+	slot                *modelSlot
+	memory              *memoryDisk.Markdown
+	observe             *perception.Context
+	scheduler           *proactive.Scheduler
+	lookout             *proactive.Lookout
+	consolidator        *memory.Consolidator
+	surfaces            *surface.Store
 
 	goals       *surface.GoalBook
 	branches    *branchjournal.Book

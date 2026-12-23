@@ -81,13 +81,13 @@ type Config struct {
 }
 
 // SelectsContext keeps Cascade and the Runtime on one selection contract
-// even for a session configured for window control without annotation.
+// even for a session with only local memory or window control.
 func (c Config) SelectsContext() bool {
 	if c.ScreenOff {
 		return true
 	}
 	for _, tool := range c.Tools {
-		if tool.Name == "computer_step" || tool.Name == AnnotateScreen {
+		if tool.Name == "computer_step" || tool.Name == AnnotateScreen || tool.Name == "memory" || tool.Name == "recall_evidence" {
 			return true
 		}
 	}
@@ -157,6 +157,8 @@ type Event struct {
 	ContinueApp     bool                `json:"-"` // Follow verified activation with a fresh, app-bound observation.
 	RequestedApp    string              `json:"-"` // Cascade-only selection bound to this request, never a tool argument
 	PriorInk        string              `json:"-"` // session-bound target selected outside provider arguments
+	TranslateInk    bool                `json:"-"` // animate confirmed object displacements
+	RetireInk       string              `json:"-"` // additional layer withdrawn with a correction
 	InkBase         string              `json:"-"` // require an existing display layer for an addition
 	InkPreview      bool                `json:"-"` // locally projected display points, never a provider argument
 	Interrupted     bool

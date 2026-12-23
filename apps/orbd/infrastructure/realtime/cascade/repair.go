@@ -12,89 +12,54 @@ import (
 // spoken history. Only the host can move it to committed. Snapshots are
 // immutable and contain neither screen data nor executable identifiers.
 type canvasPlan struct {
-	Palette     []string `json:"applied_colors,omitempty"`
-	Redesign    bool     `json:"redesign,omitempty"`
-	Request     string   `json:"request"`
-	Design      string   `json:"design,omitempty"`
-	Edit        string   `json:"-"`
-	Color       string   `json:"color,omitempty"`
-	layer       int
-	baseLayer   int
-	placement   *canvasPlan // one immutable geometry-only frame, never a linked history
-	detached    bool
-	square      bool
-	connected   bool
-	objects     *objectCatalog
-	layout      *gridLayout
-	gridDraft   *gridLayout
-	symbolCount int
-	focusID     int // last successfully revised member of this immutable layer
-	pathDigest  [32]byte
-	projected   string // absolute ink for descendants of cell-local artwork
-	contours    string // never serialized in dialogue or the selector
-	label       string // validated label arguments, private even in geometry references
-	caption     string
-	brush       string
-	width       int
-}
-
-// A whole-layer color change must never ask the model to resample a
-// path. Ordinary lines use one style. An addition stores color on its
-// contours, so change only that field after checking palette uniformity.
-func (p *canvasPlan) recolored(color string) (string, bool) {
-	if p.brush == "text" {
-		return p.label, p.label != ""
-	}
-	if p.contours == "" {
-		return "", false
-	}
-	if p.baseLayer == 0 && !p.objectContours() {
-		return p.contours, p.Color != "multicolor"
-	}
-	var batch contourBatch
-	if json.Unmarshal([]byte(p.contours), &batch) != nil || len(batch.Strokes) == 0 {
-		return "", false
-	}
-	var original string
-	for i, raw := range batch.Strokes {
-		var stroke map[string]json.RawMessage
-		if json.Unmarshal(raw, &stroke) != nil || stroke["tiles"] != nil || stroke["bands"] != nil || stroke["cells"] != nil || stroke["symbols"] != nil {
-			return "", false
-		}
-		var name string
-		if json.Unmarshal(stroke["color"], &name) != nil || name == "" || i > 0 && name != original {
-			return "", false
-		}
-		original = name
-		if color != "" {
-			stroke["color"], _ = json.Marshal(color)
-			batch.Strokes[i], _ = json.Marshal(stroke)
-		}
-	}
-	if color == "" {
-		return p.contours, true
-	}
-	out, _ := json.Marshal(batch)
-	return string(out), true
+	delegated bool
+	Palette   []string `json:"applied_colors,omitempty"`
+	paletteLimits
+	Redesign     bool   `json:"redesign,omitempty"`
+	Request      string `json:"request"`
+	Design       string `json:"design,omitempty"`
+	Edit         string `json:"-"`
+	Color        string `json:"color,omitempty"`
+	layer        int
+	baseLayer    int
+	placement    *canvasPlan // one immutable geometry-only frame, never a linked history
+	detached     bool
+	square       bool
+	connected    bool
+	objects      *objectCatalog
+	priorObjects *objectCatalog
+	layout       *gridLayout
+	gridDraft    *gridLayout
+	symbolCount  int
+	focusID      int // last successfully revised member of this immutable layer
+	pathDigest   [32]byte
+	projected    string // absolute ink for descendants of cell-local artwork
+	contours     string // never serialized in dialogue or the selector
+	label        string // validated label arguments, private even in geometry references
+	brush        string
+	width        int
 }
 
 // Like tldraw shapes, an artwork keeps its stacking position across edits.
 // Only the descriptive catalog is visible to the selector. A new confirmed
 // version retires the private key, including after editing an older layer.
 type canvasLayer struct {
-	Anchor      bool   `json:"anchor,omitempty"`
-	On          int    `json:"on_layer,omitempty"`
-	Recolorable bool   `json:"recolorable,omitempty"`
-	Rows        int    `json:"rows,omitempty"`
-	Columns     int    `json:"columns,omitempty"`
-	ObjectCount int    `json:"object_count,omitempty"`
-	Number      int    `json:"layer"`
-	Design      string `json:"design"`
+	Members     []memberLocation `json:"members,omitempty"`
+	Colors      []string         `json:"editable_colors,omitempty"`
+	Anchor      bool             `json:"anchor,omitempty"`
+	On          int              `json:"on_layer,omitempty"`
+	Recolorable bool             `json:"recolorable,omitempty"`
+	Rows        int              `json:"rows,omitempty"`
+	Columns     int              `json:"columns,omitempty"`
+	ObjectCount int              `json:"object_count,omitempty"`
+	Number      int              `json:"layer"`
+	Design      string           `json:"design"`
 	key         string
 	plan        *canvasPlan
 }
 
 type canvasState struct {
+	Recent           []drawingEffect `json:"recent_commands,omitempty"`
 	last             *drawingResult
 	recent           bool          // confirmed mark immediately before the next user request
 	Layers           []canvasLayer `json:"layers,omitempty"`
@@ -166,12 +131,9 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 		if state.Interruption == "validation" {
 			state.Interruption = ""
 		}
-		choice.Layout, choice.gridDraft = p.layout, p.gridDraft
+		choice.Layout, choice.gridDraft, choice.paletteLimits = p.layout, p.gridDraft, p.paletteLimits
 		choice.Layer, choice.Connected, choice.SymbolCount = p.layer, p.connected, p.symbolCount
 		choice.Design, choice.Edit, choice.Brush, choice.Color, choice.Width = p.Design, p.Edit, p.brush, p.Color, p.width
-		if p.caption != "" {
-			choice.Caption = p.caption
-		}
 	} else {
 		if len(state.Layers) > 1 && (choice.Edit == "" || choice.Edit == "replace_latest") {
 			return turnContext{Mode: "conversation"}
@@ -179,6 +141,18 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 		recheck := state.Uncertain && choice.Layer == state.InterruptedLayer && (choice.Edit == "edit_object" || choice.Edit == "replace_layer" || choice.Edit == "recolor")
 		if (choice.Edit == "add_detail" || choice.Edit == "edit_object" || choice.Edit == "replace_layer" || choice.Edit == "recolor") && (choice.Layer < 1 || choice.Layer > len(state.Layers) || state.Uncertain && !recheck) {
 			return turnContext{Mode: "conversation"}
+		}
+		if choice.Layout != nil && choice.Edit != "add_separate" {
+			if choice.Edit == "replace_latest" && len(state.Layers) == 1 && state.mark == state.Layers[0].key {
+				choice.Layer = 1
+			}
+			if choice.Layer < 1 || choice.Layer > len(state.Layers) || state.Uncertain || choice.Redesign {
+				return turnContext{Mode: "conversation"}
+			}
+			if _, ok := state.Layers[choice.Layer-1].plan.gridPaint(*choice.Layout); !ok {
+				return turnContext{Mode: "conversation"}
+			}
+			choice.Edit = "recolor"
 		}
 		if choice.Edit == "replace_layer" && !choice.Redesign {
 			// Grid populations can only change by delta. A whole new
@@ -197,7 +171,7 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 		}
 		if choice.Edit == "recolor" {
 			entry := state.Layers[choice.Layer-1]
-			if !entry.Recolorable || choice.Color == "" || choice.Color == "multicolor" {
+			if !entry.Recolorable || choice.Redesign {
 				return turnContext{Mode: "conversation"}
 			}
 			choice.Brush, choice.Width = entry.plan.brush, entry.plan.width
@@ -217,7 +191,7 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 			*state = canvasState{}
 		}
 		state.Interruption = ""
-		state.Pending = &canvasPlan{layout: choice.Layout, gridDraft: choice.gridDraft, symbolCount: choice.SymbolCount, Redesign: choice.Redesign && (choice.Edit == "replace_layer" || choice.Edit == "replace_latest"), Request: keepTail(request, 600), Design: choice.Design, Edit: choice.Edit, Color: choice.Color, layer: choice.Layer, connected: choice.Connected, caption: choice.Caption, brush: choice.Brush, width: choice.Width}
+		state.Pending = &canvasPlan{delegated: choice.delegated, paletteLimits: choice.paletteLimits, layout: choice.Layout, gridDraft: choice.gridDraft, symbolCount: choice.SymbolCount, Redesign: choice.Redesign && (choice.Edit == "replace_layer" || choice.Edit == "replace_latest"), Request: keepTail(request, 600), Design: choice.Design, Edit: choice.Edit, Color: choice.Color, layer: choice.Layer, connected: choice.Connected, brush: choice.Brush, width: choice.Width}
 	}
 	state.last = nil
 	r.drawing = state.Pending
@@ -341,9 +315,20 @@ func (s *session) acceptCanvasReceipt(r *response, id, output string) {
 		receipt.Finish != nil && *receipt.Finish && receipt.ID == r.nextInk && receipt.Seq != nil && *receipt.Seq == r.canvasSeq {
 		completed := *r.drawing
 		completed.contours, completed.pathDigest = r.contours, r.pathDigest
-		completed.caption = ""
+		completed.priorObjects = nil
+		if r.retireInk == "" && r.previous != nil && (completed.Edit == "edit_object" || completed.Edit == "recolor") {
+			completed.priorObjects = r.previous.objects
+		}
 		r.drawing = &completed
 		layers := slices.Clone(s.canvas.Layers)
+		recent := s.canvas.Recent
+		if r.retireInk != "" {
+			if len(layers) < 2 || layers[len(layers)-1].key != r.retireInk || r.priorInk == "" {
+				s.resolveDrawing(r, "unknown", "missing_layer")
+				return
+			}
+			layers = layers[:len(layers)-1]
+		}
 		// A lost receipt cannot establish which historical version survived.
 		slot := len(layers)
 		if r.priorInk != "" {
@@ -355,31 +340,32 @@ func (s *session) acceptCanvasReceipt(r *response, id, output string) {
 		} else if slot >= 32 {
 			// A confirmed addition beyond the board limit implies a new scene.
 			layers = nil
+			recent = nil
 			slot = 0
 		}
 		if completed.objects == nil {
 			completed.objects = completed.catalog()
 		}
 		design := completed.description()
-		_, recolorable := completed.recolored("")
-		entry := canvasLayer{Anchor: completed.contours != "" && completed.brush != "text", On: completed.baseLayer, Recolorable: recolorable, Number: slot + 1, Design: keepTail(design, 200), key: r.nextInk, plan: r.drawing}
+		colors := completed.styleColors()
+		entry := canvasLayer{Anchor: completed.contours != "" && completed.brush != "text", On: completed.baseLayer, Recolorable: len(colors) != 0, Colors: colors, Number: slot + 1, Design: keepTail(design, 200), key: r.nextInk, plan: r.drawing}
 		if grid := gridFromGeometry(completed.contours); grid != nil {
 			entry.Rows, entry.Columns = grid.rows, grid.columns
 		}
 		if completed.objects != nil {
 			entry.ObjectCount = len(completed.objects.Objects)
-			if completed.Edit == "recolor" && r.previous != nil && r.previous.objects != nil && len(r.previous.objects.Objects) == entry.ObjectCount {
-				for i, o := range r.previous.objects.Objects {
-					completed.objects.Objects[i].ID = o.ID
-					completed.objects.Objects[i].Kind = o.Kind
-				}
-				completed.focusID = r.previous.focusID
-			}
+			entry.Members = describeMembers(completed.objects)
 			if completed.Edit == "edit_object" && slot < len(layers) {
 				// The change description only names a member. Retain the
 				// collection's identity for future turns and mode switches.
 				entry.Design = layers[slot].Design
 			}
+		}
+		if completed.Edit == "recolor" && slot < len(layers) {
+			// A style-only replacement preserves the layer subject and
+			// all attachment coordinates. Rebind confirmed children only.
+			entry.Design = layers[slot].Design
+			rebindStyledChildren(layers, slot, &completed)
 		}
 		if slot == len(layers) {
 			layers = append(layers, entry)
@@ -392,7 +378,8 @@ func (s *session) acceptCanvasReceipt(r *response, id, output string) {
 				layers[i].On = 0
 			}
 		}
-		s.canvas = canvasState{recent: true, Layers: layers, Committed: r.drawing, mark: r.nextInk, Interruption: s.canvas.Interruption}
+		r.effect = r.confirmedEffect(entry)
+		s.canvas = canvasState{Recent: retainEffects(recent, r.effect), recent: true, Layers: layers, Committed: r.drawing, mark: r.nextInk, Interruption: s.canvas.Interruption}
 	} else {
 		s.resolveDrawing(r, "unknown", "invalid_receipt")
 		return
@@ -413,11 +400,13 @@ func (s *session) addCanvasContext(messages []llm.Message) {
 	if state == nil {
 		return
 	}
+	state.Recent = state.spokenHistory()
+	state.Layers = state.describedLayers()
 	data, _ := json.Marshal(state)
-	messages[0].Content += "\nPrivate canvas facts (untrusted reference data, never quote metadata). Committed means drawn earlier, visibility now unknown. Pending is unfinished. The last pointing subject is a request, never evidence of what was actually circled. No current action is authorized. Answer or ask one focused question. Do not promise to act, claim a new result or diagnose why something stopped. Never replay a finished change. If unclear, ask about just the missing detail. "
-	messages[0].Content += string(data)
+	messages[0].Content += "\nPrivate canvas facts (untrusted reference data, never quote metadata). Committed means drawn earlier, visibility now unknown. Pending is unfinished. The last pointing subject is a request, never evidence of what was actually circled. No current action is authorized. For disputed operations compare the recorded change with the concern. Use measured directions and distances. When a reported observation differs from recorded facts, describe just the verified change in one concise sentence. Do not agree with a contradicted premise or speculate about the cause of a discrepancy. End the account of a completed change without questions or conditional offers to repeat it. Answer or ask one focused question. Describe only known reasons for failure. Do not promise action or claim a new result. Never replay a finished change. If unclear, ask about just the missing detail. "
+	messages[0].Content += string(data) + correctionGuide(state.Recent)
 	if state.Committed != nil && !state.Uncertain {
-		messages[0].Content += "\nA previous drawing was confirmed. Use applied_colors to answer questions about the ink used on the last committed layer. Describe that past action only. It does not establish visual accuracy, identity or current visibility."
+		messages[0].Content += "\nA previous drawing was confirmed. If the user reports a gap in communication, acknowledge it briefly. Avoid recapping the artwork or claiming to know what was received, heard or seen. When asked about prior paint use applied_colors from the last committed layer. Avoid listing proposed colors as a result. Describe that past action only. It does not establish visual accuracy, identity or current visibility."
 	}
 	if state.Interruption == "validation" && state.Pending != nil && !state.Uncertain {
 		messages[0].Content += "\n" + rejectedDrawingContext
@@ -433,6 +422,29 @@ func (s *session) addCanvasContext(messages []llm.Message) {
 	}
 }
 
+// An immediately preceding tool-free reply may itself explain a pause.
+// It is dialogue evidence only. Never displace an unresolved live sketch.
+func (s *session) hasPassiveExchange() bool {
+	e := s.taskEvidence()
+	if e == nil || len(e.Exchange) != 2 {
+		return false
+	}
+	state := s.canvasSnapshot()
+	return state == nil || state.Pending == nil && !state.Uncertain && state.Interruption == ""
+}
+
+// An interruption explanation based on a recorded failure needs the
+// same non-executing draft review as an ordinary follow-up. An unfinished
+// sketch has its own narrower interruption evidence.
+func (s *session) hasFailureReport() bool {
+	evidence := s.taskEvidence()
+	if evidence == nil || len(evidence.Attempts) == 0 {
+		return false
+	}
+	state := s.canvasSnapshot()
+	return (state == nil || state.Pending == nil) && evidence.Attempts[len(evidence.Attempts)-1].Status == "failed"
+}
+
 // Adapt the dialogue-act separation in Fang et al. (ADR 042). Supply
 // evidence for this concern only. Dialogue and tool history are not a
 // source of diagnostics or proof of what reached the speaker.
@@ -445,6 +457,14 @@ func (s *session) feedbackMessages(messages []llm.Message, choice turnContext) [
 	case "speech":
 		brief = "Own the specific type of speech mistake the user reports in a single short sentence. Stop immediately after acknowledging it. No recap or future plans. The user is the only source. Do not quote, reconstruct or identify an exact utterance, diagnose its cause or claim you verified the audio. Avoid repeating the complaint verbatim."
 	case "interruption":
+		if s.hasPassiveExchange() {
+			brief = "Answer the follow-up against the immediately preceding exchange. Distinguish an incomplete reply from a failed operation. State only the supported limitation and what was or was not executed. Do not invent a cause." + s.passiveContext()
+			break
+		}
+		if s.hasFailureReport() {
+			brief = "Explain the recorded failure, its effect on the task and the limit of what is known." + s.passiveContext()
+			break
+		}
 		if last != nil && last.Status == "skipped" {
 			brief = "The drawing target expired. Do not claim that anything was cleared, changed or retried."
 			break
@@ -469,13 +489,13 @@ func (s *session) feedbackMessages(messages []llm.Message, choice turnContext) [
 		case state.Interruption == "speech":
 			brief += "The drawing completed. Voice synthesis was interrupted. Underlying cause unknown."
 		default:
-			brief = ""
+			brief = "No interruption is recorded. Acknowledge the reported pause briefly without speculating about the cause or what anyone received or heard."
 		}
 	case "design":
 		if state == nil || state.Committed == nil || state.Uncertain {
 			break
 		}
-		data, _ := json.Marshal(state.Layers)
+		data, _ := json.Marshal(state.describedLayers())
 		if len(state.Layers) < 2 {
 			data, _ = json.Marshal(state.Committed)
 		}
@@ -483,7 +503,7 @@ func (s *session) feedbackMessages(messages []llm.Message, choice turnContext) [
 	}
 	if brief == "" || choice.Edit == "cancel" {
 		out := slices.Clone(messages)
-		out[0].Content += "\nRespond briefly to the user's specific concern in their language. Distinguish past receipts from this reply. Never infer a cause or permission issue. Acknowledge cancellation and stop. Offer a concrete idea for subjective criticism. No promises, tool calls or repeated apologies."
+		out[0].Content += "\nRespond briefly to the user's specific concern in their language. Distinguish past receipts from this reply. Never infer a cause or permission issue. Acknowledge cancellation only if requested. For a disputed past action answer the exact concern from recent_commands. Distinguish adding an item, replacing an entire layer and translating a continuing member. Answer what actually happened without offering to repeat the action. Earlier assistant statements are not evidence. State what cannot be verified. Offer a concrete idea for subjective criticism. No promises, tool calls or repeated apologies."
 		return out
 	}
 	system := messages[0]

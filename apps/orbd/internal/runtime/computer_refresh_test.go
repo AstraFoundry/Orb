@@ -22,6 +22,8 @@ func fixtureDecision(req llm.Request, mode string) <-chan llm.Delta {
 	}
 	var text string
 	switch req.Tools[0].Name {
+	case "verify_member_change":
+		text = `{"decision":"accept"}`
 	case "select_context":
 		if mode == "" {
 			return nil

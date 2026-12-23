@@ -21,6 +21,9 @@ func TestObjectAddressEvidence(t *testing.T) {
 		request, proposal string
 		want              int
 	}{
+		{"Move it to the corner", `{"source_cell":"b1","id":4,"cell":"b2"}`, 4},
+		{"Move it to the corner", `{"source_cell":"b1","id":2,"cell":"b2"}`, 0},
+		{"Move it to the corner", `{"source_cell":"b1","id":4,"cell":"b2","delete":true}`, 0},
 		{"Move B1 to b2", `{"source_cell":"B1","cell":"b2"}`, 4},
 		{"Move B1 to b2", `{"id":4,"cell":"b2"}`, 4},
 		{"Move B1 to b2", `{"id":3,"cell":"b2"}`, 0},

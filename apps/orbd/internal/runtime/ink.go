@@ -37,13 +37,16 @@ func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep)
 		return nil, false, err
 	}
 	var reply struct {
-		Status string `json:"status"`
+		Status     string `json:"status"`
+		Translated bool   `json:"translated"`
+		Retired    bool   `json:"retired"`
 	}
 	// The synchronous DisplayBoard reply has a status and optional
-	// timing. Do not synthesize an ID and sequence from a mixed result.
+	// timing. A legacy host that cannot attest to a requested transition
+	// cannot supply a successful movement or correction receipt.
 	var valid bool
 	if step.Op == protocol.DisplayInk {
-		valid = llm.DecodeProposal(data, &reply, "status", "timing")
+		valid = llm.DecodeProposal(data, &reply, "status", "timing", "translated", "retired")
 	} else {
 		valid = json.Unmarshal(data, &reply) == nil
 	}
@@ -56,7 +59,8 @@ func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep)
 			return map[string]any{"error": "Invalid ink update. No paint. " + inkExample}, false, nil
 		}
 	}
-	if !valid || reply.Status != "ink_"+step.Ink.Phase || ctx.Err() != nil {
+	if !valid || reply.Status != "ink_"+step.Ink.Phase || ctx.Err() != nil ||
+		reply.Translated != step.TranslateInk || reply.Retired != (step.RetireInk != "") {
 		if step.Op == protocol.DisplayInk {
 			return displayFailure(reply.Status), false, nil
 		}
