@@ -66,6 +66,7 @@ func TestCanvasHistorySurvivesFailures(t *testing.T) {
 				}
 				deadline := time.After(3 * time.Second)
 				calls, failed := 0, false
+				var caption string
 			Loop:
 				for {
 					select {
@@ -85,12 +86,17 @@ func TestCanvasHistorySurvivesFailures(t *testing.T) {
 							if err := s.RespondTool(ev.CallID, readyFor(t, ev)); err != nil {
 								t.Fatal(err)
 							}
+						case realtime.ResponseText:
+							caption += ev.Text
 						case realtime.Error:
 							failed = true
 							if scenario == "generation_error" && ev.FailureStage != "geometry_generation" || scenario == "synthesis_error" && ev.FailureStage != "speech_synthesis" {
 								t.Fatal(ev.FailureStage)
 							}
 						case realtime.ResponseDone:
+							if scenario == "generation_error" && index == 1 && (ev.Interrupted || caption == "" || strings.Contains(caption, "injected generation error")) {
+								t.Fatal("pre-dispatch failure lost its safe terminal caption", ev.Interrupted, caption)
+							}
 							break Loop
 						}
 					case <-deadline:

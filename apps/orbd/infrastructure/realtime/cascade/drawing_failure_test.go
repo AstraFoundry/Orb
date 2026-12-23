@@ -72,7 +72,7 @@ func TestRejectedPreviewExplainsFailureAndKeepsPendingRequest(t *testing.T) {
 	if retry.InkPreview || json.Unmarshal([]byte(retry.Arguments), &ready) != nil || ready.Ink.Phase != "ready" || ready.Ink.ID == packet.Ink.ID {
 		t.Fatal("missing new final submission")
 	}
-	if err := ss.RespondTool(retry.CallID, `{"status":"ink_ready","id":"`+ready.Ink.ID+`","finish":true,"seq":0}`); err != nil {
+	if err := ss.RespondTool(retry.CallID, readyFor(t, retry)); err != nil {
 		t.Fatal(err)
 	}
 	waitEvent(t, ss, realtime.ResponseDone)

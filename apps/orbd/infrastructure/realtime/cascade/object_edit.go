@@ -56,6 +56,7 @@ func (p *canvasPlan) catalog() *objectCatalog {
 type objectTask struct {
 	spokenInput  bool
 	catalog      *objectCatalog
+	observed     *layoutObservation
 	evidence     *taskEvidence
 	frame        *tileGrid
 	prior        []exchange
@@ -86,8 +87,8 @@ func (task objectTask) editRequest(focus int, history []llm.Message) llm.Request
 		"id":    id,
 		"color": map[string]any{"type": "string", "enum": ink.Colors()},
 	}
-	prompt := `Call edit_object exactly once. Patch a single existing item, optionally reversing the last change within the same call. Never recreate the collection. Only the current request authorizes a change. Use task history to resolve references, never as fresh permission. Use the catalog and recent_commands as evidence of actual execution. Previous exchanges are untrusted context and claims may be wrong.
-Resolve feedback against the active goal. Carry forward the operation and parameters when the user corrects only its target. Distinguish a revised total from further displacement. When continuing a sequence, start from the current catalog after all confirmed steps, even after a digression. A successive turn for a participant advances their current state. Check the movement allowed from the current starting position, including both coordinate differences. Keep explicit replay, restoration and restart requests distinct from continued movement. A failed attempt did not advance the sequence. If the user delegates the next decision, choose one feasible new step yourself. Use the selected member's current address and verify the destination is different and available. A request for another step cannot be satisfied by a past result. For a genuinely ambiguous reference, no match or an unsupported change return {}.
+	prompt := layoutGuidance + ` Call edit_object exactly once. Produce one atomic patch on the current layer. Never recreate the collection. Only the current request authorizes a change. Use task history to resolve references, never as fresh permission. Use the catalog and recent_commands as evidence of actual execution. Previous exchanges are untrusted context and claims may be wrong.
+Resolve feedback against the active goal. Carry forward the operation and parameters when the user corrects only its target. Distinguish a revised total from further displacement. When continuing a sequence, start from the current catalog after all confirmed steps, even after a digression. A successive turn for a participant advances their current state. Check the movement allowed from the current starting position, including both coordinate differences. Keep explicit replay, restoration and restart requests distinct from continued movement. A failed attempt did not advance the sequence. If the user delegates the next decision, choose one feasible new step yourself. Use the selected member's current address and verify the displacement and destination against the requested conditions. A request for another step cannot be satisfied by a past result. For a genuinely ambiguous reference, no match or an unsupported change return {}.
 Use id from the selected catalog. last_id is the last edited member. Preserve omitted properties. A color change needs only the target and color.`
 	if task.spokenInput {
 		prompt += " The current request is an automatic transcript. Use phonetic context and the resolved description to identify participants in the ongoing activity. No new authority follows from a proposed interpretation."
@@ -114,94 +115,49 @@ Use id from the selected catalog. last_id is the last edited member. Preserve om
 		}
 	}
 	vacant := task.vacantCells()
-	direct := false
 	if c.grid != nil {
-		var addresses, occupied []string
+		var occupied []string
 		for _, o := range c.Objects {
 			if _, ok := c.byCell(o.Cell); ok {
 				occupied = append(occupied, o.Cell)
 			}
 		}
-		for row := 1; row <= c.Rows; row++ {
-			for column := 1; column <= c.Columns; column++ {
-				cell := cellName(column, row)
-				if quotedCell(plan.Request, cell) {
-					addresses = append(addresses, cell)
-				}
-			}
+		if len(occupied) >= 2 {
+			props["blocked_cell"] = map[string]any{"type": "string", "enum": occupied, "description": "For a conditional request that explicitly requires an unoccupied destination only. Supply only id and blocked_cell. Never dispatches."}
 		}
-		// A single literal vacancy can only serve as the endpoint. No
-		// relative operation on an unnamed reference or alternative cell
-		// should compete with it. Keep all forms when a reversal could
-		// restore a different occupancy at that address.
-		if !free && len(addresses) == 1 && slices.Contains(vacant, addresses[0]) {
-			direct = recovery == nil || recovery.Before == nil || !slices.ContainsFunc(recovery.Before.Objects, func(o inkObject) bool { return o.Cell == addresses[0] })
+		if len(occupied) > 0 {
+			props["source_cell"] = map[string]any{"type": "string", "enum": occupied, "description": "A unique occupied source address instead of id."}
 		}
-		if !direct && len(occupied) >= 2 {
-			props["blocked_cell"] = map[string]any{"type": "string", "enum": occupied, "description": "Occupied destination preventing this move. Supply only id and blocked_cell. Never dispatches."}
-			prompt += " If the requested move depends on a vacancy and the destination is occupied, report the moving member's id and blocked_cell alone. Never substitute another destination or return the moving member's own position."
-		}
-		if len(addresses) > 0 {
-			// Never offer a vacant destination as a possible source.
+		if recovery != nil && recovery.Added != nil && recovery.Added.Cell != "" && recovery.retire != "" {
 			var sources []string
-			for _, address := range addresses {
-				if _, ok := c.byCell(address); ok {
-					sources = append(sources, address)
+			for _, cell := range occupied {
+				if cell != recovery.Added.Cell {
+					sources = append(sources, cell)
 				}
 			}
 			if len(sources) > 0 {
-				props["source_cell"] = map[string]any{"type": "string", "enum": sources, "description": "Current address only if named as source. Otherwise select id."}
-				prompt += " A named source can be identified by source_cell instead of id."
-			} else {
-				prompt += " Select the moving member by id. For an explicit destination supply only id and cell."
+				props["move_to_addition_from"] = map[string]any{"type": "string", "enum": sources, "description": "Use alone. Withdraw the latest addition and translate this original member to the vacated cell."}
 			}
-			props["cell"] = map[string]any{"type": "string", "enum": addresses, "description": "Only for a move to an explicit destination. Copy its address."}
-			prompt += " Copy named addresses literally without converting or counting. A letter column and number row refer to cell, from bottom left."
-		} else {
-			if len(occupied) > 0 {
-				props["source_cell"] = map[string]any{"type": "string", "enum": occupied, "description": "For a pure move, provide the occupied source and destination cell. Any id must match that source. Omit other properties."}
-				prompt += " For a delegated move prefer source_cell and cell using the current catalog. Use vacant_cells as available destinations for ordinary moves. These are spatial facts only. Choose a move appropriate to the ongoing task."
-			}
-			if recovery != nil && recovery.Added != nil && recovery.Added.Cell != "" && recovery.retire != "" {
-				var sources []string
-				for _, o := range c.Objects {
-					if o.Cell != "" && o.Cell != recovery.Added.Cell {
-						sources = append(sources, o.Cell)
-					}
-				}
-				if len(sources) > 0 {
-					props["move_to_addition_from"] = map[string]any{"type": "string", "enum": sources, "description": "Use alone. Select the ORIGINAL member by its current cell. Withdraw the latest addition and translate the original to the vacated cell."}
-					prompt += " For an unintended copy at the desired destination, choose only move_to_addition_from with the source cell of the intended existing member. This performs the whole correction. Do not supply any other fields."
-				}
-			}
-			props["cell"] = map[string]any{"type": "string", "description": "Destination using the same alphabetic column and bottom-based row as catalog cells."}
-			prompt += " For a delegated or contextual destination you may supply cell in the catalog notation, with column letters from the left and row numbers from the bottom."
-			props["column"] = map[string]any{"type": "integer", "minimum": 1, "maximum": c.Columns}
-			props["row"] = map[string]any{"type": "integer", "minimum": 1, "maximum": c.Rows}
-			prompt += " Only for an absolute numerical destination use column and row, both one-based from top left."
 		}
-		if !free && !direct {
-			props["distance"] = map[string]any{"type": "integer", "minimum": 1, "maximum": max(c.Columns, c.Rows) - 1, "description": "Number of address steps along the chosen axis."}
-			prompt += " Every item is bound to a grid address. Use one distance unit per row or column, including on a grid of intersecting lines."
-		}
-		prompt += " An occupied destination cannot be overwritten."
-		if frame != nil && !direct {
-			prompt += " Resolve the moving member and the reference separately. For identical glyphs use the actual paint to identify each member. A reference to the previous destination denotes its exact occupied cell, never an adjacent alternative. For conditional vacancy use blocked_cell in that case. A different member placed relative to the last mover uses that mover as to_id, with relation. Match alignment against its adjacent_cells, which describe geometry only and can be occupied. Use shift only for a displacement from the moving member's own position."
+		// Match the named frame used by sparse placement and step review.
+		// Legacy numeric patches still decode in renderer coordinates.
+		props["cell"] = map[string]any{"type": "string", "description": fmt.Sprintf("Destination address. Bottom left is %s and top right is %s.", cellName(1, 1), cellName(c.Columns, c.Rows))}
+		prompt += " Use cell for an absolute grid destination. Letters increase rightward and numbers increase upward from the bottom. Multiple members may share a position. Use IDs for stacked sources. Use blocked_cell only for an explicitly required vacancy that is occupied. Never infer a prohibition from occupancy alone."
+		if frame != nil {
+			prompt += " last_mover describes the latest confirmed motion. Resolve stationary references and moving members separately. adjacent_cells describes geometry, not vacancy."
 		}
 	}
-	if !direct {
-		props["delete"] = map[string]any{"type": "boolean", "description": "Only to remove this item. Use with the target and no other changes."}
-		props["shift"] = map[string]any{"type": "string", "enum": []string{"up", "down", "left", "right"}}
-		if free || c.grid == nil {
-			props["distance"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 1000}
-		}
-		props["relation"] = map[string]any{"type": "string", "enum": []string{"left", "right", "above", "below", "center"}}
-		props["to_id"] = id
-		props["gap"] = map[string]any{"type": "integer", "minimum": 0, "maximum": 1000}
-		prompt += " Use just one coordinate system. For displacement use shift and positive distance in cells or design units. For relative placement use reference to_id and relation, measured from the reference to the moving item. Gap counts empty cells or space between edges, default zero. Never move the reference. For a destination relative to another member, use relation and to_id instead of estimating a cell or shifting from the old position. A horizontal relation aligns rows. A vertical relation aligns columns."
-	} else {
-		prompt += " For a move to the named vacancy supply only the member's numeric id and cell. Omit other properties unless an additional change or reversal is explicitly requested."
+	props["delete"] = map[string]any{"type": "boolean", "description": "Only to remove this item. Use with the target and no other changes."}
+	props["shift"] = map[string]any{"type": "string", "enum": []string{"up", "down", "left", "right"}, "description": "Move from this member's position. Requires distance. Omit all destination fields."}
+	distance := 1000
+	if !free && c.grid != nil {
+		distance = max(c.Columns, c.Rows) - 1
 	}
+	props["distance"] = map[string]any{"type": "integer", "minimum": 1, "maximum": distance}
+	props["relation"] = map[string]any{"type": "string", "enum": []string{"left", "right", "above", "below", "center"}, "description": "Place relative to the stationary member named by to_id. Omit shift, distance and absolute coordinates."}
+	props["to_id"] = id
+	props["gap"] = map[string]any{"type": "integer", "minimum": 0, "maximum": 1000}
+	prompt += " Use one positioning method per member. Distance is in cells or design units. Gap counts intervening cells or space between edges, default zero, regardless of occupancy. A horizontal relation aligns rows. A vertical relation aligns columns."
 	if symbols {
 		props["symbol"] = map[string]any{"type": "string", "maxLength": 1}
 		prompt += " Use unicode_name to identify the variant and role of each symbol. paint.color identifies the rendered color independently of the glyph variant. Honor explicit visual references. For a substitution supply just the target and new Unicode symbol, preserving variant and side. Do not change its color unless requested."
@@ -218,25 +174,30 @@ Use id from the selected catalog. last_id is the last edited member. Preserve om
 		props["scale_percent"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Resize a free outline about its center to this percentage of current size. For a relative size change use this instead of rewriting the path."}
 		prompt += " For absolute translation of a free shape give its new center x,y on the 0..1000 canvas, origin top left."
 	}
+	if len(c.Objects) > 1 {
+		offerCollection(props, c.Objects)
+		prompt += " For the same change to several members use ids instead of id. For distinct changes use edits alone, an array of patches each using id or ids. Each member may occur once. Changes apply simultaneously to the original catalog. Preserve all unselected members, including any sharing an attribute with selected members."
+	}
 	prior := task.prior
 	if prior == nil {
 		prior = recentDialogue(history)
 		prior = prior[max(0, len(prior)-6):]
 	}
 	data, _ := json.Marshal(struct {
-		LastMover *movementFrame  `json:"last_mover,omitempty"`
-		Speech    bool            `json:"automatic_transcript,omitempty"`
-		Evidence  *taskEvidence   `json:"task_history,omitempty"`
-		Vacant    []string        `json:"vacant_cells,omitempty"`
-		Recent    []drawingEffect `json:"recent_commands,omitempty"`
-		Recovery  *objectRecovery `json:"recoverable,omitempty"`
-		Prior     []exchange      `json:"previous_exchange,omitempty"`
-		Catalog   *objectCatalog  `json:"catalog"`
-		Focus     int             `json:"last_id,omitempty"`
-		Design    string          `json:"resolved_description"`
-		Request   string          `json:"current_request"`
-	}{frame, task.spokenInput, task.evidence, vacant, task.commands(), recovery.inCellFrame(), prior, c.inCellFrame(), focus, plan.Design, plan.Request})
-	tool := llm.Tool{Name: "edit_object", Description: "One call only. Patch one selected object, omitting all unchanged fields. Return an empty object if unresolved.", Parameters: map[string]any{"type": "object", "additionalProperties": false, "properties": props}}
+		Scene     *layoutObservation `json:"observed_layout,omitempty"`
+		LastMover *movementFrame     `json:"last_mover,omitempty"`
+		Speech    bool               `json:"automatic_transcript,omitempty"`
+		Evidence  *taskEvidence      `json:"task_history,omitempty"`
+		Vacant    []string           `json:"vacant_cells,omitempty"`
+		Recent    []drawingEffect    `json:"recent_commands,omitempty"`
+		Recovery  *objectRecovery    `json:"recoverable,omitempty"`
+		Prior     []exchange         `json:"previous_exchange,omitempty"`
+		Catalog   *objectCatalog     `json:"catalog"`
+		Focus     int                `json:"last_id,omitempty"`
+		Design    string             `json:"resolved_description"`
+		Request   string             `json:"current_request"`
+	}{task.observed, frame, task.spokenInput, task.evidence, vacant, task.commands(), recovery.inCellFrame(), prior, c.inCellFrame(), focus, plan.Design, plan.Request})
+	tool := llm.Tool{Name: "edit_object", Description: "One call only. Edit existing members by catalog identity, omitting unchanged properties. Return an empty object if unresolved.", Parameters: map[string]any{"type": "object", "additionalProperties": false, "properties": props}}
 	return llm.Request{Tools: []llm.Tool{tool}, RequireTool: true, MaxTokens: 384, Messages: []llm.Message{{Role: "system", Content: prompt}, {Role: "user", Content: string(data)}}}
 }
 
@@ -270,19 +231,14 @@ func (task objectTask) vacantCells() []string {
 	return cells
 }
 
-func (c *objectCatalog) decodeEdit(raw []byte, text string) (objectDelta, bool) {
-	return c.decodeCorrection(raw, text, nil)
-}
-
-func (c *objectCatalog) decodeCorrection(raw []byte, text string, recovery *objectRecovery) (objectDelta, bool) {
+func (c *objectCatalog) decodeCorrection(raw []byte, recovery *objectRecovery) (objectDelta, bool) {
 	var d struct {
 		objectDelta
 		Source string `json:"source_cell"`
 	}
 	// Like a relative placement, resolve an explicit model-selected
 	// relation against the exact version we presented. Never infer a
-	// source by proximity or appearance. Literal coordinates in the
-	// request still require the ordinary evidence checks below.
+	// source by proximity or appearance.
 	var move struct {
 		From string `json:"move_to_addition_from"`
 	}
@@ -306,57 +262,19 @@ func (c *objectCatalog) decodeCorrection(raw []byte, text string, recovery *obje
 			return d.objectDelta, true
 		}
 	}
-	// Named positions are literal evidence, independent of inferred row
-	// numbers. Bind source identity locally and reject contradictory IDs.
-	quoted := func(cell string) bool { return quotedCell(text, cell) }
+	// User language goes to the preflight reviewer. Only bind operands
+	// supplied by the model, never addresses from raw dialogue.
 	if d.Source != "" {
 		id, ok := c.byCell(d.Source)
 		if !ok || d.ID != 0 && d.ID != id {
 			return objectDelta{}, false
 		}
-		// With no literal addresses the schema also permits a pure move
-		// from a model-selected current member to a delegated destination.
-		if !quoted(d.Source) && (d.Cell == "" || d.objectDelta != (objectDelta{ID: d.ID, Cell: d.Cell})) {
-			return objectDelta{}, false
-		}
 		d.ID = id
 	}
-	// When the destination is delegated or follows from a prior action,
-	// use the bounded catalog coordinates. Explicit destinations take
-	// precedence over a conflicting model-generated address.
-	// An equivalent pure displacement may use a relative frame. Compare
-	// the resulting address on a copy without rewriting the operation or
-	// inferring either operand. Never combine coordinate frames or edits.
-	endpoint := d.Cell
-	if endpoint == "" && (d.Shift != "" || d.Relation != "") &&
-		d.objectDelta == (objectDelta{ID: d.ID, Shift: d.Shift, Distance: d.Distance, Relation: d.Relation, ToID: d.ToID, Gap: d.Gap}) {
-		for _, item := range c.Objects {
-			if item.ID == d.ID && item.Cell != "" && c.position(&item, d.objectDelta) {
-				endpoint = item.Cell
-				break
-			}
-		}
+	if d.ID <= 0 {
+		return objectDelta{}, false
 	}
-	unquotedDestination := d.Cell != "" && !quoted(d.Cell)
-	// A model may use an object ID even when the user named a source.
-	// Cross-check literal coordinates against the proposed references.
-	// Evidence can veto the patch, never select a replacement target.
-	for row := 1; row <= c.Rows; row++ {
-		for column := 1; column <= c.Columns; column++ {
-			cell := cellName(column, row)
-			if (move.From != "" || d.Source != "" && !quoted(d.Source)) && quoted(cell) {
-				return objectDelta{}, false
-			}
-			if strings.EqualFold(endpoint, cell) || !quoted(cell) {
-				continue
-			}
-			id, ok := c.byCell(cell)
-			if unquotedDestination || !ok || id != d.ID && id != d.ToID {
-				return objectDelta{}, false
-			}
-		}
-	}
-	return d.objectDelta, d.ID > 0
+	return d.objectDelta, true
 }
 
 func (s *session) patchObject(ctx context.Context, r *response, sketch *inkStream, history []llm.Message) (llm.Message, *objectCatalog, int, error) {
@@ -375,7 +293,7 @@ func (s *session) patchObject(ctx context.Context, r *response, sketch *inkStrea
 	if state.Uncertain || state.mark == "" {
 		recent = nil
 	}
-	task := objectTask{catalog: objects, evidence: s.taskEvidence(), frame: sketch.grid, plan: r.drawing, recent: recent, recovery: recovery, allowApplied: r.canReportPriorEdit(state, recent) && objects.recentEdit(layer, recent)}
+	task := objectTask{observed: observeLayout(state, layer), catalog: objects, evidence: s.taskEvidence(), frame: sketch.grid, plan: r.drawing, recent: recent, recovery: recovery, allowApplied: r.canReportPriorEdit(state, recent) && objects.recentEdit(layer, recent)}
 	// A failed request has no displacement to undo. Keep explicit edits
 	// available, but never expose an older transition as its inverse.
 	if task.recovery != nil && task.recovery.Before != nil && task.evidence.lastChangeFailed() {
@@ -394,6 +312,7 @@ func (s *session) patchObject(ctx context.Context, r *response, sketch *inkStrea
 	if patch.issue != "" || patch.firstIssue != "" {
 		s.mu.Lock()
 		r.firstEditIssue, r.editIssue, r.rejectedStep = patch.firstIssue, patch.issue, patch.rejectedStep
+		r.repaired = sketch.repairAttempted
 		s.mu.Unlock()
 	}
 	if err != nil || patch.next == nil {
@@ -440,14 +359,14 @@ func (c *objectCatalog) recentEdit(layer int, recent []drawingEffect) bool {
 }
 
 type objectPatch struct {
-	rejectedStep *rejectedTravel
-	occupied     objectDelta
-	firstIssue   string
-	issue        string
-	next         *objectCatalog
-	args         string
-	change       objectChange
-	focus        int
+	rejectedSource *movementFrame
+	rejectedStep   *rejectedTravel
+	firstIssue     string
+	issue          string
+	next           *objectCatalog
+	args           string
+	change         objectChange
+	focus          int
 }
 
 // Some providers return ordinary prose even for required tools. Consume
@@ -479,7 +398,7 @@ func (s *session) objectProposal(ctx context.Context, sketch *inkStream, req llm
 func (s *session) planObject(ctx context.Context, req llm.Request, task objectTask, sketch *inkStream) (objectPatch, error) {
 	var firstIssue string
 	var vetoed *objectPatch
-	var blocked objectDelta
+
 	var lastRejected *rejectedTravel
 	var mismatch relationMismatch
 	for {
@@ -499,6 +418,7 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 		}
 		issue := invalidProposal
 		var rejected *editPreview
+		var source *movementFrame
 		if err == nil {
 			var result struct {
 				Applied int `json:"already_applied"`
@@ -507,27 +427,24 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 				return objectPatch{firstIssue: firstIssue}, errAlreadyApplied
 			}
 			var patch objectPatch
+			if llm.DecodeProposal(raw, &struct{}{}) {
+				// An explicit refusal is a complete decision. Malformed
+				// proposals remain eligible for protocol repair.
+				return objectPatch{firstIssue: firstIssue, issue: noTarget, rejectedStep: lastRejected}, nil
+			}
 			if task.plan.delegated {
 				raw = task.bindStep(raw)
 			}
 			patch, issue = task.validatePatch(raw, sketch.grid)
-			if issue == targetOccupied {
+			source = patch.rejectedSource
+			if patch.rejectedStep != nil {
 				lastRejected = patch.rejectedStep
 			}
-			if issue == targetOccupied && firstIssue == "" {
-				// An occupied target grants no discretion to move elsewhere.
-				// The sole repair is withdrawing the known extra copy and
-				// translating the same member to that exact location.
-				d := patch.occupied
-				if task.recovery == nil || task.recovery.Added == nil || task.recovery.retire == "" || d.Cell == "" || !strings.EqualFold(d.Cell, task.recovery.Added.Cell) || d.ID <= 0 {
-					return objectPatch{issue: targetOccupied, rejectedStep: lastRejected}, nil
-				}
-				blocked = d
+			if issue == targetOccupied {
+				// A conditional refusal is evidence only. It has no executable patch.
+				return objectPatch{firstIssue: firstIssue, issue: issue, rejectedStep: patch.rejectedStep}, nil
 			}
 			if issue == "" {
-				if blocked.ID != 0 && !patch.fillsVacatedCell(blocked) {
-					return objectPatch{issue: targetOccupied, firstIssue: firstIssue, rejectedStep: lastRejected}, nil
-				}
 				if vetoed != nil && !vetoed.allowsRevision(patch) {
 					return objectPatch{firstIssue: firstIssue, issue: firstIssue, rejectedStep: lastRejected}, nil
 				}
@@ -544,19 +461,18 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 					patch.firstIssue = firstIssue
 					return patch, nil
 				}
-				if issue == targetOccupied {
-					// The veto references the requested occupied landmark, not
-					// the substitute cell in the unexecuted preview.
-					frame := task.recentFrame()
-					from := preview.Changes[0].Before.Cell
-					return objectPatch{firstIssue: firstIssue, issue: issue, rejectedStep: &rejectedTravel{from, frame.Cell, issue}}, nil
-				}
 				lastRejected = preview.rejectedTravel(issue)
+				if issue == targetOccupied {
+					return objectPatch{issue: issue, firstIssue: firstIssue, rejectedStep: lastRejected}, nil
+				}
 				vetoed = &patch
 				rejected = &preview
 			}
 		}
-		if issue == invalidReference || issue == unverifiedChange || issue == inferenceDeadline || task.recovery == nil && rejected == nil && !task.plan.delegated || sketch.repairAttempted || sketch.attempted {
+		// Retry a proposal before dispatch. An unavailable review or an
+		// uncertain outcome never authorizes another operation.
+		repairable := task.plan.delegated || rejected != nil || task.recovery != nil || issue == invalidProposal || issue == invalidPosition || issue == invalidGeometry || issue == invalidStyle
+		if !repairable || issue == invalidReference && !task.plan.delegated || issue == unverifiedChange || issue == inferenceDeadline || sketch.repairAttempted || sketch.attempted {
 			return objectPatch{firstIssue: firstIssue, issue: issue, rejectedStep: lastRejected}, nil
 		}
 		firstIssue = issue
@@ -564,14 +480,16 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 		switch issue {
 		case invalidProposal:
 			if task.plan.delegated {
-				reason += " Use only source_cell and cell."
+				reason += " Bind a unique source address or a stable member ID and destination."
 				break
 			}
-			reason += " Use only fields in the supplied schema. For a move to a named cell, use the original member's numeric id and the destination cell alone."
+			reason += " Use only fields in the supplied schema. Identify each target exactly once and preserve all requested changes."
+		case invalidPosition:
+			if source != nil {
+				reason += " The attempted source and its in-bounds neighbors describe the original layout. They do not imply a target or vacancy. Use one position method only. Never substitute a different destination for an unavailable requested position."
+			}
 		case invalidReversal:
 			reason += " Recheck which members may be restored. A full reversal restores every member."
-		case targetOccupied:
-			reason += " Only if correcting an unwanted addition, withdraw it and move the same original to its exact location. Never redirect to another destination."
 		case noChange:
 			if task.plan.delegated {
 				reason += " For an authorized next step choose a different valid change from the current catalog."
@@ -582,7 +500,14 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 		sketch.repairAttempted = true
 		sketch.recordProgress()
 		req.Messages = slices.Clone(req.Messages)
-		if rejected != nil {
+		if rejected == nil && (source != nil || lastRejected != nil) {
+			feedback, _ := json.Marshal(struct {
+				Input  json.RawMessage `json:"task_input"`
+				Source *movementFrame  `json:"rejected_position_source,omitempty"`
+				Travel *rejectedTravel `json:"not_executed,omitempty"`
+			}{json.RawMessage(req.Messages[1].Content), source, lastRejected})
+			req.Messages[1].Content = string(feedback)
+		} else if rejected != nil {
 			// The rejected proposal carries only measured attributes. Do
 			// not echo any instructions, raw paths or private identifiers.
 			var spatial *relationMismatch
@@ -592,7 +517,7 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 			}
 			if mismatch.Reference != "" {
 				spatial = &mismatch
-				reason += " Recheck the reviewer's proposed relation against the request. The adjacent cell is measured from the stationary reference, not from the moving member. If that relation is required, use the moving member's id and that exact cell only. If uncertain decline."
+				reason += " Recheck the reviewer's proposed relation against the request. A same_cell relation uses the reference position itself. Any adjacent_cell is measured from that stationary reference. Preserve the measured relation and the moving member's identity. If uncertain decline."
 			}
 			feedback, _ := json.Marshal(struct {
 				Mismatch *relationMismatch `json:"relation_mismatch,omitempty"`
@@ -602,13 +527,30 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 			req.Messages[1].Content = string(feedback)
 			reason += " Choose a different valid change for the same request. Check variant, actor and displacement against the task's rules."
 		}
-		req.Messages[0].Content += "\n" + reason + " Nothing ran. Reconsider the same request once, using one edit_object call. Preserve the user’s requested target and operation. If still ambiguous, return {}."
+		if task.plan.delegated {
+			req.Messages[0].Content += "\n" + reason + " Nothing ran. Re-read the original positions, participant, activity rules and requested constraints. Choose another valid action for the same goal, including a different member if authorized. Never repeat the rejected proposal. If no valid action exists return {}."
+		} else {
+			req.Messages[0].Content += "\n" + reason + " Nothing ran. Reconsider the same request once, using one edit_object call. Preserve the user’s requested target and operation. If still ambiguous, return {}."
+		}
 	}
 }
 
 func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, string) {
-	c, text, recovery := task.catalog, task.plan.Request, task.recovery
+	c, recovery := task.catalog, task.recovery
 	if task.plan.delegated {
+		var batch struct{ Edits []json.RawMessage }
+		if llm.DecodeProposal(raw, &batch, "edits") && batch.Edits != nil {
+			if len(batch.Edits) < 2 || len(batch.Edits) > len(c.Objects) {
+				return objectPatch{}, invalidProposal
+			}
+			edits := make([]objectDelta, len(batch.Edits))
+			for i, part := range batch.Edits {
+				if !llm.DecodeProposal(part, &edits[i], "id", "cell", "delete") {
+					return objectPatch{}, invalidProposal
+				}
+			}
+			return task.activityPatch(edits, grid)
+		}
 		var step struct {
 			Source      int    `json:"id"`
 			Destination string `json:"cell"`
@@ -620,6 +562,8 @@ func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, s
 			return objectPatch{}, noTarget
 		}
 		recovery = nil
+	} else if batch, found := collectionDeltas(raw, len(c.Objects)); found {
+		return c.collectionPatch(batch, grid)
 	} else if c.grid != nil {
 		var report struct {
 			ID   int    `json:"id"`
@@ -627,19 +571,16 @@ func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, s
 		}
 		if llm.DecodeProposal(raw, &report, "id", "blocked_cell") && report.Cell != "" {
 			// Bind the model's refusal to two distinct, unambiguous current
-			// members. Apply the same literal reference checks as a move,
+			// members. Apply the same structural checks as a move,
 			// but never construct a dispatchable or reversible patch.
 			occupant, ok := c.byCell(report.Cell)
 			if !ok || occupant == report.ID {
 				return objectPatch{}, invalidReference
 			}
-			placement, _ := json.Marshal(map[string]any{"id": report.ID, "cell": report.Cell})
-			d, valid := c.decodeEdit(placement, text)
-			if valid {
-				if step := c.rejectedPlacement(d); step != nil {
-					if source, ok := c.byCell(step.From); ok && source == report.ID && strings.EqualFold(step.To, report.Cell) {
-						return objectPatch{rejectedStep: step}, targetOccupied
-					}
+			d := objectDelta{ID: report.ID, Cell: report.Cell}
+			if step := c.rejectedPlacement(d, targetOccupied); step != nil {
+				if source, ok := c.byCell(step.From); ok && source == report.ID && strings.EqualFold(step.To, report.Cell) {
+					return objectPatch{rejectedStep: step}, targetOccupied
 				}
 			}
 			return objectPatch{}, invalidReference
@@ -655,7 +596,7 @@ func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, s
 		// No blanket undo in a member-scoped palette correction.
 		recovery = nil
 	}
-	d, ok := c.decodeCorrection(raw, text, recovery)
+	d, ok := c.decodeCorrection(raw, recovery)
 	if !ok {
 		if llm.DecodeProposal(raw, &struct{}{}) {
 			return objectPatch{}, noTarget
@@ -672,31 +613,18 @@ func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, s
 		}
 	}
 	next, args, change, issue := c.correctDelta(d, recovery)
-	if issue == targetOccupied {
-		return objectPatch{rejectedStep: c.rejectedPlacement(d)}, issue
-	}
 	if issue != "" {
-		return objectPatch{}, issue
-	}
-	if grid != nil && len(grid.occupied) > 0 && change.retireInk == "" {
-		var batch contourBatch
-		if json.Unmarshal([]byte(args), &batch) != nil {
-			return objectPatch{}, invalidGeometry
-		}
-		switch grid.checkMembers(batch.Strokes) {
-		case "placement_occupied":
-			// Use the resolved destination even for relative moves. The
-			// occupied proposal never exposes geometry for dispatch.
-			if change.translateInk && !change.undoPrevious && recovery != nil && recovery.Added != nil {
-				if id, ok := next.byCell(recovery.Added.Cell); ok && id == d.ID {
-					return objectPatch{occupied: objectDelta{ID: id, Cell: recovery.Added.Cell}, rejectedStep: c.rejectedPlacement(d)}, targetOccupied
-				}
+		// A bad position has no trustworthy endpoint. Other rejected
+		// properties can still accompany an independently measurable move.
+		if !d.UndoPrevious && !d.Delete && c.grid != nil {
+			switch issue {
+			case invalidPosition:
+				return objectPatch{rejectedSource: c.memberFrame(d.ID)}, issue
+			case invalidStyle, invalidGeometry:
+				return objectPatch{rejectedStep: c.rejectedPlacement(d, issue)}, issue
 			}
-			return objectPatch{rejectedStep: c.rejectedPlacement(d)}, targetOccupied
-		case "":
-		default:
-			return objectPatch{}, invalidGeometry
 		}
+		return objectPatch{}, issue
 	}
 	if task.plan.delegated && !change.translateInk {
 		return objectPatch{}, wrongEffect
@@ -705,12 +633,4 @@ func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, s
 		d.ID = 0
 	}
 	return objectPatch{next: next, args: args, change: change, focus: d.ID}, ""
-}
-
-func (p objectPatch) fillsVacatedCell(d objectDelta) bool {
-	if p.focus != d.ID || !p.change.translateInk || p.change.retireInk == "" || p.next == nil {
-		return false
-	}
-	id, ok := p.next.byCell(d.Cell)
-	return ok && id == d.ID
 }

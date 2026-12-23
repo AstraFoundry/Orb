@@ -135,7 +135,11 @@ func TestStyleProposalBoundary(t *testing.T) {
 		}
 		r := new(response)
 		s.active = r
-		c := s.prepareCanvas(r, turnContext{Mode: "ink", Edit: "replace_latest", Layout: &proposed}, "revise")
+		choice := turnContext{Mode: "ink", Edit: "recolor", Layer: 1, Layout: &proposed}
+		if field == "multiple" {
+			choice.Edit, choice.Layer = "replace_latest", 0
+		}
+		c := s.prepareCanvas(r, choice, "revise")
 		if c.Mode == "ink" || r.priorInk != "" || s.canvas.Pending != nil {
 			t.Error("unsafe revision", field)
 		}
@@ -175,7 +179,7 @@ func TestStyleRetryAndRebind(t *testing.T) {
 	if s.canvas.Layers[1].plan != old[1].plan {
 		t.Fatal("premature rebind")
 	}
-	s.recordCanvas(next, readyAck(next.nextInk, 0))
+	s.recordCanvas(next, attestedAck(next.nextInk, 0, sk.projection))
 	updated := s.canvas.Layers[1]
 	if updated.On != 1 || updated.key != "child" || updated.plan == old[1].plan || updated.plan.contours != old[1].plan.contours || updated.plan.objects == nil || !updated.plan.placement.sameFrame(s.canvas.Committed) || updated.plan.objects.grid.colors[1] != "mint" || old[1].plan.objects.grid.colors[1] != "orange" {
 		t.Fatal("wrong child rebind")

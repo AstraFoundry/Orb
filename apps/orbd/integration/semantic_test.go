@@ -49,6 +49,10 @@ type judgment struct {
 func reviewCases() []scenario {
 	cases := append(slices.Clone(scenarios), memoryCase, depotCase, recallCase, relay, signals, studio, continuedOpening(), printLine, aquarium, archive)
 	cases = append(cases, counterMotionCases()...)
+	cases = append(cases, installedPaintCases()...)
+	cases = append(cases, collectionCases()...)
+	cases = append(cases, overlayTransfer)
+	cases = append(cases, sceneActivityCases()...)
 	return append(cases, routes...)
 }
 
@@ -244,6 +248,21 @@ func reviewEvidence(t *testing.T, dir string, tc scenario) []judgeTurn {
 			out[i] = r
 			continue
 		}
+		if strings.HasPrefix(tr.effect, "scene_") {
+			describeSceneActivity(&r, tc.name, ink.Scene{Marks: record.Final})
+			out[i] = r
+			continue
+		}
+		if tc.name == overlayTransfer.name {
+			describeOverlayTransfer(&r, ink.Scene{Marks: record.Final})
+			out[i] = r
+			continue
+		}
+		if tc.name == "swatches" || tc.name == "sorting" {
+			describeCollection(&r, ink.Scene{Marks: record.Final})
+			out[i] = r
+			continue
+		}
 		palette := map[string]bool{}
 		for n, s := range record.Final {
 			for j, p := range s.Points {
@@ -256,6 +275,26 @@ func reviewEvidence(t *testing.T, dir string, tc scenario) []judgeTurn {
 			}
 		}
 		r.Palette = slices.Sorted(maps.Keys(palette))
+		if tc.name == "portbanner" || tc.name == "walkway" {
+			// Board cells represent glyph coordinates and cannot describe
+			// filled regions. Keep order and multiplicity in visible row order.
+			width, height := 3, 1
+			if tc.name == "walkway" {
+				width, height = 5, 3
+			}
+			regions, err := paintRegions(ink.Scene{Marks: record.Final}, width, height)
+			if err != nil {
+				r.Observation = "Unverified region layout"
+			} else {
+				var colors []string
+				for _, region := range regions {
+					colors = append(colors, region.color)
+				}
+				r.Observation = fmt.Sprintf("Observed %d columns by %d rows of filled regions. Colors from top left, reading across each row: %v", width, height, colors)
+			}
+			out[i] = r
+			continue
+		}
 		pos, err := observed(ink.Scene{Marks: record.Final}, cols, rows)
 		if err != nil {
 			r.Observation = "Board unavailable or invalid"
@@ -299,7 +338,7 @@ func TestSemanticObservationSeparatesGlyphFromPaint(t *testing.T) {
 
 func TestTransferSemanticCoverage(t *testing.T) {
 	cases := reviewCases()
-	for _, tc := range append([]scenario{printLine, aquarium, archive}, counterMotionCases()...) {
+	for _, tc := range append(append([]scenario{printLine, aquarium, archive}, counterMotionCases()...), installedPaintCases()...) {
 		matches := 0
 		for _, other := range cases {
 			if other.name == tc.name && other.audio == tc.audio && slices.Equal(other.turns, tc.turns) {
@@ -333,5 +372,22 @@ func TestTransferSemanticCoverage(t *testing.T) {
 		if got := reviewEvidence(t, dir, tc)[0]; got.Cells == nil || !strings.Contains(got.Observation, fmt.Sprintf("%d by 4", cols)) {
 			t.Fatal(got)
 		}
+	}
+}
+
+func TestSemanticRegionOrderSurvivesPermutation(t *testing.T) {
+	dir := t.TempDir()
+	tc := scenario{name: "portbanner", turns: []turn{{request: "Draw."}, {request: "Rearrange."}}}
+	for i, colors := range [][]string{{"blue", "white", "green"}, {"green", "white", "blue"}} {
+		var points []ink.Point
+		for j, c := range colors {
+			x := j * 90
+			points = append(points, ink.Point{X: x, Color: c, Move: j > 0, Fill: true}, ink.Point{X: x + 90}, ink.Point{X: x + 90, Y: 80}, ink.Point{X: x, Y: 80}, ink.Point{X: x})
+		}
+		save(t, filepath.Join(dir, fmt.Sprintf("turn-%02d.json", i+1)), map[string]any{"request": tc.turns[i].request, "response": "Changed.", "final": []ink.Stroke{{Points: points}}})
+	}
+	records := reviewEvidence(t, dir, tc)
+	if !slices.Equal(records[0].Palette, records[1].Palette) || !strings.Contains(records[0].Observation, "[blue white green]") || !strings.Contains(records[1].Observation, "[green white blue]") {
+		t.Fatal(records)
 	}
 }

@@ -5,13 +5,16 @@ import (
 	"fmt"
 )
 
-// A new placement is a separate layer. Resolve other occupants from
-// confirmed layers in this exact grid frame, excluding the version being
-// replaced. Expose only display addresses and styles, never layer keys.
+// Address and stacking order describe the observed scene. Member IDs are
+// local to their layer. The final member at an address is uppermost, and
+// Below retains all earlier members in paint order, including hidden ones.
 type gridMember struct {
-	Color  string `json:"color"`
-	Symbol string `json:"symbol,omitempty"`
-	Kind   string `json:"kind,omitempty"`
+	Layer  int          `json:"layer"`
+	ID     int          `json:"id"`
+	Color  string       `json:"color"`
+	Symbol string       `json:"symbol,omitempty"`
+	Kind   string       `json:"kind,omitempty"`
+	Below  []gridMember `json:"below,omitempty"`
 }
 
 func (state *canvasState) gridMembers(base int, frame, replaced *canvasPlan) map[string]gridMember {
@@ -28,42 +31,66 @@ func (state *canvasState) gridMembers(base int, frame, replaced *canvasPlan) map
 			if result == nil {
 				result = make(map[string]gridMember)
 			}
-			result[fmt.Sprintf("%d,%d", o.Column, o.Row)] = gridMember{o.Color, o.Symbol, o.Kind}
+			key := fmt.Sprintf("%d,%d", o.Column, o.Row)
+			member := gridMember{Layer: l.Number, ID: o.ID, Color: o.Color, Symbol: o.Symbol, Kind: o.Kind}
+			if prev, ok := result[key]; ok {
+				lower := prev.Below
+				prev.Below = nil
+				member.Below = append(lower, prev)
+			}
+			result[key] = member
 		}
 	}
 	return result
 }
 
-// Keep a repeated custom shape within the same member budget as symbols.
-// Parts of a figure may share a cell within one new layer. A different
-// confirmed layer owns its addressed positions until it is edited.
-func (g *tileGrid) checkMembers(data []json.RawMessage) string {
+// Bound work by actual instances. Reusing an address never erases a
+// member from the count or grants extra capacity.
+func placementCount(data []json.RawMessage) (int, string) {
 	count := 0
 	for _, record := range data {
 		var v struct {
 			Cells   []string
-			Row     int
 			Symbols string
 		}
 		if json.Unmarshal(record, &v) != nil {
-			return "placement_format"
+			return 0, "placement_format"
 		}
-		if v.Symbols != "" {
-			for col, symbol := range []rune(v.Symbols) {
+		if v.Symbols == "" {
+			count += max(1, len(v.Cells))
+		} else {
+			for _, symbol := range v.Symbols {
 				if symbol != ' ' {
-					v.Cells = append(v.Cells, fmt.Sprintf("%d,%d", col+1, v.Row))
+					count++
 				}
 			}
 		}
-		count += max(1, len(v.Cells))
 		if count > maxTiles {
-			return "placement_count"
-		}
-		for _, cell := range v.Cells {
-			if _, reserved := g.occupied[cell]; reserved {
-				return "placement_occupied"
-			}
+			return count, "placement_count"
 		}
 	}
-	return ""
+	return count, ""
+}
+
+// A requested population constrains only the complete submission.
+// The ordinary projector validates the format of each record.
+func (g *tileGrid) checkMembers(data []json.RawMessage) string {
+	count, issue := placementCount(data)
+	if issue == "" && g.symbolCount > 0 && count != g.symbolCount {
+		return "placement_count"
+	}
+	return issue
+}
+
+// Internal occupancy lookups use renderer indices. Only the model-facing
+// copy needs named keys. Keep the entire stack and its paint order.
+func (g *tileGrid) namedMembers() map[string]gridMember {
+	members := make(map[string]gridMember, len(g.occupied))
+	for key, v := range g.occupied {
+		col, row, ok := g.address(key)
+		if ok {
+			members[cellName(col, g.rows+1-row)] = v
+		}
+	}
+	return members
 }

@@ -41,7 +41,17 @@ func (h *canvasHost) Action(_ context.Context, name string, arg any) (json.RawMe
 	if p.Frame == "host-private" {
 		switch p.Op {
 		case protocol.DisplayInk:
-			return json.Marshal(map[string]string{"status": h.status})
+			result := map[string]string{"status": h.status}
+			if p.VerifyInk && h.status == "ink_ready" {
+				u := *p.Ink
+				u.Replace = false
+				frame, _, err := (ink.Scene{}).Apply(u)
+				if err != nil {
+					return nil, err
+				}
+				result["projection"] = frame.Marks[0].Projection()
+			}
+			return json.Marshal(result)
 		case protocol.DisplayWindow, protocol.DisplayCircle:
 			return json.RawMessage(`{"status":"highlighted"}`), nil
 		case protocol.DisplayClear:

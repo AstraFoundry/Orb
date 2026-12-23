@@ -45,6 +45,7 @@ type DisplayRegionBox struct {
 // ComputerStep addresses host-issued controls or a visible caption for ink only.
 // Only an isolated ink packet may supply normalized drawing points.
 type ComputerStep struct {
+	VerifyInk       bool              `json:"verify_ink,omitempty"`        // Private request for the applied display projection.
 	ReviewScope     string            `json:"review_scope,omitempty"`      // Daemon-issued user turn. Never a model-supplied permission.
 	UserTextMatched bool              `json:"user_text_matched,omitempty"` // Text supplied in this turn, checked again against native field evidence.
 	ExpectedSurface uint32            `json:"expected_surface,omitempty"`  // Host-only window constraint for a fresh observation.

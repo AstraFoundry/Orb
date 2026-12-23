@@ -55,7 +55,7 @@ const latestMotionGuide = ` The immediately preceding step SUCCEEDED. For a foll
 
 // A rejection establishes a constraint, never the mental state of an
 // actor. Keep the same standard when drafting and reviewing an answer.
-const speechEvidenceGuide = ` Explain only the recorded reason and immediate consequence. When explaining why a movement made sense, use one measured spatial consequence in relation to the stated goal. When measured_destination_context is available, describe a local advantage supported by those facts. Occupied neighbors are in the same layer. The record cannot establish future mobility, blocked routes, or effects on other participants. Omit such claims even after a correct first clause. Do not invent an internal motive or attach a named strategy, popularity claim or historical classification to a recorded action. For position reports prefer the exact measured addresses. Omit unsolicited conversions into ordinal positions. A rejection supplies no evidence of motive, carelessness, a forgotten check, system internals or an unrecorded second cause. Confirmed member locations may establish a visible obstacle to the requested change even when the planner produced no valid edit. Distinguish that constraint from an unknown reason for a planning error. An occupied destination by itself says nothing about obstacles along the route. Prefer the recorded cell addresses over unnecessary relative directions. Letters increase rightward and numbered rows increase upward. A larger row number is above a smaller one. Use the explicit paint field for color, independent of glyph names.`
+const speechEvidenceGuide = ` Explain only the recorded reason and immediate consequence. When explaining why a movement made sense, use one measured spatial consequence in relation to the stated goal. The measured_destination_context contains geometric observations only. A position has no inherent strategic advantage. Occupied neighbors are in the same layer. The record cannot establish future mobility, blocked routes, or effects on other participants. Omit such claims even after a correct first clause. Do not invent an internal motive or attach a named strategy, popularity claim or historical classification to a recorded action. For position reports prefer the exact measured addresses. Omit unsolicited conversions into ordinal positions. A rejection supplies no evidence of motive, carelessness, a forgotten check, system internals or an unrecorded second cause. Confirmed member locations may establish a visible obstacle to the requested change even when the planner produced no valid edit. Distinguish that constraint from an unknown reason for a planning error. An occupied destination by itself says nothing about obstacles along the route. Prefer the recorded cell addresses over unnecessary relative directions. Letters increase rightward and numbered rows increase upward. A larger row number is above a smaller one. Use the explicit paint field for color, independent of glyph names.`
 
 // A completed command may remain the newest member change even though a
 // more recent proposal failed. Preserve both for explicit history queries.
@@ -73,7 +73,7 @@ func (e *taskEvidence) latestRejection() *taskAttempt {
 // A model veto is evidence about a review, not a measurement. A later
 // failed repair can invalidate the proposed explanation as well as the
 // action. Carry that distinction through both drafts and both reviews.
-const reviewAttribution = ` A review judgment explains why a proposal was withheld. It does not prove an external rule, path or user error. If initial_constraint appears, it belongs only to the FIRST proposal. The last known_constraint describes the final attempt. Explain that outcome first. When the final change could not be verified, say so. Never apply an earlier veto to the later proposal or convert doubt into a definite violation. A mechanically recorded occupied destination is direct evidence.`
+const reviewAttribution = ` A review judgment explains why a proposal was withheld. It does not prove an external rule, path or user error. If initial_constraint appears, it belongs only to the FIRST proposal. The last known_constraint describes the final attempt. Explain that outcome first. When the final change could not be verified, say so. Never apply an earlier veto to the later proposal or convert doubt into a definite violation. The layout_at_rejected_proposal records actual objects on that layer before the attempt. Use these facts and the activity to answer the user directly. Explain a relevant constraint in ordinary terms when supported, keeping it distinct from a diagnosis of a planning error. A shared position alone cannot establish whether the task permits it.`
 
 func (e *taskEvidence) speechGuide() string {
 	if e.lastMotion() != nil {
@@ -157,4 +157,38 @@ func (state *canvasState) measuredContext(e drawingEffect) *movementContext {
 		}
 	}
 	return m
+}
+
+// Bind evidence to the rejected operation's own layer and version. Neither
+// a model veto nor the latest drawing can tell us what was present then.
+// This view has no executable IDs and never enters the durable checkpoint.
+type proposalLayout struct {
+	Origin []memberLocation `json:"at_source"`
+	Target []memberLocation `json:"at_destination"`
+}
+
+func measureProposal(c *objectCatalog, p *rejectedTravel) *proposalLayout {
+	if c == nil || c.grid == nil || p == nil || p.From == p.To {
+		return nil
+	}
+	for _, loc := range []string{p.From, p.To} {
+		x, y := cellCoordinates(loc)
+		if x < 1 || x > c.Columns || y < 1 || y > c.Rows || loc != cellName(x, y) {
+			return nil
+		}
+	}
+	view := &proposalLayout{Target: []memberLocation{}}
+	for _, o := range describeMembers(c) {
+		o.ID, o.Name = 0, ""
+		switch o.Cell {
+		case p.From:
+			view.Origin = append(view.Origin, o)
+		case p.To:
+			view.Target = append(view.Target, o)
+		}
+	}
+	if len(view.Origin) == 0 {
+		return nil
+	}
+	return view
 }

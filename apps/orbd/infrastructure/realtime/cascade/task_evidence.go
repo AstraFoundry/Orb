@@ -11,6 +11,8 @@ import (
 // command. No executable arguments, app handles, screenshots or tool text
 // are carried across a turn. See ADR 058.
 type taskAttempt struct {
+	Layout     *proposalLayout  `json:"layout_at_rejected_proposal,omitempty"`
+	Style      *styleRejection  `json:"style_not_submitted,omitempty"`
 	motion     *completedMotion // paired with this receipt, never a reusable destination
 	Historical bool             `json:"historical_only,omitempty"`
 	Rejected   *rejectedTravel  `json:"not_executed,omitempty"`
@@ -54,7 +56,7 @@ func (e *taskEvidence) context() string {
 		return ""
 	}
 	b, _ := json.Marshal(e.speechProjection())
-	return "\n" + taskGuidance + e.speechGuide() + "\n" + string(b)
+	return "\n" + taskGuidance + e.speechGuide() + e.styleGuide() + "\n" + string(b)
 }
 
 func (d *DesktopContinuation) evidenceAt(generation uint64, now time.Time) *taskEvidence {
@@ -136,8 +138,14 @@ func (s *session) rememberDrawing(r *response) {
 			a.motion = motion
 		}
 	}
+	if a.Status == "failed" && a.Stage == "planning" {
+		a.Style = r.rejectedStyle()
+	}
 	if r.editIssue != "" && result.Status == "failed" {
 		a.Rejected = r.rejectedStep
+		if r.previous != nil && !s.canvas.Uncertain {
+			a.Layout = measureProposal(r.previous.objects, a.Rejected)
+		}
 		a.Cause = r.editIssue
 		a.Detail = editIssueDetail(r.editIssue)
 		if r.firstEditIssue != r.editIssue {
@@ -200,6 +208,8 @@ func (e *taskEvidence) passive() *taskEvidence {
 // The construction method is observable even when speech was lost. Keep
 // it separate from the selector's intended design and submitted paths.
 type renderedLayer struct {
+	Cells   [][]string       `json:"cell_colors_top_to_bottom,omitempty"`
+	Paint   []paintGroup     `json:"paint_order,omitempty"`
 	Grid    string           `json:"grid,omitempty"`
 	Rows    int              `json:"rows,omitempty"`
 	Columns int              `json:"columns,omitempty"`
@@ -217,7 +227,7 @@ func (s *session) renderedLayers() []renderedLayer {
 		return nil
 	}
 	var layers []renderedLayer
-	count := 0
+	count, cellBudget := 0, maxTiles
 	for _, entry := range state.Layers {
 		if entry.plan == nil {
 			continue
@@ -228,6 +238,15 @@ func (s *session) renderedLayers() []renderedLayer {
 				layer.Grid = "alternating cells"
 				if grid.lines {
 					layer.Grid = "crossing lines"
+				} else if grid.rows*grid.columns <= cellBudget {
+					cellBudget -= grid.rows * grid.columns
+					layer.Cells = make([][]string, grid.rows)
+					for y := range layer.Cells {
+						layer.Cells[y] = make([]string, grid.columns)
+						for x := range layer.Cells[y] {
+							layer.Cells[y][x] = grid.cellPaint(y, x)
+						}
+					}
 				}
 				layer.Rows, layer.Columns = grid.rows, grid.columns
 				layer.Palette = entry.Colors
@@ -248,14 +267,17 @@ func (s *session) renderedLayers() []renderedLayer {
 				}
 			}
 		}
-		if layer.Grid != "" || len(layer.Members) > 0 {
+		if len(layer.Members) == 0 && len(entry.Colors) > 1 {
+			layer.Paint = entry.plan.paintOrder()
+		}
+		if layer.Grid != "" || len(layer.Members) > 0 || len(layer.Paint) > 0 {
 			layers = append(layers, layer)
 		}
 	}
 	return layers
 }
 
-const renderingGuide = ` The rendered layers describe confirmed construction and last known positions. When asked about the method, describe the actual representation briefly. placed_unicode_symbols counts individually positioned characters, not hand-drawn outlines or imported images. The symbol identifies the exact variant. Describe its visible color naturally. Never repeat field names from the data. The displayed color is independent of the character name. Use natural nouns without reading the glyph, its registry label or code point aloud. A recorded cell is evidence for its position even when an attempted change failed. No claim about present visibility, fonts, libraries or unrecorded implementation details.`
+const renderingGuide = ` The rendered layers describe confirmed construction and last known positions, back to front. Members later in that order paint over earlier ones at shared locations. For free geometry, compare bounds_from_top_left. Horizontal coordinates increase to the right and vertical coordinates increase downward. Compare like edges and use their differences for distances. Addressed grid rows instead increase upward. Overlap alone cannot establish full occlusion. Distinguish the recorded composition from an independent view of the screen. When asked about the method, describe the actual representation briefly. placed_unicode_symbols counts individually positioned characters, not hand-drawn outlines or imported images. The symbol identifies the exact variant. Describe its visible color naturally. Never repeat field names or design coordinates. Describe spatial order in everyday language. When asked about a hypothetical change, explain its effect without implying execution. The displayed color is independent of the character name. Where recorded, paint order describes the actual pattern. Cell colors are the actual grid rows in visual order, each from left to right. Read individual positions directly from these rows. They are independent of any foreground artwork. Each cell count corresponds to the color at the same index. A change in paint at that index applies to that many cells. Use natural nouns without reading the glyph, its registry label or code point aloud. A recorded cell is evidence for its position even when an attempted change failed. Report what the composition supports. Do not claim a screen inspection, exact pixel visibility, fonts, libraries or unrecorded implementation details.`
 
 func (s *session) passiveContext() string {
 	ctx := s.taskEvidence().passive().context()

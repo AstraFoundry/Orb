@@ -319,14 +319,11 @@ func (p *inkStream) contourPaths(raw string, final bool, skip int) ([]string, bo
 				}
 			}
 		}
-		if reason := g.checkMembers(data); reason != "" {
-			if final {
-				p.rejectGeometry(reason)
+		if final {
+			if g.checkMembers(data) != "" {
+				return nil, false
 			}
-			return nil, false
-		}
-		total, unique := symbolOccupancy(data)
-		if !unique || final && g.symbolCount > 0 && total != g.symbolCount {
+		} else if _, issue := placementCount(data); issue != "" {
 			return nil, false
 		}
 	}

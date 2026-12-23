@@ -53,7 +53,7 @@ func TestAddressedSymbolValidation(t *testing.T) {
 	}
 }
 
-func TestSymbolRepairCountsItemsAcrossRows(t *testing.T) {
+func TestSymbolRepairCountsItemsAcrossRowsV2(t *testing.T) {
 	const partial = `{"row":1,"symbols":"★  ","color":"red"}`
 	const short = `{"row":2,"symbols":"♥","color":"blue"}`
 	const empty = `{"row":2,"symbols":"   ","color":"blue"}`
@@ -68,7 +68,7 @@ func TestSymbolRepairCountsItemsAcrossRows(t *testing.T) {
 		{"regroup by address", empty + "," + short, one, 1, false, true},
 		{"preview", partial + "," + short, one, 2, true, true},
 		{"later sibling", short + "," + partial, one, 2, false, true},
-		{"overlap", partial + "," + short, `{"row":1,"column":1,"symbol":"♥","color":"blue"}`, 2, true, false},
+		{"overlap", partial + "," + short, `{"row":1,"column":1,"symbol":"♥","color":"blue"}`, 2, true, true},
 		{"too many", empty + "," + short, partial + "," + legacy, 1, false, false},
 		{"wrong count", short, legacy, 2, false, false},
 	} {
@@ -109,7 +109,11 @@ func TestSymbolRepairCountsItemsAcrossRows(t *testing.T) {
 			if tc.count == 2 && (catalog.Objects[0].Symbol != "★" || catalog.Objects[0].Color != "red" || catalog.Objects[0].Cell != "a2") {
 				t.Fatal("changed a valid sibling")
 			}
-			if o := catalog.Objects[tc.count-1]; o.Symbol != "♥" || o.Cell != "c1" || o.Color != "blue" {
+			want := "c1"
+			if tc.name == "overlap" {
+				want = "a2"
+			}
+			if o := catalog.Objects[tc.count-1]; o.Symbol != "♥" || o.Cell != want || o.Color != "blue" {
 				t.Fatal("bad correction")
 			}
 		})
@@ -161,17 +165,16 @@ func TestPlacementRejectionIsNotBackgroundWork(t *testing.T) {
 	}
 }
 
-func TestPlacementReasons(t *testing.T) {
+func TestPlacementReasonsV2(t *testing.T) {
 	g := gridFromGeometry(placementBase)
 	g.symbolCount = 2
 	const row = `{"row":1,"color":"red","symbols":"★  "}`
 	for want, record := range map[string]string{
-		"placement_count":    row,
-		"placement_conflict": row + "," + row,
-		"placement_width":    `{"row":1,"color":"red","symbols":"★"}`,
-		"placement_bounds":   `{"row":1,"color":"red","column":4,"symbol":"★"}`,
-		"placement_symbol":   `{"row":1,"color":"red","column":2,"symbol":"★★"}`,
-		"placement_format":   `{"row":1,"color":"red","op":"clear"}`,
+		"placement_count":  row,
+		"placement_width":  `{"row":1,"color":"red","symbols":"★"}`,
+		"placement_bounds": `{"row":1,"color":"red","column":4,"symbol":"★"}`,
+		"placement_symbol": `{"row":1,"color":"red","column":2,"symbol":"★★"}`,
+		"placement_format": `{"row":1,"color":"red","op":"clear"}`,
 	} {
 		stream := inkStream{display: turnContext{detail: true, square: true}.displayStyle(), grid: g, detail: true}
 		if stream.finishDisplay([]llm.ToolCall{geometryCall("one", `{"strokes":[`+record+`]}`)}) || stream.rejection != want {
@@ -180,7 +183,7 @@ func TestPlacementReasons(t *testing.T) {
 	}
 }
 
-func TestSparseCellsRetainAddressThroughProjection(t *testing.T) {
+func TestSparseCellsRetainAddressThroughProjectionV2(t *testing.T) {
 	grid := gridFromGeometry(placementBase)
 	grid.symbolCount = 2
 	const request = `{"strokes":[{"cell":"A1","symbol":"★","color":"red"},{"cell":"c1","symbol":"☂","color":"blue"}]}`
@@ -189,7 +192,15 @@ func TestSparseCellsRetainAddressThroughProjection(t *testing.T) {
 	if !ok || len(c.Objects) != 2 || c.Objects[0].Cell != "a1" || c.Objects[1].Cell != "c1" || c.Objects[1].Symbol != "☂" {
 		t.Fatal("address conversion", raw)
 	}
-	for _, bad := range []string{strings.Replace(request, "c1", "A1", 1), strings.Replace(request, "c1", "x8", 1), strings.Replace(request, `"cell":"c1"`, `"cell":"c1","row":1`, 1)} {
+	stack := grid.placementGeometry(strings.Replace(request, "c1", "A1", 1))
+	over, ok := newObjectCatalog(stack, grid)
+	if !ok || len(over.Objects) != 2 || over.Objects[0].Cell != "a1" || over.Objects[1].Cell != "a1" || over.Objects[0].ID == over.Objects[1].ID {
+		t.Fatal("sparse stacking lost an identity")
+	}
+	if _, ok := grid.contours(stack, true, 0); !ok {
+		t.Fatal("sparse stack rejected")
+	}
+	for _, bad := range []string{strings.Replace(request, "c1", "x8", 1), strings.Replace(request, `"cell":"c1"`, `"cell":"c1","row":1`, 1)} {
 		if _, ok := grid.contours(grid.placementGeometry(bad), true, 0); ok {
 			t.Fatal("accepted inconsistent sparse addresses")
 		}

@@ -7,7 +7,7 @@ import (
 	"orb.local/core/realtime"
 )
 
-func TestEmptyAuthorizedPopulation(t *testing.T) {
+func TestEmptyAuthorizedPopulationV2(t *testing.T) {
 	const good = `{"strokes":[{"cell":"a1","color":"red","symbol":"★"},{"cell":"b2","color":"green","symbol":"☂"}]}`
 	for _, tc := range []struct {
 		name, draft string
@@ -19,7 +19,7 @@ func TestEmptyAuthorizedPopulation(t *testing.T) {
 		{"array", "[]", 0, false}, {"null", "null", 0, false}, {"malformed", "{}}", 0, false},
 		{"optional", "{}", 0, false}, {"preview", "{}", 0, false}, {"spent", "{}", 0, false}, {"no count", "{}", 0, false}, {"no grid", "{}", 0, false},
 		{"another action", "{}", 0, false}, {"no detail", "{}", 0, false}, {"partial", "{}", 0, false},
-		{"bad repair", "{}", 1, false}, {"occupied", "{}", 1, false}, {"extra tool", "{}", 1, false},
+		{"bad repair", "{}", 1, false}, {"occupied", "{}", 1, true}, {"extra tool", "{}", 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := gridFromGeometry(placementBase)

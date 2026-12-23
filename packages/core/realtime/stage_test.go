@@ -42,3 +42,12 @@ func TestStageCaptionIgnoresBlankText(t *testing.T) {
 		t.Fatalf("caption %q note %q", caption, note)
 	}
 }
+
+func TestStageLeadFitsUsesCurrentSpeechLimit(t *testing.T) {
+	oldS, oldR := stageLimits()
+	defer SetStageLimits(oldS, oldR)
+	SetStageLimits(1, 5)
+	if !StageLeadFits("Short") || !StageLeadFits("Hi. A much longer note.") || StageLeadFits("Unbroken") || StageLeadFits("日本語の文章です。") {
+		t.Fatal("lead and stage limits disagree")
+	}
+}

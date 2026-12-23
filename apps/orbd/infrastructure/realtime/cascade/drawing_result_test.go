@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"orb.local/core/ink"
 	"orb.local/core/llm"
 	"orb.local/core/realtime"
 )
@@ -20,7 +21,15 @@ func readyFor(t *testing.T, ev realtime.Event) string {
 	if json.Unmarshal([]byte(ev.Arguments), &packet) != nil || packet.Ink.ID == "" || packet.Ink.Phase != "ready" {
 		t.Fatal("expected ready packet")
 	}
-	return readyAck(packet.Ink.ID, packet.Ink.Seq)
+	scene, _, err := (ink.Scene{}).Apply(packet.Ink)
+	if err != nil || len(scene.Marks) != 1 {
+		t.Fatal("test display could not paint completed packet", err)
+	}
+	return attestedAck(packet.Ink.ID, packet.Ink.Seq, scene.Marks[0].Projection())
+}
+
+func attestedAck(id string, seq int, projection string) string {
+	return strings.TrimSuffix(readyAck(id, seq), "}") + fmt.Sprintf(`,"projection":%q}`, projection)
 }
 
 func TestDrawingResultControlsSpeechAndCatalog(t *testing.T) {
@@ -62,6 +71,13 @@ func TestDrawingResultControlsSpeechAndCatalog(t *testing.T) {
 				t.Fatal("invalid command")
 			}
 			out := "{" + strings.ReplaceAll(tc.fields, "ID", fmt.Sprintf("%q", packet.Ink.ID)) + "}"
+			if tc.confirm {
+				var ack inkReceipt
+				if json.Unmarshal([]byte(readyFor(t, call)), &ack) != nil || ack.Projection == "" {
+					t.Fatal("missing display evidence")
+				}
+				out = strings.TrimSuffix(out, "}") + fmt.Sprintf(`,"projection":%q}`, ack.Projection)
+			}
 			if err := ss.RespondTool(call.CallID, out); err != nil {
 				t.Fatal(err)
 			}

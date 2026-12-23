@@ -25,7 +25,7 @@ func (s *session) dispatchDrawing(r *response, call string, sketch *inkStream) {
 	if sketch != nil && sketch.display != nil && r.drawing != nil {
 		r.contours, r.pathDigest = sketch.contours, sketch.pathDigest
 		resolved := *r.drawing
-		if sketch.layout != nil && resolved.Edit == "add_separate" {
+		if sketch.layout != nil && constructsLayer(resolved.Edit) {
 			resolved.layout, resolved.gridDraft = sketch.layout, nil
 			resolved.width = sketch.display.Width
 		}
@@ -39,6 +39,7 @@ func (s *session) dispatchDrawing(r *response, call string, sketch *inkStream) {
 		resolved.objects, resolved.focusID = sketch.objects, sketch.focusID
 		r.drawing = &resolved
 		r.nextInk = sketch.display.ID
+		r.projection = sketch.projection
 		r.canvasSeq, r.repaired = sketch.seq, sketch.repairAttempted
 	}
 	s.canvas.Pending = nil

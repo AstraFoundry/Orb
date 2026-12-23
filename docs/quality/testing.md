@@ -289,6 +289,59 @@ ORB_IT=1 ORB_REPAIR_IT=1 go test -race -count=1 -v ./apps/orbd/infrastructure/re
 
 [Conversation and illustration cases](../../apps/orbd/internal/runtime/style_live_test.go) grade the actual painted colors, every projected path, preserved layers, atomic updates and host silence during a side question. [Transfer cases](../../apps/orbd/internal/runtime/style_transfer_test.go) include repeated colors, a rectangular plot and a spoken sequence with a delegated palette, interruption question, named color and short follow-up. The voice fixture injects final hearing events and checks caption equality against a synthetic speech sink. A previously applied color or ambiguous follow-up can leave the scene unchanged. The separate review trials check whether the draft gate withholds unsupported colors while releasing accurate answers and clarifications. Review the relevance of each actual clarification separately. These checks do not measure microphone recognition, physical audio or native compositing.
 
+The [installed style suite](../../apps/orbd/integration/style_edit_test.go) uses the [packaged daemon](#real-inference-with-a-packaged-daemon). Use a new private output directory for every actor and repeat. Configure [the gateway](#local-model-gateway-for-installed-trials) separately for a local model. The voice case requires a configured speech provider.
+
+```sh
+go test -race -count=1 -run 'Test(Palette|Style|ConfirmedStyle|WithheldStyle|OnlyValidatedPlanning|StageLead|SemanticRegion|PiecePaint|TransferPaint)' ./packages/core/realtime ./apps/orbd/infrastructure/realtime/cascade ./apps/orbd/integration
+mkdir -p .workspace
+export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/style.XXXXXXXX")"
+ORB_IT=1 ORB_INSTALLED_IT=1 scripts/with-trial-app.sh go test -timeout=14m -count=1 -parallel=4 -v -run '^TestInstalledStyleEditing$' ./apps/orbd/integration > "$ORB_TRIAL_OUTPUT/run.log" 2>&1
+```
+
+Keep the original machine result and [semantic review](../../apps/orbd/integration/semantic_test.go) separate. The typed and synthetic audio cases inspect both sides of a populated board, including positions, glyphs, palette changes and the untouched base. The two [transfer chains](../../apps/orbd/integration/style_transfer_cases_test.go) measure protected areas, adjacency, alternating patterns, hypothetical changes, side questions and resumption. Review ordered colors with multiplicity. A sorted palette cannot prove that a permutation happened. Also check interim frame counts, dispatch on passive turns, stage truncation, missing speech and the relevance of every reply. Distinct paint values alone cannot establish perceptual contrast. The isolated driver exercises neither physical devices nor native compositing. A scripted proposal checks control flow only. Keep service errors, invalid geometry, missing records, declined edits and incomplete grades visible.
+
+### Collection edits
+
+Freeze [the cases](../../apps/orbd/integration/collection_cases_test.go), [their independent checks](../../apps/orbd/integration/collection_observe_test.go), the signed daemon digest, the model and speech settings before collection. Run each actor and replication in a fresh evidence directory. Keep the receipts, observed host frames, transcript, failures and exit codes outside the temporary app.
+
+```sh
+export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/collection-trial.XXXXXXXX")"
+rc=0
+ORB_IT=1 ORB_INSTALLED_IT=1 scripts/with-trial-app.sh go test -timeout=14m -count=1 -parallel=4 -v -run '^TestInstalledCollections$' ./apps/orbd/integration > "$ORB_TRIAL_OUTPUT/run.log" 2>&1 || rc=$?
+echo "$rc" > "$ORB_TRIAL_OUTPUT/exit"
+python3 scripts/inkcheck/visibility.py "$ORB_TRIAL_OUTPUT" --images "$ORB_TRIAL_OUTPUT/images" > "$ORB_TRIAL_OUTPUT/pixels.jsonl"
+```
+
+The typed chain changes dimensions, adds individually addressed marks and moves a subset across a diversion and a hypothetical. The audio chain delegates a palette change on a subset with shared paint, asks for ordered readback, detours, moves the pair and restores the paint. Check both the recognized request and the original utterance. Synthetic speech uses a real recognition and synthesis route. The isolated display peer does not control the user's desktop.
+
+Review blinded replies against the actual observed scene. A correct report of a failed action still leaves the action failed. A passive frame alone cannot establish a correct answer. Preserve every original machine score, including disagreement between stroke identity and the visual comparison. The stored marks remove transport IDs. Independent native replay measures pixel contribution by removing one contour at a time. Record empty, missing and undecodable frames separately, and match the inventory to all planned turns. An identical bitmap can hide replacement of an object. Nonzero pixel influence alone cannot certify contrast, placement or correct color. Join the [planned inventory, native results and blind review](../../scripts/inkcheck/README.md#final-frame-visibility-and-installed-trials) with the offline trial report.
+
+### Scene activity and overlay transfer
+
+Run the [activity suite](../../apps/orbd/integration/scene_activity_test.go) and the independent [overlay transfer](../../apps/orbd/integration/overlay_transfer_test.go) in separate trial directories. Use the same signed source, profile and environment as the [collection trials](#collection-edits). Set a fresh output path before each run.
+
+```sh
+for suite in SceneActivity OverlayTransfer
+do
+  export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/activity-trial.XXXXXXXX")"
+  rc=0
+  ORB_IT=1 ORB_INSTALLED_IT=1 scripts/with-trial-app.sh go test -timeout=14m -count=1 -parallel=4 -v -run "^TestInstalled${suite}$" ./apps/orbd/integration > "$ORB_TRIAL_OUTPUT/run.log" 2>&1 || rc=$?
+  echo "$rc" > "$ORB_TRIAL_OUTPUT/exit"
+  python3 scripts/inkcheck/visibility.py "$ORB_TRIAL_OUTPUT" --images "$ORB_TRIAL_OUTPUT/images" > "$ORB_TRIAL_OUTPUT/pixels.jsonl"
+done
+```
+
+Freeze the cases and [action checks](../../apps/orbd/integration/scene_activity_observe_test.go) before collecting results. Run both actors, retain replications and keep prior scores. Check the recognized request, actual ordered composition, final edit, reply and delivered audio independently. Geometry controls must cover repeated identical members, reversed stacking, missing lower content, uncommitted edits, wrong recipients and different legal choices. An explicit decline is terminal, including when another review condition fails. Check that a bound spatial relation survives a revision. Test empty, omitted and conflicting display evidence. Inject a pre-dispatch generation error and assert a nonempty public caption, no mutation, a diagnostic and a completed reply. Check that the matching voice session can continue. The final receipt compares the submitted target with the committed host stroke. A receipt cannot establish occlusion or correctness of the activity.
+
+| Chain | Observations |
+| --- | --- |
+| Canopy, 8 typed turns | Cover an insert, recolor it underneath, answer an aside, locate it and move the cover without losing the lower member. |
+| Dispatch, 9 typed turns | Respect a conditional no-op, explain it, handle a diversion, choose a permitted detour and continue under an additional constraint. |
+| Exchange, 9 spoken turns | Reproduce a blocked continuation, answer the follow-up and choose a legal alternative. The position-specific oracle belongs only to the evaluator. |
+| Shutters, 8 typed turns | Choose either free shape over a common backing, translate relative to its size, resume after a diversion, predict a reversal and carry it out on subsequent authority. |
+
+Record the independent visual plan with the schedule. Canopy expects exactly one fully occluded component on turns 3 through 6. Turns 7 and 8 must reveal the restored raster from turn 6. Other chains require visible contributions. Keep the earlier all-visible metric alongside the [occlusion-aware report](../../scripts/inkcheck/README.md#final-frame-visibility-and-installed-trials). Two identical screen images can mask a missing object. Check the stored layers as well as the composite. A claim of progress followed by no action, an unrelated answer or an omitted explanation cannot pass merely because the frame stayed unchanged.
+
 ### Layered drawing
 
 The offline tests cover selection boundaries, cross-session continuation, preview and final geometry, lost receipts, stale display handles, projection and resource limits. The independent layout grader includes deliberate alignment, visibility and occupancy errors.
@@ -483,15 +536,21 @@ Run `make check`. The regression suite follows a failed member edit through the 
 
 The [installed driver](../../apps/orbd/integration/installed_test.go) starts the actual packaged orbd executable in a fresh profile. Its desktop peer is the checkout's production WebSocket client and offscreen DisplayBoard. The native application shell, physical monitor and microphone are outside this test. Screen inspection, real keyboard events and unrelated host actions are blocked. The speech chain uses generated PCM, real recognition and synthesis, and waits for playback. It requires the local VAD model and, for the default cloud speech path, the configured provider in Keychain. A run incurs inference charges.
 
-From the repository root, give each experiment a fresh output directory and collect the exit code. The command below uses the standard installed location. A separately installed signed build can be selected by setting `ORB_TRIAL_DAEMON` to its absolute packaged executable path.
+Run `make build` from the repository root before candidate trials. The [trial launcher](../../scripts/with-trial-app.sh) copies the signed build into a unique system temporary directory, verifies its signature and sets `ORB_TRIAL_DAEMON` for the command. Set `ORB_TRIAL_SOURCE` for another signed build or `ORB_TRIAL_EXPECTED_SHA256` to pin the daemon. Reserve `/Applications/Orb.app` for explicit release comparisons. Never install trial copies in either Applications folder.
+
+The launcher removes its own temporary directory on success, failure and handled interrupts. A forced kill or power loss can leave a temporary copy behind. Run `scripts/test-with-trial-app.sh` after building to check cleanup offline. Give each attempt a fresh private output directory outside the temporary app and retain all evidence and exit codes.
 
 ```sh
 mkdir -p .workspace
 export ORB_IT=1 ORB_INSTALLED_IT=1
-export ORB_TRIAL_DAEMON="${ORB_TRIAL_DAEMON:-/Applications/Orb.app/Contents/Resources/orbd}"
 export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/installed.XXXXXXXX")"
-shasum -a 256 "$ORB_TRIAL_DAEMON" apps/orbd/integration/*_test.go > "$ORB_TRIAL_OUTPUT/inputs.sha256"
-go test -count=2 -parallel=5 -timeout=10m -v -run '^TestInstalled$' ./apps/orbd/integration > "$ORB_TRIAL_OUTPUT/run.log" 2>&1
+status=0
+scripts/with-trial-app.sh bash -ec '
+    shasum -a 256 "$ORB_TRIAL_DAEMON" apps/orbd/integration/*_test.go > "$ORB_TRIAL_OUTPUT/inputs.sha256"
+    exec go test -count=2 -parallel=5 -timeout=10m -v -run "^TestInstalled$" ./apps/orbd/integration
+' > "$ORB_TRIAL_OUTPUT/run.log" 2>&1 || status=$?
+echo "$status" > "$ORB_TRIAL_OUTPUT/exit-code"
+test "$status" -eq 0
 ```
 
 Repeat with a fresh directory and `-run '^TestInstalledTransfer$'` for the separate ten-turn storage-map case. It combines movement, a durable write, an occupied target, a short explanation request, unrelated arithmetic, a relative correction and a paraphrased memory read. Keep this result separate from the original cohort. A transfer case used during debugging is no longer a hidden evaluation.
@@ -533,8 +592,13 @@ unset ORB_TRIAL_JUDGE_MODEL ORB_SEMANTIC_IT
 export ORB_TRIAL_AUDIT=1 ORB_TRIAL_SPEECH=local ORB_TRIAL_TOOL_CHOICE=required
 export ORB_TRIAL_REASONING_EFFORT=none
 export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/hy4.XXXXXXXX")"
-shasum -a 256 "$ORB_TRIAL_DAEMON" apps/orbd/integration/*_test.go > "$ORB_TRIAL_OUTPUT/inputs.sha256"
-go test -count=2 -timeout=10m -v -run '^TestInstalledCheckpoint$' ./apps/orbd/integration > "$ORB_TRIAL_OUTPUT/run.log" 2>&1
+status=0
+scripts/with-trial-app.sh bash -ec '
+    shasum -a 256 "$ORB_TRIAL_DAEMON" apps/orbd/integration/*_test.go > "$ORB_TRIAL_OUTPUT/inputs.sha256"
+    exec go test -count=2 -timeout=10m -v -run "^TestInstalledCheckpoint$" ./apps/orbd/integration
+' > "$ORB_TRIAL_OUTPUT/run.log" 2>&1 || status=$?
+echo "$status" > "$ORB_TRIAL_OUTPUT/exit-code"
+test "$status" -eq 0
 ```
 
 This example runs only the standard actor. Review replies separately against the actual evidence. For optional independent semantic review, unset the audit and tool choice overrides and set ORB_TRIAL_JUDGE_MODEL to a distinct model available on the route. Without a gateway and model override, the original DeepSeek actor and judge remain the defaults. A local actor requires an explicit, different local judge for review. The driver checks the requested model against the recorded profiles in each process. The loopback profile has no key reference. The gateway handles upstream credentials and can forward synthetic inputs to its provider. The actor setting does not switch speech recognition or synthesis.

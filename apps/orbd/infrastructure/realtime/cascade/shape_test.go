@@ -111,7 +111,7 @@ func TestShapePreviewAndCorrection(t *testing.T) {
 	}
 }
 
-func TestGridMemberOwnershipAcrossLayers(t *testing.T) {
+func TestGridMemberOwnershipAcrossLayersV2(t *testing.T) {
 	s := new(session)
 	set := func(key string, plan *canvasPlan, raw string) {
 		r := &response{drawing: plan, nextInk: key, contours: raw}
@@ -130,14 +130,14 @@ func TestGridMemberOwnershipAcrossLayers(t *testing.T) {
 		t.Fatal("wrong retained positions", c.grid)
 	}
 	for _, tc := range []struct {
-		record       string
-		shape, valid bool
+		record string
+		shape  bool
 	}{
-		{`{"row":2,"column":2,"symbol":"▲","color":"red"}`, false, false},
-		{`{"row":1,"column":3,"symbol":"▲","color":"red"}`, false, false},
-		{`{"row":1,"column":1,"symbol":"▲","color":"red"}`, false, true},
-		{`{"kind":"circle","points":[500,500,120],"cells":["2,2"],"color":"blue","fill":true}`, true, false},
-		{`{"kind":"circle","points":[500,500,120],"cells":["1,2"],"color":"blue","fill":true}`, true, true},
+		{`{"row":2,"column":2,"symbol":"▲","color":"red"}`, false},
+		{`{"row":1,"column":3,"symbol":"▲","color":"red"}`, false},
+		{`{"row":1,"column":1,"symbol":"▲","color":"red"}`, false},
+		{`{"kind":"circle","points":[500,500,120],"cells":["2,2"],"color":"blue","fill":true}`, true},
+		{`{"kind":"circle","points":[500,500,120],"cells":["1,2"],"color":"blue","fill":true}`, true},
 	} {
 		choice := c
 		if tc.shape {
@@ -151,8 +151,8 @@ func TestGridMemberOwnershipAcrossLayers(t *testing.T) {
 		calls := []llm.ToolCall{geometryCall("provider", raw)}
 		req := llm.Request{Tools: []llm.Tool{llm.Tool(choice.displayTool(realtime.Tool{Name: realtime.AnnotateScreen}))}}
 		_, err := s.finishDrawing(t.Context(), req, p, calls, true)
-		if (err == nil) != tc.valid || !tc.valid && p.rejection != "placement_occupied" || p.repairAttempted || p.attempted {
-			t.Fatal("wrong reserved position handling", tc.record, err)
+		if err != nil || p.rejection != "" || p.repairAttempted || p.attempted {
+			t.Fatal("stacking failed", tc.record, err)
 		}
 	}
 	r = &response{}
@@ -169,8 +169,8 @@ func TestGridMemberOwnershipAcrossLayers(t *testing.T) {
 		t.Fatal("expected a locally valid proposal")
 	}
 	p := s.drawingStream(t.Context(), r, edit)
-	if p.finishDisplay([]llm.ToolCall{geometryCall("edit", raw)}) || p.rejection != "placement_occupied" {
-		t.Fatal("moved onto another layer")
+	if !p.finishDisplay([]llm.ToolCall{geometryCall("edit", raw)}) || p.rejection != "" {
+		t.Fatal("layer overlap rejected")
 	}
 	if len(s.canvas.Layers) != 4 || s.canvas.Layers[1].plan.objects.Objects[0].Column != 2 {
 		t.Fatal("changed the confirmed scene")
@@ -179,7 +179,7 @@ func TestGridMemberOwnershipAcrossLayers(t *testing.T) {
 
 func TestReviewUsesOnlyConfirmedPaint(t *testing.T) {
 	const raw = `{"strokes":[{"kind":"rect","points":[15,150,185,270],"fill":true,"color":"mint"}]}`
-	for _, receipt := range []string{readyAck("local", 0), readyAck("wrong", 0)} {
+	for _, id := range []string{"local", "wrong"} {
 		model := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"decision":"withhold"}`}}}}
 		s := session{provider: &Provider{model: model}}
 		p := s.drawingStream(t.Context(), &response{}, turnContext{Brush: "shape"})
@@ -189,12 +189,12 @@ func TestReviewUsesOnlyConfirmedPaint(t *testing.T) {
 		}
 		r := &response{drawing: &canvasPlan{Request: "private request", Design: "private description", brush: "shape"}}
 		s.dispatchDrawing(r, "call", p)
-		s.acceptCanvasReceipt(r, "call", receipt)
+		s.acceptCanvasReceipt(r, "call", attestedAck(id, 0, p.projection))
 		if released, err := s.reviewDraft(t.Context(), "Can you do that?", "I will change it."); err != nil || released {
 			t.Fatal("review bypass", err)
 		}
 		msg := model.requests()[0].Messages[1].Content
-		if strings.Contains(msg, "private") || strings.Contains(msg, "points") || strings.Contains(msg, "local") || strings.Contains(msg, `"last_confirmed_ink_colors":["mint"]`) != (receipt == readyAck("local", 0)) {
+		if strings.Contains(msg, "private") || strings.Contains(msg, "points") || strings.Contains(msg, "local") || strings.Contains(msg, `"last_confirmed_ink_colors":["mint"]`) != (id == "local") {
 			t.Fatal("unsafe or missing evidence", msg)
 		}
 	}
@@ -275,7 +275,7 @@ func TestIdenticalOutlineDoesNotRetireShape(t *testing.T) {
 		}
 		r := &response{drawing: &canvasPlan{brush: c.Brush, Color: c.Color, square: true}}
 		s.dispatchDrawing(r, "first", first)
-		s.acceptCanvasReceipt(r, "first", readyAck(first.display.ID, 0))
+		s.acceptCanvasReceipt(r, "first", attestedAck(first.display.ID, 0, first.projection))
 		edit := &response{}
 		s.active = edit
 		c = s.prepareCanvas(edit, turnContext{Mode: "ink", Edit: "edit_object", Layer: 1}, "Change the line.")

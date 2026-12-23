@@ -46,7 +46,7 @@ func editIssueDetail(code string) string {
 	case noTarget:
 		return "The planner did not select an object to edit."
 	case invalidProposal:
-		return "The planner did not supply a valid single edit."
+		return "The planner did not supply a valid edit proposal."
 	case invalidReference:
 		return "The selected object or address could not be bound to the confirmed drawing."
 	case invalidPosition:
@@ -62,7 +62,7 @@ func editIssueDetail(code string) string {
 	case invalidReversal:
 		return "The proposed reversal did not match a change that could be restored."
 	case invalidRemoval:
-		return "The proposed deletion could not be applied as a single member edit."
+		return "The proposed deletion could not be applied to the selected members."
 	}
 	return ""
 }

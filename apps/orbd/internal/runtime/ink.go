@@ -32,12 +32,14 @@ func inkSchema() map[string]any {
 }
 
 func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep) (map[string]any, bool, error) {
+	step.VerifyInk = step.Op == protocol.DisplayInk && step.Ink != nil && step.Ink.Phase == "ready"
 	data, err := host.Action(ctx, protocol.ActionComputer, step)
 	if err != nil {
 		return nil, false, err
 	}
 	var reply struct {
 		Status     string `json:"status"`
+		Projection string `json:"projection"`
 		Translated bool   `json:"translated"`
 		Retired    bool   `json:"retired"`
 	}
@@ -46,7 +48,7 @@ func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep)
 	// cannot supply a successful movement or correction receipt.
 	var valid bool
 	if step.Op == protocol.DisplayInk {
-		valid = llm.DecodeProposal(data, &reply, "status", "timing", "translated", "retired")
+		valid = llm.DecodeProposal(data, &reply, "status", "timing", "translated", "retired", "projection")
 	} else {
 		valid = json.Unmarshal(data, &reply) == nil
 	}
@@ -66,7 +68,16 @@ func sendInk(ctx context.Context, host computerHost, step protocol.ComputerStep)
 		}
 		return map[string]any{"error": "Drawing not confirmed. Observe again before continuing."}, false, nil
 	}
-	return map[string]any{"status": reply.Status, "id": step.Ink.ID, "seq": step.Ink.Seq}, true, nil
+	out := map[string]any{"status": reply.Status, "id": step.Ink.ID, "seq": step.Ink.Seq}
+	if step.VerifyInk {
+		if len(reply.Projection) != 64 || strings.Trim(reply.Projection, "0123456789abcdef") != "" {
+			return displayFailure("display_unconfirmed"), false, nil
+		}
+		out["projection"] = reply.Projection
+	} else if reply.Projection != "" {
+		return displayFailure("display_unconfirmed"), false, nil
+	}
+	return out, true, nil
 }
 
 // Display handles are local to this turn and never returned to the provider.

@@ -47,7 +47,7 @@ func TestGridPlacements(t *testing.T) {
 		`{"row":1,"symbols":"abc","color":"red"}`,
 		`{"row":1,"symbols":"★ ♥","color":"red","cells":["1,1"]}`,
 		`{"row":1,"symbols":"★ ♥","color":"red","id":"private"}`,
-		strings.Replace(path, "2,1", "1,1", 1), strings.Replace(path, "2,1", "4,1", 1), strings.Replace(path, "2,1", "2,1x", 1),
+		strings.Replace(path, "2,1", "0,1", 1), strings.Replace(path, "2,1", "4,1", 1), strings.Replace(path, "2,1", "2,1x", 1),
 	} {
 		if _, ok := g.projectContour(json.RawMessage(bad)); ok {
 			t.Errorf("accepted %s", bad)

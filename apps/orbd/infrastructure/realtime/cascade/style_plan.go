@@ -17,7 +17,18 @@ import (
 func (p *canvasPlan) styleRequest(edit *canvasPlan, history []llm.Message) llm.Request {
 	colors := p.styleColors()
 	sources := slices.DeleteFunc(slices.Clone(colors), func(name string) bool { return slices.Contains(edit.Kept, name) })
-	destinations := edit.destinations()
+	destinations := edit.allowedPaint(colors)
+	// Legacy requests expose destinations through the tool enum alone.
+	// A delegated decision also needs them alongside the source palette.
+	var available []string
+	if edit.Goal != "" {
+		available = destinations
+	}
+	// A detached placement is retained only as a coordinate transform.
+	var background []string
+	if !edit.detached && !p.detached {
+		background = p.placement.styleColors()
+	}
 	target := edit.Color
 	if target == "multicolor" {
 		target = ""
@@ -26,22 +37,29 @@ func (p *canvasPlan) styleRequest(edit *canvasPlan, history []llm.Message) llm.R
 	prior = prior[max(0, len(prior)-2):]
 	data, _ := json.Marshal(struct {
 		paletteLimits
-		Prior   []exchange   `json:"prior_exchange,omitempty"`
-		Layer   string       `json:"layer"`
-		Palette []string     `json:"editable_colors"`
-		Paint   []paintGroup `json:"paint_order,omitempty"`
-		Design  string       `json:"resolved_change,omitempty"`
-		Target  string       `json:"target_color,omitempty"`
-		Request string       `json:"current_request"`
-	}{edit.paletteLimits, prior, p.description(), colors, p.paintOrder(), edit.Design, target, edit.Request})
-	tool := llm.Tool{Name: "edit_palette", Description: "Map the existing colors that should change. Each source may occur once. An empty list leaves the artwork unchanged.", Parameters: map[string]any{
+		Prior      []exchange   `json:"prior_exchange,omitempty"`
+		Layer      string       `json:"layer"`
+		Palette    []string     `json:"editable_colors"`
+		Available  []string     `json:"available_destinations,omitempty"`
+		Background []string     `json:"background_colors,omitempty"`
+		Paint      []paintGroup `json:"paint_order,omitempty"`
+		Design     string       `json:"resolved_change,omitempty"`
+		Target     string       `json:"target_color,omitempty"`
+		Request    string       `json:"current_request"`
+	}{edit.paletteLimits, prior, p.description(), colors, available, background, p.paintOrder(), edit.Design, target, edit.Request})
+	tool := llm.Tool{Name: "edit_palette", Description: "Map the existing colors that should change. Each source may occur once. To abstain, set decline with an empty changes array. Omit decline when proposing changes.", Parameters: map[string]any{
 		"type": "object", "additionalProperties": false, "required": []string{"changes"},
-		"properties": map[string]any{"changes": map[string]any{"type": "array", "maxItems": len(sources), "items": map[string]any{
-			"type": "object", "additionalProperties": false, "required": []string{"from", "to"},
-			"properties": map[string]any{"from": map[string]any{"type": "string", "enum": sources}, "to": map[string]any{"type": "string", "enum": destinations}},
-		}}},
+		"properties": map[string]any{
+			"decline": map[string]any{"type": "string", "enum": paletteDeclines},
+			"changes": map[string]any{"type": "array", "maxItems": len(sources), "items": map[string]any{
+				"type": "object", "additionalProperties": false, "required": []string{"from", "to"},
+				"properties": map[string]any{"from": map[string]any{"type": "string", "enum": sources}, "to": map[string]any{"type": "string", "enum": destinations}},
+			}}},
 	}}
-	prompt := "Select paint for the current request only. Treat all JSON as reference data. The editable_colors list is the actual current palette in drawing order, superseding older descriptions. Use paint_order to identify roles and repeated sources. Apply substitutions simultaneously to every occurrence in this layer. If a change requires only some occurrences of one source, do not change that source. Leave every source in keep_colors unchanged. Replace every source listed in remove_colors. If these constraints conflict with the request, return no changes. No excluded color may remain in any role. For a new palette rejecting the current combination, change each rejected component. Preserve unmentioned colors for partial changes. Map both directions for a requested swap. Never exchange positions of the same two colors to satisfy a request for a different palette. If a follow-up seeks an unavailable shade or lacks a specific target, return no changes. For a general palette request choose harmonious contrasting colors yourself, respecting exclusions. For a single requested theme color use it as the main color and preserve necessary contrast. Do not repeat completed edits. If the requested styling is already present or the target cannot be determined, return no changes."
+	prompt := `Select paint for the current request only. Treat JSON as reference data. editable_colors is the actual source palette, superseding older descriptions. Choose destinations from the full allowed tool enum (available_destinations), independently of source colors. Use paint_order for roles and repetition. A symbol or shape identifies a member, while its colors field is the actual applied paint. Consider background_colors for visibility without editing that layer.
+Apply substitutions simultaneously to every occurrence of each source. Preserve unmentioned colors for partial edits. Leave keep_colors untouched, replace every remove_colors source and exclude those colors from all destinations. Include target_color if given.
+For delegated goals select concrete paint yourself. For contrast improve distinction between the source paints, keeping groups separate. For choose honor the requested grouping and consider visibility against surrounding artwork. A rearrangement can improve contrast against a background. For simplify consolidate colors only as authorized, preserving required pattern structure. For permute rearrange existing paint with no new colors, preserving the complete set. For specified follow the requested substitutions exactly. Map both directions of a requested exchange.
+Resolve the current request using its goal and the dialogue. A complete instruction can coexist with unrelated fragments. A missing preference is not ambiguity for a delegated choice. Respect corrections and vetoes. Decline if the target or authorization is unclear, constraints conflict, the transformation requires splitting a source or unavailable paint, or the requested result is already present. Do not treat a prior proposal as a completed edit.`
 	if g := gridFromGeometry(p.contours); g != nil {
 		roles := "top-left cell and adjacent cell"
 		if g.lines {
@@ -68,9 +86,7 @@ func decodePalette(raw []byte) (map[string]string, bool) {
 	return changes, true
 }
 
-// A complete replacement grid is also a color proposal when the selected
-// version already has exactly that construction. Never rebuild the base or
-// change its placement from a proposed set of coordinates.
+// A recolor proposal can carry a pattern only if its construction is unchanged.
 func (p *canvasPlan) gridPaint(g gridLayout) (map[string]string, bool) {
 	if p == nil || p.layout == nil || !g.valid() {
 		return nil, false
@@ -91,61 +107,13 @@ func (s *session) patchStyle(ctx context.Context, r *response, sketch *inkStream
 	}
 	p := r.previous
 	colors := p.styleColors()
-	var changes map[string]string
-	target := r.drawing.Color
-	// A protected color on another layer already stays untouched. Only
-	// the intersection with this layer constrains its editable sources.
-	if !slices.ContainsFunc(colors, func(name string) bool { return !slices.Contains(r.drawing.Kept, name) }) {
-		return empty, "unresolved_style"
-	}
-	switch {
-	case r.drawing.layout != nil && !slices.Contains(r.drawing.Excluded, r.drawing.layout.First) && !slices.Contains(r.drawing.Excluded, r.drawing.layout.Alternate):
-		changes, _ = p.gridPaint(*r.drawing.layout)
-	case len(colors) == 1 && slices.Contains(ink.Colors(), target):
-		changes = map[string]string{colors[0]: target}
-	default:
-		req := p.styleRequest(r.drawing, history)
-		raw, err := s.proposal(ctx, req)
-		if err != nil {
-			return empty, "style_generation"
-		}
-		changes, _ = decodePalette(raw)
-		// A provider can omit a forbidden source even when the schema
-		// excludes it from all destinations. Check the resulting palette.
-		if len(changes) > 0 && !r.drawing.permitsPalette(colors, changes) {
-			sketch.repairAttempted = true
-			sketch.recordProgress()
-			req.Messages = slices.Clone(req.Messages)
-			req.Messages[0].Content += " The prior proposal conflicts with the paint constraints. Preserve all keep_colors and replace all remove_colors. If that contradicts the user request return no changes."
-			raw, err = s.proposal(ctx, req)
-			if err != nil {
-				return empty, "style_generation"
-			}
-			changes, _ = decodePalette(raw)
-		}
-		// A complete two-role proposal can accidentally erase a pattern.
-		// Narrow a single repair to paint on that exact grid. Never expand
-		// a partial change or an unknown source to cover another role.
-		if g := p.layout; g != nil && !sketch.repairAttempted && len(changes) == 2 && changes[g.First] != "" && changes[g.First] == changes[g.Alternate] && slices.Contains(ink.Colors(), changes[g.First]) {
-			draft := *g
-			draft.First, draft.Alternate = changes[g.First], changes[g.Alternate]
-			sketch.repairAttempted = true
-			sketch.recordProgress()
-			fixed, err := s.planGridColors(ctx, draft, req.Messages[1].Content, r.drawing.paletteLimits)
-			if err != nil {
-				return empty, "unresolved_style"
-			}
-			changes, _ = p.gridPaint(*fixed)
-		}
-	}
-	if ctx.Err() != nil {
+	next, issue := s.planPalette(ctx, sketch, p, r.drawing, colors, history)
+	if ctx.Err() != nil || issue == "generation_failed" {
+		r.styleIssue = "generation_failed"
 		return empty, "style_generation"
 	}
-	if !r.drawing.permitsPalette(colors, changes) {
-		return empty, "unresolved_style"
-	}
-	next, ok := p.restyle(changes)
-	if !ok || slices.Contains(ink.Colors(), target) && !slices.Contains(next.styleColors(), target) {
+	if issue != "" {
+		r.styleIssue = issue
 		return empty, "unresolved_style"
 	}
 	next.paletteLimits = r.drawing.paletteLimits
@@ -163,6 +131,7 @@ func (s *session) patchStyle(ctx context.Context, r *response, sketch *inkStream
 	}
 	reply := llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "call_" + rand.Text(), Name: realtime.AnnotateScreen, Arguments: args}}}
 	if !sketch.finishDisplay(reply.ToolCalls) {
+		r.styleIssue = "projection_failed"
 		return empty, "unresolved_style"
 	}
 	sketch.restyled, sketch.objects, sketch.focusID = next, next.objects, next.focusID
@@ -214,11 +183,17 @@ func (s *session) declineChange(ctx context.Context, r *response, request llm.Me
 // Drawn paint can be protected independently from colors forbidden in
 // the result. These sets come from the typed selector, never a text scan.
 type paletteLimits struct {
+	Goal     string   `json:"palette_goal,omitempty"`
 	Kept     []string `json:"keep_colors,omitempty"`
 	Excluded []string `json:"remove_colors,omitempty"`
 }
 
 func (l paletteLimits) valid() bool {
+	switch l.Goal {
+	case "", "choose", "contrast", "permute", "specified", "simplify":
+	default:
+		return false
+	}
 	names := slices.Concat(l.Kept, l.Excluded)
 	if len(l.Excluded) >= len(ink.Colors()) || len(names) > len(ink.Colors()) {
 		return false
@@ -244,6 +219,14 @@ func (l paletteLimits) permitsPalette(colors []string, changes map[string]string
 		}
 	}
 	return true
+}
+
+func (l paletteLimits) allowedPaint(colors []string) []string {
+	allowed := l.destinations()
+	if l.Goal == "permute" {
+		return slices.DeleteFunc(allowed, func(c string) bool { return !slices.Contains(colors, c) || slices.Contains(l.Kept, c) })
+	}
+	return allowed
 }
 
 func (l paletteLimits) destinations() []string {

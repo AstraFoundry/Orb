@@ -2,6 +2,8 @@
 
 ## Status
 
+[ADR 061](061-scene-activity.md) supersedes earlier restrictions on shared positions and updates the delegated movement and recovery protocol. The decisions below describe the earlier contract.
+
 Proposed
 
 ## Context

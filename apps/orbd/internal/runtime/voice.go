@@ -823,6 +823,11 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		e.changed()
 	case realtime.Error:
 		e.log.Warn("realtime provider reported an error", "stage", event.FailureStage)
+		// Cascade can report a local planning failure and still deliver
+		// its failure caption. Only the matching public turn can finish it.
+		if event.FailureStage == "geometry_generation" && event.ResponseID != "" && event.ResponseID == call.response && !call.announcement && !call.progress && call.reply.Text != "" {
+			return
+		}
 		if event.FailureStage == "speech_synthesis" && !call.announcement && event.ResponseID == call.response && !call.progress && call.reply.Text != "" {
 			// Keep the completed caption. A partial audio drain cannot
 			// establish that the full answer was heard.

@@ -73,5 +73,7 @@ Write an ADR when a decision:
 | [`057-confirmed-motion.md`](057-confirmed-motion.md) | Correct drawing operations from confirmed changes | Proposed |
 | [`058-task-evidence.md`](058-task-evidence.md) | Carry attempts alongside confirmed changes | Proposed |
 | [`059-movement-history.md`](059-movement-history.md) | Retain a movement outcome across restarts | Proposed |
+| [`060-collection-edits.md`](060-collection-edits.md) | Edit a set of members in one confirmed drawing | Proposed |
+| [`061-scene-activity.md`](061-scene-activity.md) | Separate compositing from activity rules | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

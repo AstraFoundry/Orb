@@ -95,6 +95,8 @@ See [docs/backend/README.md](docs/backend/README.md).
 
 ## Verification commands
 
+Run candidate app trials through `scripts/with-trial-app.sh` after `make build`. Never install test copies in either Applications folder. Keep every attempt, failure and manifest in a fresh directory under `.workspace/` outside the temporary app. Reserve the installed release for explicit baseline comparisons.
+
 Run `gofmt` and check every Go module before finishing any code change:
 
 ```sh

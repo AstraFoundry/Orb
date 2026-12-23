@@ -15,7 +15,7 @@ func TestFailureFollowUpAcrossTurns(t *testing.T) {
 		name, patch, issue string
 	}{
 		{"noop", `{"id":4,"cell":"b2"}`, noChange},
-		{"occupied", `{"id":4,"cell":"c1"}`, targetOccupied},
+		{"occupied", `{"id":4,"blocked_cell":"c1"}`, targetOccupied},
 		{"ambiguous", `{}`, noTarget},
 		{"veto", `{"id":4,"cell":"b1"}`, wrongDirection},
 	} {
@@ -38,7 +38,7 @@ func TestFailureFollowUpAcrossTurns(t *testing.T) {
 			if tc.issue == wrongDirection {
 				model.objectVerdicts = []string{`{"decision":"accept"}`, `{"reference":"independent","decision":"accept"}`, `{"reference":"independent","decision":"wrong_distance"}`, `{"reference":"independent","decision":"wrong_direction"}`}
 				model.script = append(model.script, call("edit_object", `{"id":4,"cell":"c2"}`))
-			} else if tc.issue != targetOccupied {
+			} else if tc.issue != targetOccupied && tc.issue != noTarget {
 				model.script = append(model.script, call("edit_object", tc.patch))
 			}
 			model.script = append(model.script, text("The drawing did not change."), release,

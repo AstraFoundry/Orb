@@ -2,7 +2,6 @@ package cascade
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,37 +82,6 @@ type objectDelta struct {
 	Path         string `json:"path,omitempty"`
 }
 
-// A symbol represents one occupant. Multiple paths may jointly depict a
-// figure in one cell, so only symbol records have exclusive occupancy.
-func validSymbolOccupancy(data []json.RawMessage) bool {
-	_, ok := symbolOccupancy(data)
-	return ok
-}
-
-func symbolOccupancy(data []json.RawMessage) (int, bool) {
-	occupied := make(map[[2]int]bool)
-	for _, raw := range data {
-		var rec struct {
-			Row     int
-			Symbols string
-		}
-		if json.Unmarshal(raw, &rec) != nil {
-			return 0, false
-		}
-		for col, glyph := range []rune(rec.Symbols) {
-			if glyph == ' ' {
-				continue
-			}
-			key := [2]int{col, rec.Row}
-			if occupied[key] {
-				return 0, false
-			}
-			occupied[key] = true
-		}
-	}
-	return len(occupied), true
-}
-
 // Ordinal alphabetic columns extend past the first 26. Named rows count
 // from the bottom. Numeric placement rows follow the display projection.
 func cellName(column, fromBottom int) string {
@@ -135,6 +103,8 @@ func (o *inkObject) place(g *tileGrid, column, row int) bool {
 	return true
 }
 
+// A position is an address shortcut only when it identifies one member.
+// A stack must be edited by stable ID.
 func (c *objectCatalog) byCell(cell string) (int, bool) {
 	if cell == "" {
 		return 0, false
@@ -153,7 +123,7 @@ func (c *objectCatalog) byCell(cell string) (int, bool) {
 
 func newObjectCatalog(raw string, grid *tileGrid) (*objectCatalog, bool) {
 	var batch contourBatch
-	if len(raw) > 40<<10 || !llm.DecodeProposal([]byte(raw), &batch, "strokes") || len(batch.Strokes) == 0 || len(batch.Strokes) > maxContours || !validSymbolOccupancy(batch.Strokes) {
+	if len(raw) > 40<<10 || !llm.DecodeProposal([]byte(raw), &batch, "strokes") || len(batch.Strokes) == 0 || len(batch.Strokes) > maxContours {
 		return nil, false
 	}
 	c := &objectCatalog{grid: grid}
@@ -216,8 +186,8 @@ func newObjectCatalog(raw string, grid *tileGrid) (*objectCatalog, bool) {
 				return nil, false
 			}
 			for _, cell := range s.Cells {
-				var col, row int
-				if _, err := fmt.Sscanf(cell, "%d,%d", &col, &row); err != nil || !o.place(grid, col, row) {
+				col, row, valid := grid.address(cell)
+				if !valid || !o.place(grid, col, row) {
 					return nil, false
 				}
 				add(o)
@@ -294,60 +264,85 @@ func (p *canvasPlan) boundsFor(square bool) *layerBounds {
 }
 
 func (c *objectCatalog) applyDelta(d objectDelta) (*objectCatalog, string, string) {
-	i := slices.IndexFunc(c.Objects, func(o inkObject) bool { return o.ID == d.ID })
-	if i < 0 {
+	return c.applyDeltas([]objectDelta{d})
+}
+
+// Apply an individual patch to a copy, resolving spatial references
+// against the same immutable source catalog as every other patch.
+func (c *objectCatalog) revise(o *inkObject, d objectDelta) string {
+	if d.Color != "" {
+		if !slices.Contains(ink.Colors(), d.Color) {
+			return invalidStyle
+		}
+		o.Color = d.Color
+	}
+	if d.Symbol != "" {
+		if o.Symbol == "" || utf8.RuneCountInString(d.Symbol) != 1 || d.Symbol == " " {
+			return invalidGeometry
+		}
+		glyph, _ := utf8.DecodeRuneInString(d.Symbol)
+		o.Symbol, o.Name = d.Symbol, runenames.Name(glyph)
+	}
+	if d.Path != "" {
+		if o.Symbol != "" || len(d.Path) > 2048 {
+			return invalidGeometry
+		}
+		o.path, o.Kind, o.primitivePointsJSON = d.Path, "", ""
+		if !o.measureOutline(o.Cell != "") {
+			return invalidGeometry
+		}
+	}
+	if d.ScalePercent != 0 {
+		if o.Cell != "" || d.Path != "" || d.ScalePercent < 1 || d.ScalePercent > 1000 || d.ScalePercent == 100 ||
+			!o.transform(o.X, o.Y, float64(d.ScalePercent)/100) || !o.measureOutline(false) {
+			return invalidGeometry
+		}
+	}
+	if !c.position(o, d) {
+		return invalidPosition
+	}
+	return ""
+}
+
+// Like tldraw's batched shape updates (ADR 053), resolve IDs before
+// publication. Preserve catalog order independently of cell addresses.
+// Sharing a position changes neither identity nor depth.
+func (c *objectCatalog) applyDeltas(deltas []objectDelta) (*objectCatalog, string, string) {
+	if len(deltas) == 0 || len(deltas) > len(c.Objects) {
 		return nil, "", invalidReference
 	}
+	byID := make(map[int]objectDelta, len(deltas))
+	for _, d := range deltas {
+		if d.ID <= 0 || byID[d.ID].ID != 0 {
+			return nil, "", invalidReference
+		}
+		byID[d.ID] = d
+	}
 	next := *c
-	next.Objects = slices.Clone(c.Objects)
-	if d.Delete {
-		if len(c.Objects) == 1 || d != (objectDelta{ID: d.ID, Delete: true}) {
-			return nil, "", invalidRemoval
-		}
-		next.Objects = slices.Delete(next.Objects, i, i+1)
-	} else {
-		o := &next.Objects[i]
-		if d.Color != "" {
-			if !slices.Contains(ink.Colors(), d.Color) {
-				return nil, "", invalidStyle
-			}
-			o.Color = d.Color
-		}
-		if d.Symbol != "" {
-			if o.Symbol == "" || utf8.RuneCountInString(d.Symbol) != 1 || d.Symbol == " " {
-				return nil, "", invalidGeometry
-			}
-			glyph, _ := utf8.DecodeRuneInString(d.Symbol)
-			o.Symbol, o.Name = d.Symbol, runenames.Name(glyph)
-		}
-		if d.Path != "" {
-			if o.Symbol != "" || len(d.Path) > 2048 {
-				return nil, "", invalidGeometry
-			}
-			o.path, o.Kind, o.primitivePointsJSON = d.Path, "", ""
-			if !o.measureOutline(o.Cell != "") {
-				return nil, "", invalidGeometry
-			}
-		}
-		if d.ScalePercent != 0 {
-			if o.Cell != "" || d.Path != "" || d.ScalePercent < 1 || d.ScalePercent > 1000 || d.ScalePercent == 100 ||
-				!o.transform(o.X, o.Y, float64(d.ScalePercent)/100) || !o.measureOutline(false) {
-				return nil, "", invalidGeometry
-			}
-		}
-		if !c.position(o, d) {
-			return nil, "", invalidPosition
-		}
-		if *o == c.Objects[i] {
-			return nil, "", noChange
-		}
-		if o.Symbol != "" {
-			for _, other := range c.Objects {
-				if other.ID != o.ID && other.Symbol != "" && other.Cell == o.Cell {
-					return nil, "", targetOccupied
+	next.Objects = make([]inkObject, 0, len(c.Objects))
+	for _, o := range c.Objects {
+		if d, ok := byID[o.ID]; ok {
+			delete(byID, o.ID)
+			if d.Delete {
+				if d != (objectDelta{ID: d.ID, Delete: true}) {
+					return nil, "", invalidRemoval
 				}
+				continue
+			}
+			if issue := c.revise(&o, d); issue != "" {
+				return nil, "", issue
 			}
 		}
+		next.Objects = append(next.Objects, o)
+	}
+	if len(byID) > 0 {
+		return nil, "", invalidReference
+	}
+	if len(next.Objects) == 0 {
+		return nil, "", invalidRemoval
+	}
+	if slices.Equal(c.Objects, next.Objects) {
+		return nil, "", noChange
 	}
 	raw, ok := next.geometry()
 	if !ok {
@@ -381,17 +376,13 @@ func (c *objectCatalog) geometry() (string, bool) {
 		} else {
 			record["path"], record["fill"] = o.path, o.Fill
 			if o.Cell != "" {
-				cells := []string{fmt.Sprintf("%d,%d", o.Column, o.Row)}
+				cells := []string{o.Cell}
 				for i < len(c.Objects) {
 					n := c.Objects[i]
 					if n.Cell == "" || n.path != o.path || n.Color != o.Color || n.Fill != o.Fill {
 						break
 					}
-					cell := fmt.Sprintf("%d,%d", n.Column, n.Row)
-					if slices.Contains(cells, cell) {
-						break
-					}
-					cells = append(cells, cell)
+					cells = append(cells, n.Cell)
 					i++
 				}
 				record["cells"] = cells
@@ -401,7 +392,7 @@ func (c *objectCatalog) geometry() (string, bool) {
 		batch.Strokes = append(batch.Strokes, raw)
 	}
 	data, err := json.Marshal(batch)
-	if err != nil || len(data) > 40<<10 || !validSymbolOccupancy(batch.Strokes) {
+	if err != nil || len(data) > 40<<10 {
 		return "", false
 	}
 	raw := string(data)

@@ -131,6 +131,7 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 		if state.Interruption == "validation" {
 			state.Interruption = ""
 		}
+		choice.Redesign = p.Redesign
 		choice.Layout, choice.gridDraft, choice.paletteLimits = p.layout, p.gridDraft, p.paletteLimits
 		choice.Layer, choice.Connected, choice.SymbolCount = p.layer, p.connected, p.symbolCount
 		choice.Design, choice.Edit, choice.Brush, choice.Color, choice.Width = p.Design, p.Edit, p.brush, p.Color, p.width
@@ -142,23 +143,11 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 		if (choice.Edit == "add_detail" || choice.Edit == "edit_object" || choice.Edit == "replace_layer" || choice.Edit == "recolor") && (choice.Layer < 1 || choice.Layer > len(state.Layers) || state.Uncertain && !recheck) {
 			return turnContext{Mode: "conversation"}
 		}
-		if choice.Layout != nil && choice.Edit != "add_separate" {
-			if choice.Edit == "replace_latest" && len(state.Layers) == 1 && state.mark == state.Layers[0].key {
-				choice.Layer = 1
-			}
-			if choice.Layer < 1 || choice.Layer > len(state.Layers) || state.Uncertain || choice.Redesign {
-				return turnContext{Mode: "conversation"}
-			}
+		// A replacement owns new geometry. Palette edits alone must preserve
+		// the exact construction. Never infer a member edit from its parent.
+		if choice.Layout != nil && choice.Edit == "recolor" {
 			if _, ok := state.Layers[choice.Layer-1].plan.gridPaint(*choice.Layout); !ok {
 				return turnContext{Mode: "conversation"}
-			}
-			choice.Edit = "recolor"
-		}
-		if choice.Edit == "replace_layer" && !choice.Redesign {
-			// Grid populations can only change by delta. A whole new
-			// arrangement must be proposed as an explicit redesign.
-			if members := state.Layers[choice.Layer-1].plan.objects; members != nil && members.Columns > 0 {
-				choice.Edit = "edit_object"
 			}
 		}
 		if choice.Edit == "edit_object" {
@@ -211,7 +200,7 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 	base := 0
 	if choice.Edit == "add_detail" {
 		base = choice.Layer
-	} else if r.previous != nil {
+	} else if r.previous != nil && choice.Layout == nil && choice.Brush != "grid" {
 		base = r.previous.baseLayer
 	}
 	if base != 0 {
@@ -241,7 +230,7 @@ func (s *session) prepareCanvas(r *response, choice turnContext, request string)
 				choice.grid.occupied = state.gridMembers(base, r.base, r.previous)
 			}
 			if choice.SymbolCount > 0 {
-				if choice.grid == nil || choice.SymbolCount > choice.grid.rows*choice.grid.columns {
+				if choice.grid == nil || choice.SymbolCount > maxTiles {
 					state.Pending = nil
 					return turnContext{Mode: "conversation"}
 				}
@@ -309,6 +298,14 @@ func (s *session) acceptCanvasReceipt(r *response, id, output string) {
 	if id != r.canvasCall {
 		return
 	}
+	// The display adapter requires a projection for each ready packet.
+	// A disagreement is an uncertain dispatch. Never replay it, publish
+	// an imagined scene, or use it to certify an action in the next turn.
+	if valid && receipt.Status == "ink_ready" && receipt.Projection != r.projection {
+		s.canvas.Uncertain = true
+		s.resolveDrawing(r, "unknown", "invalid_receipt")
+		return
+	}
 	if r.nextInk == "" && r.drawing == nil && confirmedClear(output) {
 		s.canvas = canvasState{}
 	} else if valid && r.nextInk != "" && r.drawing != nil && receipt.Error == nil && receipt.Status == "ink_ready" &&
@@ -347,6 +344,12 @@ func (s *session) acceptCanvasReceipt(r *response, id, output string) {
 			completed.objects = completed.catalog()
 		}
 		design := completed.description()
+		if completed.Design == "" && !completed.Redesign && r.previous != nil && completed.layout != nil {
+			if _, same := r.previous.gridPaint(*completed.layout); same {
+				design = r.previous.description()
+				completed.Design = design
+			}
+		}
 		colors := completed.styleColors()
 		entry := canvasLayer{Anchor: completed.contours != "" && completed.brush != "text", On: completed.baseLayer, Recolorable: len(colors) != 0, Colors: colors, Number: slot + 1, Design: keepTail(design, 200), key: r.nextInk, plan: r.drawing}
 		if grid := gridFromGeometry(completed.contours); grid != nil {

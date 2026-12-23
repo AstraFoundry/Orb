@@ -38,6 +38,12 @@ type tileGrid struct {
 	corners       [4]contourPoint // clockwise from the left end of the top edge
 }
 
+// Use the same projection for display and read-only cell evidence.
+// Rows and columns here start at the top left of the authored grid.
+func (g *tileGrid) cellPaint(row, col int) string {
+	return g.colors[(row+col)%2]
+}
+
 // The same bilinear map locates cell boundaries and later details.
 // The caller checks local coordinates before interpolation.
 func (g *tileGrid) at(col, row float64) (int, int) {
@@ -146,7 +152,7 @@ func tileContour(path, color string, raw json.RawMessage) (string, *tileGrid) {
 			if out.Len() > 0 {
 				out.WriteString(" | ")
 			}
-			out.WriteString(g.colors[(row+col)%2] + "!:")
+			out.WriteString(g.cellPaint(row, col) + "!:")
 			for j := 0; j <= 4; j++ {
 				if j > 0 {
 					out.WriteByte(' ')

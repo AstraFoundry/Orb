@@ -69,7 +69,7 @@ func TestDelegatedTurnCannotAddOrReplace(t *testing.T) {
 	}
 	waitEvent(t, ss, realtime.ResponseDone)
 	req := m.requests()[1]
-	if len(req.Tools) != 1 || len(req.Tools[0].Parameters["properties"].(map[string]any)) != 2 || strings.Contains(req.Messages[1].Content, "private-") || len(m.objectChecks) != 1 {
+	if len(req.Tools) != 1 || len(req.Tools[0].Parameters["properties"].(map[string]any)) != 4 || strings.Contains(req.Messages[1].Content, "private-") || len(m.objectChecks) != 1 {
 		t.Fatal("unexpected authority")
 	}
 }
@@ -83,37 +83,39 @@ func TestDelegatedDestinationKeepsCatalogIdentity(t *testing.T) {
 		t.Fatal("explicit destination conflicted with catalog identity", issue)
 	}
 	for _, bad := range []string{`{"id":4,"cell":"c1"}`, `{"id":4,"cell":"b2","color":"blue"}`, `{"id":4,"cell":"b2","delete":true}`, `{"id":4,"cell":"b2","undo_previous":true}`, `{"id":4,"cell":"b2","cell":"c1"}`} {
-		if _, issue := task.validatePatch([]byte(bad), nil); issue == "" {
-			t.Fatal(bad)
-		}
+		requireRejectedEdit(t, task, bad)
 	}
 }
 
-func TestOccupiedCellCannotRedirectOnRepair(t *testing.T) {
-	c, _ := newObjectCatalog(iconLayout, gridFromGeometry(placementBase))
-	for _, delegate := range []bool{false, true} {
-		task := objectTask{catalog: c, plan: &canvasPlan{Request: "Only move onto the other marker if free.", delegated: delegate}, recovery: &objectRecovery{Before: c}}
-		proposal := `{"id":4,"cell":"a1"}`
-		if delegate {
-			proposal = `{"source_cell":"b1","cell":"a1"}`
-		}
-		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: proposal}}, {{Done: true, Text: `{"id":4,"cell":"c1"}`}}}}
-		s := session{provider: &Provider{model: m}}
-		patch, err := s.planObject(t.Context(), task.editRequest(0, nil), task, &inkStream{grid: c.grid})
-		if err != nil || patch.issue != targetOccupied || patch.next != nil || len(m.requests()) != 1 || len(m.objectChecks) != 0 {
-			t.Fatal("offered an alternative to a blocked target", delegate, patch.issue, err)
-		}
-	}
-	grid := gridFromGeometry(placementBase)
-	grid.occupied = map[string]gridMember{"2,1": {Color: "blue", Symbol: "☂"}}
-	task := objectTask{catalog: c, plan: &canvasPlan{Request: "Move the original instead."}, recovery: &objectRecovery{Added: &inkObject{Symbol: "☂", Cell: "b2"}, retire: "private-extra"}}
-	for _, bad := range []string{`{"id":4,"cell":"c1","undo_previous":true}`, `{"id":3,"cell":"b2","undo_previous":true}`, `{"id":4,"cell":"c1"}`} {
-		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"id":4,"cell":"b2"}`}}, {{Done: true, Text: bad}}}}
-		s := session{provider: &Provider{model: m}}
-		patch, err := s.planObject(t.Context(), task.editRequest(0, nil), task, &inkStream{grid: grid})
-		if err != nil || patch.next != nil || patch.issue != targetOccupied || len(m.objectChecks) != 0 {
-			t.Fatal("duplicate withdrawal changed source or destination", bad, patch.issue, err)
-		}
+func TestPreconditionsAndDelegatedAlternatives(t *testing.T) {
+	g := gridFromGeometry(placementBase)
+	c, _ := newObjectCatalog(iconLayout, g)
+	for _, tc := range []struct {
+		name, request, verdict, want string
+		delegated                    bool
+		calls                        int
+	}{
+		{"no substitution", "Use only the other marker's location if free.", "target_occupied", "", false, 1},
+		{"stack", "Layer it over the existing marker.", "accept", "a1", false, 1},
+		{"allowed contact", "Continue the overlap activity.", "accept", "a1", true, 1},
+		{"change course", "Choose a legal route for the next turn.", "blocked_path", "c1", true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			task := objectTask{frame: g, catalog: c, plan: &canvasPlan{Request: tc.request, delegated: tc.delegated}}
+			m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"source_cell":"b1","cell":"a1"}`}}, {{Done: true, Text: `{"source_cell":"b1","cell":"c1"}`}}}, objectVerdicts: []string{`{"decision":"` + tc.verdict + `"}`, `{"decision":"accept"}`}}
+			s := session{provider: &Provider{model: m}}
+			patch, err := s.planObject(t.Context(), task.editRequest(0, nil), task, &inkStream{grid: g})
+			if err != nil || len(m.requests()) != tc.calls || len(m.objectChecks) != tc.calls || c.Objects[3].Cell != "b1" {
+				t.Fatal(err, patch.issue, len(m.requests()))
+			}
+			if tc.want == "" {
+				if patch.next != nil || patch.issue != targetOccupied {
+					t.Fatal(patch)
+				}
+			} else if patch.next == nil || patch.next.Objects[3].Cell != tc.want || patch.next.Objects[2] != c.Objects[2] || patch.change.retireInk != "" {
+				t.Fatal(patch)
+			}
+		})
 	}
 }
 
@@ -172,7 +174,7 @@ func TestMalformedStepRepairPreservesFullMovementSchema(t *testing.T) {
 		{`{"choice":"2:c2"}`, invalidProposal},
 		{`{"choice":"2:b2","delete":true}`, invalidProposal},
 		{`{"choice":"2:b2","choice":"none"}`, invalidProposal},
-		{`{"id":2,"cell":"b2"}`, invalidProposal},
+		{`{"id":2,"cell":"b2"}`, ""},
 	} {
 		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"id":2,"bogus":true}`}}, {{Done: true, Text: tc.raw}}}}
 		s := session{provider: &Provider{model: m}}
@@ -200,7 +202,7 @@ func TestSourceBindingUsesOnlyUniqueConfirmedOrigin(t *testing.T) {
 	if got := string(task.bindStep([]byte(`{"source_cell":"B1","cell":"b2"}`))); got != `{"id":4,"cell":"b2"}` {
 		t.Fatal(got)
 	}
-	for _, bad := range []string{`{"id":4,"cell":"b2"}`, `{"source_cell":"b1","id":4,"cell":"b2"}`, `{"source_cell":"b1","source_cell":"a1","cell":"b2"}`, `{"source_cell":"c1","cell":"b2"}`} {
+	for _, bad := range []string{`{"id":0,"cell":"b2"}`, `{"source_cell":"b1","id":4,"cell":"b2"}`, `{"source_cell":"b1","source_cell":"a1","cell":"b2"}`, `{"source_cell":"c1","cell":"b2"}`} {
 		if task.bindStep([]byte(bad)) != nil {
 			t.Fatal(bad)
 		}

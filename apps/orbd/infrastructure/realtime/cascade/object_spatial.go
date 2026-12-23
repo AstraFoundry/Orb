@@ -117,7 +117,7 @@ func (task objectTask) destination(p editPreview) *measuredDestination {
 // Even a rejected relative move has a measured destination. Resolve it
 // against the immutable pre-edit member, never a model-supplied endpoint.
 // A reversal can have several operands so it has no single travel record.
-func (c *objectCatalog) rejectedPlacement(d objectDelta) *rejectedTravel {
+func (c *objectCatalog) rejectedPlacement(d objectDelta, issue string) *rejectedTravel {
 	if d.UndoPrevious || d.Delete {
 		return nil
 	}
@@ -127,7 +127,7 @@ func (c *objectCatalog) rejectedPlacement(d objectDelta) *rejectedTravel {
 		}
 		from := o.Cell
 		if c.position(&o, d) && from != o.Cell {
-			return &rejectedTravel{From: from, To: o.Cell, Issue: targetOccupied}
+			return &rejectedTravel{From: from, To: o.Cell, Issue: issue}
 		}
 	}
 	return nil
@@ -158,6 +158,15 @@ func (task objectTask) recentFrame() *movementFrame {
 	if id, ok := task.catalog.byCell(o.Cell); !ok || id != o.ID {
 		return nil
 	}
+	return task.catalog.memberFrame(o.ID)
+}
+
+func (c *objectCatalog) memberFrame(id int) *movementFrame {
+	i := slices.IndexFunc(c.Objects, func(o inkObject) bool { return o.ID == id })
+	if i < 0 || c.Objects[i].Cell == "" {
+		return nil
+	}
+	o := c.Objects[i]
 	f := &movementFrame{ID: o.ID, Cell: o.Cell, Color: o.Color, Neighbors: make(map[string]string)}
 	for _, direction := range []string{"left", "right", "above", "below"} {
 		x, y := o.Column, o.RowFromBottom
@@ -171,7 +180,7 @@ func (task objectTask) recentFrame() *movementFrame {
 		case "below":
 			y--
 		}
-		if x >= 1 && x <= task.catalog.Columns && y >= 1 && y <= task.catalog.Rows {
+		if x >= 1 && x <= c.Columns && y >= 1 && y <= c.Rows {
 			f.Neighbors[direction] = cellName(x, y)
 		}
 	}
@@ -185,23 +194,25 @@ func (frame movementFrame) checkRelation(reference string, actor int, destinatio
 	if bound != nil && bound.Reference != "" && (bound.Reference != frame.Cell || bound.Relation != reference || bound.Adjacent != frame.Neighbors[reference]) {
 		return wrongEffect
 	}
+	// A matching endpoint may still receive a veto for another reason.
+	// Preserve the landmark for the revision regardless of that verdict.
+	if bound != nil && reference != "independent" {
+		bound.Reference, bound.Relation, bound.Adjacent = frame.Cell, reference, frame.Neighbors[reference]
+	}
 	switch reference {
 	case "independent":
 		return ""
 	case "same_cell":
-		if actor == frame.ID {
+		if actor == frame.ID || destination == nil || destination.Cell != frame.Cell {
 			return wrongEffect
 		}
-		return targetOccupied
+		return ""
 	case "above", "below", "left", "right":
 		adjacent := frame.Neighbors[reference]
 		if adjacent == "" {
 			return wrongEffect
 		}
 		if actor == frame.ID || adjacent != destination.Cell {
-			if bound != nil {
-				bound.Reference, bound.Relation, bound.Adjacent = frame.Cell, reference, adjacent
-			}
 			return wrongEffect
 		}
 		// This must be the same stationary member, not an equal-looking

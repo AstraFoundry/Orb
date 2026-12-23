@@ -968,6 +968,21 @@ void orb_erase_marks(void) {
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+// As in Arion/MyGo's menu contrast check, use relative luminance after
+// resolving the actual appearance. A contrasting edge survives an equal
+// undercoat without sampling the desktop or changing the requested paint.
+static CGFloat linearChannel(CGFloat c) {
+    return c<=0.04045 ? c/12.92 : pow((c+0.055)/1.055,2.4);
+}
+static NSColor *canvasContrast(NSColor *ink) {
+    NSColor *rgb=[ink colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    CGFloat light=0.2126*linearChannel(rgb.redComponent)
+                 +0.7152*linearChannel(rgb.greenComponent)
+                 +0.0722*linearChannel(rgb.blueComponent);
+    NSColor *edge=(light+0.05)/0.05 >= 1.05/(light+0.05) ? NSColor.blackColor : NSColor.whiteColor;
+    return [edge colorWithAlphaComponent:ink.alphaComponent];
+}
+
 // Core Text gives the visible outline, independent of baseline and advance.
 // Prefer a monochrome symbol over an emoji so ink retains the requested color.
 static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *ink) {
@@ -995,8 +1010,8 @@ static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *
         return NO;
     }
     CGFloat w=hi.x-lo.x,h=hi.y-lo.y;
-    CGFloat edge=MIN(1.5,MIN(w,h)/48);
-    CGFloat scale=MIN((w-edge)/bounds.size.width,(h-edge)/bounds.size.height);
+    CGFloat edge=MIN(1.25,MIN(w,h)/16);
+    CGFloat scale=MIN((w-2*edge)/bounds.size.width,(h-2*edge)/bounds.size.height);
     CGContextRef context=NSGraphicsContext.currentContext.CGContext;
     CGContextSaveGState(context);
     CGContextTranslateCTM(context,(lo.x+hi.x)/2,(lo.y+hi.y)/2);
@@ -1004,16 +1019,14 @@ static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *
     CGContextScaleCTM(context,scale,-scale);
     CGContextTranslateCTM(context,-CGRectGetMidX(bounds),-CGRectGetMidY(bounds));
     CGContextAddPath(context,path);
+    // Stroke behind the fill to preserve the interior of thin symbols.
+    [canvasContrast(ink) setStroke];
+    CGContextSetLineWidth(context,2*edge/scale);
+    CGContextSetLineJoin(context,kCGLineJoinRound);
+    CGContextStrokePath(context);
+    CGContextAddPath(context,path);
     CGPathRelease(path);
-    NSColor *contrast=nil;
-    if ([ink isEqual:NSColor.whiteColor]) contrast=NSColor.blackColor;
-    if ([ink isEqual:NSColor.blackColor]) contrast=NSColor.whiteColor;
-    if (contrast) {
-        [contrast setStroke];
-        CGContextSetLineWidth(context,edge/scale);
-        CGContextSetLineJoin(context,kCGLineJoinRound);
-    }
-    CGContextDrawPath(context,contrast ? kCGPathFillStroke : kCGPathFill);
+    CGContextFillPath(context);
     CGContextRestoreGState(context);
     return YES;
 }
@@ -1044,8 +1057,7 @@ static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *
         NSString *tool=stroke[@"Tool"];
         if ([tool isEqual:@"text"]) {
             NSString *text=stroke[@"Text"];
-            NSColor *back=([stroke[@"Color"] isEqual:@"black"] || [stroke[@"Color"] isEqual:@"blue"])
-                ? NSColor.whiteColor : NSColor.blackColor;
+            NSColor *back=canvasContrast(color);
             NSDictionary *attributes=@{NSFontAttributeName:[NSFont systemFontOfSize:15 weight:NSFontWeightMedium],
                 NSForegroundColorAttributeName:color, NSBackgroundColorAttributeName:[back colorWithAlphaComponent:0.9]};
             CGFloat width=MIN(320,NSWidth(self.bounds));

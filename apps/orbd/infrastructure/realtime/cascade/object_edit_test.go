@@ -36,14 +36,18 @@ func TestObjectAddressEvidence(t *testing.T) {
 		{"Move a2 beside C2", `{"id":1,"to_id":4,"relation":"left"}`, 0},
 		{"Remove the top right", `{"id":2,"delete":true,"prior_ink":"other"}`, 0},
 	} {
-		d, ok := c.decodeEdit([]byte(tt.proposal), tt.request)
+		if tt.want == 0 {
+			requireRejectedEdit(t, objectTask{catalog: c, plan: &canvasPlan{Request: tt.request}}, tt.proposal)
+			continue
+		}
+		d, ok := c.decodeCorrection([]byte(tt.proposal), nil)
 		if ok != (tt.want > 0) || d.ID != tt.want {
 			t.Errorf("request %q, proposal %s returned %v", tt.request, tt.proposal, d)
 		}
 	}
 }
 
-func TestObjectGridPopulationContract(t *testing.T) {
+func TestObjectGridPopulationContractV2(t *testing.T) {
 	c, err := decodeContext([]byte(`{"mode":"ink","drawing":{"edit":"add_detail","layer":1,"symbol_count":4,"brush":"text","color":"multicolor"}}`))
 	if err != nil || c.Brush != "pen" || c.SymbolCount != 4 {
 		t.Fatal(c, err)
@@ -59,9 +63,14 @@ func TestObjectGridPopulationContract(t *testing.T) {
 	if _, ok := c.grid.contours(iconLayout, true, 0); !ok {
 		t.Fatal("valid population rejected")
 	}
+	// The same population can be distributed across fewer addresses.
+	const stack = `{"strokes":[{"row":1,"color":"purple","symbols":"♥♥♥"},{"row":1,"color":"blue","symbols":"☁  "}]}`
+	if points := projectedObjects(t, c.grid, stack); len(points) != 8 || points[6].Glyph != "☁" || points[0].X != points[6].X || points[0].Y != points[6].Y {
+		t.Fatal("incorrect layered population", points)
+	}
 	for _, raw := range []string{
 		`{"strokes":[{"row":1,"color":"purple","symbols":"♥♥♥"}]}`,
-		`{"strokes":[{"row":1,"color":"purple","symbols":"♥♥♥"},{"row":1,"color":"blue","symbols":"☁  "}]}`,
+		`{"strokes":[{"row":1,"color":"purple","symbols":"♥♥♥"},{"row":1,"color":"blue","symbols":"☁☁ "}]}`,
 		`{"strokes":[{"path":"M 1 2 L 100 100","fill":false,"color":"blue"}]}`,
 	} {
 		if _, ok := c.grid.contours(raw, true, 0); ok {
@@ -157,7 +166,7 @@ func TestObjectIdentityAcrossSessions(t *testing.T) {
 			}
 		}
 		previous = packet.Ink.ID
-		if err := ss.RespondTool(ev.CallID, fmt.Sprintf(`{"status":"ink_ready","finish":true,"seq":0,"id":%q}`, previous)); err != nil {
+		if err := ss.RespondTool(ev.CallID, readyFor(t, ev)); err != nil {
 			t.Fatal(err)
 		}
 		waitEvent(t, ss, realtime.ResponseDone)

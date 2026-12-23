@@ -465,6 +465,7 @@ func (s *session) waitingDesktop() *DesktopContinuation {
 }
 
 type response struct {
+	styleIssue     string // Local style planner evidence, never a host capability.
 	rejectedStep   *rejectedTravel
 	spokenInput    bool
 	firstEditIssue string
@@ -495,6 +496,7 @@ type response struct {
 	previous                     *canvasPlan
 	drawing                      *canvasPlan
 	result                       *drawingResult // immutable once published under session.mu
+	projection                   string
 	canvasSeq                    int
 	repaired                     bool
 	canvasCall                   string // guarded by session.mu

@@ -428,3 +428,18 @@ func TestSpeechOutagePreservesCompletedCaption(t *testing.T) {
 		t.Fatal("speech failure persisted into next turn")
 	}
 }
+
+func TestDrawingFailureSettlesWithItsOwnCaption(t *testing.T) {
+	e := &engine{log: slog.Default(), voice: domain.Voice{Phase: domain.VoiceSpeaking}}
+	call := &voiceRun{ctx: t.Context(), audio: true}
+	e.beginResponse(call, realtime.Event{ResponseID: "frame"})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.ResponseText, ResponseID: "frame", Text: "The edit failed."})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.Error, ResponseID: "frame", FailureStage: "geometry_generation"})
+	if call.speechFailed || e.voice.Phase != domain.VoiceSpeaking || e.voice.Problem != "" {
+		t.Fatal("a local drawing error terminated the voice session", e.voice)
+	}
+	e.finishReply(call, true, false)
+	if len(e.turns) != 1 || !e.turns[0].Done || e.turns[0].Interrupted || e.turns[0].Spoken == 0 || e.turns[0].Text != "The edit failed." {
+		t.Fatal(e.turns)
+	}
+}

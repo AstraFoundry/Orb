@@ -51,7 +51,7 @@ func TestOccupiedDestinationEvidence(t *testing.T) {
 	}
 	task := objectTask{catalog: c, plan: &canvasPlan{Request: "Use the other marker's position only if vacant."}}
 	for _, raw := range []string{`{"id":4,"cell":"a1"}`, `{"id":4,"relation":"center","to_id":3}`, `{"id":4,"shift":"left","distance":1}`} {
-		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: raw}}}}
+		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: raw}}}, objectVerdicts: []string{`{"decision":"target_occupied"}`}}
 		s := &session{provider: &Provider{model: m}}
 		p, err := s.planObject(t.Context(), task.editRequest(4, nil), task, &inkStream{grid: c.grid})
 		if err != nil || p.rejectedStep == nil || *p.rejectedStep != (rejectedTravel{From: "b1", To: "a1", Issue: targetOccupied}) || p.issue != targetOccupied || p.next != nil || c.Objects[3].Cell != "b1" || len(m.requests()) != 1 {
@@ -173,7 +173,7 @@ func TestVetoBindsDeclaredRelationEvenOnAccept(t *testing.T) {
 		{`{"reference":"left_of_last_mover","decision":"accept"}`, wrongEffect},
 		{`{"reference":"below_last_mover","decision":"accept"}`, ""},
 		{`{"reference":"below_last_mover","decision":"wrong_member"}`, wrongMember},
-		{`{"reference":"same_cell","decision":"accept"}`, targetOccupied},
+		{`{"reference":"same_cell","decision":"accept"}`, wrongEffect},
 		{`{"decision":"accept"}`, unverifiedChange},
 		{`{"reference":"unknown","decision":"accept"}`, unverifiedChange},
 	} {
@@ -184,9 +184,7 @@ func TestVetoBindsDeclaredRelationEvenOnAccept(t *testing.T) {
 		if err != nil || p.issue != tc.issue || (p.next != nil) != (tc.issue == "") || len(m.requests()) != 1 {
 			t.Fatalf("%s: %+v %v", tc.verdict, p, err)
 		}
-		if tc.issue == targetOccupied && (p.rejectedStep == nil || *p.rejectedStep != (rejectedTravel{"a1", "b2", targetOccupied})) {
-			t.Fatal("stored the substitute as the occupied target", p.rejectedStep)
-		}
+
 	}
 }
 

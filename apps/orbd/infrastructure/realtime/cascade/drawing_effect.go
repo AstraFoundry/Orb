@@ -6,6 +6,8 @@ import "slices"
 // (ADR 057). Only acknowledged, local facts cross into the next decision.
 // Layer numbers and member ordinals are descriptive, never host keys.
 type drawingEffect struct {
+	PaintBefore  []paintGroup     `json:"paint_before,omitempty"`
+	PaintAfter   []paintGroup     `json:"paint_after,omitempty"`
 	Spatial      *movementContext `json:"measured_destination_context,omitempty"`
 	Rows         int              `json:"grid_rows,omitempty"`
 	Columns      int              `json:"grid_columns,omitempty"`
@@ -100,6 +102,12 @@ func (r *response) confirmedEffect(entry canvasLayer) drawingEffect {
 		prior = r.previous.priorObjects
 	}
 	e.Changes = memberChanges(before, after, prior)
+	// Ordered paint carries information a set of colors loses. Individual
+	// object deltas already contain the scoped before and after evidence.
+	if e.Action == "recolor" && len(e.Changes) == 0 && r.previous != nil {
+		e.PaintBefore = r.previous.paintOrder()
+		e.PaintAfter = entry.plan.paintOrder()
+	}
 	return e
 }
 
@@ -138,7 +146,26 @@ func retainEffects(recent []drawingEffect, e drawingEffect) []drawingEffect {
 
 // Keep the decision input small. A complete catalog with outlines belongs
 // only to the isolated member planner.
+// Free-canvas measurements are relative to the top left. Use the exact
+// projected bounds, including the far edge for odd extents. Heights and
+// widths in a grid catalog describe a local path and are not screen bounds.
+type freeBounds struct {
+	Left   int `json:"left"`
+	Top    int `json:"top"`
+	Right  int `json:"right"`
+	Bottom int `json:"bottom"`
+}
+
+func (o inkObject) freeBounds() *freeBounds {
+	if o.Cell != "" || o.Width == 0 && o.Height == 0 {
+		return nil
+	}
+	x, y := o.X-o.Width/2, o.Y-o.Height/2
+	return &freeBounds{x, y, x + o.Width, y + o.Height}
+}
+
 type memberLocation struct {
+	Bounds *freeBounds  `json:"bounds_from_top_left,omitempty"`
 	ID     int          `json:"id,omitempty"`
 	Cell   string       `json:"cell,omitempty"`
 	Kind   string       `json:"kind,omitempty"`
@@ -164,6 +191,7 @@ func describeMembers(c *objectCatalog) []memberLocation {
 		}
 		if o.Cell == "" {
 			m.X, m.Y = o.X, o.Y
+			m.Bounds = o.freeBounds()
 		}
 		out = append(out, m)
 	}

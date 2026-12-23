@@ -56,7 +56,7 @@ func (s *session) repairDrawingSelection(ctx context.Context, req llm.Request, r
 	var envelope struct{ Drawing json.RawMessage }
 	c, err := decodeContext(fresh)
 	if err != nil || c.gridDraft != nil || !llm.DecodeProposal(fresh, &envelope, "mode", "drawing", "correction") || envelope.Drawing == nil ||
-		c.Mode != "ink" || !slices.Equal(c.Excluded, draft.Excluded) || !slices.Equal(c.Kept, draft.Kept) || c.Edit != draft.Edit || c.Layer != draft.Layer ||
+		c.Mode != "ink" || c.Goal != draft.Goal || !slices.Equal(c.Excluded, draft.Excluded) || !slices.Equal(c.Kept, draft.Kept) || c.Edit != draft.Edit || c.Layer != draft.Layer ||
 		(c.Layout == nil) != (draft.Layout == nil) || c.Layout != nil && *c.Layout != *draft.Layout || c.SymbolCount != draft.SymbolCount || c.Brush != draft.Brush || c.Color != draft.Color || c.Width != draft.Width || c.Redesign != draft.Redesign {
 		return turnContext{}, invalid
 	}

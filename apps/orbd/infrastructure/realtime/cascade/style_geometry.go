@@ -3,6 +3,8 @@ package cascade
 import (
 	"encoding/json"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"orb.local/core/ink"
 	"orb.local/core/llm"
@@ -173,8 +175,13 @@ func (p *canvasPlan) styleGeometry(changes map[string]string) (string, []string)
 // distinction between outlines and fills. Retain these roles in the
 // planning view without giving the model coordinates or label text.
 type paintGroup struct {
-	Role   string   `json:"role"`
-	Colors []string `json:"colors"`
+	Role    string   `json:"role"`
+	Colors  []string `json:"colors"`
+	Counts  []int    `json:"cell_counts,omitempty"`
+	TopLeft string   `json:"top_left,omitempty"`
+	Members int      `json:"members,omitempty"`
+	Symbols string   `json:"symbols,omitempty"`
+	Kind    string   `json:"kind,omitempty"`
 }
 
 func (p *canvasPlan) paintOrder() []paintGroup {
@@ -182,10 +189,13 @@ func (p *canvasPlan) paintOrder() []paintGroup {
 		Strokes []struct {
 			Color            string
 			Fill, Horizontal bool
+			Symbols, Kind    string
+			Cells            []string
 			Bands            []string
 			Tiles            *struct {
-				Alternate string
-				Lines     bool
+				Rows, Columns int
+				Alternate     string
+				Lines         bool
 			}
 		}
 	}
@@ -194,18 +204,29 @@ func (p *canvasPlan) paintOrder() []paintGroup {
 	}
 	var result []paintGroup
 	for _, stroke := range batch.Strokes {
-		part := paintGroup{"stroke", []string{stroke.Color}}
+		part := paintGroup{Role: "stroke", Colors: []string{stroke.Color}, Kind: stroke.Kind}
 		switch {
 		case len(stroke.Bands) > 0:
-			part = paintGroup{"bands_left_to_right", stroke.Bands}
+			part = paintGroup{Role: "bands_left_to_right", Colors: stroke.Bands}
 			if stroke.Horizontal {
 				part.Role = "bands_top_to_bottom"
 			}
 		case stroke.Tiles != nil:
-			part = paintGroup{"alternating_cells", []string{stroke.Color, stroke.Tiles.Alternate}}
+			part = paintGroup{Role: "alternating_cells", Colors: []string{stroke.Color, stroke.Tiles.Alternate}}
 			if stroke.Tiles.Lines {
 				part.Role = "background_and_lines"
+			} else if stroke.Fill && stroke.Tiles.Rows > 0 && stroke.Tiles.Columns > 0 {
+				// The tile projector starts at (0,0) and alternates by row+column parity.
+				cells := stroke.Tiles.Rows * stroke.Tiles.Columns
+				part.TopLeft = stroke.Color
+				part.Counts = []int{cells - cells/2, cells / 2}
 			}
+		case stroke.Symbols != "":
+			part.Role = "symbol_row"
+			part.Symbols = strings.ReplaceAll(stroke.Symbols, " ", "")
+			part.Members = utf8.RuneCountInString(part.Symbols)
+		case len(stroke.Cells) > 0:
+			part.Role, part.Members = "placed_shapes", len(stroke.Cells)
 		case stroke.Fill:
 			part.Role = "fill"
 		}

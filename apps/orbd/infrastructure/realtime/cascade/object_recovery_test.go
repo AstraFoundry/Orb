@@ -101,7 +101,7 @@ func TestObjectRecoveryAcrossTurns(t *testing.T) {
 	}
 }
 
-func TestObjectRecoveryAuthority(t *testing.T) {
+func TestObjectRecoveryAuthorityV2(t *testing.T) {
 	base := &canvasPlan{square: true, contours: placementBase}
 	makePlan := func(raw string) *canvasPlan {
 		p := &canvasPlan{square: true, baseLayer: 1, placement: base, contours: raw}
@@ -121,14 +121,29 @@ func TestObjectRecoveryAuthority(t *testing.T) {
 		t.Fatal("no reversible addition")
 	}
 	c := source.objects
-	if _, ok := c.decodeCorrection([]byte(`{"undo_previous":true}`), "", nil); ok {
+	if _, ok := c.decodeCorrection([]byte(`{"undo_previous":true}`), nil); ok {
 		t.Fatal("unavailable undo")
 	}
-	for _, raw := range []string{`{"undo_previous":true,"retire":"extra"}`, `{"undo_previous":true,"undo_previous":false}`, `{"id":1,"undo_previous":true,"delete":true}`, `{"id":4,"undo_previous":true,"cell":"a1"}`, `{"id":4,"undo_previous":true,"color":"green"}`} {
-		if d, ok := c.decodeCorrection([]byte(raw), "", recovery); ok {
+	for _, raw := range []string{`{"undo_previous":true,"retire":"extra"}`, `{"undo_previous":true,"undo_previous":false}`, `{"id":1,"undo_previous":true,"delete":true}`, `{"id":4,"undo_previous":true,"cell":"a0"}`, `{"id":4,"undo_previous":true,"color":"green"}`} {
+		if d, ok := c.decodeCorrection([]byte(raw), recovery); ok {
 			if _, _, _, ok := c.corrected(d, recovery); ok {
 				t.Fatalf("unsafe correction: %s", raw)
 			}
+		}
+	}
+	// An explicit withdrawal and translation can target an existing stack.
+	// A condition prohibiting it still goes through the independent review.
+	const overlay = `{"id":4,"undo_previous":true,"cell":"a1"}`
+	task := objectTask{catalog: c, plan: &canvasPlan{Request: "Withdraw the copy and place the original on top of the star."}, recovery: recovery}
+	patch, issue := task.validatePatch([]byte(overlay), c.grid)
+	if issue != "" || patch.next == nil || patch.change.retireInk != "extra" || !patch.change.translateInk || !slices.Equal(patch.next.Objects[:3], c.Objects[:3]) || patch.next.Objects[3].Cell != "a1" {
+		t.Fatal("lost the scoped withdrawal or the underlying member", issue)
+	}
+	task.plan.Request = "Leave the star uncovered."
+	requireRejectedEdit(t, task, overlay)
+	for _, raw := range []string{`{"source_cell":"a1","cell":"c1"}`, `{"move_to_addition_from":"a1"}`} {
+		if _, ok := patch.next.decodeCorrection([]byte(raw), recovery); ok {
+			t.Fatal("ambiguous stack granted authority", raw)
 		}
 	}
 	state.Uncertain = true
@@ -188,7 +203,7 @@ func TestObjectReversalAndResize(t *testing.T) {
 	}
 }
 
-func TestObjectRepairProposalBoundaries(t *testing.T) {
+func TestObjectRepairProposalBoundariesV2(t *testing.T) {
 	grid := gridFromGeometry(placementBase)
 	catalog, _ := newObjectCatalog(iconLayout, gridFromGeometry(placementBase))
 	grid.occupied = map[string]gridMember{"2,1": {Color: "blue", Symbol: "☂"}}
@@ -197,15 +212,28 @@ func TestObjectRepairProposalBoundaries(t *testing.T) {
 	empty := []llm.Delta{{Text: "{}", Done: true}}
 	correct := []llm.Delta{{Text: change, Done: true}}
 	double := []llm.Delta{{ToolCalls: []llm.ToolCall{{Name: "edit_object", Arguments: change}, {Name: "edit_object", Arguments: `{"id":1,"delete":true}`}}, Done: true}}
+	// Spatial overlap alone grants no withdrawal. A veto on a plain
+	// move cannot broaden it into a destructive correction on retry.
+	for _, raw := range []string{`{"id":4,"shift":"up","distance":1}`, `{"id":4,"cell":"b2"}`} {
+		plain, issue := task.validatePatch([]byte(raw), grid)
+		if issue != "" || plain.next == nil || !plain.change.translateInk || plain.change.retireInk != "" || plain.next.Objects[3].Cell != "b2" {
+			t.Fatal("overlap changed withdrawal authority", raw, issue)
+		}
+		model := &scriptModel{objectVerdicts: []string{`{"decision":"wrong_effect"}`}, script: [][]llm.Delta{{{Text: raw, Done: true}}, correct}}
+		s := session{provider: &Provider{model: model}}
+		patch, err := s.planObject(t.Context(), task.editRequest(0, nil), task, &inkStream{grid: grid})
+		if err != nil || patch.next != nil || patch.change.retireInk != "" || len(model.objectChecks) != 1 || len(model.requests()) != 2 {
+			t.Fatal("review widened withdrawal authority", err, patch.issue)
+		}
+	}
 	for _, tc := range []struct {
 		name          string
 		first, second []llm.Delta
 		want          bool
 		calls         int
 	}{
-		{"relative occupied", []llm.Delta{{Text: `{"id":4,"shift":"up","distance":1}`, Done: true}}, correct, true, 2},
-		{"occupied", []llm.Delta{{Text: `{"id":4,"cell":"b2"}`, Done: true}}, correct, true, 2},
-		{"ambiguous", empty, empty, false, 2},
+		{"explicit withdrawal", correct, empty, true, 1},
+		{"ambiguous", empty, correct, false, 1},
 		{"multiple", double, correct, true, 2},
 		{"invalid id", []llm.Delta{{Text: `{"id":998,"delete":true}`, Done: true}}, correct, false, 1},
 	} {
@@ -312,7 +340,12 @@ func TestMoveToAdditionBindsOneSourceAndOneDestination(t *testing.T) {
 		{`{"move_to_addition_from":"b2"}`, "", recovery},
 		{`{"move_to_addition_from":"c1"}`, "", recovery},
 	} {
-		if _, ok := c.decodeCorrection([]byte(tc.raw), tc.request, tc.recovery); ok {
+		if tc.request != "" {
+			task.plan.Request = tc.request
+			requireRejectedEdit(t, task, tc.raw)
+			continue
+		}
+		if _, ok := c.decodeCorrection([]byte(tc.raw), tc.recovery); ok {
 			t.Fatal("accepted unbound correction", tc)
 		}
 	}

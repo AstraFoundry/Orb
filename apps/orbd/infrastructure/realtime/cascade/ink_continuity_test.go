@@ -192,7 +192,7 @@ func TestExpiredPreviewCannotResume(t *testing.T) {
 	if err = json.Unmarshal([]byte(call.Arguments), &packet); err != nil {
 		t.Fatal(err)
 	}
-	if err = ss.RespondTool(call.CallID, `{"status":"ink_ready","id":"`+packet.Ink.ID+`","finish":true,"seq":0}`); err != nil {
+	if err = ss.RespondTool(call.CallID, readyFor(t, call)); err != nil {
 		t.Fatal(err)
 	}
 	waitEvent(t, ss, realtime.ResponseDone)

@@ -122,7 +122,7 @@ func TestDeclinedDrawingUsesOnlySafeFeedback(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &scriptModel{script: tc.script}
-			r := &response{result: &drawingResult{Operation: "ink", Status: "failed", Reason: "invalid_selection"}}
+			r := &response{result: &drawingResult{Operation: "ink", Status: "failed", Reason: "unresolved_edit"}}
 			pending := &canvasPlan{Request: "private plan"}
 			s := &session{active: r, provider: &Provider{model: m}, cfg: realtime.Config{Language: "en"}, canvas: canvasState{Pending: pending}}
 			req := llm.Message{Role: "user", Content: "Change that stripe."}
@@ -260,6 +260,12 @@ func TestDeclinedDrawingWithEmptyExplanation(t *testing.T) {
 				t.Fatalf("unexpected drawing outcome %+v", last)
 			}
 			calls := m.requests()
+			if tc.reason == "invalid_selection" {
+				if len(calls) != 2 || !strings.Contains(line, "绘图方案") {
+					t.Fatal("selector failure sampled or invented a diagnosis")
+				}
+				return
+			}
 			if len(calls) != 1+len(script) || len(calls[len(calls)-1].Tools) != 0 {
 				t.Fatal("unexpected retries or tools")
 			}

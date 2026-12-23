@@ -47,6 +47,7 @@ type inkPacket struct {
 }
 
 type inkStream struct {
+	projection                string
 	progress                  func(int, bool)
 	send                      func(string) string
 	call                      string
@@ -139,16 +140,16 @@ func (p *inkStream) accept(fragment llm.ToolCall) {
 }
 
 type inkReceipt struct {
-	Status, ID, Effect string
-	Error              *string
-	Seq                *int
-	Finish             *bool
+	Status, ID, Effect, Projection string
+	Error                          *string
+	Seq                            *int
+	Finish                         *bool
 }
 
 func decodeInkReceipt(output string) (inkReceipt, bool) {
 	var receipt inkReceipt
 	raw := []byte(output)
-	if llm.DecodeProposal(raw, &receipt, "status", "id", "seq", "finish", "effect") {
+	if llm.DecodeProposal(raw, &receipt, "status", "id", "seq", "finish", "effect", "projection") {
 		return receipt, true
 	}
 	// A host refusal is a separate result shape, never a modifier on
@@ -177,7 +178,7 @@ func (p *inkStream) project(packet inkPacket, end int) {
 	output := p.send(string(data))
 	receipt, valid := decodeInkReceipt(output)
 	p.stale = p.display != nil && valid && receipt.stale()
-	if !valid || receipt.Error != nil || receipt.Finish != nil || receipt.Status != "ink_"+u.Phase || receipt.ID != u.ID || receipt.Seq == nil || *receipt.Seq != u.Seq {
+	if !valid || receipt.Projection != "" || receipt.Error != nil || receipt.Finish != nil || receipt.Status != "ink_"+u.Phase || receipt.ID != u.ID || receipt.Seq == nil || *receipt.Seq != u.Seq {
 		p.invalid = true
 		return
 	}
@@ -226,6 +227,7 @@ func (p *inkStream) commit(call *llm.ToolCall, packet inkPacket) bool {
 		// Resolve applied colors from the same validated stroke sent to the
 		// host. Requested colors and the caption are not receipt evidence.
 		mark := next.Marks[0]
+		p.projection = mark.Projection()
 		var palette []string
 		for i, pt := range mark.Points {
 			if i != 0 && !pt.Move {

@@ -218,7 +218,7 @@ Each receipt identifies the previous target. An edit_verified receipt proves exa
 			case protocol.PauseComputer, protocol.DisplayBegin, protocol.DisplayInk, protocol.DisplayClear, protocol.DisplayCircle, protocol.DisplayWindow, protocol.DisplaySnapshot, protocol.DisplayRegion:
 				return map[string]string{"error": "Unsupported operation."}, nil
 			}
-			if step.Region != nil || step.PriorInk != "" || step.TranslateInk || step.RetireInk != "" || step.ExpectedApp != "" || step.ExpectedSurface != 0 || step.ReviewScope != "" || step.UserTextMatched {
+			if step.VerifyInk || step.Region != nil || step.PriorInk != "" || step.TranslateInk || step.RetireInk != "" || step.ExpectedApp != "" || step.ExpectedSurface != 0 || step.ReviewScope != "" || step.UserTextMatched {
 				return map[string]string{"error": "Private geometry is unavailable."}, nil
 			}
 			if (turn.TranslateInk || turn.RetireInk != "") && (!turn.DisplayDrawing || !turn.ReplacePriorInk || turn.PriorInk == "" ||

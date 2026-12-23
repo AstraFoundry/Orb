@@ -137,7 +137,7 @@ func TestLiveDesktopFieldScope(t *testing.T) {
 		{"direct", "Replace it with polar night and run that search.", "polar night", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := s.submissionRequested(t.Context(), tc.text, tc.term, "", true)
+			got, err := s.submissionRequested(t.Context(), tc.text, tc.term, true)
 			if err != nil || got != tc.submit {
 				t.Fatalf("submit=%v err=%v", got, err)
 			}

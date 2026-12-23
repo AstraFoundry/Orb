@@ -201,10 +201,11 @@ func TestConfirmedRetryRetainsButDoesNotForegroundOldVeto(t *testing.T) {
 	}
 	const old = "The proposal to C1 was rejected because that spot was occupied."
 	const current = "The heart moved from A1 to B1 because B1 was free."
-	yes := `{"decision":"release","needs_endpoints":true}`
+	oldMove := `{"decision":"release","needs_endpoints":true,"origin":"a1","destination":"c1"}`
+	yes := `{"decision":"release","needs_endpoints":true,"origin":"a1","destination":"b1"}`
 	no := `{"decision":"release","needs_endpoints":false}`
 	text := func(s string) []llm.Delta { return []llm.Delta{{Done: true, Text: s}} }
-	model := &scriptModel{script: [][]llm.Delta{text(yes), text(yes), text(no)}}
+	model := &scriptModel{script: [][]llm.Delta{text(oldMove), text(yes), text(no)}}
 	d := new(DesktopContinuation)
 	s := &session{provider: &Provider{model: model, Continuation: d}}
 	prior := &response{input: "Move it if vacant."}

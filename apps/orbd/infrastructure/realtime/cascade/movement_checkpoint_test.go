@@ -155,7 +155,9 @@ func TestBlockedDestinationIsOnlyEvidence(t *testing.T) {
 	}{
 		{"Use C2 if free.", `{"id":4,"blocked_cell":"c2"}`, false, true},
 		{"Slide it onto the other mark if vacant.", `{"id":4,"blocked_cell":"c2"}`, false, true},
-		{"Use C2 if free.", `{"id":4,"blocked_cell":"a2"}`, false, false},
+		// Record the actual proposed obstruction, even when the planner
+		// referred to a different cell. This fact cannot authorize an edit.
+		{"Use C2 if free.", `{"id":4,"blocked_cell":"a2"}`, false, true},
 		{"Use B2 if free.", `{"id":4,"blocked_cell":"b2"}`, false, false},
 		{"Use B1 if free.", `{"id":4,"blocked_cell":"b1"}`, false, false},
 		{"Use C2 if free.", `{"id":99,"blocked_cell":"c2"}`, false, false},
@@ -164,10 +166,16 @@ func TestBlockedDestinationIsOnlyEvidence(t *testing.T) {
 	} {
 		task := objectTask{catalog: c, plan: &canvasPlan{Request: tc.request, delegated: tc.delegated}}
 		patch, issue := task.validatePatch([]byte(tc.proposal), nil)
-		if issue == "" || patch.args != "" || patch.next != nil || patch.occupied.ID != 0 || (issue == targetOccupied) != tc.blocked || (patch.rejectedStep != nil) != tc.blocked {
+		if issue == "" || patch.args != "" || patch.next != nil || (issue == targetOccupied) != tc.blocked || (patch.rejectedStep != nil) != tc.blocked {
 			t.Errorf("%+v produced %s %+v", tc, issue, patch)
 		}
-		if tc.blocked && patch.rejectedStep != nil && *patch.rejectedStep != (rejectedTravel{"b1", "c2", targetOccupied}) {
+		var report struct {
+			Cell string `json:"blocked_cell"`
+		}
+		if err := json.Unmarshal([]byte(tc.proposal), &report); err != nil {
+			t.Fatal(err)
+		}
+		if tc.blocked && patch.rejectedStep != nil && *patch.rejectedStep != (rejectedTravel{"b1", report.Cell, targetOccupied}) {
 			t.Fatal(*patch.rejectedStep)
 		}
 	}
@@ -203,7 +211,9 @@ func TestHistoricalAnswerMustCarryRequestedEvidence(t *testing.T) {
 		{"It was never carried out.", `{"decision":"release","needs_endpoints":true}`, false},
 		{"B1 was occupied.", `{"decision":"release","needs_endpoints":true}`, false},
 		{"AC3 to B10 was blocked.", `{"decision":"release","needs_endpoints":true}`, false},
-		{"C3 to B1 was blocked because B1 was occupied.", `{"decision":"release","needs_endpoints":true}`, true},
+		{"C3 to B1 was blocked because B1 was occupied.", `{"decision":"release","needs_endpoints":true,"origin":"C3","destination":"B1"}`, true},
+		{"Column three, row three to column two, row one was blocked.", `{"decision":"release","needs_endpoints":true,"origin":"c3","destination":"b1"}`, true},
+		{"The reverse move was blocked.", `{"decision":"release","needs_endpoints":true,"origin":"b1","destination":"c3"}`, false},
 		{"C3 to B1 happened.", `{"decision":"withhold","needs_endpoints":true}`, false},
 		{"No.", `{"decision":"release","needs_endpoints":false}`, true},
 	} {

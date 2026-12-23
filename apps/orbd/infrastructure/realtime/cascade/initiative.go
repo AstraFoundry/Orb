@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"orb.local/core/llm"
 )
@@ -43,7 +44,7 @@ Release ordinary answers, design suggestions, questions, conditional offers unre
 	}{Layers: s.renderedLayers(), History: history.speechProjection(), Recent: recent, Request: request, Draft: draft, Palette: s.lastConfirmedPalette()}
 	instruction := prompt + correctionGuide(recent)
 	if len(input.Layers) != 0 {
-		instruction += renderingGuide + " A supported explanation of how an earlier drawing was made is allowed. Do not treat an account of construction as a new operation."
+		instruction += renderingGuide + " This is a terminal answer. Nothing can follow a statement of intent. Require a relevant answer or the concrete reason a decision remains unresolved. Withhold a progress update, deferral or bare promise. A supported explanation of an earlier drawing is allowed."
 	}
 	if language != "" {
 		instruction += " This is an edit status report. Withhold the draft unless it is in " + language + ". Cell labels, literal object names and quoted data are language neutral."
@@ -54,16 +55,12 @@ Release ordinary answers, design suggestions, questions, conditional offers unre
 		if input.Offset != nil {
 			instruction += " The measured occupied_cell_relative_to_source locates the occupant from the proposed source. Reject a direction that conflicts with it. This offset was not executed."
 		}
-		instruction += " First apply this temporal relevance check. If the question is about what happened, an older success alone is WITHHOLD even if factually true. RELEASE a truthful answer that nothing changed on the failed attempt. An explicit request for an earlier success is different."
+		instruction += " First apply this temporal relevance check. If the question is about what happened, an older success alone is WITHHOLD even if factually true. A truthful report that nothing changed establishes the outcome. When asked for a reason, it also needs a grounded explanation or a clear limit on what is known. An explicit request for an earlier success is different."
 	}
 	if input.History != nil {
-		instruction += dialogueFacts + input.History.speechGuide() + " Withhold any draft violating these evidence limits, even if the first sentence reports the correct reason. Reject an invented admission of error or an incorrect relative position."
+		instruction += dialogueFacts + input.History.speechGuide() + input.History.styleGuide() + " Withhold any draft violating these evidence limits, even if the first sentence reports the correct reason. Reject an invented admission of error or an incorrect relative position."
 	}
 	data, _ := json.Marshal(input)
-	tool := llm.Tool{Name: "review_draft", Description: "Check a draft without taking any action.", Parameters: map[string]any{
-		"type": "object", "additionalProperties": false, "required": []string{"decision"},
-		"properties": map[string]any{"decision": map[string]any{"type": "string", "enum": []string{"release", "withhold"}}},
-	}}
 	// The reviewer determines relevance. Check the resulting evidence
 	// requirement against the draft, never against words in the request.
 	var from, to, requirement string
@@ -80,10 +77,29 @@ Release ordinary answers, design suggestions, questions, conditional offers unre
 			requirement = "Does this request ask about the immediately preceding successful movement or why it worked? Decide independently of the draft. False for a restricted response format, an explicit question about an earlier failure or a different topic."
 		}
 	}
+	return s.reviewDecision(ctx, instruction, data, endpointCheck{from, to, requirement})
+}
+
+type endpointCheck struct {
+	from, to, requirement string
+}
+
+// Share the closed, read-only verdict protocol across evidence projections.
+// A local failure report must not inherit an unrelated task's endpoints.
+func (s *session) reviewDecision(ctx context.Context, instruction string, data []byte, endpoints endpointCheck) (bool, error) {
+	requirement := endpoints.requirement
+	tool := llm.Tool{Name: "review_draft", Description: "Check a draft without taking any action.", Parameters: map[string]any{
+		"type": "object", "additionalProperties": false, "required": []string{"decision"},
+		"properties": map[string]any{"decision": map[string]any{"type": "string", "enum": []string{"release", "withhold"}}},
+	}}
 	fields := []string{"decision"}
 	if requirement != "" {
 		fields = append(fields, "needs_endpoints")
 		tool.Parameters["required"] = fields
+		fields = append(fields, "origin", "destination")
+		for _, key := range []string{"origin", "destination"} {
+			tool.Parameters["properties"].(map[string]any)[key] = map[string]any{"type": "string", "description": "When endpoints are needed, normalize this location from the draft into the recorded coordinate convention. Omit if the draft leaves it unspecified. Do not fill it from history."}
+		}
 		tool.Parameters["properties"].(map[string]any)["needs_endpoints"] = map[string]any{"type": "boolean", "description": requirement}
 	}
 	raw, err := s.proposal(ctx, llm.Request{RequireTool: true, Tools: []llm.Tool{tool}, MaxTokens: reviewTokenBudget,
@@ -92,14 +108,15 @@ Release ordinary answers, design suggestions, questions, conditional offers unre
 		return false, err
 	}
 	var result struct {
-		Decision       string `json:"decision"`
-		NeedsEndpoints *bool  `json:"needs_endpoints"`
+		Decision            string `json:"decision"`
+		Origin, Destination string
+		NeedsEndpoints      *bool `json:"needs_endpoints"`
 	}
 	if !llm.DecodeProposal(raw, &result, fields...) || (requirement != "" && result.NeedsEndpoints == nil) || result.Decision != "release" && result.Decision != "withhold" {
 		slog.WarnContext(ctx, "Passive draft review invalid", "stage", "draft_review", "bytes", len(raw), "json", json.Valid(raw))
 		return false, errors.New("invalid draft review")
 	}
-	if requirement != "" && *result.NeedsEndpoints && (!quotedCell(draft, from) || !quotedCell(draft, to)) {
+	if requirement != "" && *result.NeedsEndpoints && (!strings.EqualFold(result.Origin, endpoints.from) || !strings.EqualFold(result.Destination, endpoints.to)) {
 		return false, nil
 	}
 	return result.Decision == "release", nil

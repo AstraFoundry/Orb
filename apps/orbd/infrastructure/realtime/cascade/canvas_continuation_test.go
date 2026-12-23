@@ -2,7 +2,7 @@ package cascade
 
 import (
 	"encoding/json"
-	"fmt"
+
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +79,7 @@ func TestCanvasMovesBetweenTypedAndSpokenTurns(t *testing.T) {
 			}
 		}
 		prior = packet.Ink.ID
-		if err := s.RespondTool(call.CallID, fmt.Sprintf(`{"status":"ink_ready","id":%q,"finish":true,"seq":0}`, prior)); err != nil {
+		if err := s.RespondTool(call.CallID, readyFor(t, call)); err != nil {
 			t.Fatal(err)
 		}
 		waitEvent(t, s, realtime.ResponseDone)
@@ -114,7 +114,7 @@ func TestCanvasMovesBetweenTypedAndSpokenTurns(t *testing.T) {
 		} else if call.PriorInk != detailID || call.InkBase != "" || !strings.Contains(data, `"previous_geometry":`+crossbar) || strings.Contains(data, detailID) {
 			t.Fatal("revision did not target only the addition")
 		}
-		if err := s.RespondTool(call.CallID, fmt.Sprintf(`{"status":"ink_ready","id":%q,"finish":true,"seq":0}`, packet.Ink.ID)); err != nil {
+		if err := s.RespondTool(call.CallID, readyFor(t, call)); err != nil {
 			t.Fatal(err)
 		}
 		waitEvent(t, s, realtime.ResponseDone)

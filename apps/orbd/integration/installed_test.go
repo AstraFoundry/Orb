@@ -327,13 +327,27 @@ func trial(t *testing.T, tc scenario, out string, client *orbclient.Client, c *c
 		if len(frames) > 0 {
 			after = frames[len(frames)-1]
 		}
-		var stateErr error
-		if tc.name == printLine.name || tc.name == aquarium.name {
-			stateErr = checkLineFrame(tc, i+1, after, answer.Text)
-		} else {
-			stateErr = checkPosition(tc.name, i+1, tr.effect, prior, after)
+		var err error
+		switch {
+		case strings.HasPrefix(tr.effect, "scene_"):
+			err = checkSceneActivity(tc.name, tr.effect, prior, after, frames, events)
+		case tc.name == overlayTransfer.name:
+			err = checkOverlayTransfer(tr.effect, prior, after, frames, events)
+		case strings.HasPrefix(tr.effect, "tray_"), strings.HasPrefix(tr.effect, "swatch_"):
+			err = checkCollection(tr.effect, prior, after, frames, events)
+		case strings.HasPrefix(tr.effect, "palette_"):
+			err = checkTransferPaint(tc, i+1, prior, after, frames, events)
+		case strings.HasPrefix(tr.effect, "pieces_"):
+			err = checkPiecePaint(tr.effect, prior, after, frames, events)
+		default:
+			var stateErr error
+			if tc.name == printLine.name || tc.name == aquarium.name {
+				stateErr = checkLineFrame(tc, i+1, after, answer.Text)
+			} else {
+				stateErr = checkPosition(tc.name, i+1, tr.effect, prior, after)
+			}
+			err = errors.Join(assess(tr.effect, prior, after, frames, events), stateErr)
 		}
-		err := errors.Join(assess(tr.effect, prior, after, frames, events), stateErr)
 		if input.Speaker != domain.SpeakerUser || answer.Speaker != domain.SpeakerOrb || input.Typed == tc.audio || answer.Interrupted || answer.Text == "" || (!tc.audio && input.Text != tr.request) || (tc.audio && answer.Spoken == 0) {
 			delivery = errors.Join(delivery, errors.New("missing or interrupted input/output pair"))
 		}

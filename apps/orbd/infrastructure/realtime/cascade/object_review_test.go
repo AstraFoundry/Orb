@@ -74,8 +74,8 @@ func TestObjectIssueSurvivesRepair(t *testing.T) {
 	}
 	for _, tc := range []struct{ move, issue string }{
 		{`{"id":4,"cell":"b1"}`, noChange},
-		{`{"id":4,"cell":"a2"}`, targetOccupied},
-		{`{"id":4,"cell":"b2"}`, targetOccupied},
+		{`{"id":4,"cell":"a2"}`, ""},
+		{`{"id":4,"cell":"b2"}`, ""},
 		{`{"id":4,"cell":"b3"}`, invalidPosition},
 		{`{"id":4,"color":"private-proposal"}`, invalidStyle},
 		{`{"id":4,"symbol":"abc"}`, invalidGeometry},
@@ -87,9 +87,15 @@ func TestObjectIssueSurvivesRepair(t *testing.T) {
 		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: tc.move}}, {{Done: true, Text: `{}`}}}}
 		s := &session{provider: &Provider{model: m}}
 		patch, err := s.planObject(t.Context(), task.editRequest(0, nil), task, &inkStream{grid: grid})
-		if tc.issue == targetOccupied {
-			if err != nil || patch.next != nil || patch.issue != targetOccupied || len(m.requests()) != 1 || len(m.objectChecks) != 0 {
-				t.Fatal("occupied target allowed an alternative", patch.issue)
+		if tc.issue == "" {
+			if err != nil || patch.next == nil || patch.issue != "" || len(m.requests()) != 1 || len(m.objectChecks) != 1 {
+				t.Fatal("stack did not reach independent review", patch.issue)
+			}
+			continue
+		}
+		if tc.issue == noTarget {
+			if err != nil || patch.next != nil || patch.firstIssue != "" || patch.issue != noTarget || len(m.requests()) != 1 || len(m.objectChecks) != 0 {
+				t.Fatal("no-action decision was retried")
 			}
 			continue
 		}

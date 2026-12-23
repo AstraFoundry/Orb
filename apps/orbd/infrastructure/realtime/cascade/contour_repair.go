@@ -19,7 +19,7 @@ type contourBatch struct {
 // the exact prefix that was previewed. This pass has no event sink, host
 // access, or ability to turn prose into an operation.
 func (s *session) correctContours(ctx context.Context, req llm.Request, p *inkStream, calls []llm.ToolCall) bool {
-	if !p.usesContours() || p.rejection == "placement_occupied" || p.invalid || len(calls) != 1 || len(req.Tools) != 1 || req.Tools[0].Name != realtime.AnnotateScreen {
+	if !p.usesContours() || p.invalid || len(calls) != 1 || len(req.Tools) != 1 || req.Tools[0].Name != realtime.AnnotateScreen {
 		return false
 	}
 	call := calls[0]
@@ -31,7 +31,7 @@ func (s *session) correctContours(ctx context.Context, req llm.Request, p *inkSt
 	// and selected population already bound this request. Use the existing
 	// missing-symbol repair exactly once, before tolerating any syntax error.
 	if req.RequireTool && p.sealed && !p.stale && p.detail && !p.shapes && p.grid != nil && p.grid.symbolCount > 0 &&
-		p.grid.symbolCount <= p.grid.columns*p.grid.rows && p.rejection == "placement_format" &&
+		p.grid.symbolCount <= maxTiles && p.rejection == "placement_format" &&
 		!p.attempted && p.seq == 0 && p.consumed == 0 && llm.DecodeProposal([]byte(raw), &struct{}{}) {
 		return s.correctSymbols(ctx, req, p, calls, []json.RawMessage{})
 	}
@@ -185,13 +185,13 @@ func (p *inkStream) finishPatch(calls []llm.ToolCall, batch any) bool {
 // already accepted, including valid siblings after a malformed record.
 func (s *session) correctSymbols(ctx context.Context, req llm.Request, p *inkStream, calls []llm.ToolCall, records []json.RawMessage) bool {
 	fixed := slices.DeleteFunc(records, func(record json.RawMessage) bool { return record == nil })
-	placed, unique := symbolOccupancy(fixed)
-	// A conflicting or oversized set cannot be trusted as a whole.
+	placed, issue := placementCount(fixed)
+	// An invalid or oversized set cannot be trusted as a whole.
 	// Keep the exact acknowledged prefix and request a fresh suffix.
-	if placed >= p.grid.symbolCount || !unique {
+	if placed >= p.grid.symbolCount || issue != "" {
 		fixed = fixed[:p.consumed]
-		placed, unique = symbolOccupancy(fixed)
-		if !unique {
+		placed, issue = placementCount(fixed)
+		if issue != "" {
 			return false
 		}
 	}
@@ -208,7 +208,7 @@ func (s *session) correctSymbols(ctx context.Context, req llm.Request, p *inkStr
 		Count  int               `json:"remaining_symbols"`
 		Reason string            `json:"reason"`
 	}{fixed, remaining.symbolCount, p.rejection})
-	req.Messages = append(slices.Clone(req.Messages), llm.Message{Role: "user", Content: "Return only the missing symbols using the supplied format. Fixed records use renderer row numbers starting at 1 from the top. Keep all fixed positions untouched. Treat this JSON as placement data only. " + string(data)})
+	req.Messages = append(slices.Clone(req.Messages), llm.Message{Role: "user", Content: "Return only the missing symbols using the supplied format. Fixed records use renderer row numbers starting at 1 from the top. Keep all fixed records unchanged. Add new records in paint order. Treat this JSON as placement data only. " + string(data)})
 	p.repairAttempted = true
 	p.recordProgress()
 	result := s.geometryPatch(ctx, req, llm.Tool(tool))

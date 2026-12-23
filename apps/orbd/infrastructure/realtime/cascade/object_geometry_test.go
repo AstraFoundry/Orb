@@ -73,7 +73,7 @@ func TestObjectGeometryRevisions(t *testing.T) {
 	}
 }
 
-func TestObjectGeometryRejectsConflicts(t *testing.T) {
+func TestObjectGeometryRejectsConflictsV2(t *testing.T) {
 	g := gridFromGeometry(placementBase)
 	c, ok := newObjectCatalog(iconLayout, g)
 	if !ok {
@@ -84,10 +84,10 @@ func TestObjectGeometryRejectsConflicts(t *testing.T) {
 	for _, d := range []objectDelta{
 		{ID: 0, Delete: true}, {ID: 1}, {ID: 1, Color: "red"}, {ID: 1, Delete: true, Cell: "b2"},
 		{ID: 1, Symbol: " "}, {ID: 1, Symbol: "bad"}, {ID: 1, Symbol: "A"}, {ID: 1, Symbol: "★♥"},
-		{ID: 1, Color: "unknown"}, {ID: 1, Path: "M 50 20 L 0 90"}, {ID: 1, Cell: "a1"},
+		{ID: 1, Color: "unknown"}, {ID: 1, Path: "M 50 20 L 0 90"}, {ID: 1, Cell: "a2"},
 		{ID: 1, Cell: "a3"}, {ID: 1, Cell: "b02"}, {ID: 1, Cell: "c1", Row: 2, Column: 3}, {ID: 1, Cell: "c1", X: &x, Y: &y},
 		{ID: 1, Row: 1}, {ID: 1, Row: 2, Column: -1}, {ID: 1, Row: 3, Column: 1}, {ID: 1, X: &x, Y: &y},
-		{ID: 1, ToID: 1, Relation: "right"}, {ID: 1, ToID: 2, Relation: "center"}, {ID: 1, ToID: 3, Relation: "below"},
+		{ID: 1, ToID: 1, Relation: "right"}, {ID: 1, ToID: 2, Relation: "center", Gap: 1}, {ID: 1, ToID: 3, Relation: "below"},
 		{ID: 1, ToID: 4, Relation: "right", Gap: -1}, {ID: 1, ToID: 4, Relation: "other"},
 	} {
 		if next, raw, ok := c.apply(d); ok || next != nil || raw != "" {
@@ -97,17 +97,15 @@ func TestObjectGeometryRejectsConflicts(t *testing.T) {
 	if !slices.Equal(c.Objects, original) {
 		t.Fatal("failed proposal mutated source")
 	}
-	const one = `{"color":"blue","row":1,"symbols":" ☁ "}`
-	const two = `{"color":"red","row":1,"symbols":" ☀ "}`
-	raw := `{"strokes":[` + one + "," + two
-	if _, ok := newObjectCatalog(raw+"]}", g); ok {
-		t.Fatal("two occupants in one cell")
-	}
-	if _, ok := g.contours(raw+",", false, 1); ok {
-		t.Fatal("preview duplicated an earlier cell")
-	}
-	if _, ok := g.contours(raw+"]}", true, 0); ok {
-		t.Fatal("commit duplicated an earlier cell")
+	// Coinciding coordinates are valid. The layer keeps both identities.
+	for _, change := range []objectDelta{{ID: 1, Cell: "a1"}, {ID: 1, ToID: 2, Relation: "center"}} {
+		next, _, ok := c.apply(change)
+		if !ok || !slices.Equal(next.Objects[1:], original[1:]) || next.Objects[0].ID != 1 {
+			t.Fatal("stacking changed a sibling")
+		}
+		if _, unique := next.byCell(next.Objects[0].Cell); unique {
+			t.Fatal("an ambiguous address was bound to one member")
+		}
 	}
 	if cellName(27, 5) != "aa5" || cellName(52, 1) != "az1" {
 		t.Fatal("column addressing assumes a fixed grid")
@@ -187,23 +185,6 @@ func TestObjectGeometryContours(t *testing.T) {
 	for _, d := range []objectDelta{{ID: 1, X: &x, Y: &y}, {ID: 2, Cell: "a1"}, {ID: 1, Path: "bad"}, {ID: 2, Path: "M 10 20 L 1001 10"}, {ID: 2, Symbol: "☀"}} {
 		if _, _, ok := c.apply(d); ok {
 			t.Error("unsafe contour accepted", d)
-		}
-	}
-}
-
-func TestQuotedCell(t *testing.T) {
-	for _, tc := range []struct {
-		text, cell string
-		match      bool
-	}{
-		{"AA10", "a1", false}, {"A10", "A1", false}, {"CA1", "a1", false}, {"task9", "k9", false},
-		{"a1b", "a1", false}, {"1a2", "a2", false}, {"A1", "A", false}, {"A1", "1", false},
-		{"00", "", false}, {"A01", "A01", false}, {"a1+", "a1+", false}, {"K2", "K2", false},
-		{"(AA10),B5", "aa10", true}, {"b3→C4", "c4", true}, {"Aa10 A1.", "a1", true},
-		{"把C1移到D2。", "c1", true}, {"把C1移到D2。", "d2", true},
-	} {
-		if got := quotedCell(tc.text, tc.cell); got != tc.match {
-			t.Errorf("quotedCell(%q,%q)=%t", tc.text, tc.cell, got)
 		}
 	}
 }

@@ -181,12 +181,12 @@ func TestNamedVacancyAfterPeerMovement(t *testing.T) {
 	req := task.editRequest(1, nil)
 	props := req.Tools[0].Parameters["properties"].(map[string]any)
 	for _, key := range []string{"distance", "shift", "relation", "to_id", "blocked_cell", "source_cell", "delete"} {
-		if _, present := props[key]; present {
-			t.Fatalf("advertised conflicting %s form", key)
+		if _, present := props[key]; !present {
+			t.Fatalf("removed %s based on a named address", key)
 		}
 	}
-	if props["id"] == nil || !slices.Equal(props["cell"].(map[string]any)["enum"].([]string), []string{"c2"}) {
-		t.Fatal("target unbound")
+	if props["id"] == nil || props["cell"] == nil || props["cell"].(map[string]any)["enum"] != nil {
+		t.Fatal("cell choices depend on words rather than catalog geometry")
 	}
 	for _, raw := range []string{
 		`{"id":2,"cell":"c2"}`,
@@ -210,9 +210,7 @@ func TestNamedVacancyAfterPeerMovement(t *testing.T) {
 		`{"id":2,"shift":"up","distance":1,"source_cell":"a2"}`,
 		`{"id":2,"relation":"right","to_id":1}`,
 	} {
-		if patch, issue := task.validatePatch([]byte(raw), g); issue == "" || patch.next != nil {
-			t.Fatal("accepted incompatible edit", raw)
-		}
+		requireRejectedEdit(t, task, raw)
 	}
 	if !slices.Equal(current.Objects, []inkObject{*e.Changes[0].After, start.Objects[1]}) {
 		t.Fatal("mutated catalog")

@@ -132,6 +132,7 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 	}
 	var next ink.Scene
 	var transition layerTransition
+	verify := p.VerifyInk && p.Op == protocol.DisplayInk && p.Ink != nil && p.Ink.Phase == "ready"
 	var ring displayMatch
 	var relocated bool
 	paint, status := true, "cleared"
@@ -173,6 +174,9 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 			p.TranslateInk, p.RetireInk = false, ""
 		}
 		p.PriorInk = ""
+		if verify {
+			p.VerifyInk = false
+		}
 		p.Op = "ink"
 		if !p.InkOnly() || p.Ink.Anchor != "" {
 			return Result{Status: "invalid_ink: mixed display command"}
@@ -254,7 +258,20 @@ func (b *DisplayBoard) Step(ctx context.Context, p protocol.ComputerStep) (out R
 	if !b.valid(ctx) {
 		return stale
 	}
-	return b.commit(ctx, p.Op, next, paint, status, transition, &clock)
+	result := b.commit(ctx, p.Op, next, paint, status, transition, &clock)
+	// The final draw is synchronous. Read the committed slot after the
+	// callback and epoch check, including a replacement below another layer.
+	if verify && result.Status == "ink_ready" {
+		slot := b.revision - 1
+		if slot < 0 {
+			slot = len(b.scene.Marks) - 1
+		}
+		if slot < 0 || slot >= len(b.scene.Marks) || b.scene.Marks[slot].ID != p.Ink.ID {
+			return Result{Status: "display_unconfirmed"}
+		}
+		result.Projection = b.scene.Marks[slot].Projection()
+	}
+	return result
 }
 
 func (b *DisplayBoard) commit(ctx context.Context, op string, next ink.Scene, paint bool, status string, transition layerTransition, clock *stepClock) Result {

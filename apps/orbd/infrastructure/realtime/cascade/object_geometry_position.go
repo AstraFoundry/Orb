@@ -6,7 +6,7 @@ import (
 )
 
 // Choose exactly one coordinate frame. Relations are resolved against this
-// catalog, before any mutation. A gap is measured in empty cells on a grid
+// catalog, before any mutation. A gap is measured in cell spacings on a grid
 // and in design units between bounding edges on a free canvas.
 func (c *objectCatalog) position(o *inkObject, d objectDelta) bool {
 	switch {
@@ -164,37 +164,4 @@ func (o *inkObject) transform(x, y int, scale float64) bool {
 	o.X, o.Y, o.path = x, y, out.String()
 	o.primitivePointsJSON = ""
 	return true
-}
-
-// The address grammar is ASCII column letters followed by decimal digits.
-// Adjacent scripts need no spaces. A suffix of a longer column or a prefix
-// of a longer row is never evidence for a different cell.
-func quotedCell(text, cell string) bool {
-	if cell == "" {
-		return false
-	}
-	column := func(ch byte) bool { return ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z' }
-	digit := func(ch byte) bool { return ch >= '0' && ch <= '9' }
-	i := 0
-	for i < len(cell) && column(cell[i]) {
-		i++
-	}
-	if i == 0 || i == len(cell) || cell[i] == '0' {
-		return false
-	}
-	for ; i < len(cell); i++ {
-		if !digit(cell[i]) {
-			return false
-		}
-	}
-	for start := 0; start+len(cell) <= len(text); start++ {
-		end := start + len(cell)
-		if start > 0 && (column(text[start-1]) || digit(text[start-1])) || end < len(text) && (column(text[end]) || digit(text[end])) {
-			continue
-		}
-		if strings.EqualFold(text[start:end], cell) {
-			return true
-		}
-	}
-	return false
 }

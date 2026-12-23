@@ -152,22 +152,25 @@ The daemon sets a result cutoff when opening a conversation. Ordinary tasks comp
 
 [Desktop continuity](../decisions/052-live-continuity.md) separates an expiring task reference and confirmed artwork from per-turn execution. Onset may warm the authorized local window sampler. A nonblank draft revokes prior work before submission. The host rechecks the active surface and retains the latest sample only. Cascade uses a paired picture when eligible. Native image-capable calls use a cursor and an expiring send context.
 
-[Object edits](../decisions/053-object-edits.md) use an immutable member catalog within each confirmed drawing layer. Cascade resolves a typed delta against the latest confirmed version and emits one validated layer replacement. The host stages compound changes until the complete frame is ready. No additional capture, input permission or desktop intent classification is required.
+[Object edits](../decisions/053-object-edits.md) use an immutable member catalog within each confirmed drawing layer. Cascade resolves a [single or collection edit](../decisions/060-collection-edits.md) against the latest confirmed version. Disjoint patches read the same prior positions and emit one layer replacement. [Scene activity](../decisions/061-scene-activity.md) permits independently identified objects to share a position within or across layers. Back-to-front order survives an edit to a hidden member. A request can name a protected landmark without restricting the available destinations. The host stages compound changes until the complete frame is ready. No additional capture, input permission or desktop intent classification is required.
 
 [Object motion and correction](../decisions/057-confirmed-motion.md) feed a short history of confirmed scene changes back into selection. The model chooses whether to explain, revise or reverse a prior change. The host can withdraw a mistaken addition and play a translation on the original layer in one revision. Only the final matched receipt publishes the new member catalog. A separate speech step describes its actual changes and cannot invoke display operations.
 
-[Layer paint](../decisions/056-layer-paint.md) follows the same ownership boundary. Cascade chooses a layer and resolves simultaneous color substitutions against its confirmed palette. Only the replacement goes to the display host. A matching receipt publishes the new paint and updates attached coordinate frames. Caption generation cannot issue or replay a command.
+[Layer paint](../decisions/056-layer-paint.md) follows the same ownership boundary. The model selects a layer and the scope of color choice in the original turn decision. A member selection can split identical paint across different objects. Structural replacements can change grid dimensions. The palette planner sees existing paint, the allowed destinations, protected sources and the attached background separately. It may revise a rejected mapping once before submission. Only the replacement goes to the display host. A matching receipt publishes the new paint and updates attached coordinate frames. A failed local proposal records no dispatch. The reply and its reviewer share the observed transitions or the specific rejection evidence. Neither can issue or replay a command.
 
 ```mermaid
 flowchart LR
-    A[Confirmed layer] --> B[Select paint changes]
+    A[Confirmed layer and edit scope] --> B[Plan substitutions]
     B --> C{Valid replacement?}
-    C -->|No| D[Explain without drawing]
+    C -->|Recoverable once| B
+    C -->|Declined or exhausted| D[Explain without drawing]
     C -->|Yes| E[Stage one layer]
     E --> F{Matching receipt?}
     F -->|Yes| G[Publish palette and attachments]
     F -->|No| H[Withhold confirmation]
-    G --> I[Describe applied colors]
+    G --> I[Describe confirmed changes]
+    I --> J[Review without tools]
+    D --> J
 ```
 
 Cascade hearing keeps a short rolling pre-roll and waits for 120 ms of Silero activity above a stream-local adaptive level threshold before scheduling recognition. A gap of 80 ms resets an unconfirmed onset. The default 500 ms endpoint extends to 900 ms for resumed speech, short fragments and continuation punctuation. Native realtime providers own their own audio detection. See [voice interference and conversational relevance](../research/voice-interference.md).
@@ -366,9 +369,9 @@ Self-improvement setting and a frozen evaluator ([docs/plugins/self-improvement.
 
 [ADR 059](../decisions/059-movement-history.md) separates continued access to confirmed artwork within the daemon from historical recall. The drawing handoff lasts up to 30 minutes. A library-scoped SQLite record can supply the last eligible movement or rejection for 24 hours across restarts. This restores no authority, surface or pending action.
 
-The selector can bind a prescribed edit directly to a unique collection. Delegated steps use a narrower move-only proposal. The model chooses a legal action using the catalog, previous changes and vacant positions. For a prescribed move the reviewer receives the measured displacement and the destination relative to other members in a single coordinate system. Display input still requires independent authority.
+The selector can bind a prescribed edit directly to a unique collection. The member schema comes from that version, including IDs, coordinates and supported operations. The agent observes the ordered surrounding layers, selected catalog and measured changes before planning. It reasons about the rules of an ongoing activity and can revise a vetoed choice once before dispatch. A delegated action can link movements and a reviewed removal at an arrival position. A stacked origin requires explicit identity. For a prescribed move the reviewer receives the measured displacement and the destination relative to other members in a single coordinate system. Display input still requires independent authority.
 
-The selector and member planner use the available references to choose the next step. A pre-dispatch check evaluates the actual proposed changes. The passive reviewer and replacement answer receive a reduced view of the same evidence. They have no action tools. See the [harness comparison](../research/task-harness.md) for design trade-offs and the [recall audit](../research/orb-memory-recall.md) for the separate historical lookup path.
+The selector and member planner use the available references to choose the next step. The runtime validates the proposal, authority and receipts without classifying the transcript. On final drawing packets the desktop attests to the committed stroke. Cascade compares it with the projected geometry before publishing the new version. An uncertain submission is never an automatic retry. This check is independent of native pixel replay. A pre-dispatch check evaluates the actual proposed changes. The passive reviewer and replacement answer receive a reduced view of the same evidence. They have no action tools. See the [harness comparison](../research/task-harness.md) for design trade-offs and the [recall audit](../research/orb-memory-recall.md) for the separate historical lookup path.
 
 ## Orb-only SQLite FTS5 context index and memory
 
@@ -389,7 +392,7 @@ flowchart TD
     N -->|Restore prior text| M
 ```
 
-Search returns references into local history. Consolidation can replace memory text independently of user preferences.
+Search returns references into local history. An explicit subject lookup in the memory tool keeps up to the last eight matching lines in document order, subject to the visibility, sensitivity and context limits. This keeps corrections alongside earlier wording even when only an earlier line shares other query terms. Consolidation can replace memory text independently of user preferences.
 
 [`Search`](../../apps/orbd/infrastructure/store/contextindex.go#L86) · [`memory/consolidate.go`](../../packages/core/memory/consolidate.go)
 

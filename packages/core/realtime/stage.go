@@ -43,6 +43,14 @@ func stageLimits() (sentences, runes int) {
 	return sentences, runes
 }
 
+// StageLeadFits reports whether the spoken lead would survive projection
+// as a complete sentence. Longer notes with a short lead are still valid.
+func StageLeadFits(text string) bool {
+	_, limit := stageLimits()
+	parts := splitSentences(strings.TrimSpace(text))
+	return len(parts) == 0 || len([]rune(parts[0])) <= limit
+}
+
 // StageCaption keeps a home-stage line short. caption is what the stage
 // shows. note is the full text when the reply is too long for the stage,
 // and empty when caption is the whole reply.

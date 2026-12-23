@@ -7,11 +7,14 @@ import (
 	"orb.local/core/llm"
 )
 
+func replacesLayer(edit string) bool   { return edit == "replace_latest" || edit == "replace_layer" }
+func constructsLayer(edit string) bool { return edit == "add_separate" || replacesLayer(edit) }
+
 // Grid construction is one operation. A complete selector layout already
 // specifies it. When only the representation was selected, request the
 // geometry in that same schema, without individual lines or host access.
 func (s *session) planGrid(ctx context.Context, plan *canvasPlan) (*gridLayout, error) {
-	if plan == nil || plan.Edit != "add_separate" || plan.brush != "grid" {
+	if plan == nil || !constructsLayer(plan.Edit) || plan.brush != "grid" {
 		return nil, errDrawingProtocol
 	}
 	data, _ := json.Marshal(struct {

@@ -88,7 +88,7 @@ func (c turnContext) shapeTool(tool realtime.Tool) realtime.Tool {
 		props["points"].(map[string]any)["description"] = addressedPrimitives
 		props["span_percent"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "Required for circles (diameter) and squares (side) as percent of one spacing. Omit points for these shapes."}
 		props["cells"] = c.grid.cellSchema()
-		tool.Description += " Each shape requires cells, a list of one-based column,row strings. " + cellGeometry
+		tool.Description = "Draw exact geometric shapes back to front. Each shape requires cells. " + cellAddresses + " Local points have a top-left origin with y increasing downward. " + cellGeometry
 	} else if c.squareGrid() {
 		tool.Description += " The design area is a centered square."
 	} else {

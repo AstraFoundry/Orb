@@ -82,7 +82,7 @@ text: circle an explicitly printed label on the display. Supply subject as the e
 window: outline a named app window itself. Supply subject as its name or title.
 For object, text, window or guide, set explain=true only when the current request also asks a question or explicitly requests an explanation after pointing.
 ink: create or revise artwork on the transparent display overlay. Return {"mode":"ink","drawing":{...}}. Never put drawing fields such as brush or color at the root. Give design, a short self-contained description of the finished drawing including the subject and constraints. Draw exactly the requested content. Keep empty structures empty, with no surrounding props or decorations. Select the representation by construction:
-- Regular empty grids, including boards: for a new centered grid use add_separate, brush grid and supply drawing.grid. The grid command owns its background and foreground. Omit color. Never construct a grid from individual shapes or pen strokes. For a lattice set lines=true, count rows and columns of intersecting LINES including both boundaries, first is a visible background color, alternate a DIFFERENT contrasting line color. Include dot_inset when there are conventional reference dots, counted from one at the edge. For alternating cells count cells and use two contrasting colors. Omit grid for additions to existing drawings.
+- Use brush grid and drawing.grid for regular grids, both new and replacement. For a lattice count intersecting lines including both boundaries, set lines=true and choose contrasting background (first) and line (alternate) colors. For alternating cells count cells. Omit color. Use custom geometry for nonregular layouts. To change grid structure replace the target layer, omitting discarded details. To add content on an existing grid use add_detail without grid.
 - Exact geometry: use brush shape for circles, disks, rectangles, squares, straight lines, arcs, polylines and simple polygons. Use polygons for closed straight-sided figures, including concave ones. Preserve position, fill, dimensions and any size relative to grid spacing in design. A solid shape needs shape, never marker or pen.
 - Illustrations: use pen and multicolor by default. For single-color sketches use pen and the requested color. Marker is only for translucent highlights. A literal label uses text.
 Use one color when all parts share it. For multiple colors choose multicolor. Do not draft a reply. Only the actual resulting change can be reported. Choose edit:
@@ -218,7 +218,7 @@ For clarify_desktop, revise_desktop and continue_desktop omit activate_app and s
 	if state != nil && !state.Uncertain {
 		if state.Committed != nil {
 			prompt += `
-Use the confirmed canvas.recent_commands, oldest first, to compare the earlier user goal with actual changes. Trust these over assistant claims or design descriptions. An add or append kept the earlier items. Replace regenerated a layer without preserving member identity. Only member_changes show an individual edit. A translation moves the same item. Do not infer current visibility.
+Inspect canvas.layers and their members in back-to-front order, including hidden objects. Overlapping objects remain independent. Use the confirmed canvas.recent_commands, oldest first, to compare the earlier user goal with actual changes. Trust these over assistant claims or design descriptions. An add or append kept the earlier items. Replace regenerated a layer without preserving member identity. Only member_changes show an individual edit. A translation moves the same item. Do not infer current visibility.
 Interpret the user's desired outcome in context. A correction can implicitly request a concrete, reversible fix by identifying the intended target, operation or direction and contrasting it with the result. When clear, apply that fix now, preserving everything else. A change of target means reverse the mistaken change as part of applying the intended one. Preserve the original task across digressions. For a challenge to the depiction itself, redesign in place when the speaker identifies the intended subject in this turn and rejects its identity. A vague assessment of poor likeness alone has no concrete target or change and belongs to design_feedback. An accepted offer to restore missing art replaces it in place. Only add another if both copies are wanted.
 Vetoes, quoted examples, questions asking only for an explanation and subjective reactions without an actionable difference do not request drawing. If the evidence already matches the requested outcome, explain what actually changed or clarify the discrepancy. Do not repeat a successful step, argue from previous speech or invent a new destination. Ask only for a genuinely missing choice. An earlier promise never grants permission.`
 		}
@@ -230,7 +230,7 @@ Vetoes, quoted examples, questions asking only for an explanation and subjective
 		}
 		if slices.ContainsFunc(state.Layers, func(l canvasLayer) bool { return l.Recolorable }) {
 			edits = append(edits, "recolor")
-			prompt += "\nFor a palette, color scheme, tone or paint change to an existing layer select mode ink, edit recolor and its layer number. This applies to grids, bands, repeated colors and single colors, even when the user delegates the choice of colors. Describe the requested changes in design. Never invent additional constraints or flatten a pattern to a single color. Use color only for a specific target color, otherwise omit it. Omit brush, grid, width and geometry. Never recreate a pattern to change its colors. editable_colors lists current paint, superseding any earlier description. A palette substitution affects every occurrence of a source color. For one specific member use edit_object. For new outlines, a new pattern, or splitting one color into differently colored parts, request a structural edit instead. Distinguish instructions to change paint from questions about the current colors or how to change them. Pure questions grant no edit. If a follow-up could refer to different colors or roles and leaves the requested transformation unclear, choose conversation and clarify. Do not invent a swap."
+			prompt += "\nChoose recolor with layer and palette_goal for layer-wide color substitutions. Every occurrence of each source will change. For selected objects, even when they share paint with unselected ones, use the member operation instead. Use actual paint, not glyph names. Preserve user constraints in design. Choose suitable colors for a delegated objective. Supply color only for an explicit destination. Omit geometry. A change of construction requires replacement."
 		}
 		if slices.ContainsFunc(state.Layers, func(l canvasLayer) bool { return l.Anchor }) {
 			edits = append(edits, "add_detail")
@@ -253,12 +253,12 @@ Vetoes, quoted examples, questions asking only for an explanation and subjective
 	memberOperation := "ink/edit_object on original_layer"
 	if member > 0 {
 		memberOperation = "member"
-		prompt += "\nThe confirmed collection is already bound. For a prescribed single-object change use member and subject only. Never use drawing to move a member or add a copy. Whole-layer color changes use recolor."
+		prompt += "\nUse member with subject for any subset of the bound collection. Identify all targets and their requested changes, including shared movement, position, size or paint. Preserve exceptions and untouched objects. Use recolor for global paint substitutions."
 	} else if state != nil && slices.ContainsFunc(state.Layers, func(l canvasLayer) bool {
 		return l.ObjectCount > 0 && (!state.Uncertain || l.Number == state.InterruptedLayer)
 	}) {
 		edits = append(edits, "edit_object")
-		prompt += "\nUse advance for delegated movement and member for a prescribed single-member edit when available. Otherwise choose ink with edit_object on the collection whose member changes. Preserve conditions even when the requested outcome appears blocked. The planner checks feasibility and records non-execution. For ink describe the concrete delta in design. An existing item changing position does not increase the population. Never add_detail to advance a member. If an earlier addition should instead have moved an original member, choose edit_object on the ORIGINAL collection and describe removing the extra while moving that member to the intended position. Use the same operation to undo a mistaken member edit and apply the correct one. edit_object accepts exactly ONE member ID. Use it to change one specific member independently of other members in an object_count layer. To replace all occurrences of a color, even if it affects several members or only part of the layer, always use recolor. Also use recolor to change the color of a whole single shape. Choose the layer CONTAINING the items, never their supporting surface. Never replace the layer or add a copy to change one member. Keep redesign false. Describe only the requested difference, preserving exact references, notation and any named positions. A later step will resolve the item from the confirmed collection. If the reference is ambiguous, clarify without acting."
+		prompt += "\nUse ink with edit_object and the layer containing the selected members for changes to one or more existing objects. Describe all selections and differences in design, including conditions and exclusions. A local revision preserves other objects and identity. Use advance only for a delegated step when available."
 	}
 	if len(corrections) > 0 {
 		prompt += `
@@ -274,6 +274,7 @@ For corrective follow-ups use available_corrections. These options are capabilit
 	}
 	colorHint := "Ink only. Use multicolor whenever the design includes more than one color. A named color applies to the entire drawing, never just its main part."
 	if slices.Contains(edits, "recolor") {
+		prompt += "\nFor recolor only, set palette_goal to contrast for stronger differentiation between the paints on this layer, simplify for authorized palette consolidation, choose for other delegated choices including visibility against a background, permute for rearranging existing colors without introducing new ones, or specified for a user-defined substitution. Resolve a reference to an earlier proposal from the dialogue, preserving the proposed operation and scope. A question alone grants no edit."
 		colorHint = "For recolor supply a named target only if requested. For new artwork use multicolor whenever it includes more than one color."
 	}
 	drawing := map[string]any{
@@ -282,7 +283,7 @@ For corrective follow-ups use available_corrections. These options are capabilit
 		"connected": map[string]any{"type": "boolean", "description": "True for a single connected drawing, false otherwise."},
 		"edit":      map[string]any{"type": "string", "enum": edits},
 		"design":    map[string]any{"type": "string", "maxLength": maxDesignRunes, "description": "Ink only. Summarize the intended artwork concisely. Describe repeated elements as a group. No coordinates or tools."},
-		"brush":     map[string]any{"type": "string", "enum": slices.Clone(brushes), "description": "Choose grid for a new regular grid or board. Choose shape for individual geometric figures and grid markers. Use pen for sketches, marker for translucent strokes, text for literal labels."},
+		"brush":     map[string]any{"type": "string", "enum": slices.Clone(brushes), "description": "Choose grid to construct or replace a regular grid. Choose shape for individual geometric figures and grid markers. Use pen for sketches, marker for translucent strokes, text for literal labels."},
 		"color":     map[string]any{"type": "string", "enum": slices.Clone(inkColors), "description": colorHint},
 		"width":     map[string]any{"type": "integer", "minimum": 1, "maximum": 16, "description": "Only for ink. Line width in points."},
 	}
@@ -295,16 +296,19 @@ For corrective follow-ups use available_corrections. These options are capabilit
 		drawing["keep_colors"] = map[string]any{"type": "array", "maxItems": len(ink.Colors()), "items": map[string]any{"type": "string", "enum": ink.Colors()}, "description": "Recolor only. Existing colors that must stay unchanged."}
 		drawing["remove_colors"] = map[string]any{"type": "array", "maxItems": len(ink.Colors()) - 1, "items": map[string]any{"type": "string", "enum": ink.Colors()}, "description": "Recolor only. Paint that must disappear entirely from the finished drawing. Never include colors to keep. Omit if none."}
 	}
+	if slices.Contains(edits, "recolor") {
+		drawing["palette_goal"] = map[string]any{"type": "string", "enum": []string{"choose", "contrast", "permute", "specified", "simplify"}, "description": "Required for recolor only. The requested scope of color choice."}
+	}
 	if slices.Contains(edits, "edit_object") || slices.Contains(edits, "add_detail") || slices.Contains(edits, "replace_layer") || slices.Contains(edits, "recolor") {
 		drawing["layer"] = map[string]any{"type": "integer", "minimum": 1, "maximum": len(state.Layers), "description": "Required with edit_object, add_detail, replace_layer or recolor. Use the catalog number."}
 	}
 	if state != nil && !state.Uncertain && slices.ContainsFunc(state.Layers, func(l canvasLayer) bool { return l.Rows > 0 }) {
 		drawing["symbol_count"] = map[string]any{"type": "integer", "minimum": 1, "maximum": maxTiles, "description": "For add_detail on a grid with standard Unicode symbols, total number of individual items to place. Omit for custom paths, labels and revisions."}
-		prompt += "\nFor an addition to an existing grid, use add_detail on that layer. Count only the requested new items. For one symbolic item use symbol_count=1. Use the complete conventional arrangement only for a request to populate the full set. Never choose an arbitrary sample, decoration or additional props. When the user supplies actual Unicode characters to place, preserve those exact glyphs with brush pen and symbol_count even if their descriptions also name geometric shapes. The existing grid is the frame. Never supply a new grid or a grid brush for these items. For sized or custom shapes at individual cells or crossings use brush shape and omit symbol_count. Use geometric shapes for explicit size requests. Symbols have fixed sizing. For a free drawing spanning several cells use pen and omit symbol_count. For items with standard Unicode symbols use brush pen and include drawing.symbol_count with the exact TOTAL across all rows. Keep design concise. Describe the convention without numbering individual rows or inventing orientations, details or styles the user did not give. Omit the count for custom geometry."
+		prompt += "\nUse add_detail to place new content on the selected existing grid. Describe the requested arrangement. For glyphs supply symbol_count and preserve explicit variants. Use shape for sized geometry, pen for custom paths and text for labels. Do not include a replacement grid."
 	}
 	if member > 0 {
 		modes = append(modes, "member")
-		prompt = "member: For a prescribed change to one existing member of the confirmed collection, including a relative move, correction or reversal, choose member and a short subject describing the requested difference. Omit drawing, tool fields and layer. Preserve every condition, direction and reference item, without substituting computed destinations. An explicit instruction to act conditionally still requires member, even if the target appears occupied. The planner checks the condition and records a blocked outcome without drawing. A hypothetical question alone requires conversation. A refused or failed change did not move its subject. The most recent confirmed state governs. If a referent is ambiguous or the user only wants an explanation, choose conversation.\n" + prompt
+		prompt = "member: Apply a change to one or more existing objects in the bound collection. Supply subject with requested attributes, spatial references, exceptions and conditions. Omit drawing and layer. The planner checks feasibility against confirmed state. Clarify an unresolved reference without acting.\n" + prompt
 	}
 	if layer > 0 {
 		modes = append(modes, "advance")
@@ -329,7 +333,7 @@ For corrective follow-ups use available_corrections. These options are capabilit
 			"drawing":      map[string]any{"type": "object", "additionalProperties": false, "description": "Only for ink. Omit for all other modes.", "required": []string{"edit", "connected"}, "properties": drawing},
 		}}}
 	if layer > 0 || member > 0 {
-		selector.Parameters["properties"].(map[string]any)["subject"].(map[string]any)["description"] = "For member specify the requested difference. For advance give the participant and activity. For screen, object, text or window give the visual subject. Omit for ink and all other modes."
+		selector.Parameters["properties"].(map[string]any)["subject"].(map[string]any)["description"] = "For member specify the selected objects and changes. For advance give the participant and activity. For screen, object, text or window give the visual subject. Omit for ink and all other modes."
 	}
 	if slices.Contains(modes, "remember") {
 		selector.Parameters["properties"].(map[string]any)["memory_request"] = map[string]any{"type": "string", "maxLength": 256, "description": "For remember only. Copy the exact current instruction to change saved memory."}
@@ -354,10 +358,17 @@ The task in desktop is paused. Interpret ONLY current_request, the last field. A
 	// Recognition uncertainty is evidence for the selector, never a
 	// text rewrite or an additional intent classifier in Runtime.
 	if r.spokenInput && (member > 0 || slices.Contains(edits, "edit_object")) {
-		prompt += "\nThe current request is an automatic speech transcript. Resolve sound-alike names and variants against the activity and participants in this drawing, including names transcribed as unrelated people. Use pronunciation in the speaker's language and prior dialogue. When the speaker asks you to play a turn on behalf of an identifiable participant, use advance when available and name the participant in subject. Delegation intentionally leaves the choice of movement to you. Choosing a step for the user is allowed when delegated. Do not hand off an edit to a background worker. If the reference is genuinely ambiguous, clarify the choice. This never substitutes for literal text required for authorizations, files, saved facts or desktop targets."
+		prompt += "\nResolve speech transcription uncertainty from the full request, confirmed scene and dialogue. If the intended reference remains ambiguous, clarify. Never substitute an inference for required evidence of authorization."
 	}
 	if layer > 0 {
 		prompt += "\n" + selectAdvance
+	}
+	if r.spokenInput && state != nil {
+		// Classify the entire utterance once. Keep the original transcript as
+		// evidence, including any correction, uncertainty or withdrawal.
+		selector.Description += " For spoken drawing turns resolve all clauses together before selecting a mode."
+		prompt += `
+Speech on an active drawing can contain several clauses. Identify the complete request, its object and scope across the whole turn. First apply any later correction, withdrawal, condition or instruction to wait. If it changes the meaning or permission and is unclear, ask instead. A standalone question, a description alone or a hypothetical grants no edit. When an unambiguous edit and an independent unfinished aside coexist, select the edit. Do not replace the task with a question about the aside or invent a new target. In drawing.design describe only the authorized operation with its actual limits. This applies only to the existing drawing and never grants desktop or file access.`
 	}
 	req := llm.Request{RequireTool: true, Tools: []llm.Tool{selector}, Messages: []llm.Message{{Role: "system", Content: prompt}, {Role: "user", Content: string(input)}}, MaxTokens: 384}
 	// One bounded, non-executable repair like LiveKit's argument error
@@ -391,6 +402,9 @@ The task in desktop is paused. Interpret ONLY current_request, the last field. A
 			// The previous question is spent. An assent cannot authorize
 			// a fresh observation, even if the selector proposes one.
 			return turnContext{Mode: "conversation"}, nil
+		}
+		if choice.Mode == "ink" && replacesLayer(choice.Edit) && !slices.Contains(edits, choice.Edit) {
+			return turnContext{}, errDrawingSelection
 		}
 		if !slices.Contains(modes, choice.Mode) || !choice.Constraints.Valid(messages[last].Content) || choice.Mode == "remember" && !grounded(choice.MemoryRequest) {
 			return turnContext{}, errors.New("unavailable selection")
@@ -469,7 +483,7 @@ The task in desktop is paused. Interpret ONLY current_request, the last field. A
 				}
 			}
 			if task != nil && task.Finish == "field" && choice.Finish == "" && (choice.Mode == "clarify_desktop" || choice.Mode == "revise_desktop" || choice.Mode == "resume_desktop") {
-				choice.submit, err = s.submissionRequested(ctx, messages[last].Content, choice.Search, task.Search, choice.Mode == "clarify_desktop")
+				choice.submit, err = s.submissionRequested(ctx, messages[last].Content, choice.Search, choice.Mode == "clarify_desktop")
 				if err != nil {
 					return turnContext{}, err
 				}
@@ -593,7 +607,7 @@ func decodeContext(raw []byte) (turnContext, error) {
 		Drawing json.RawMessage `json:"drawing"`
 	}
 	// Accept retired caption fields from older selectors at the wire boundary only.
-	fields := []string{"grid", "remove_colors", "keep_colors", "symbol_count", "redesign", "connected", "layer", "caption", "edit", "design", "brush", "color", "width"}
+	fields := []string{"grid", "palette_goal", "remove_colors", "keep_colors", "symbol_count", "redesign", "connected", "layer", "caption", "edit", "design", "brush", "color", "width"}
 	if !llm.DecodeProposal(raw, &envelope, append(fields, "constraints", "drawing", "mode", "subject", "activate_app", "correction", "explain", "finish", "revision", "search_text", "new_action", "action_target", "memory_request")...) {
 		return turnContext{}, invalid
 	}
@@ -725,28 +739,31 @@ func decodeContext(raw []byte) (turnContext, error) {
 		c.Brush = ""
 	}
 	if c.Brush == "grid" && c.Layout == nil && c.Edit != "recolor" {
-		if c.Mode != "ink" || c.Edit != "add_separate" || c.Color != "" && !slices.Contains(inkColors, c.Color) {
+		if c.Mode != "ink" || !constructsLayer(c.Edit) || c.Color != "" && !slices.Contains(inkColors, c.Color) {
 			return turnContext{}, invalid
 		}
 		c.Color, c.Connected = "multicolor", false
+	}
+	if c.Goal != "" && (c.Edit != "recolor" || c.Mode != "ink" || !c.paletteLimits.valid()) {
+		return turnContext{}, invalid
 	}
 	if len(c.Excluded)+len(c.Kept) > 0 {
 		if c.Mode != "ink" || (c.Edit != "recolor" && c.Layout == nil) || c.Edit == "add_separate" || !c.paletteLimits.valid() || c.Layout == nil && slices.Contains(c.Excluded, c.Color) {
 			return turnContext{}, invalid
 		}
 	}
-	if c.Edit == "recolor" && (c.Redesign || c.gridDraft != nil) {
+	if c.Redesign && !replacesLayer(c.Edit) || c.Edit == "recolor" && c.gridDraft != nil {
 		return turnContext{}, invalid
 	}
 	if c.Layout != nil {
-		revision := c.Edit == "replace_latest" || c.Edit == "replace_layer" || c.Edit == "recolor"
-		if c.Mode != "ink" || c.Edit != "add_separate" && !revision || c.Redesign || c.Brush == "text" || c.Color != "" && c.Color != "multicolor" && c.Color != c.Layout.First && c.Color != c.Layout.Alternate {
+		revision := replacesLayer(c.Edit) || c.Edit == "recolor"
+		if c.Mode != "ink" || c.Edit != "add_separate" && !revision || c.Brush == "text" || c.Color != "" && c.Color != "multicolor" && c.Color != c.Layout.First && c.Color != c.Layout.Alternate {
 			return turnContext{}, invalid
 		}
 		if c.Layout.Lines && c.Width == 0 {
 			c.Width = 1
 		}
-		c.Color, c.Connected = "multicolor", false
+		c.Brush, c.Color, c.Connected = "grid", "multicolor", false
 	}
 	if c.SymbolCount < 0 || c.SymbolCount > maxTiles || c.SymbolCount != 0 && (c.Mode != "ink" || c.Edit != "add_detail") {
 		return turnContext{}, invalid
