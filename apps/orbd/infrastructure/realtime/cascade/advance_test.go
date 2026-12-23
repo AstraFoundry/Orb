@@ -102,7 +102,7 @@ func TestPreconditionsAndDelegatedAlternatives(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			task := objectTask{frame: g, catalog: c, plan: &canvasPlan{Request: tc.request, delegated: tc.delegated}}
-			m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"source_cell":"b1","cell":"a1"}`}}, {{Done: true, Text: `{"source_cell":"b1","cell":"c1"}`}}}, objectVerdicts: []string{`{"decision":"` + tc.verdict + `"}`, `{"decision":"accept"}`}}
+			m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"source_cell":"b1","cell":"a1"}`}}, {{Done: true, Text: `{"source_cell":"b1","cell":"c1"}`}}}, objectVerdicts: []string{`{"authority":"unconditional","decision":"` + tc.verdict + `"}`, `{"authority":"unconditional","decision":"accept"}`}}
 			s := session{provider: &Provider{model: m}}
 			patch, err := s.planObject(t.Context(), task.editRequest(0, nil), task, &inkStream{grid: g})
 			if err != nil || len(m.requests()) != tc.calls || len(m.objectChecks) != tc.calls || c.Objects[3].Cell != "b1" {
@@ -344,7 +344,7 @@ func TestDelegatedRepairDoesNotRankHistoricalChoices(t *testing.T) {
 				expected := invalidProposal
 				if veto {
 					first = `{"source_cell":"b2","cell":"b3"}`
-					verdicts = []string{`{"decision":"wrong_direction"}`, `{"decision":"accept"}`}
+					verdicts = []string{`{"authority":"unconditional","decision":"wrong_direction"}`, `{"authority":"unconditional","decision":"accept"}`}
 					expected = wrongDirection
 				}
 				next, _ := json.Marshal(map[string]string{"source_cell": tc.source, "cell": tc.target})

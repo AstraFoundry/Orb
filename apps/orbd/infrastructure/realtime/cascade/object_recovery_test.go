@@ -219,7 +219,7 @@ func TestObjectRepairProposalBoundariesV2(t *testing.T) {
 		if issue != "" || plain.next == nil || !plain.change.translateInk || plain.change.retireInk != "" || plain.next.Objects[3].Cell != "b2" {
 			t.Fatal("overlap changed withdrawal authority", raw, issue)
 		}
-		model := &scriptModel{objectVerdicts: []string{`{"decision":"wrong_effect"}`}, script: [][]llm.Delta{{{Text: raw, Done: true}}, correct}}
+		model := &scriptModel{objectVerdicts: []string{`{"authority":"unconditional","decision":"wrong_effect"}`}, script: [][]llm.Delta{{{Text: raw, Done: true}}, correct}}
 		s := session{provider: &Provider{model: model}}
 		patch, err := s.planObject(t.Context(), task.editRequest(0, nil), task, &inkStream{grid: grid})
 		if err != nil || patch.next != nil || patch.change.retireInk != "" || len(model.objectChecks) != 1 || len(model.requests()) != 2 {

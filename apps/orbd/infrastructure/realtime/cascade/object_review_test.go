@@ -19,13 +19,13 @@ func TestObjectReviewIsVetoOnly(t *testing.T) {
 		checks            int
 		wantID            int
 	}{
-		{"valid", []string{`{"decision":"accept"}`}, "", "", 1, 4},
-		{"veto then correction", []string{`{"decision":"wrong_member"}`, `{"decision":"accept"}`}, wrongMember, "", 2, 3},
-		{"budget exhausted", []string{`{"decision":"inconsistent_step"}`, `{"decision":"wrong_effect"}`}, inconsistentStep, wrongEffect, 2, 0},
-		{"malformed", []string{`{"decision":"accept","id":3}`}, "", unverifiedChange, 1, 0},
-		{"veto cannot edit", []string{`{"decision":"wrong_member","cell":"c1"}`}, "", unverifiedChange, 1, 0},
+		{"valid", []string{`{"authority":"unconditional","decision":"accept"}`}, "", "", 1, 4},
+		{"veto then correction", []string{`{"authority":"unconditional","decision":"wrong_member"}`, `{"authority":"unconditional","decision":"accept"}`}, wrongMember, "", 2, 3},
+		{"budget exhausted", []string{`{"authority":"unconditional","decision":"inconsistent_step"}`, `{"authority":"unconditional","decision":"wrong_effect"}`}, inconsistentStep, wrongEffect, 2, 0},
+		{"malformed", []string{`{"authority":"unconditional","decision":"accept","id":3}`}, "", unverifiedChange, 1, 0},
+		{"veto cannot edit", []string{`{"authority":"unconditional","decision":"wrong_member","cell":"c1"}`}, "", unverifiedChange, 1, 0},
 		{"unsupported verdict", []string{`{"decision":"allow"}`}, "", unverifiedChange, 1, 0},
-		{"duplicate verdict", []string{`{"decision":"wrong_member","decision":"accept"}`}, "", unverifiedChange, 1, 0},
+		{"duplicate verdict", []string{`{"decision":"wrong_member","authority":"unconditional","decision":"accept"}`}, "", unverifiedChange, 1, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, ok := newObjectCatalog(iconLayout, gridFromGeometry(placementBase))
@@ -140,7 +140,7 @@ func TestObjectVetoCannotExpandAuthority(t *testing.T) {
 	task := objectTask{catalog: c, plan: &canvasPlan{Request: "Move the next marker."}, allowApplied: true}
 	const rejected = `{"id":4,"cell":"b2"}`
 	for _, repair := range []string{rejected, `{"id":3,"delete":true}`, `{"id":3,"color":"red"}`, `{"already_applied":true}`} {
-		m := &scriptModel{objectVerdicts: []string{`{"decision":"inconsistent_step"}`}, script: [][]llm.Delta{
+		m := &scriptModel{objectVerdicts: []string{`{"authority":"unconditional","decision":"inconsistent_step"}`}, script: [][]llm.Delta{
 			{{Done: true, Text: rejected}}, {{Done: true, Text: repair}},
 		}}
 		s := &session{provider: &Provider{model: m}}

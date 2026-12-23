@@ -443,3 +443,20 @@ func TestDrawingFailureSettlesWithItsOwnCaption(t *testing.T) {
 		t.Fatal(e.turns)
 	}
 }
+
+func TestMissingDesktopReadoutPreservesVoiceAndDoesNotInventReply(t *testing.T) {
+	e := &engine{observe: &perception.Context{}, log: slog.Default(), voice: domain.Voice{Phase: domain.VoiceThinking}}
+	call := &voiceRun{ctx: t.Context(), audio: true}
+	e.beginResponse(call, realtime.Event{ResponseID: "read"})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.Error, FailureStage: "result_readout", ResponseID: "read"})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.ResponseDone, ResponseID: "read", Interrupted: true})
+	if call.response != "" || e.voice.Phase != domain.VoiceListening || e.voice.Problem == "" || len(e.turns) != 0 {
+		t.Fatal(call.response, e.voice, e.turns)
+	}
+	e.voiceEvent(call, realtime.Event{Kind: realtime.TranscriptFinal, Text: "Explain the last step"})
+	e.beginResponse(call, realtime.Event{ResponseID: "new"})
+	e.voiceEvent(call, realtime.Event{Kind: realtime.Error, FailureStage: "result_readout", ResponseID: "read"})
+	if call.response != "new" || e.voice.Problem != "" {
+		t.Fatal(call.response, e.voice)
+	}
+}

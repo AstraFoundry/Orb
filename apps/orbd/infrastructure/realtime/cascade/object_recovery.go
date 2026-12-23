@@ -83,10 +83,10 @@ func (c *objectCatalog) translationsTo(next *objectCatalog) bool {
 }
 
 func (o inkObject) movesTo(g *tileGrid, target inkObject) bool {
-	if o.Cell != "" {
+	if o.Cell != "" && !o.absoluteCell {
 		return o.place(g, target.Column, target.Row) && o == target
 	}
-	return o.translate(target.X, target.Y) && o == target
+	return o.moveFree(g, target.X, target.Y) && o == target
 }
 
 // A cascading correction can affect both the restored object and the

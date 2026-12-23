@@ -51,7 +51,7 @@ func TestOccupiedDestinationEvidence(t *testing.T) {
 	}
 	task := objectTask{catalog: c, plan: &canvasPlan{Request: "Use the other marker's position only if vacant."}}
 	for _, raw := range []string{`{"id":4,"cell":"a1"}`, `{"id":4,"relation":"center","to_id":3}`, `{"id":4,"shift":"left","distance":1}`} {
-		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: raw}}}, objectVerdicts: []string{`{"decision":"target_occupied"}`}}
+		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: raw}}}, objectVerdicts: []string{`{"authority":"unconditional","decision":"target_occupied"}`}}
 		s := &session{provider: &Provider{model: m}}
 		p, err := s.planObject(t.Context(), task.editRequest(4, nil), task, &inkStream{grid: c.grid})
 		if err != nil || p.rejectedStep == nil || *p.rejectedStep != (rejectedTravel{From: "b1", To: "a1", Issue: targetOccupied}) || p.issue != targetOccupied || p.next != nil || c.Objects[3].Cell != "b1" || len(m.requests()) != 1 {
@@ -160,7 +160,7 @@ func TestVetoBindsDeclaredRelationEvenOnAccept(t *testing.T) {
 	e := drawingEffect{Layer: 2, Animated: true, Action: "translate", Changes: memberChanges(old.Objects, current.Objects, nil)}
 	task := objectTask{catalog: current, plan: &canvasPlan{layer: 2, Request: "Place it relative to that one."}, recent: []drawingEffect{e}}
 	t.Run("fresh revision sees measured reference", func(t *testing.T) {
-		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"id":1,"cell":"b1"}`}}, {{Done: true, Text: `{"id":1,"cell":"a2"}`}}}, objectVerdicts: []string{`{"reference":"left_of_last_mover","decision":"wrong_effect"}`, `{"reference":"left_of_last_mover","decision":"accept"}`}}
+		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"id":1,"cell":"b1"}`}}, {{Done: true, Text: `{"id":1,"cell":"a2"}`}}}, objectVerdicts: []string{`{"authority":"unconditional","reference":"left_of_last_mover","decision":"wrong_effect"}`, `{"reference":"left_of_last_mover","authority":"unconditional","decision":"accept"}`}}
 		s := session{provider: &Provider{model: m}}
 		sketch := &inkStream{grid: g}
 		p, err := s.planObject(t.Context(), task.editRequest(2, nil), task, sketch)
@@ -170,12 +170,12 @@ func TestVetoBindsDeclaredRelationEvenOnAccept(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct{ verdict, issue string }{
-		{`{"reference":"left_of_last_mover","decision":"accept"}`, wrongEffect},
-		{`{"reference":"below_last_mover","decision":"accept"}`, ""},
-		{`{"reference":"below_last_mover","decision":"wrong_member"}`, wrongMember},
-		{`{"reference":"same_cell","decision":"accept"}`, wrongEffect},
-		{`{"decision":"accept"}`, unverifiedChange},
-		{`{"reference":"unknown","decision":"accept"}`, unverifiedChange},
+		{`{"reference":"left_of_last_mover","authority":"unconditional","decision":"accept"}`, wrongEffect},
+		{`{"reference":"below_last_mover","authority":"unconditional","decision":"accept"}`, ""},
+		{`{"authority":"unconditional","reference":"below_last_mover","decision":"wrong_member"}`, wrongMember},
+		{`{"reference":"same_cell","authority":"unconditional","decision":"accept"}`, wrongEffect},
+		{`{"authority":"unconditional","decision":"accept"}`, unverifiedChange},
+		{`{"reference":"unknown","authority":"unconditional","decision":"accept"}`, unverifiedChange},
 	} {
 		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"id":1,"cell":"b1"}`}}}, objectVerdicts: []string{tc.verdict}}
 		s := session{provider: &Provider{model: m}}
@@ -203,8 +203,8 @@ func TestCartPlacementAfterDetour(t *testing.T) {
 	previous := drawingEffect{Layer: 4, Action: "translate", Animated: true, Changes: memberChanges(old.Objects, current.Objects, nil)}
 	task := objectTask{catalog: current, plan: &canvasPlan{layer: 4, Request: "Park the orange cart immediately west of the one we just moved."}, prior: []exchange{{"user", "How many hours in a week?"}, {"assistant", "168."}}, recent: []drawingEffect{previous}}
 	const correct = `{"id":1,"to_id":2,"relation":"left"}`
-	const accept = `{"decision":"accept","reference":"left_of_last_mover"}`
-	const veto = `{"decision":"wrong_effect","reference":"left_of_last_mover"}`
+	const accept = `{"authority":"unconditional","decision":"accept","reference":"left_of_last_mover"}`
+	const veto = `{"authority":"unconditional","decision":"wrong_effect","reference":"left_of_last_mover"}`
 	for _, tc := range []struct {
 		name          string
 		plans, checks []string
@@ -212,11 +212,11 @@ func TestCartPlacementAfterDetour(t *testing.T) {
 	}{
 		{"relative", []string{correct}, []string{accept}, ""},
 		{"absolute", []string{`{"id":1,"cell":"d3"}`}, []string{accept}, ""},
-		{"unrequested travel veto remains binding", []string{correct, correct}, []string{`{"decision":"wrong_distance","reference":"left_of_last_mover"}`}, wrongDistance},
+		{"unrequested travel veto remains binding", []string{correct, correct}, []string{`{"authority":"unconditional","decision":"wrong_distance","reference":"left_of_last_mover"}`}, wrongDistance},
 		{"same position after veto", []string{correct, `{"id":1,"cell":"d3"}`}, []string{veto}, wrongEffect},
-		{"repair must keep landmark", []string{`{"id":1,"cell":"d2"}`, `{"id":1,"cell":"e4"}`}, []string{accept, `{"decision":"accept","reference":"independent"}`}, wrongEffect},
+		{"repair must keep landmark", []string{`{"id":1,"cell":"d2"}`, `{"id":1,"cell":"e4"}`}, []string{accept, `{"authority":"unconditional","decision":"accept","reference":"independent"}`}, wrongEffect},
 		{"repair matches landmark", []string{`{"id":1,"cell":"d2"}`, correct}, []string{accept, accept}, ""},
-		{"unrelated member veto", []string{`{"id":3,"cell":"d3"}`, correct}, []string{`{"decision":"wrong_member","reference":"left_of_last_mover"}`, accept}, ""},
+		{"unrelated member veto", []string{`{"id":3,"cell":"d3"}`, correct}, []string{`{"authority":"unconditional","decision":"wrong_member","reference":"left_of_last_mover"}`, accept}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &scriptModel{objectVerdicts: tc.checks}
@@ -288,7 +288,7 @@ func TestMovingMemberCannotBeItsOwnStationaryReference(t *testing.T) {
 	if got := s.checkObject(t.Context(), task, task.preview(p), &inkStream{}, &bound); got != wrongEffect || len(m.objectChecks) != 1 {
 		t.Fatal("a revision moved the bound landmark", got)
 	}
-	m.objectVerdicts = []string{`{"decision":"wrong_member"}`}
+	m.objectVerdicts = []string{`{"authority":"unconditional","decision":"wrong_member"}`}
 	if got := s.verifyObject(t.Context(), task, task.preview(p)); got != wrongMember {
 		t.Fatal("actor veto lost", got)
 	}

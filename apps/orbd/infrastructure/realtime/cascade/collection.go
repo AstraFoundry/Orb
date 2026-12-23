@@ -72,6 +72,9 @@ func (c *objectCatalog) collectionPatch(deltas []objectDelta, grid *tileGrid) (o
 		return objectPatch{}, invalidProposal
 	}
 	next, raw, issue := c.applyDeltas(deltas)
+	if issue == invalidPosition {
+		return objectPatch{rejectedFree: c.rejectedFreePositions(deltas)}, issue
+	}
 	if issue != "" {
 		return objectPatch{}, issue
 	}

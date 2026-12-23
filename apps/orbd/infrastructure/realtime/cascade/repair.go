@@ -445,7 +445,8 @@ func (s *session) hasFailureReport() bool {
 		return false
 	}
 	state := s.canvasSnapshot()
-	return (state == nil || state.Pending == nil) && evidence.Attempts[len(evidence.Attempts)-1].Status == "failed"
+	last := evidence.Attempts[len(evidence.Attempts)-1]
+	return (state == nil || state.Pending == nil) && (last.Status == "failed" || last.Operation == "desktop" && (last.Status == "unknown" || last.Status == "skipped"))
 }
 
 // Adapt the dialogue-act separation in Fang et al. (ADR 042). Supply
@@ -460,6 +461,9 @@ func (s *session) feedbackMessages(messages []llm.Message, choice turnContext) [
 	case "speech":
 		brief = "Own the specific type of speech mistake the user reports in a single short sentence. Stop immediately after acknowledging it. No recap or future plans. The user is the only source. Do not quote, reconstruct or identify an exact utterance, diagnose its cause or claim you verified the audio. Avoid repeating the complaint verbatim."
 	case "interruption":
+		if e := s.taskEvidence(); e.lastDesktopAttempt() != nil && (state == nil || state.Pending == nil && !state.Uncertain) {
+			return e.desktopFollowUp(messages[len(messages)-1])
+		}
 		if s.hasPassiveExchange() {
 			brief = "Answer the follow-up against the immediately preceding exchange. Distinguish an incomplete reply from a failed operation. State only the supported limitation and what was or was not executed. Do not invent a cause." + s.passiveContext()
 			break

@@ -132,7 +132,10 @@ func TestConversationDelivery(t *testing.T) {
 	}
 }
 
-func TestReadResultUsesOnlyMatchedEvidence(t *testing.T) {
+// Version 1 counted a fixed "summary" sentence as a successful answer
+// even if this tool had no public result. Version 2 requires an explicit
+// failure with no speech or replay in that case.
+func TestReadResultUsesOnlyMatchedEvidenceV2(t *testing.T) {
 	const stamp = "2026-06-01T09:07:53+08:00"
 	const receipt = `{"time":"` + stamp + `","timezone":"CST"}`
 	for _, tc := range []struct {
@@ -152,8 +155,8 @@ func TestReadResultUsesOnlyMatchedEvidence(t *testing.T) {
 				var shown, spoken string
 				msg, err := s.readResult(t.Context(), messages, nil, func(_ realtime.EventKind, text string) { shown += text }, func(text string) error { spoken += text; return nil })
 				want := tc.want
-				if len(final.ToolCalls) == 0 && want == "" && tc.id == "id" {
-					want = "I received a response but couldn’t summarize it."
+				if len(final.ToolCalls) == 0 && want == "" && tc.id == "id" && !errors.Is(err, errMissingReadout) {
+					t.Fatal("missing public result not reported", err)
 				}
 				if (err == nil) != (want != "") || msg.Content != want || shown != want || spoken != want || len(msg.ToolCalls) != 0 || len(model.requests()) != 1 || len(model.requests()[0].Tools) != 0 {
 					t.Fatal(err, msg, shown, spoken)
@@ -465,13 +468,13 @@ func TestUnsupportedClaimReplansOnlyBeforeDispatch(t *testing.T) {
 	}
 }
 
-func TestEmptyReadoutsUseCurrentResultWithoutReplay(t *testing.T) {
+func TestEmptyReadoutsUseCurrentResultWithoutReplayV2(t *testing.T) {
 	for _, tc := range []struct {
 		name, tool, receipt, want string
 		unexpected                bool
 	}{
-		{"ordinary", "read_report", `{"result":"private data"}`, "已收到返回信息，但没能生成摘要。", false},
-		{"uncertain", "computer_step", `{"error":"delivery_unknown: lost host receipt","recovery":"verify"}`, "上一步可能已生效，为避免重复，我没有再次操作。", false},
+		{"ordinary", "read_report", `{"result":"private data"}`, "", false},
+		{"uncertain", "computer_step", `{"error":"delivery_unknown: lost host receipt","recovery":"verify"}`, "", false},
 		{"unexpected", "computer_step", `{"error":"delivery_unknown: lost host receipt","recovery":"verify"}`, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -497,7 +500,7 @@ func TestEmptyReadoutsUseCurrentResultWithoutReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			calls := 0
-			var text string
+			var text, failure string
 			deadline := time.After(3 * time.Second)
 			for {
 				select {
@@ -520,6 +523,8 @@ func TestEmptyReadoutsUseCurrentResultWithoutReplay(t *testing.T) {
 						if err := s.RespondTool(ev.CallID, receipt); err != nil {
 							t.Fatal(err)
 						}
+					case realtime.Error:
+						failure = ev.FailureStage
 					case realtime.ResponseText:
 						text += ev.Text
 					case realtime.ResponseDone:
@@ -528,7 +533,10 @@ func TestEmptyReadoutsUseCurrentResultWithoutReplay(t *testing.T) {
 							spoken += <-log.lines
 						}
 						requests := m.requests()
-						if ev.Interrupted != tc.unexpected || text != tc.want || spoken != text || len(requests) != expected || len(requests[expected-1].Tools) != 0 || calls == 0 || tc.tool == "computer_step" && calls != 2 {
+						if tc.want == "" && !tc.unexpected && failure != "result_readout" {
+							t.Fatal("missing readout failure", failure)
+						}
+						if ev.Interrupted != (tc.want == "") || text != tc.want || spoken != text || len(requests) != expected || len(requests[expected-1].Tools) != 0 || calls == 0 || tc.tool == "computer_step" && calls != 2 {
 							t.Fatal(ev, text, spoken, calls, len(requests))
 						}
 						return
@@ -546,7 +554,7 @@ func TestProgressRequiresCurrentRequest(t *testing.T) {
 		{Role: "tool", ToolCallID: "id", Content: `{"status":"input_delivered"}`},
 	}
 	for _, turn := range [][]llm.Message{receipt, append(receipt, llm.Message{Role: "user", Content: "Next request"})} {
-		if s.progressCue(turn) != s.unverifiedCue() {
+		if s.receiptProgress(turn) != "" {
 			t.Fatal("unpaired prior click")
 		}
 	}
@@ -561,7 +569,7 @@ func approvedByReadback(t *testing.T, messages []llm.Message, draft string, rele
 		m.verdict = `{"decision":"withhold"}`
 	}
 	s := session{provider: &Provider{model: m}}
-	got := s.guardReadback(t.Context(), llm.Request{Messages: messages}, llm.Message{Content: draft}, false, false)
+	got, _ := s.guardReadback(t.Context(), llm.Request{Messages: messages}, llm.Message{Content: draft}, deliveryGate{})
 	if len(m.reviews) != 1 {
 		t.Fatal("missing independent review")
 	}
@@ -582,12 +590,12 @@ func TestReadbackFailsClosedAndProjectsOnlyCurrentFacts(t *testing.T) {
 	for _, verdict := range []string{`{"decision":"release","tool":"click"}`, `{"decision":"release","decision":"withhold"}`, `{"decision":"unknown"}`, `null`, `no`} {
 		m := &scriptModel{verdict: verdict}
 		s := session{provider: &Provider{model: m}}
-		got := s.guardReadback(t.Context(), req, llm.Message{Content: "Record 4817."}, false, false)
-		if got != s.unverifiedCue() || len(m.reviews) != 1 {
+		got, _ := s.guardReadback(t.Context(), req, llm.Message{Content: "Record 4817."}, deliveryGate{})
+		if got != "" || len(m.reviews) != 1 {
 			t.Fatal(verdict, got)
 		}
 		payload := m.reviews[0].Messages[1].Content
-		if strings.Contains(payload, "private") || strings.Contains(payload, "1300") || !strings.Contains(payload, `"draft_numbers_in_current_view":["4817"]`) {
+		if strings.Contains(payload, "private") || strings.Contains(payload, "1300") || !strings.Contains(payload, `"label_parts":["4817"]`) {
 			t.Fatal("wrong evidence scope", payload)
 		}
 	}
@@ -602,7 +610,7 @@ func TestReadbackRequiresFreshViewForPageValues(t *testing.T) {
 		req := readbackRequest("left", "new")
 		req.Messages[2].Content = raw
 		facts := readbackFacts(req, "Page 4817")
-		if facts.View || len(facts.Numbers) != 0 {
+		if facts.View || len(facts.Mentions) != 0 {
 			t.Fatalf("invalid evidence from %s", raw)
 		}
 	}
@@ -611,7 +619,7 @@ func TestReadbackRequiresFreshViewForPageValues(t *testing.T) {
 func TestRejectedQuestionDoesNotReleaseFallback(t *testing.T) {
 	m := &scriptModel{verdict: `{"decision":"withhold"}`}
 	s := session{provider: &Provider{model: m}}
-	if got := s.guardReadback(t.Context(), llm.Request{}, llm.Message{Content: "I sent it."}, true, false); got != "" || len(m.reviews) != 1 || !strings.Contains(m.reviews[0].Messages[1].Content, `"question_required":true`) {
+	if got, _ := s.guardReadback(t.Context(), llm.Request{}, llm.Message{Content: "I sent it."}, deliveryGate{question: true}); got != "" || len(m.reviews) != 1 || !strings.Contains(m.reviews[0].Messages[1].Content, `"question_required":true`) {
 		t.Fatal("a rejected question cannot bind a progress cue")
 	}
 }
@@ -678,7 +686,7 @@ func TestNavigationReadoutRetryDropsOldEdits(t *testing.T) {
 	var shown string
 	got, err := s.readResult(t.Context(), messages, nil, func(_ realtime.EventKind, v string) { shown += v }, func(string) error { return nil })
 	calls := m.requests()
-	if err != nil || got.Content != "Record 518204." || shown != got.Content || len(calls) != 1 || len(m.reviews) != 1 || len(calls[0].Tools) != 0 || len(calls[0].Messages) != 6 || calls[0].Messages[1].Content != messages[3].Content || !verifiedReadback(calls[0].Messages) || m.reviews[0].Tools[0].Name != readbackTool || !strings.Contains(m.reviews[0].Messages[1].Content, `"draft_numbers_in_current_view":["518204"]`) {
+	if err != nil || got.Content != "Record 518204." || shown != got.Content || len(calls) != 1 || len(m.reviews) != 1 || len(calls[0].Tools) != 0 || len(calls[0].Messages) != 6 || calls[0].Messages[1].Content != messages[3].Content || !verifiedReadback(calls[0].Messages) || m.reviews[0].Tools[0].Name != readbackTool || !strings.Contains(m.reviews[0].Messages[1].Content, `"label":"Record 518204"`) {
 		t.Fatal("readout lost fresh evidence, skipped review or retained stale context", err)
 	}
 }

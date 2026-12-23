@@ -276,3 +276,14 @@ func TestTaskReviewRedactsUnknownReasons(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+func TestDraftTraceContainsOnlyProtocolCategories(t *testing.T) {
+	var buf bytes.Buffer
+	trace := &computerTrace{log: slog.New(slog.NewJSONHandler(&buf, nil))}
+	trace.draft("hidden-id", "hidden user content")
+	trace.draft("hidden-id", "time_reference")
+	text := buf.String()
+	if strings.Contains(text, "hidden") || !strings.Contains(text, `"issue":"other"`) || !strings.Contains(text, `"issue":"time_reference"`) {
+		t.Fatal(text)
+	}
+}

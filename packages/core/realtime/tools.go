@@ -109,6 +109,7 @@ type ToolTurn struct {
 	InkPreview                   bool
 	InspectionOnly               bool
 	KeyboardOnly                 bool
+	NoTextEntry                  bool
 	Capture                      CaptureRequest
 	SaveRequested                bool
 	MultiStep                    bool
@@ -251,6 +252,7 @@ func (r *Runtime) executeTool(ctx context.Context, call toolRequest) (any, error
 				return nil, errors.New("Desktop constraints are outside the current user request.")
 			}
 			turn.GuidanceOnly, turn.InspectionOnly, turn.KeyboardOnly = limits.GuidanceOnly, limits.InspectionOnly, limits.KeyboardOnly
+			turn.NoTextEntry = limits.NoTextEntry
 			turn.SaveRequested, turn.Capture = limits.Save != "", limits.Capture()
 			if r.contextSelector {
 				turn.RequestedApp, turn.ExpectedApp = call.RequestedApp, call.ExpectedApp

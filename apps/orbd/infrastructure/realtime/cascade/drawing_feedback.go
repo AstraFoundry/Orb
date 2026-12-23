@@ -32,6 +32,9 @@ func (s *session) lastConfirmedPalette() []string {
 // Spend the existing single passive retry without the prior commands,
 // tool records or the rejected draft. Match the evidence in reviewDraft.
 func (s *session) passiveReplyRetry(request llm.Message) []llm.Message {
+	if e := s.taskEvidence(); e.lastDesktopAttempt() != nil && !s.hasDrawingContext() {
+		return e.desktopFollowUp(request)
+	}
 	instruction := "Reply directly to the current message in its language in one short sentence. If the user reports a communication problem, acknowledge it without diagnosing its cause. No action was taken this turn. Do not promise action, speculate about the screen, or output records or tools. Ask only for a choice you genuinely need."
 	if palette := s.lastConfirmedPalette(); len(palette) > 0 {
 		instruction += " These are previous paint values only. They do not constrain the available palette or prove a missing user choice. The previous confirmed drawing used " + strings.Join(palette, ", ") + "."
@@ -212,6 +215,11 @@ func (s *session) recoverDrawingFeedback(ctx context.Context, r *response, reque
 		slog.WarnContext(ctx, "Memory reply unavailable", "stage", "memory_reply")
 		line = application.Phrase(lang, "I couldn't finish my reply.", "这次没能完成回复。")
 	case !dispatched && !r.question.valid() && r.drawing == nil && (r.mode == "conversation" || r.mode == "feedback"):
+		// A failed readout must not masquerade as a successful observation
+		// or an assistant turn that subsequent corrections might rely on.
+		if s.taskEvidence().lastDesktopAttempt() != nil {
+			return nil, errors.Join(errMissingReadout, cause)
+		}
 		// An exhausted passive review still needs a terminal public turn.
 		// Dropping the answer also loses the preceding user's message on
 		// the next session, including conversation-only corrections.

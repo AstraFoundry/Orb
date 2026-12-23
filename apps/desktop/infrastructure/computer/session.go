@@ -42,6 +42,9 @@ type Item struct {
 	RangeEditable  bool   `json:"range_editable,omitempty"`
 	InsertOnly     bool   `json:"insert_only,omitempty"`
 	ReadOnly       bool   `json:"read_only,omitempty"`
+	KeyboardInput  bool   `json:"keyboard_input,omitempty"`
+	keyboardLine   string
+	keyboardBound  bool
 	VisualOnly     bool   `json:"visual_only,omitempty"`
 	Icon           string `json:"icon,omitempty"`
 	X, Y, W, H     int
@@ -140,20 +143,21 @@ type Session struct {
 	// Steps and one-shot previews own this lane exclusively. Sampling
 	// and withdrawing an unfinished layer can overlap each other. Neither
 	// issues a frame. The state mutex protects publication and withdrawal.
-	lane        sync.RWMutex
-	mu          sync.Mutex
-	ctx         context.Context
-	cancel      context.CancelFunc
-	last        time.Time
-	live        bool
-	frame       string
-	searchScope string // One verified search or homepage edit, bound to this user turn.
-	query       string
-	window      Window
-	pointed     Item
-	edit        editLocation
-	cached      Window
-	sampled     time.Time
+	lane            sync.RWMutex
+	mu              sync.Mutex
+	ctx             context.Context
+	cancel          context.CancelFunc
+	last            time.Time
+	live            bool
+	frame           string
+	keyboardPending bool   // One verified, unsubmitted echo in the current window.
+	searchScope     string // One verified search or homepage edit, bound to this user turn.
+	query           string
+	window          Window
+	pointed         Item
+	edit            editLocation
+	cached          Window
+	sampled         time.Time
 }
 
 func (s *Session) inputGeneration() uint64 {
@@ -251,6 +255,7 @@ func (s *Session) stop() {
 	s.cancel = nil
 	s.frame = ""
 	s.searchScope = ""
+	s.keyboardPending = false
 	s.previewLease, s.picturedLease, s.picturedIcons = 0, 0, 0
 	s.picture = pictureProof{}
 	s.observed = time.Time{}
@@ -529,6 +534,10 @@ func proposal(w Window, p protocol.ComputerStep) (Review, bool) {
 		}
 		for _, it := range w.Items {
 			if it.Focused && (p.Target == 0 || it.ID == p.Target) && (it.Role == "AXTextField" || it.Role == "AXTextArea" || it.Role == "AXComboBox" || it.Role == "AXSpinButton") {
+				if it.keyboardReady(w) {
+					r.Detail = p.Text
+					return r, p.Op == "type" && protocol.TextUnits(it.keyboardLine+p.Text) <= 1024
+				}
 				if it.Truncated || it.ReadOnly {
 					return r, false
 				}
@@ -859,6 +868,8 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 	searchScope := s.searchScope
 	s.searchScope = ""
 	previous, token, cached, sampled := s.window, s.frame, s.cached, s.sampled
+	keyboardPending := s.keyboardPending && token != "" && epoch == s.frameRevision && !s.InputChanged()
+	s.keyboardPending = false
 	cachedInput := s.sampledInput
 	lease := s.sharingLease()
 	unstableUntil := s.unstableUntil
@@ -994,7 +1005,11 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 		if p.Op != "observe" && token != "" && p.Frame == token && s.staleControls(p.Op, previous, full, epoch, lease) {
 			return skipped(full, "no_match")
 		}
-		return Result{Diagnostic: "no_match", Total: len(full.Items), App: full.App, Status: "screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query."}
+		miss := Result{Diagnostic: "no_match", Total: len(full.Items), App: full.App, Status: "screen_changed: no accessible match. This does not establish absence or failure. Try another label or observe without query."}
+		if p.Op == "observe" {
+			miss.Surface, miss.Dialog = full.ID, full.Dialog
+		}
+		return miss
 	}
 	status := "observed"
 	var diagnostic, styleBefore string
@@ -1040,14 +1055,18 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 		// The document shortcut belongs to the document window.
 		// Explicit buttons in a dialog still follow ordinary review.
 		if full.Dialog && p.Op == "key" && p.Key == "save" {
-			return Result{Status: "invalid_step: document Save unavailable in a dialog. No input sent. Observe the active dialog."}
+			return Result{Status: "invalid_step: document Save unavailable in a dialog. No input sent."}
+		}
+		if p.Op == "key" && p.Key == "return" && needsVerifiedLine(full) &&
+			(!keyboardPending || !focusedField(full).keyboardReady(full)) {
+			return Result{Status: "submission_unverified: no verified pending input at the current caret. No key sent."}
 		}
 		if p.Op == "clear" {
 			p.Reset = false
 		}
 		if p.Op == "type" || p.Op == "replace" || p.Op == "select_text" {
 			if p.Op != "select_text" && !validText(p.Text) {
-				return Result{Status: "invalid_step: no text entered. Supply one non-empty line, up to 120 characters, with no control characters or line breaks."}
+				return Result{Status: "invalid_step: text requires one nonempty line of at most 120 characters without control characters. No text entered."}
 			}
 			// Keyboard input is delivered to the actual focus. A filtered
 			// search must not hide a second focus from this check.
@@ -1058,7 +1077,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 				}
 			}
 			if focused != 1 {
-				return Result{Status: "invalid_step: no text entered. Focus one editable field and check the new items."}
+				return Result{Status: "invalid_step: a unique focused field could not be established. No text entered."}
 			}
 		}
 		// These chords can have a different effect outside a document.
@@ -1109,12 +1128,12 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 				return Result{Status: "invalid_step: select_text requires a unique exact old substring on one line in the focused range_editable text area. No input sent."}
 			}
 			if p.Op == "key" {
-				return Result{Status: "invalid_step: key needs one named key and no target. Observe again before choosing a supported key."}
+				return Result{Status: "invalid_step: a keyboard operation requires a supported key and no target. No key sent."}
 			}
 			if p.Op != "replace" && p.Op != "type" {
-				return Result{Status: "invalid_step: use a supported operation with a valid visible target ID. Observe again."}
+				return Result{Status: "invalid_step: invalid operation or target. No input sent."}
 			}
-			return Result{Status: "invalid_step: focus an empty field for type. Replace needs a unique old substring in the full focused value and is disabled for insert_only fields."}
+			return invalidEdit(w, p)
 		}
 		// A location is not a semantic label. Such controls require a
 		// successful preview of this exact frame on the same sharing lease.
@@ -1156,6 +1175,14 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 				}
 			}
 			display := review
+			if field.keyboardReady(full) {
+				switch {
+				case p.Op == "type":
+					display.Detail = field.keyboardLine + p.Text
+				case p.Op == "key" && p.Key == "return":
+					display.Detail += " · " + field.keyboardLine
+				}
+			}
 			display.Navigation = navigationReview(full, p, pane, review.Detail, searchScope != "" && searchScope == p.ReviewScope)
 			display.Scope, display.Bundle = p.ReviewScope, full.App
 			display.Browse = !visual && browserReview(full, w, p, review.Detail, searchScope, display.Navigation)
@@ -1190,7 +1217,7 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 				return Result{Status: "interrupted"}
 			}
 			if !approved {
-				return Result{Status: "declined_or_expired: local approval was not granted. No input was sent. Stop. Do not blame the app or suggest a retry."}
+				return Result{Status: "declined_or_expired: local approval was not granted. No input sent."}
 			}
 			defer s.endActivity()
 			if status := s.guardActivity(ctx, p.Op); status != "" {
@@ -1338,9 +1365,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 				return Result{Status: focusChanged, Diagnostic: "target_changed"}
 			}
 			if (p.Op == "type" || p.Op == "replace") && !interrupted() {
-				return s.editFailure(ctx, session, w, Window{}, p, epoch, lease, "delivery_unknown: stop and check the app")
+				return s.editFailure(ctx, session, w, Window{}, p, epoch, lease, "delivery_unknown: input dispatch was attempted without a confirmed receipt")
 			}
-			return Result{Status: "delivery_unknown: stop and check the app"}
+			return Result{Status: "delivery_unknown: input dispatch was attempted without a confirmed receipt"}
 		}
 		status = "highlighted"
 		if p.Op == "clear" {
@@ -1401,8 +1428,8 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 				}
 				status = "input_delivered: exact text selection verified. Text unchanged. For formatting, keep the selection and use the toolbar. To change the selected text use replace with selected_text as old."
 			} else if p.Op == "type" || p.Op == "replace" {
-				if !verifiedEdit(beforeEdit, full, p.Target, review.Detail) {
-					return s.editFailure(ctx, session, beforeEdit, full, p, epoch, lease, "edit_not_verified: stop and ask the user to check the field; do not retry")
+				if !verifiedEdit(beforeEdit, full, p.Target, review.Detail) && !keyboardEcho(beforeEdit, full, p) {
+					return s.editFailure(ctx, session, beforeEdit, full, p, epoch, lease, "edit_not_verified: input dispatched but matching text was not observed in the same focused field")
 				}
 				status = "edit_verified"
 				if field, ok := TextSpan(beforeEdit, p); ok && !full.NoPreview {
@@ -1423,9 +1450,9 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 			} else if w.ID != previous.ID {
 				status = "input_delivered: new window in same app. Verify using these new items"
 			} else if same(full, previous) || stableBrowserTarget(previous, full, p, query) {
-				status = "input_delivered but no visible change: do not claim success or repeat"
+				status = "input_delivered but no visible change: accessibility controls unchanged"
 				if p.Op == "key" || cell.ID != 0 {
-					status = "input_delivered but no visible change in accessibility controls. This says nothing about rendered content. Check the latest image before continuing. Without evidence do not repeat or claim success."
+					status = "input_delivered but no visible change in accessibility controls. Rendered content unverified."
 				}
 			}
 		}
@@ -1487,6 +1514,10 @@ func (s *Session) Step(parent context.Context, p protocol.ComputerStep) (out Res
 	}
 	if p.Op == "observe" && p.ExpectedApp != "" && !prime && !s.InputChanged() && sameSearchTarget(previous, full) {
 		s.searchScope = searchScope
+	}
+	if s.sharingLease() == lease && !s.InputChanged() {
+		s.keyboardPending = status == "edit_verified" && p.Op == "type" && focusedField(full).keyboardReady(full) ||
+			p.Op == "observe" && keyboardPending && sameSurface(previous, full) && same(previous, full)
 	}
 	s.window = full
 	s.previewLease = lease

@@ -22,7 +22,7 @@ def build(binary):
     source = Path(__file__).resolve().parents[2] / "apps/desktop/infrastructure/macos/testdata/render_canvas.m"
     subprocess.run(
         ["xcrun", "clang", "-fobjc-arc", "-O2", "-framework", "Cocoa",
-         "-framework", "ApplicationServices", "-framework", "CoreText",
+         "-framework", "ApplicationServices", "-framework", "Carbon", "-framework", "CoreText",
          "-framework", "QuartzCore", source, "-o", binary],
         check=True,
     )

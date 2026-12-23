@@ -17,9 +17,9 @@ func requireRejectedEdit(t *testing.T, task objectTask, raw string) {
 	t.Helper()
 	original := slices.Clone(task.catalog.Objects)
 	if patch, issue := task.validatePatch([]byte(raw), task.catalog.grid); issue == "" {
-		verdict := `{"decision":"wrong_effect"}`
+		verdict := `{"authority":"unconditional","decision":"wrong_effect"}`
 		if frame := task.recentFrame(); frame != nil && task.destination(task.preview(patch)) != nil && frame.ID != task.preview(patch).Changes[0].Before.ID {
-			verdict = `{"decision":"wrong_effect","reference":"independent"}`
+			verdict = `{"authority":"unconditional","decision":"wrong_effect","reference":"independent"}`
 		}
 		m := &scriptModel{objectVerdicts: []string{verdict}}
 		s := session{provider: &Provider{model: m}}
@@ -57,7 +57,7 @@ func TestCollectionSchemaUsesStateAndForwardsWords(t *testing.T) {
 		if !reflect.DeepEqual(base, req.Tools) {
 			t.Fatalf("word-dependent schema: %s", text)
 		}
-		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"id":1,"cell":"C3"}`}}}, objectVerdicts: []string{`{"decision":"accept"}`}}
+		m := &scriptModel{script: [][]llm.Delta{{{Done: true, Text: `{"id":1,"cell":"C3"}`}}}, objectVerdicts: []string{`{"authority":"unconditional","decision":"accept"}`}}
 		s := session{provider: &Provider{model: m}}
 		patch, err := s.planObject(t.Context(), req, task, &inkStream{grid: g})
 		if err != nil || patch.next == nil || patch.next.Objects[0].Cell != "c3" || patch.next.Objects[1] != snapshot[1] || len(m.objectChecks) != 1 {

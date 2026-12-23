@@ -159,7 +159,7 @@ func TestExplicitGuidanceRejectsProviderInputAndCapture(t *testing.T) {
 	}
 	for _, op := range []string{"snapshot", "record", "click", "scroll_up", "replace", "type", "drag", "key", "unknown"} {
 		result, err := handler.Run(ctx, json.RawMessage(`{"op":"`+op+`","target":1}`))
-		if err != nil || len(h.calls) != 1 || !strings.Contains(result.(map[string]string)["error"], "Guidance only") {
+		if err != nil || len(h.calls) != 1 || !strings.Contains(result.(map[string]any)["error"].(string), "Guidance only") {
 			t.Fatalf("unsafe %s: %+v %v", op, result, err)
 		}
 	}
@@ -278,7 +278,7 @@ func TestWindowCaptureNeedsSeparateCurrentRequestBeforeReview(t *testing.T) {
 		if err != nil || (len(h.calls) == 2) != tc.allowed {
 			t.Fatalf("wrong dispatch %v %v %v", tc, h.calls, err)
 		}
-		if !tc.allowed && !strings.Contains(result.(map[string]string)["error"], "capture_not_requested") {
+		if !tc.allowed && !strings.Contains(result.(map[string]any)["error"].(string), "capture_not_requested") {
 			t.Fatal(result)
 		}
 	}
@@ -390,10 +390,10 @@ func TestFocusHintRejectsReadOnlyAndReplacementInParagraphs(t *testing.T) {
 		paragraph := []json.RawMessage{json.RawMessage(`{"id":1,"role":"AXTextArea","focused":true,"insert_only":true}`)}
 		for _, op := range []string{"type", "replace"} {
 			p := protocol.ComputerStep{Op: op, Target: target}
-			if got := focusHint(ro, p); !strings.Contains(got, "read-only") {
+			if _, got := fieldRejection(ro, p); !strings.Contains(got, "read-only") {
 				t.Fatal(op, target, got)
 			}
-			if got := focusHint(paragraph, p); (got != "") != (op == "replace") {
+			if _, got := fieldRejection(paragraph, p); (got != "") != (op == "replace") {
 				t.Fatal(op, target, got)
 			}
 		}
@@ -644,10 +644,10 @@ func TestGridNavigationAndEditingUseDifferentHints(t *testing.T) {
 func TestSelectionDoesNotMakeAFieldEmpty(t *testing.T) {
 	items := []json.RawMessage{json.RawMessage(`{"id":1,"role":"AXTextArea","focused":true,"range_editable":true,"selected_text":"target"}`)}
 	for _, id := range []int{0, 1} {
-		if hint := focusHint(items, protocol.ComputerStep{Op: "type", Target: id, Text: "new"}); !strings.Contains(hint, "selected_text as old") {
+		if _, hint := fieldRejection(items, protocol.ComputerStep{Op: "type", Target: id, Text: "new"}); !strings.Contains(hint, "selected_text as old") {
 			t.Fatal(hint)
 		}
-		if hint := focusHint(items, protocol.ComputerStep{Op: "replace", Target: id, Old: "target", Text: "new"}); hint != "" {
+		if _, hint := fieldRejection(items, protocol.ComputerStep{Op: "replace", Target: id, Old: "target", Text: "new"}); hint != "" {
 			t.Fatal(hint)
 		}
 	}
@@ -796,7 +796,7 @@ func TestLostCaptureCannotBeRepeated(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if i == 1 && !strings.HasPrefix(result.(map[string]string)["error"], "capture_failed:") {
+			if i == 1 && !strings.HasPrefix(result.(map[string]any)["error"].(string), "capture_failed:") {
 				t.Fatal(result)
 			}
 		}

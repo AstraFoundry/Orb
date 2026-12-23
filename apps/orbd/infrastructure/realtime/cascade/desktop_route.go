@@ -93,6 +93,7 @@ func (s *session) bindDesktop(r *response, c turnContext, messages []llm.Message
 	scope.GuidanceOnly = scope.GuidanceOnly || d.Restrictions.GuidanceOnly
 	scope.InspectionOnly = scope.InspectionOnly || d.Restrictions.InspectionOnly
 	scope.KeyboardOnly = scope.KeyboardOnly || d.Restrictions.KeyboardOnly
+	scope.NoTextEntry = scope.NoTextEntry || d.Restrictions.NoTextEntry
 	switch c.Mode {
 	case "conversation", "feedback", "ink", "clear", "screen", "object", "text", "window", "work", "orb_page", "other", "inspect":
 		// A side inspection has its own independent read-only task. It

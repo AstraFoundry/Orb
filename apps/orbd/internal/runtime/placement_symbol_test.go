@@ -27,7 +27,7 @@ func (m *placedItemScript) Stream(_ context.Context, req llm.Request) (<-chan ll
 	var args string
 	switch name {
 	case "verify_member_change":
-		args = `{"decision":"accept"}`
+		args = `{"authority":"unconditional","decision":"accept"}`
 	case "select_context":
 		m.selects++
 		switch m.selects {

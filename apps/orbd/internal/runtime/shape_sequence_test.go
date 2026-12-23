@@ -35,12 +35,12 @@ func (m *coordinateModel) Stream(_ context.Context, req llm.Request) (<-chan llm
 		m.decisions++
 		args = `{"count":0}`
 	case "verify_member_change":
-		args = `{"decision":"accept"}`
+		args = `{"authority":"unconditional","decision":"accept"}`
 		if _, required := req.Tools[0].Parameters["properties"].(map[string]any)["reference"]; required {
 			if m.turn != 4 || !strings.Contains(req.Messages[1].Content, `"last_mover"`) {
 				return nil, fmt.Errorf("unexpected movement reference")
 			}
-			args = `{"decision":"accept","reference":"independent"}`
+			args = `{"authority":"unconditional","decision":"accept","reference":"independent"}`
 		}
 	case "select_context":
 		m.turn++

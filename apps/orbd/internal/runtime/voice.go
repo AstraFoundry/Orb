@@ -404,6 +404,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		c.TraceScope = e.trace.scope
 		c.TraceDrawing = e.trace.drawing
 		c.TraceTask = e.trace.task
+		c.TraceDraft = e.trace.draft
 		c.Continuation = e.continuationFor(settings.MemoryLibrary)
 	}
 	r, err := openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
@@ -419,6 +420,7 @@ func (e *engine) openVoice(host *server.Server, model llm.Model, audio bool) (*v
 		fallback.TraceScope = e.trace.scope
 		fallback.TraceDrawing = e.trace.drawing
 		fallback.TraceTask = e.trace.task
+		fallback.TraceDraft = e.trace.draft
 		fallback.Continuation = e.continuationFor(settings.MemoryLibrary)
 		provider, cleanup = fallback, fallback.Close
 		r, err = openVoiceRuntime(ctx, provider, cfg, e.tasks, opts)
@@ -823,6 +825,15 @@ func (e *engine) voiceEvent(call *voiceRun, event realtime.Event) {
 		e.changed()
 	case realtime.Error:
 		e.log.Warn("realtime provider reported an error", "stage", event.FailureStage)
+		if event.FailureStage == "result_readout" {
+			// A missing narration is a turn error. It cannot disconnect a
+			// working microphone or create a fictitious assistant message.
+			if event.ResponseID != "" && event.ResponseID == call.response && !call.announcement {
+				e.finishReply(call, false, true)
+				e.idleWithProblem(call, "The voice provider could not finish the turn.")
+			}
+			return
+		}
 		// Cascade can report a local planning failure and still deliver
 		// its failure caption. Only the matching public turn can finish it.
 		if event.FailureStage == "geometry_generation" && event.ResponseID != "" && event.ResponseID == call.response && !call.announcement && !call.progress && call.reply.Text != "" {
@@ -870,6 +881,10 @@ func (e *engine) beginResponse(call *voiceRun, event realtime.Event) {
 }
 
 func (e *engine) idle(call *voiceRun) {
+	e.idleWithProblem(call, "")
+}
+
+func (e *engine) idleWithProblem(call *voiceRun, problem string) {
 	changed := e.applyPresence()
 	if changed && !e.wantMic() {
 		return
@@ -881,7 +896,7 @@ func (e *engine) idle(call *voiceRun) {
 	if call != nil && call.audio {
 		phase = domain.VoiceListening
 	}
-	e.setVoice(phase, "", "")
+	e.setVoice(phase, "", problem)
 }
 
 func (e *engine) playResponse(call *voiceRun, event realtime.Event) {

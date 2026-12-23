@@ -23,7 +23,7 @@ func fixtureDecision(req llm.Request, mode string) <-chan llm.Delta {
 	var text string
 	switch req.Tools[0].Name {
 	case "verify_member_change":
-		text = `{"decision":"accept"}`
+		text = `{"authority":"unconditional","decision":"accept"}`
 	case "select_context":
 		if mode == "" {
 			return nil
@@ -505,7 +505,11 @@ func TestUnboundAmbiguousDeliveryCannotCreateNewFrame(t *testing.T) {
 	} {
 		out, err := h.Run(ctx, json.RawMessage(step.raw))
 		b, _ := json.Marshal(out)
-		if err != nil || !strings.Contains(string(b), step.want) || i > 0 && (strings.Contains(string(b), "Project") || strings.Contains(string(b), "recovery") || len(d.steps) > 2) {
+		var receipt struct {
+			Recovery string
+			Failure  protocol.ComputerFailure
+		}
+		if err != nil || json.Unmarshal(b, &receipt) != nil || !strings.Contains(string(b), step.want) || i > 0 && (strings.Contains(string(b), "Project") || receipt.Recovery != "" || !receipt.Failure.Valid() || receipt.Failure.Recovery != "stop" || len(d.steps) > 2) {
 			t.Fatal(i, string(b), err)
 		}
 	}

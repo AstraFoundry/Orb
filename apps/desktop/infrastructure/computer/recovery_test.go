@@ -267,3 +267,15 @@ func TestExpectedWindowRejectsSibling(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestNoMatchObservationKeepsBindingWithoutAuthority(t *testing.T) {
+	d := fixture()
+	d.w.Dialog = true
+	s := Session{Driver: d}
+	s.Start(false)
+	defer s.Stop()
+	got := s.Step(t.Context(), step{Op: "observe", Query: "missing field"})
+	if got.Diagnostic != "no_match" || got.Surface != d.w.ID || !got.Dialog || got.App != d.w.App || got.Frame != "" || len(got.Items) != 0 || got.Total != len(d.w.Items) || d.actions != 0 {
+		t.Fatal("lookup miss lost its binding or retained stale input authority")
+	}
+}

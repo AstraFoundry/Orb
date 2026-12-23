@@ -44,12 +44,14 @@ class VisibilityTest(unittest.TestCase):
         self.assertEqual(negative["hidden"], 2)
         self.assertEqual([c["pixels"] for c in negative["components"][:2]], [0, 0])
 
-    def test_equal_paint_is_not_evidence_of_visibility(self):
+    def test_projection_keeps_both_matching_and_distinct_paths_visible(self):
         stroke = {"Tool": "pen", "Width": 3, "Color": "red",
                   "Points": [{"X": 40, "Y": 100}, {"X": 800, "Y": 100}]}
-        for color, wanted in [("red", "invisible"), ("mint", "contributes")]:
+        for color in ("red", "mint"):
             result = visibility.probe(self.binary, {"Marks": [panel(color), stroke]})
-            self.assertEqual(result["status"], wanted)
+            self.assertEqual(result["status"], "contributes")
+            self.assertGreater(result["components"][1]["peak"], 2)
+            self.assertGreater(result["components"][1]["pixels"], 0)
             self.assertEqual(len(result["components"]), 2)
 
     def test_missing_or_empty_is_not_success(self):
@@ -97,10 +99,21 @@ class VisibilityTest(unittest.TestCase):
         same = panel("red")
         line = {"Tool": "pen", "Width": 3, "Color": "red",
                 "Points": [{"X": 40, "Y": 100}, {"X": 800, "Y": 100}]}
-        for scene in ([same, same], [same, line], [same, line, panel("blue")]):
-            row = visibility.inspect(self.binary, {"final": scene}, set())
-            self.assertEqual(row["status"], "invisible")
-            self.assertEqual(visual_check(row, {"occluded": row["hidden"]}, {})[0], "fail")
+        # An identical full-frame cover leaves no contrast. An open path
+        # over a larger area has a visible border until a later cover.
+        duplicate = visibility.inspect(self.binary, {"final": [same, same]}, set())
+        self.assertEqual(duplicate["status"], "invisible")
+        self.assertEqual(visual_check(duplicate, {"occluded": 2}, {})[0], "fail")
+        visible = visibility.inspect(self.binary, {"final": [same, line]}, set())
+        self.assertEqual(visible["status"], "contributes")
+        self.assertEqual(visual_check(visible, {"occluded": 1}, {})[0], "fail")
+        hidden = visibility.inspect(self.binary, {"final": [same, line, panel("blue")]}, set())
+        self.assertEqual(hidden["legacy_status"], "invisible")
+        self.assertEqual(hidden["status"], "occluded")
+        self.assertEqual(hidden["hidden"], 2)
+        self.assertEqual(visual_check(hidden, {}, {})[0], "uncertain")
+        self.assertEqual(visual_check(hidden, {"occluded": 1}, {})[0], "fail")
+        self.assertEqual(visual_check(hidden, {"occluded": 2}, {})[0], "pass")
         marker = dict(panel("cyan"), Tool="marker")
         transparent = visibility.inspect(self.binary, {"final": [line, marker]}, set())
         self.assertEqual(transparent["status"], "contributes")

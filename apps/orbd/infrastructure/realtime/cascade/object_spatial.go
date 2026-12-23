@@ -10,7 +10,10 @@ func inCellFrame(o *inkObject) *inkObject {
 		return o
 	}
 	out := *o
-	out.X, out.Y, out.Row, out.Column, out.RowFromBottom = 0, 0, 0, 0, 0
+	out.Row, out.Column, out.RowFromBottom = 0, 0, 0
+	if !o.absoluteCell {
+		out.X, out.Y = 0, 0
+	}
 	return &out
 }
 
@@ -68,6 +71,7 @@ type relativePosition struct {
 }
 
 type measuredDestination struct {
+	Occupied  bool               `json:"occupied_before"`
 	Cell      string             `json:"cell"`
 	Top       bool               `json:"top_edge"`
 	Bottom    bool               `json:"bottom_edge"`
@@ -84,7 +88,7 @@ func (task objectTask) destination(p editPreview) *measuredDestination {
 	if dest.Cell == "" || task.plan.delegated || !p.Changes[0].Before.movesTo(task.catalog.grid, *dest) || p.Changes[0].Before.Cell == dest.Cell {
 		return nil
 	}
-	out := &measuredDestination{Cell: dest.Cell, Top: dest.Row == 1, Bottom: dest.Row == task.catalog.Rows, Left: dest.Column == 1, Right: dest.Column == task.catalog.Columns}
+	out := &measuredDestination{Occupied: len(task.occupants(dest.Cell)) > 0, Cell: dest.Cell, Top: dest.Row == 1, Bottom: dest.Row == task.catalog.Rows, Left: dest.Column == 1, Right: dest.Column == task.catalog.Columns}
 	for _, o := range task.catalog.Objects {
 		if o.ID == dest.ID || o.Cell == "" {
 			continue

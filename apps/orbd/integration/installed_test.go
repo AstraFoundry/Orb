@@ -120,6 +120,10 @@ func TestInstalled(t *testing.T) {
 }
 
 func installedTrials(t *testing.T, cases []scenario) {
+	packagedTrials(t, cases, nil)
+}
+
+func packagedTrials(t *testing.T, cases []scenario, exercise func(*testing.T, scenario, string, string, string)) {
 	if os.Getenv("ORB_IT") != "1" || os.Getenv("ORB_INSTALLED_IT") != "1" {
 		t.Skip("opt-in packaged daemon trial")
 	}
@@ -153,7 +157,9 @@ func installedTrials(t *testing.T, cases []scenario) {
 				save(t, filepath.Join(out, "result.json"), map[string]any{"machine_checks_passed": !t.Failed(), "expected_turns": len(tc.turns), "semantic_review": "required", "end": time.Now()})
 			}()
 			dir := t.TempDir()
-			if tc.name == memoryCase.name {
+			if exercise != nil {
+				exercise(t, tc, dir, out, exe)
+			} else if tc.name == memoryCase.name {
 				checkMemory(t, tc, dir, out, exe)
 			} else if tc.name == relay.name {
 				checkCheckpoint(t, tc, dir, out, exe)
@@ -174,6 +180,10 @@ func installedTrials(t *testing.T, cases []scenario) {
 }
 
 func session(t *testing.T, tc scenario, dir, out, exe string, exercise func(*orbclient.Client, *canvas)) {
+	sessionWithHost(t, tc, dir, out, exe, nil, exercise)
+}
+
+func sessionWithHost(t *testing.T, tc scenario, dir, out, exe string, action func(context.Context, protocol.Action) (any, error), exercise func(*orbclient.Client, *canvas)) {
 	profile, err := trialActor()
 	check(t, err)
 	defer observeTrial(t, &profile, out)()
@@ -247,6 +257,9 @@ func session(t *testing.T, tc scenario, dir, out, exe string, exercise func(*orb
 		return nil
 	}
 	opts := orbclient.Options{Dir: dir, Action: c.action}
+	if action != nil {
+		opts.Action = action
+	}
 	if tc.audio {
 		opts.NewAudio = func() application.AudioDuplex { return c.device }
 	}
@@ -329,6 +342,12 @@ func trial(t *testing.T, tc scenario, out string, client *orbclient.Client, c *c
 		}
 		var err error
 		switch {
+		case strings.HasPrefix(tr.effect, "geometry_"):
+			err = checkGeometryTransfer(tc.name, i+1, tr.effect, prior, after, frames, events)
+		case strings.HasPrefix(tr.effect, "permission_"):
+			err = checkPermissionTransfer(tc.name, i+1, tr.effect, prior, after, frames, events)
+		case strings.HasPrefix(tr.effect, "transfer_"):
+			err = checkSpatialTransfer(tr.effect, prior, after, frames, events)
 		case strings.HasPrefix(tr.effect, "scene_"):
 			err = checkSceneActivity(tc.name, tr.effect, prior, after, frames, events)
 		case tc.name == overlayTransfer.name:

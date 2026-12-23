@@ -46,7 +46,7 @@ func describeChange(prev, now *inkObject) memberChange {
 		return change
 	}
 	dx, dy, units := now.X-prev.X, now.Y-prev.Y, "design"
-	if prev.Cell != "" && now.Cell != "" {
+	if prev.Cell != "" && now.Cell != "" && prev.Cell != now.Cell {
 		dx, dy, units = now.Column-prev.Column, now.Row-prev.Row, "cells"
 	}
 	if dx != 0 || dy != 0 {
@@ -157,7 +157,7 @@ type freeBounds struct {
 }
 
 func (o inkObject) freeBounds() *freeBounds {
-	if o.Cell != "" || o.Width == 0 && o.Height == 0 {
+	if (o.Cell != "" && !o.absoluteCell) || o.Width == 0 && o.Height == 0 {
 		return nil
 	}
 	x, y := o.X-o.Width/2, o.Y-o.Height/2
@@ -189,7 +189,7 @@ func describeMembers(c *objectCatalog) []memberLocation {
 			m.Paint = &symbolPaint{Color: o.Color}
 			m.Color = ""
 		}
-		if o.Cell == "" {
+		if o.Cell == "" || o.absoluteCell {
 			m.X, m.Y = o.X, o.Y
 			m.Bounds = o.freeBounds()
 		}

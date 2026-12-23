@@ -21,7 +21,7 @@ func offscreenCanvas(t *testing.T) func(ink.Scene) image.Image {
 	t.Helper()
 	render := filepath.Join(t.TempDir(), "render")
 	build := exec.CommandContext(t.Context(), "xcrun", "clang", "-fobjc-arc", "-framework", "Cocoa", "-framework", "ApplicationServices",
-		"-framework", "CoreText", "-framework", "QuartzCore", "testdata/render_canvas.m", "-o", render)
+		"-framework", "CoreText", "-framework", "QuartzCore", "-framework", "Carbon", "testdata/render_canvas.m", "-o", render)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build offscreen renderer: %v\n%s", err, out)
 	}

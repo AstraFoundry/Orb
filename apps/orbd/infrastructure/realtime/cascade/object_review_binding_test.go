@@ -20,17 +20,17 @@ func TestObjectReviewPreservesBoundDestination(t *testing.T) {
 	}
 	last := drawingEffect{Layer: 2, Action: "translate", Animated: true, Changes: memberChanges(before.Objects, current.Objects, nil)}
 	task := objectTask{catalog: current, plan: &canvasPlan{layer: 2}, recent: []drawingEffect{last}}
-	const same = `{"reference":"same_cell","decision":"accept"}`
-	const independent = `{"reference":"independent","decision":"accept"}`
+	const same = `{"reference":"same_cell","authority":"unconditional","decision":"accept"}`
+	const independent = `{"reference":"independent","authority":"unconditional","decision":"accept"}`
 	for _, tc := range []struct {
 		name, first, verdict, revision, review, issue string
 	}{
-		{"refusal with edge mismatch", "b2", `{"reference":"same_cell","decision":"target_occupied","required_edges":["right"]}`, "", "", targetOccupied},
-		{"refusal with relation mismatch", "a1", `{"reference":"same_cell","decision":"target_occupied"}`, "", "", targetOccupied},
-		{"malformed refusal", "b2", `{"reference":"invalid","decision":"target_occupied"}`, "", "", unverifiedChange},
+		{"refusal with edge mismatch", "b2", `{"authority":"unconditional","reference":"same_cell","decision":"target_occupied","required_edges":["right"]}`, "", "", targetOccupied},
+		{"refusal with relation mismatch", "a1", `{"authority":"unconditional","reference":"same_cell","decision":"target_occupied"}`, "", "", targetOccupied},
+		{"malformed refusal", "b2", `{"authority":"unconditional","reference":"invalid","decision":"target_occupied"}`, "", "", unverifiedChange},
 		{"cannot drop shared position", "c1", same, "c2", independent, wrongEffect},
-		{"cannot drop shared position after edge mismatch", "c1", `{"reference":"same_cell","decision":"accept","required_edges":["top"]}`, "c2", independent, wrongEffect},
-		{"cannot drop matched position after veto", "b2", `{"reference":"same_cell","decision":"wrong_member"}`, "c2", independent, wrongEffect},
+		{"cannot drop shared position after edge mismatch", "c1", `{"reference":"same_cell","authority":"unconditional","decision":"accept","required_edges":["top"]}`, "c2", independent, wrongEffect},
+		{"cannot drop matched position after veto", "b2", `{"authority":"unconditional","reference":"same_cell","decision":"wrong_member"}`, "c2", independent, wrongEffect},
 		{"repair to shared position", "c1", same, "b2", same, ""},
 		{"authorized sharing", "b2", same, "", "", ""},
 	} {

@@ -102,7 +102,7 @@ func paintRegions(scene ink.Scene, cols, rows int) ([]paintRegion, error) {
 			}
 		}
 		for j := 0; j < i; j++ {
-			sameRole := rows > 1 && i%2 == j%2
+			sameRole := rows > 1 && (i/cols+i%cols)%2 == (j/cols+j%cols)%2
 			if (regions[j].color == r.color) != sameRole {
 				return nil, errors.New("color classes merged or pattern broken")
 			}

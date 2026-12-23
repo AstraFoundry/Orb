@@ -131,7 +131,9 @@ func TestNavigationReadbackGuardsSpeechAndText(t *testing.T) {
 		s := &session{provider: &Provider{model: m}, cfg: realtime.Config{Language: "en"}}
 		var seen, spoken string
 		reply, err := s.stream(t.Context(), readbackRequest(tc.key, tc.image), func(_ realtime.EventKind, text string) { seen += text }, func(text string) error { spoken += text; return nil }, false, &h)
-		want := "The keystroke went through, but the window didn’t confirm its effect."
+		// Withholding must leave both streams untouched. Only the
+		// coordinator can request a new evidence-bound readout.
+		want := ""
 		if tc.allow {
 			want = tc.text
 		}

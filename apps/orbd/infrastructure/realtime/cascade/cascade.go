@@ -42,6 +42,7 @@ type Provider struct {
 	Page func() string
 	// TraceScope receives validated routing metadata only, never a subject or command.
 	TraceScope   func(response, mode string, resumed, preview bool)
+	TraceDraft   func(response, issue string)
 	TraceTask    func(response, initial, final string, replyRetries int)
 	TraceDrawing func(response, call, operation, status, reason string, previews int, repaired bool)
 	Continuation *DesktopContinuation

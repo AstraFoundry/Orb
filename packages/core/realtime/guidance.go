@@ -12,6 +12,7 @@ import (
 type DesktopConstraints struct {
 	GuidanceOnly   bool   `json:"guidance_only,omitempty"`
 	InspectionOnly bool   `json:"inspection_only,omitempty"`
+	NoTextEntry    bool   `json:"no_text_entry,omitempty"`
 	KeyboardOnly   bool   `json:"keyboard_only,omitempty"`
 	Save           string `json:"save,omitempty"`
 	Snapshot       string `json:"snapshot,omitempty"`
@@ -69,6 +70,10 @@ func (c CaptureRequest) Matches(op string) bool {
 	}
 	return true
 }
+
+// EntersText is the protocol boundary for text insertion and replacement.
+// Navigation and marking have separate permissions.
+func EntersText(op string) bool { return op == "type" || op == "replace" }
 
 func KeyboardOperation(op string) bool {
 	switch op {

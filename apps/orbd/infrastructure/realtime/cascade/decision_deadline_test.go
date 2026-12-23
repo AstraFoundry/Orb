@@ -26,7 +26,7 @@ func (m *deadlineReviewer) Stream(ctx context.Context, req llm.Request) (<-chan 
 	return ch, nil
 }
 func TestDecisionDeadlineCannotSubstituteOrDispatch(t *testing.T) {
-	for verdict, want := range map[string]string{"": inferenceDeadline, `{"decision":"accept"}`: "", `{"decision":"wrong_member"}`: wrongMember} {
+	for verdict, want := range map[string]string{"": inferenceDeadline, `{"authority":"unconditional","decision":"accept"}`: "", `{"authority":"unconditional","decision":"wrong_member"}`: wrongMember} {
 		m := &deadlineReviewer{last: verdict}
 		s := session{provider: &Provider{model: m}}
 		sketch := &inkStream{}

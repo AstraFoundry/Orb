@@ -60,6 +60,7 @@ type delegatedStep struct {
 }
 
 type stepState struct {
+	spatialObservation
 	sequenceProgress `json:"sequence"`
 	Layout           *layoutObservation `json:"observed_layout,omitempty"`
 	Columns          int                `json:"columns"`
@@ -108,7 +109,7 @@ func sequenceAt(layer int, recent []drawingEffect) *sequenceProgress {
 }
 
 func (task objectTask) stepState() stepState {
-	state := stepState{Layout: task.observed, Rows: task.catalog.Rows, Columns: task.catalog.Columns,
+	state := stepState{spatialObservation: task.spatialObservation(), Layout: task.observed, Rows: task.catalog.Rows, Columns: task.catalog.Columns,
 		Prior: task.prior, Evidence: task.evidence,
 		Members: describeMembers(task.catalog), Vacancies: task.vacantCells(), Goal: delegatedStep{"advance_once_from_current", task.plan.Design},
 		Spoken: task.spokenInput, Request: task.plan.Request,

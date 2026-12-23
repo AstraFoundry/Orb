@@ -1,7 +1,7 @@
 package macos
 
 /*
-#cgo LDFLAGS: -framework ScreenCaptureKit
+#cgo LDFLAGS: -framework ScreenCaptureKit -framework Carbon
 #include <stdlib.h>
 #include <stdint.h>
 void *orb_clean_jpeg(unsigned int window, int *length);
@@ -84,6 +84,7 @@ func decodeFrontControls(raw []byte) (computer.Window, error) {
 		Items []struct {
 			computer.Item
 			Destination string
+			CaretLine   *string
 		}
 	}
 	if err := json.Unmarshal(raw, &frame); err != nil {
@@ -93,6 +94,10 @@ func decodeFrontControls(raw []byte) (computer.Window, error) {
 	w.Items = make([]computer.Item, 0, len(frame.Items))
 	for _, control := range frame.Items {
 		it := control.Item
+		it.KeyboardInput = false
+		if control.CaretLine != nil && !w.Dialog && !w.NoPreview {
+			it.BindKeyboard(*control.CaretLine)
+		}
 		if protocol.BrowserApp(w.App) && it.Role == "AXLink" {
 			it.LinkURL = control.Destination
 		}

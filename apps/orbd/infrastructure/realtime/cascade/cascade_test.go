@@ -72,9 +72,9 @@ func (m *scriptModel) Stream(_ context.Context, req llm.Request) (<-chan llm.Del
 	m.mu.Lock()
 	if len(req.Tools) == 1 && req.Tools[0].Name == verifyObjectTool {
 		m.objectChecks = append(m.objectChecks, req)
-		verdict := `{"decision":"accept"}`
+		verdict := `{"authority":"unconditional","decision":"accept"}`
 		if _, ok := req.Tools[0].Parameters["properties"].(map[string]any)["reference"]; ok {
-			verdict = `{"reference":"independent","decision":"accept"}`
+			verdict = `{"reference":"independent","authority":"unconditional","decision":"accept"}`
 		}
 		if len(m.objectVerdicts) > 0 {
 			verdict, m.objectVerdicts = m.objectVerdicts[0], m.objectVerdicts[1:]

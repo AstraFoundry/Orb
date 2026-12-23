@@ -105,13 +105,13 @@ func TestExpireOnlyOldDesktopItems(t *testing.T) {
 	}
 }
 
-func TestReadOnlyViewCannotSpeakPrematureReceipt(t *testing.T) {
+func TestReadOnlyViewCannotSpeakPrematureReceiptV2(t *testing.T) {
 	for _, input := range []string{"Arrow drawn by the selected control.", "I clicked it.", "已点击。", "已经在你屏幕上把指定那一项圈出来了。"} {
 		model := &scriptModel{verdict: `{"decision":"withhold"}`, script: [][]llm.Delta{{{Text: input, Done: true}}}}
 		s := &session{provider: &Provider{model: model}, cfg: realtime.Config{Language: "en"}}
 		var text, spoken string
 		reply, err := s.stream(t.Context(), llm.Request{}, func(_ realtime.EventKind, v string) { text += v }, func(line string) error { spoken += line; return nil }, true, &windowHistory{})
-		if err != nil || text == input || spoken != text || reply.Content != spoken || text == "" {
+		if err != nil || text == input || spoken != text || reply.Content != spoken || text != "" || len(model.reviews) != 1 {
 			t.Fatalf("text=%q spoken=%q error=%v", text, spoken, err)
 		}
 	}
@@ -237,7 +237,7 @@ func TestTerminalDesktopCueOnlyUsesReceipt(t *testing.T) {
 	}
 }
 
-func TestLimitedReceiptCannotConfirmProtectedEditOrExternalEffect(t *testing.T) {
+func TestLimitedReceiptCannotConfirmProtectedEditOrExternalEffectV2(t *testing.T) {
 	for _, claim := range []string{"I entered both the user name and password.", "我已填写了密码。", "I booked it.", "The exercise ended, and it showed that a flight from Abilene to North Platte was booked for $1,152.", "I selected Tiffanie, sent the reply, and the exercise ended.", "It has already been paid.", "Sent it.", "机票已经订好。", "I replied to Kate.", "I chose a contact and replied to the message.", "I chose a contact and replied with a greeting.", "I typed it before sending it.", "I prepared the reply and sent it.", "I checked the box and then submitted.", "The payment went through.", "We sent the message.", "订单已确认。", "我已成功提交了表单。"} {
 		m := &scriptModel{verdict: `{"decision":"withhold"}`, script: [][]llm.Delta{{{Text: claim, Done: true}}}}
 		s := &session{provider: &Provider{model: m}, cfg: realtime.Config{Language: "en"}}
@@ -247,7 +247,7 @@ func TestLimitedReceiptCannotConfirmProtectedEditOrExternalEffect(t *testing.T) 
 		}}
 		var shown, spoken string
 		reply, err := s.stream(t.Context(), req, func(_ realtime.EventKind, text string) { shown += text }, func(text string) error { spoken += text; return nil }, false, &windowHistory{})
-		if err != nil || spoken != shown || spoken != reply.Content || !strings.Contains(shown, "cannot verify") {
+		if err != nil || spoken != shown || spoken != reply.Content || shown != "" || len(m.reviews) != 1 {
 			t.Fatalf("claim reached playback: %q/%q %v", spoken, shown, err)
 		}
 	}
@@ -281,11 +281,12 @@ func TestDesktopBatchCannotReuseOldView(t *testing.T) {
 	}
 }
 
-func TestDesktopLimitReturnsHandoffWithoutDispatch(t *testing.T) {
+func TestDesktopLimitReturnsHandoffWithoutDispatchV2(t *testing.T) {
 	model := &scriptModel{}
-	for i := range desktopRounds + 1 {
+	for i := range desktopRounds {
 		model.script = append(model.script, []llm.Delta{{ToolCalls: []llm.ToolCall{{ID: "step" + strconv.Itoa(i), Name: "computer_step", Arguments: `{"op":"observe"}`}}, Done: true}})
 	}
+	model.script = append(model.script, []llm.Delta{{Text: "I reached the step limit without finding the field.", Done: true}})
 	s := openCascade(t, model, &fakeEar{}, fakeSpeech{})
 	if err := s.SendText("Find the next field"); err != nil {
 		t.Fatal(err)
@@ -297,6 +298,9 @@ func TestDesktopLimitReturnsHandoffWithoutDispatch(t *testing.T) {
 		}
 	}
 	ev := waitEvent(t, s, realtime.ResponseText)
+	if req := model.requests(); len(req) != desktopRounds+1 || len(req[len(req)-1].Tools) != 0 || req[len(req)-1].WindowPreview != nil {
+		t.Fatal("budget readout had additional capabilities")
+	}
 	if !strings.Contains(ev.Text, "step limit") {
 		t.Fatal(ev)
 	}
@@ -330,7 +334,10 @@ func TestDesktopProgressCannotConsumeDecision(t *testing.T) {
 			{{Text: final, Done: true}},
 		}}
 		if final != evidence {
-			model.verdict = `{"decision":"withhold"}`
+			if final != "" {
+				model.verdicts = []string{`{"decision":"withhold"}`, `{"decision":"release"}`}
+			}
+			model.script = append(model.script, []llm.Delta{{Text: "The click was sent. Its effect is unknown.", Done: true}})
 		}
 		log := speechLog{make(chan string, 8)}
 		p := NewCustom(plannerFixture{model, "control"}, &fakeEar{}, log)
@@ -350,11 +357,18 @@ func TestDesktopProgressCannotConsumeDecision(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		want := "The click went through, but the window didn’t confirm its effect."
+		ev := waitEvent(t, s, realtime.ResponseText)
+		want := "The click was sent. Its effect is unknown."
+		if final != evidence {
+			calls := model.requests()
+			if len(calls) != 4 || len(calls[3].Tools) != 0 || calls[3].WindowPreview != nil {
+				t.Fatal("recovery must use a single tool-free generation")
+			}
+		}
 		if final == evidence {
 			want = final
 		}
-		if ev := waitEvent(t, s, realtime.ResponseText); ev.Text != want {
+		if ev.Text != want {
 			t.Fatal(ev)
 		}
 		waitEvent(t, s, realtime.ResponseDone)
@@ -494,7 +508,7 @@ func TestUnchangedFinalInputCannotBecomeSpokenConfirmation(t *testing.T) {
 		s := &session{provider: &Provider{model: model}, cfg: realtime.Config{Language: lang}}
 		var shown, spoken string
 		reply, err := s.stream(t.Context(), llm.Request{Messages: msgs, Tools: []llm.Tool{{Name: "computer_step"}}}, func(_ realtime.EventKind, text string) { shown += text }, func(text string) error { spoken += text; return nil }, false, &windowHistory{})
-		if err != nil || spoken != s.unverifiedCue() || shown != spoken || reply.Content != shown {
+		if err != nil || spoken != "" || shown != spoken || reply.Content != shown {
 			t.Fatal(lang, shown, spoken, err)
 		}
 	}
@@ -547,11 +561,12 @@ func TestOnlyLatestSingleViewCanRequestWindow(t *testing.T) {
 	}
 }
 
-func TestReadOnlyQuestionHasSmallSearchBudget(t *testing.T) {
+func TestReadOnlyQuestionHasSmallSearchBudgetV2(t *testing.T) {
 	model := &scriptModel{}
-	for i := range inspectionSearches + 1 {
+	for i := range inspectionSearches {
 		model.script = append(model.script, []llm.Delta{{ToolCalls: []llm.ToolCall{{ID: "step" + strconv.Itoa(i), Name: "computer_step", Arguments: `{"op":"observe"}`}}, Done: true}})
 	}
+	model.script = append(model.script, []llm.Delta{{Text: "The views do not verify the relative sizes.", Done: true}})
 	provider := NewCustom(plannerFixture{model, "inspect"}, &fakeEar{}, fakeSpeech{})
 	defer provider.Close()
 	s, err := provider.Open(t.Context(), realtime.Config{Language: "en", TextOnly: true, Tools: []realtime.Tool{{Name: "computer_step"}, {Name: "look_at_screen"}}})
@@ -672,11 +687,12 @@ func TestInterruptedTaskUsesOnlySavedBasenameAndFreshAuthorization(t *testing.T)
 	}
 }
 
-func TestCaptureAndButtonStopCues(t *testing.T) {
+func TestCaptureAndButtonStopCuesV2(t *testing.T) {
 	for _, lang := range []string{"en", "zh-Hans"} {
 		s := &session{cfg: realtime.Config{Language: lang}}
 		for _, code := range []string{"button_unverified", "capture_failed", "capture_unavailable"} {
-			if s.desktopStopCue(`{"error":"`+code+`: details"}`, nil) == "" || s.desktopStopCue(`{"items":[{"label":"`+code+`"}]}`, nil) != "" {
+			// An unpaired button refusal supplies no click receipt.
+			if (s.desktopStopCue(`{"error":"`+code+`: details"}`, nil) == "") != (code == "button_unverified") || s.desktopStopCue(`{"items":[{"label":"`+code+`"}]}`, nil) != "" {
 				t.Fatal(lang, code)
 			}
 		}

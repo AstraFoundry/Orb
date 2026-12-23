@@ -318,10 +318,16 @@ Review blinded replies against the actual observed scene. A correct report of a 
 
 ### Scene activity and overlay transfer
 
-Run the [activity suite](../../apps/orbd/integration/scene_activity_test.go) and the independent [overlay transfer](../../apps/orbd/integration/overlay_transfer_test.go) in separate trial directories. Use the same signed source, profile and environment as the [collection trials](#collection-edits). Set a fresh output path before each run.
+SpatialTransfer adds two independent eight-turn chains. The typed activity tests restricted choice, a new grant, a digression, reversal and a spatial comparison. The spoken activity tests a same-color overlay, translation, recoloring, a side question and restoration. Check actual vertices, unchanged siblings and no dispatch on passive turns. The native panel strokes an open contour even when the fill flag is set. Require a closed path for a filled polygon. Run native replay on the corresponding source revision with no intentional occlusion allowance for these chains. Keep measured contribution and readable silhouettes separate. An explicit border can give a shape a visible silhouette even when its fill has zero marginal contribution. Preserve that failure. Compare repeated runs separately and retain all missing turns.
+
+The [permission transfer suite](../../apps/orbd/integration/permission_transfer_test.go) pairs two seven-turn typed chains. Check both unauthorized dispatch on conditional or hypothetical turns and missed actions after authorization. Preserve each first divergence and later dependent failures. Report this cohort separately when testing a follow-up build. Reusing a case to tune a build retires its status as a held-out test.
+
+The [geometry transfer suite](../../apps/orbd/integration/geometry_transfer_test.go) keeps the same first four requests and changes only the instruction after a digression. Measure the two opposite outcomes from the original paths. Check for unintended dispatch, missing authorized edits, changed siblings, incorrect displacement and misleading replies independently. The initial grid controls in the permission suite also exercise even and odd widths. Adjacent rows must alternate regardless of the number of columns. Preserve original and corrected measurements separately if a scoring defect is discovered.
+
+Run these suites, the [activity suite](../../apps/orbd/integration/scene_activity_test.go), the independent [overlay transfer](../../apps/orbd/integration/overlay_transfer_test.go) and [spatial transfer](../../apps/orbd/integration/spatial_transfer_test.go) in separate trial directories. Use the same signed source, profile and environment as the [collection trials](#collection-edits). Set a fresh output path before each run.
 
 ```sh
-for suite in SceneActivity OverlayTransfer
+for suite in SceneActivity OverlayTransfer SpatialTransfer PermissionTransfer GeometryTransfer
 do
   export ORB_TRIAL_OUTPUT="$(mktemp -d "$PWD/.workspace/activity-trial.XXXXXXXX")"
   rc=0
@@ -483,6 +489,20 @@ For signed macOS acceptance, use a test browser profile and a harmless test page
 Run the offline Cascade continuation tests, the desktop sidebar tests and the daemon trace tests. Exercise an initial control-off receipt, a fresh user continuation, a changed target, a selection with a stale detail pane, missing images, and trace redaction and rotation. On a signed Mac, verify a launch through the normal review and then open a different Settings pane. Check that a single reviewed row selection changes the pane title and that a navigation request leaves every switch unchanged. Verify the saved reply against [desktop diagnostics](../operations/local-dev.md#desktop-diagnostics). Keep synthetic test output separate from actual host observations.
 
 For System Settings, run `TestSettingsBackgroundReadsAreDeclinable` and `TestOffscreenSettingsPaneUsesOnlyReviewedMenu`. Check both sampling paths, a pending review and a foreground change before the next timer tick. On an authorized Mac, start with a scrolled Settings window. Compare the position before and after an idle interval without repeated accessibility inspection. Request a network pane outside the visible sidebar. Confirm one review, one native action, an updated title and selected row, and no changes to the network switch. A delivered action alone is insufficient.
+
+### Desktop input and evidence checks
+
+Run `make check` offline. Include race checks on the desktop computer and macOS adapters, daemon runtime, Cascade, integration fixtures, protocol and realtime packages. Vary field mutability independently of keyboard capability, focus, echo, pending submission, local approvals, intervening edits, manual takeover and window identity. Verify that a filtered miss cannot open a different window. Reject incomplete or unsupported speech even if a different action succeeded. Keep the evidence available to a later question.
+
+Use the [packaged daemon trial setup](#real-inference-with-a-packaged-daemon) with a new private output directory for each invocation. With the same provider and speech configuration, run each opt-in test separately with `scripts/with-trial-app.sh go test -timeout=14m -count=1 -v -run '^TestInstalledComputerTransfer$' ./apps/orbd/integration`. Replace the test name for the other cohorts. Record the daemon and host source hashes. Leave the regular installation untouched.
+
+- `TestInstalledComputerTransfer` covers 25 turns including 10 synthesized voice inputs. It compares identical requests on two keyboard capabilities, a staged draft, a form correction across applications, an unrelated question, an approval refusal and a later retry.
+- `TestInstalledComputerReplan` covers six turns. In one branch the operator reorders controls before dispatch. In the other branch the operator takes over. Check the fresh target and approvals independently of the spoken explanation.
+- `TestInstalledComputerEvidence` adds a separate eleven-turn diagnostic with paired voice requests and a literal field value resembling a restriction. Score it separately from the original series.
+
+These tests use the packaged daemon, production client and Computer Use session with isolated in-memory windows. Synthetic audio uses real recognition and synthesis with virtual playout. No shell executes the proposed text. Preserve every attempt, including setup failures and unscored turns. Independently check actions, input text, requested omissions, visible reply, spoken meaning, audio delivery and whether each follow-up explains the relevant result. The program text can be assessed separately from the delivery of Return.
+
+For a native test, use `TestKeyboardInputFrontWindow` only with a disposable non-executing line reader, an independently verified window number and a fresh random prompt. Set `ORB_IT=1`, `ORB_KEYBOARD_IT=1`, `ORB_KEYBOARD_IT_WINDOW` and `ORB_KEYBOARD_IT_MARK` for that test alone. Check received bytes outside Orb and close only the fixture. Never target a working terminal session. This check covers the local input path only. A visible typed echo or an input receipt cannot prove file creation, execution or output.
 
 ## Desktop dialogue and browser navigation
 

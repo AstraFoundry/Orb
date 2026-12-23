@@ -129,7 +129,7 @@ func TestProgressUsesOnlyPairedLocalEvidenceFromCurrentTurn(t *testing.T) {
 		{user, call("write", "type"), {Role: "tool", ToolCallID: "write", Content: `{"items":[{"label":"edit_verified"}]}`}},
 		{call("write", "type"), edit},
 	} {
-		if s.desktopStopCue(noChange, bad) != "" || s.progressCue(bad) != s.unverifiedCue() {
+		if s.desktopStopCue(noChange, bad) != "" || s.receiptProgress(bad) != "" {
 			t.Fatal(bad)
 		}
 	}
@@ -526,12 +526,14 @@ func TestPlannerSaveClaimRequiresDiskEvidence(t *testing.T) {
 		var shown, spoken string
 		reply, err := s.stream(t.Context(), llm.Request{Messages: m, Tools: []llm.Tool{{Name: "computer_step"}}},
 			func(_ realtime.EventKind, text string) { shown += text }, func(text string) error { spoken += text; return nil }, false, &windowHistory{})
-		if err != nil || spoken != tc.want || shown != spoken || reply.Content != shown {
+		// Withhold the entire unsupported claim. Preserve the verified
+		// indicator separately, without automatically reading it aloud.
+		if err != nil || spoken != "" || shown != spoken || reply.Content != shown || s.saveProgress(m) != tc.want || len(model.reviews) != 1 || !strings.Contains(model.reviews[0].Messages[1].Content, "change_indicator_cleared") {
 			t.Fatal(tc.lang, shown, spoken, err)
 		}
 		model.verdict = `{"decision":"release"}`
 		for _, question := range []string{"Which folder do you want?", "Where should this be saved?"} {
-			if got := s.guardReadback(t.Context(), llm.Request{Messages: m}, llm.Message{Content: question}, false, false); got != question {
+			if got, _ := s.guardReadback(t.Context(), llm.Request{Messages: m}, llm.Message{Content: question}, deliveryGate{}); got != question {
 				t.Fatal("unrelated answer changed")
 			}
 		}

@@ -16,6 +16,9 @@ func observedPrefix(before, after Window, p protocol.ComputerStep) int {
 	if before.ID == 0 || before.NoPreview || !sameSurface(before, after) || before.X != after.X || before.Y != after.Y || before.W != after.W || before.H != after.H {
 		return 0
 	}
+	if keyboardEcho(before, after, p) {
+		return len(p.Text)
+	}
 	old, now := focusedField(before), focusedField(after)
 	if !old.Focused || !now.Focused || now.ReadOnly || now.Value == old.Value || !utf8.ValidString(now.Value) || !verifiedEdit(before, after, p.Target, now.Value) {
 		return 0
@@ -68,9 +71,33 @@ func (s *Session) editFailure(ctx context.Context, session context.Context, befo
 		result.Surface, result.App = after.ID, after.App
 		result.Diagnostic = "partial_edit"
 		review, _ := proposal(before, p)
-		if review.Detail == focusedField(after).Value {
+		if review.Detail == focusedField(after).Value || keyboardEcho(before, after, p) {
 			result.Diagnostic = "value_observed"
 		}
 	}
 	return result
+}
+
+// Report the failed protocol condition without disclosing any field value or
+// prescribing a particular recovery. The frame has already been consumed.
+func invalidEdit(w Window, p protocol.ComputerStep) Result {
+	field := focusedField(w)
+	switch {
+	case !field.Focused || p.Target < 0 || p.Target > len(w.Items) || p.Target > 0 && !w.Items[p.Target-1].Focused:
+		return Result{Status: "invalid_step: the target is not the focused field. No text entered."}
+	case p.Op == "type" && field.keyboardReady(w) && protocol.TextUnits(field.keyboardLine+p.Text) > 1024:
+		return Result{Status: "invalid_step: the resulting line exceeds the visible text limit. No text entered."}
+	case field.ReadOnly:
+		return Result{Status: "invalid_step: the focused control is read-only for this operation. No text entered."}
+	case field.Truncated:
+		return Result{Status: "invalid_step: the complete field value is unavailable. No text entered."}
+	case p.Op == "replace" && field.InsertOnly:
+		return Result{Status: "invalid_step: the field supports insertion only. No text entered."}
+	case p.Op == "replace" && !uniqueMatch(field.Value, p.Old):
+		return Result{Status: "invalid_step: the old text does not identify exactly one range. No text entered."}
+	case p.Op == "type" && field.Value != "":
+		return Result{Status: "invalid_step: the focused field already contains text. No text entered."}
+	default:
+		return Result{Status: "invalid_step: this edit is incompatible with the focused control. No text entered."}
+	}
 }

@@ -80,7 +80,7 @@ func (task objectTask) editRequest(focus int, history []llm.Message) llm.Request
 		ids = append(ids, o.ID)
 		symbols = symbols || o.Symbol != ""
 		paths = paths || o.Symbol == ""
-		free = free || o.Cell == ""
+		free = free || o.Cell == "" || o.absoluteCell
 	}
 	id := map[string]any{"type": "integer", "enum": ids}
 	props := map[string]any{
@@ -122,8 +122,8 @@ Use id from the selected catalog. last_id is the last edited member. Preserve om
 				occupied = append(occupied, o.Cell)
 			}
 		}
-		if len(occupied) >= 2 {
-			props["blocked_cell"] = map[string]any{"type": "string", "enum": occupied, "description": "For a conditional request that explicitly requires an unoccupied destination only. Supply only id and blocked_cell. Never dispatches."}
+		if destinations := task.occupiedAddresses(); len(destinations) >= 2 {
+			props["blocked_cell"] = map[string]any{"type": "string", "enum": destinations, "description": "Only to report that a required vacancy is occupied. Use with id or a unique source_cell. This is a terminal refusal. Never dispatches."}
 		}
 		if len(occupied) > 0 {
 			props["source_cell"] = map[string]any{"type": "string", "enum": occupied, "description": "A unique occupied source address instead of id."}
@@ -164,7 +164,7 @@ Use id from the selected catalog. last_id is the last edited member. Preserve om
 	}
 	if paths {
 		if c.grid != nil {
-			prompt += " For grid members, width and height describe the local outline before projection. Only for an outline or size change supply a replacement path in those units. " + cellGeometry
+			prompt += " For paths with absolute_bounds the address is measured. Use cell to shift by grid pitch, or x,y for a free center. Their shift distance, gap, dimensions and path always use canvas units, even inside a cell. Only use relative alignment for members sharing the same units. For other grid members, width and height describe the local outline before projection. Only for an outline or size change supply a replacement path in those units. " + cellGeometry
 		}
 		props["path"] = map[string]any{"type": "string", "maxLength": 2048, "description": "Only to replace a non-symbol outline. Absolute M L Q C A Z within 0..1000."}
 	}
@@ -172,7 +172,7 @@ Use id from the selected catalog. last_id is the last edited member. Preserve om
 		axis := map[string]any{"type": "integer", "minimum": 0, "maximum": 1000}
 		props["x"], props["y"] = axis, axis
 		props["scale_percent"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Resize a free outline about its center to this percentage of current size. For a relative size change use this instead of rewriting the path."}
-		prompt += " For absolute translation of a free shape give its new center x,y on the 0..1000 canvas, origin top left."
+		prompt += " For absolute translation of a free shape give its new center x,y on the 0..1000 canvas, origin top left. canvas_margins measures space from each original path edge to the canvas boundary in design units. Check each proposed displacement against its own measurements. Space alone grants no permission or choice of target."
 	}
 	if len(c.Objects) > 1 {
 		offerCollection(props, c.Objects)
@@ -184,6 +184,7 @@ Use id from the selected catalog. last_id is the last edited member. Preserve om
 		prior = prior[max(0, len(prior)-6):]
 	}
 	data, _ := json.Marshal(struct {
+		spatialObservation
 		Scene     *layoutObservation `json:"observed_layout,omitempty"`
 		LastMover *movementFrame     `json:"last_mover,omitempty"`
 		Speech    bool               `json:"automatic_transcript,omitempty"`
@@ -196,7 +197,7 @@ Use id from the selected catalog. last_id is the last edited member. Preserve om
 		Focus     int                `json:"last_id,omitempty"`
 		Design    string             `json:"resolved_description"`
 		Request   string             `json:"current_request"`
-	}{task.observed, frame, task.spokenInput, task.evidence, vacant, task.commands(), recovery.inCellFrame(), prior, c.inCellFrame(), focus, plan.Design, plan.Request})
+	}{task.spatialObservation(), task.observed, frame, task.spokenInput, task.evidence, vacant, task.commands(), recovery.inCellFrame(), prior, c.inCellFrame(), focus, plan.Design, plan.Request})
 	tool := llm.Tool{Name: "edit_object", Description: "One call only. Edit existing members by catalog identity, omitting unchanged properties. Return an empty object if unresolved.", Parameters: map[string]any{"type": "object", "additionalProperties": false, "properties": props}}
 	return llm.Request{Tools: []llm.Tool{tool}, RequireTool: true, MaxTokens: 384, Messages: []llm.Message{{Role: "system", Content: prompt}, {Role: "user", Content: string(data)}}}
 }
@@ -359,6 +360,7 @@ func (c *objectCatalog) recentEdit(layer int, recent []drawingEffect) bool {
 }
 
 type objectPatch struct {
+	rejectedFree   []int
 	rejectedSource *movementFrame
 	rejectedStep   *rejectedTravel
 	firstIssue     string
@@ -419,6 +421,7 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 		issue := invalidProposal
 		var rejected *editPreview
 		var source *movementFrame
+		var freeSources []int
 		if err == nil {
 			var result struct {
 				Applied int `json:"already_applied"`
@@ -433,10 +436,16 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 				return objectPatch{firstIssue: firstIssue, issue: noTarget, rejectedStep: lastRejected}, nil
 			}
 			if task.plan.delegated {
+				// This tool does not offer condition reports. Fail closed
+				// if the model attempts one instead of selecting a move.
+				if reportsObstruction(raw) {
+					return objectPatch{firstIssue: firstIssue, issue: invalidReference}, nil
+				}
 				raw = task.bindStep(raw)
 			}
 			patch, issue = task.validatePatch(raw, sketch.grid)
 			source = patch.rejectedSource
+			freeSources = patch.rejectedFree
 			if patch.rejectedStep != nil {
 				lastRejected = patch.rejectedStep
 			}
@@ -462,7 +471,7 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 					return patch, nil
 				}
 				lastRejected = preview.rejectedTravel(issue)
-				if issue == targetOccupied {
+				if issue == targetOccupied || mismatch.finalVeto {
 					return objectPatch{issue: issue, firstIssue: firstIssue, rejectedStep: lastRejected}, nil
 				}
 				vetoed = &patch
@@ -485,6 +494,9 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 			}
 			reason += " Use only fields in the supplied schema. Identify each target exactly once and preserve all requested changes."
 		case invalidPosition:
+			if len(freeSources) > 0 {
+				reason += " rejected_free_positions identifies members whose proposed placements failed validation. Recompute from the untouched canvas. A fixed target or distance must not be relaxed. Choose a different feasible option only when the user grants that choice."
+			}
 			if source != nil {
 				reason += " The attempted source and its in-bounds neighbors describe the original layout. They do not imply a target or vacancy. Use one position method only. Never substitute a different destination for an unavailable requested position."
 			}
@@ -500,12 +512,13 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 		sketch.repairAttempted = true
 		sketch.recordProgress()
 		req.Messages = slices.Clone(req.Messages)
-		if rejected == nil && (source != nil || lastRejected != nil) {
+		if rejected == nil && (source != nil || lastRejected != nil || len(freeSources) > 0) {
 			feedback, _ := json.Marshal(struct {
 				Input  json.RawMessage `json:"task_input"`
+				Free   []int           `json:"rejected_free_positions,omitempty"`
 				Source *movementFrame  `json:"rejected_position_source,omitempty"`
 				Travel *rejectedTravel `json:"not_executed,omitempty"`
-			}{json.RawMessage(req.Messages[1].Content), source, lastRejected})
+			}{json.RawMessage(req.Messages[1].Content), freeSources, source, lastRejected})
 			req.Messages[1].Content = string(feedback)
 		} else if rejected != nil {
 			// The rejected proposal carries only measured attributes. Do
@@ -523,9 +536,10 @@ func (s *session) planObject(ctx context.Context, req llm.Request, task objectTa
 				Mismatch *relationMismatch `json:"relation_mismatch,omitempty"`
 				Input    json.RawMessage   `json:"task_input"`
 				Rejected editPreview       `json:"rejected_change"`
-			}{spatial, json.RawMessage(req.Messages[1].Content), rejected.inCellFrame()})
+				Travel   *stepCandidate    `json:"measured_travel,omitempty"`
+			}{spatial, json.RawMessage(req.Messages[1].Content), rejected.inCellFrame(), task.travel(*rejected)})
 			req.Messages[1].Content = string(feedback)
-			reason += " Choose a different valid change for the same request. Check variant, actor and displacement against the task's rules."
+			reason += " The veto is about this proposed change only. Re-evaluate the original constraints against the observed layout. A failed condition on a required action grants no alternative. Do not substitute a different target unless the current request delegates that choice."
 		}
 		if task.plan.delegated {
 			req.Messages[0].Content += "\n" + reason + " Nothing ran. Re-read the original positions, participant, activity rules and requested constraints. Choose another valid action for the same goal, including a different member if authorized. Never repeat the rejected proposal. If no valid action exists return {}."
@@ -562,29 +576,10 @@ func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, s
 			return objectPatch{}, noTarget
 		}
 		recovery = nil
+	} else if reportsObstruction(raw) {
+		return task.obstruction(raw)
 	} else if batch, found := collectionDeltas(raw, len(c.Objects)); found {
 		return c.collectionPatch(batch, grid)
-	} else if c.grid != nil {
-		var report struct {
-			ID   int    `json:"id"`
-			Cell string `json:"blocked_cell"`
-		}
-		if llm.DecodeProposal(raw, &report, "id", "blocked_cell") && report.Cell != "" {
-			// Bind the model's refusal to two distinct, unambiguous current
-			// members. Apply the same structural checks as a move,
-			// but never construct a dispatchable or reversible patch.
-			occupant, ok := c.byCell(report.Cell)
-			if !ok || occupant == report.ID {
-				return objectPatch{}, invalidReference
-			}
-			d := objectDelta{ID: report.ID, Cell: report.Cell}
-			if step := c.rejectedPlacement(d, targetOccupied); step != nil {
-				if source, ok := c.byCell(step.From); ok && source == report.ID && strings.EqualFold(step.To, report.Cell) {
-					return objectPatch{rejectedStep: step}, targetOccupied
-				}
-			}
-			return objectPatch{}, invalidReference
-		}
 	}
 	if changed := task.reversiblePaint(); len(changed) > 0 {
 		var restoration struct {
@@ -616,10 +611,11 @@ func (task objectTask) validatePatch(raw []byte, grid *tileGrid) (objectPatch, s
 	if issue != "" {
 		// A bad position has no trustworthy endpoint. Other rejected
 		// properties can still accompany an independently measurable move.
+		if !d.UndoPrevious && !d.Delete && issue == invalidPosition {
+			return objectPatch{rejectedFree: c.rejectedFreePositions([]objectDelta{d}), rejectedSource: c.memberFrame(d.ID)}, issue
+		}
 		if !d.UndoPrevious && !d.Delete && c.grid != nil {
 			switch issue {
-			case invalidPosition:
-				return objectPatch{rejectedSource: c.memberFrame(d.ID)}, issue
 			case invalidStyle, invalidGeometry:
 				return objectPatch{rejectedStep: c.rejectedPlacement(d, issue)}, issue
 			}

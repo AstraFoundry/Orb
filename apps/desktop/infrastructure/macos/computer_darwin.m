@@ -3,6 +3,7 @@
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <CoreText/CoreText.h>
+#import <Carbon/Carbon.h>
 #import <QuartzCore/QuartzCore.h>
 #include "display.h"
 #include <stdatomic.h>
@@ -621,6 +622,54 @@ static id focusedAttribute(AXUIElementRef app, CFStringRef key, int *pending) {
     return err == kAXErrorSuccess ? CFBridgingRelease(value) : nil;
 }
 
+// Unsupported optional attributes differ from an unreachable control.
+static BOOL optionalAttribute(AXUIElementRef node, CFStringRef key, id *value) {
+    CFTypeRef raw = NULL;
+    AXError result = AXUIElementCopyAttributeValue(node,key,&raw);
+    *value = CFBridgingRelease(raw);
+    return result == kAXErrorAttributeUnsupported || (result == kAXErrorSuccess && *value);
+}
+
+static BOOL readAXRange(id raw, CFRange *range) {
+    return raw && CFGetTypeID((__bridge CFTypeRef)raw) == AXValueGetTypeID() &&
+        AXValueGetValue((__bridge AXValueRef)raw,kAXValueCFRangeType,range) &&
+        range->location >= 0 && range->length >= 0;
+}
+
+// A read-only AXValue can be the transcript of a live keyboard surface.
+// Bind only the single, visible insertion line. Never send scrollback to
+// the driver or infer a keyboard target from a role or application name.
+static NSString *keyboardLine(AXUIElementRef node, NSString *value) {
+    id protectedContent, subrole;
+    Boolean writable = false;
+    if (!optionalAttribute(node,CFSTR("AXProtectedContent"),&protectedContent) || (protectedContent && ![protectedContent isEqual:@NO]) ||
+        !optionalAttribute(node,kAXSubroleAttribute,&subrole) || [subrole isEqual:@"AXSecureTextField"] ||
+        ![attribute(node,kAXFocusedAttribute) isEqual:@YES] ||
+        AXUIElementIsAttributeSettable(node,kAXSelectedTextRangeAttribute,&writable) != kAXErrorSuccess || !writable)
+        return nil;
+    CFRange caret, visible;
+    if (!readAXRange(attribute(node,kAXSelectedTextRangeAttribute),&caret) || caret.length != 0 ||
+        !readAXRange(attribute(node,kAXVisibleCharacterRangeAttribute),&visible) ||
+        caret.location < visible.location || caret.location-visible.location > visible.length ||
+        (NSUInteger)caret.location > value.length) return nil;
+    id ranges;
+    if (!optionalAttribute(node,kAXSelectedTextRangesAttribute,&ranges)) return nil;
+    if (ranges) {
+        CFRange selected;
+        if (![ranges isKindOfClass:NSArray.class] || [ranges count] != 1 ||
+            !readAXRange([ranges firstObject],&selected) || selected.length || selected.location != caret.location)
+            return nil;
+    }
+    NSRange trailing = NSMakeRange(caret.location, value.length-caret.location);
+    if ([value rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet.invertedSet
+                              options:0 range:trailing].location != NSNotFound) return nil;
+    NSUInteger start = NSMaxRange([value rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet
+                                                        options:NSBackwardsSearch range:NSMakeRange(0,caret.location)]);
+    if (start == NSNotFound) start = 0;
+    if (start < (NSUInteger)visible.location || caret.location-start > 1024) return nil;
+    return [value substringWithRange:NSMakeRange(start,caret.location-start)];
+}
+
 char *orb_front_controls(int *own, int *pending, int passive, const char *expected, int *mismatch) {
     @autoreleasepool {
         NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
@@ -704,6 +753,7 @@ char *orb_front_controls(int *own, int *pending, int passive, const char *expect
             NSString *value = @"", *selectedText = @"", *scrollY = @"";
             BOOL truncated = NO, readOnly = NO, visualOnly = NO, rangeEditable = NO;
             BOOL searchField = NO;
+            NSString *caretLine = nil;
             NSString *destination = @"";
             if (contained && [role isEqual:@"AXLink"] && ![attribute(node,kAXEnabledAttribute) isEqual:@NO]) {
                 if (!label.length) label = visibleCaption(node,rect,3,YES);
@@ -748,14 +798,37 @@ char *orb_front_controls(int *own, int *pending, int passive, const char *expect
                     if (caption) titles[@(items.count)] = caption;
                 }
                 Boolean writable = false;
-                readOnly = [attribute(node,kAXEnabledAttribute) isEqual:@NO] ||
-                    (AXUIElementIsAttributeSettable(node,kAXValueAttribute,&writable) == kAXErrorSuccess && !writable);
+                id enabled;
+                BOOL enabledKnown = optionalAttribute(node,kAXEnabledAttribute,&enabled);
+                AXError access = AXUIElementIsAttributeSettable(node,kAXValueAttribute,&writable);
+                BOOL fixedValue = access == kAXErrorSuccess && !writable;
+                BOOL unavailable = !enabledKnown || (access != kAXErrorSuccess && access != kAXErrorAttributeUnsupported);
+                // A failed read must not turn a transcript into a writable field.
+                // Keep unrelated controls available when this one times out.
+                readOnly = unavailable || [enabled isEqual:@NO] || fixedValue;
+                if ([role isEqual:@"AXTextArea"] && [object isEqual:focused]) {
+                    // Secure event input is process-wide. Serialize the
+                    // Carbon query across foreground and passive reads.
+                    @synchronized (NSProcessInfo.processInfo) {
+                        if (IsSecureEventInputEnabled()) return NULL;
+                    }
+                }
                 if (contained && !readOnly && ![role isEqual:@"AXTextArea"]) {
                     searchField = searchBox(node);
                 }
-                id raw = attribute(node,kAXValueAttribute);
+                id raw = unavailable ? nil : attribute(node,kAXValueAttribute);
                 value = text(raw);
                 truncated = ![raw isKindOfClass:NSString.class] || value.length > 1024;
+                if (fixedValue && [role isEqual:@"AXTextArea"]) {
+                    id line;
+                    BOOL known = optionalAttribute(node,kAXInsertionPointLineNumberAttribute,&line);
+                    // Keep ordinary static values readable, but never project a
+                    // transcript or treat an AX failure as permission to type.
+                    if (!known || line) truncated = YES;
+                    if ([object isEqual:focused] && known && [line isKindOfClass:NSNumber.class] && [line integerValue] >= 0 &&
+                        !dialog && contained && (!enabled || [enabled isEqual:@YES]) && [raw isKindOfClass:NSString.class])
+                        caretLine = keyboardLine(node,value);
+                }
                 if (!readOnly && !truncated && [role isEqual:@"AXTextArea"] && [object isEqual:focused] && [attribute(node,kAXEnabledAttribute) isEqual:@YES]) {
                     Boolean selectable = false;
                     rangeEditable = AXUIElementIsAttributeSettable(node,kAXSelectedTextRangeAttribute,&selectable)
@@ -776,7 +849,7 @@ char *orb_front_controls(int *own, int *pending, int passive, const char *expect
             if (label.length>72) label = [label substringWithRange:[label rangeOfComposedCharacterSequencesForRange:NSMakeRange(0,71)]];
             BOOL addressBar = [front.bundleIdentifier isEqual:@"com.apple.Safari"] &&
                 [object isEqual:focused] && [role isEqual:@"AXTextField"] && nativeAddressField(node);
-            [items addObject:@{@"address_bar":@(addressBar),@"search_field":@(searchField),@"destination":destination,
+            [items addObject:@{@"CaretLine":caretLine ?: NSNull.null,@"address_bar":@(addressBar),@"search_field":@(searchField),@"destination":destination,
                 @"sidebar":@(sidebar),@"native_select":@(nativeSelect),@"id":@(items.count+1),@"label":label,@"value":value,@"truncated":@(truncated),@"visual_only":@(visualOnly),@"read_only":@(readOnly),@"range_editable":@(rangeEditable),@"selected_text":selectedText,@"scroll_y":scrollY,
                 @"selection_style":(selectedText.length ? selectionStyle(node,selectedText) : @""),@"role":role,@"focused":@([object isEqual:focused]),
                 @"selected":@([attribute(node,kAXSelectedAttribute) isEqual:@YES]),
@@ -1031,6 +1104,177 @@ static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *
     return YES;
 }
 
+// Preserve Skydive's separation between authored fill and stroke. Use the
+// same adaptive contrast as glyphs, but only on indistinguishable backing.
+// The backing consists of Orb's own opaque vector paths in paint order.
+// Never read window pixels, approximate a footprint by its box or attach
+// decoration to the editable scene.
+@interface OrbPathPaint : NSObject {
+@public
+    CGPathRef area;
+    CGRect bounds;
+    NSColor *color;
+}
+@end
+@implementation OrbPathPaint
+- (void)dealloc { CGPathRelease(area); }
+@end
+
+// Two one-dimensional coverage maps keep a bit for each painted path.
+// Intersection gives candidates in paint order without walking the whole
+// scene for each segment. Each axis has roughly one bin per square root
+// of the path capacity. A bin match alone never establishes coverage.
+@interface OrbPathStack : NSObject {
+@public
+    NSMutableArray<OrbPathPaint *> *paints;
+    NSUInteger bins,words;
+    CGFloat xScale,yScale;
+    uint64_t *rows,*columns;
+}
+@end
+@implementation OrbPathStack
+- (instancetype)initWithStrokes:(NSArray<NSDictionary *> *)strokes size:(NSSize)size {
+    if (!(self=[super init])) return nil;
+    NSUInteger capacity=0;
+    for (NSDictionary *stroke in strokes) {
+        NSArray *points=stroke[@"Points"];
+        // A drawable path needs at least two points. This also covers
+        // partial playback, which can end with a single move.
+        capacity+=points.count/2;
+    }
+    bins=MAX(1,ceil(sqrt(capacity)));
+    words=MAX(1,(capacity+63)/64);
+    xScale=bins/MAX(1,size.width);
+    yScale=bins/MAX(1,size.height);
+    paints=[NSMutableArray array];
+    rows=calloc(2*bins*words,sizeof(*rows));
+    if (!rows) return nil;
+    columns=rows+bins*words;
+    return self;
+}
+- (void)dealloc { free(rows); }
+
+static NSUInteger paintBin(CGFloat value, NSUInteger count) {
+    // A stroke can extend beyond either boundary. Keep those candidates
+    // in the outer bins and apply the exact vector test afterwards.
+    return (NSUInteger)MIN((CGFloat)(count-1),MAX(0,value));
+}
+- (void)addPaint:(OrbPathPaint *)paint {
+    NSUInteger i=paints.count;
+    [paints addObject:paint];
+    CGRect b=paint->bounds;
+    if (CGRectIsEmpty(b)) return;
+    uint64_t bit=UINT64_C(1)<<(i%64);
+    NSUInteger last=paintBin(CGRectGetMaxX(b)*xScale,bins);
+    for (NSUInteger x=paintBin(CGRectGetMinX(b)*xScale,bins);x<=last;x++)
+        columns[x*words+i/64]|=bit;
+    last=paintBin(CGRectGetMaxY(b)*yScale,bins);
+    for (NSUInteger y=paintBin(CGRectGetMinY(b)*yScale,bins);y<=last;y++)
+        rows[y*words+i/64]|=bit;
+}
+@end
+
+static BOOL matchingPaint(OrbPathStack *stack, CGPoint point, CGPoint across,
+                          NSColor *color, CGPathRef area) {
+    const uint64_t *row=stack->rows+paintBin(point.y*stack->yScale,stack->bins)*stack->words;
+    const uint64_t *column=stack->columns+paintBin(point.x*stack->xScale,stack->bins)*stack->words;
+    for (NSUInteger w=stack->words;w>0;) {
+        w--;
+        uint64_t candidates=row[w]&column[w];
+        while (candidates) {
+            NSUInteger bit=63-__builtin_clzll(candidates);
+            candidates&=~(UINT64_C(1)<<bit);
+            OrbPathPaint *paint=stack->paints[w*64+bit];
+            if (CGRectContainsPoint(paint->bounds,point) &&
+                CGPathContainsPoint(paint->area,NULL,point,false))
+                return [paint->color isEqual:color] &&
+                    CGPathContainsPoint(paint->area,NULL,across,false) &&
+                    !CGPathContainsPoint(area,NULL,point,false);
+        }
+    }
+    return NO;
+}
+
+// Sample the visible backing outside each segment. It has to continue
+// across the boundary to qualify, so adjacent fills remain seamless.
+// Never derive the edge from a buried color beneath the new shape.
+static BOOL needsPathEdge(OrbPathStack *stack, NSBezierPath *path,
+                          OrbPathPaint *mark, CGFloat offset) {
+    if (!stack->paints.count) return NO;
+    NSPoint a;
+    [path elementAtIndex:0 associatedPoints:&a];
+    for (NSInteger i=1;i<path.elementCount;i++) {
+        NSPoint b;
+        if ([path elementAtIndex:i associatedPoints:&b]!=NSBezierPathElementLineTo) continue;
+        CGFloat dx=b.x-a.x,dy=b.y-a.y,length=hypot(dx,dy);
+        if (length>0) {
+            CGFloat x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+            CGFloat u=dy*offset/length,v=-dx*offset/length;
+            CGPoint left=CGPointMake(x+u,y+v),right=CGPointMake(x-u,y-v);
+            if (matchingPaint(stack,left,right,mark->color,mark->area) ||
+                matchingPaint(stack,right,left,mark->color,mark->area)) return YES;
+        }
+        a=b;
+    }
+    return NO;
+}
+
+// A separately authored contour tracing this fill already defines its
+// edge. Keep its exact color and width, including the projection's own
+// stroke when such a pair is present.
+static BOOL hasCanvasOutline(NSArray<NSDictionary *> *points, NSUInteger start, NSUInteger end) {
+    NSUInteger n=end-start;
+    if (end+n>points.count || [points[end][@"Fill"] boolValue] ||
+        points[end][@"Glyph"] || (end+n<points.count && ![points[end+n][@"Move"] boolValue])) return NO;
+    for (NSUInteger i=0;i<n;i++) {
+        NSDictionary *a=points[start+i], *b=points[end+i];
+        if (![a[@"X"] isEqual:b[@"X"]] || ![a[@"Y"] isEqual:b[@"Y"]]) return NO;
+    }
+    return YES;
+}
+
+static void paintCanvasPath(OrbPathStack *stack, NSBezierPath *path,
+                            NSColor *ink, BOOL fill, BOOL outlined) {
+    // During playback the tip may stop just after a lift.
+    if (path.elementCount<2) return;
+    // All input contours are linear. Store their actual area, including
+    // round joins and caps for open strokes, for the next paint operation.
+    CGMutablePathRef outline=CGPathCreateMutable();
+    for (NSInteger i=0;i<path.elementCount;i++) {
+        NSPoint p;
+        NSBezierPathElement kind=[path elementAtIndex:i associatedPoints:&p];
+        if (kind==NSBezierPathElementMoveTo) CGPathMoveToPoint(outline,NULL,p.x,p.y);
+        if (kind==NSBezierPathElementLineTo) CGPathAddLineToPoint(outline,NULL,p.x,p.y);
+    }
+    OrbPathPaint *mark=[OrbPathPaint new];
+    mark->color=[ink colorWithAlphaComponent:1];
+    if (fill) {
+        [path closePath];
+        CGPathCloseSubpath(outline);
+        mark->area=outline;
+    } else {
+        mark->area=CGPathCreateCopyByStrokingPath(outline,NULL,path.lineWidth,kCGLineCapRound,kCGLineJoinRound,0);
+        CGPathRelease(outline);
+    }
+    mark->bounds=CGPathGetBoundingBox(mark->area);
+    CGFloat edge=fill ? MIN(1.25,MIN(mark->bounds.size.width,mark->bounds.size.height)/16) : 1;
+    if (fill) [path fill];
+    if (!outlined && edge>0 && needsPathEdge(stack,path,mark,edge+(fill?0:path.lineWidth/2))) {
+        // Inset fill edges so a flush cover hides the whole silhouette.
+        // Open strokes keep their exact central width and original paint.
+        CGFloat width=path.lineWidth;
+        [NSGraphicsContext saveGraphicsState];
+        if (fill) [path addClip];
+        [canvasContrast(ink) setStroke];
+        path.lineWidth=(fill?0:width)+2*edge;
+        [path stroke];
+        path.lineWidth=width;
+        [NSGraphicsContext restoreGraphicsState];
+    }
+    if (!fill) [path stroke];
+    if (ink.alphaComponent==1) [stack addPaint:mark];
+}
+
 @interface OrbCanvasView : OrbInkView
 @property(nonatomic,copy) NSArray<NSDictionary *> *strokes;
 @property(nonatomic) NSUInteger draws;
@@ -1048,6 +1292,8 @@ static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *
 }
 - (void)drawRect:(NSRect)dirty {
     NSRectFillUsingOperation(dirty,NSCompositingOperationClear);
+    OrbPathStack *stack=[[OrbPathStack alloc] initWithStrokes:self.strokes size:self.bounds.size];
+    if (!stack) return;
     for (NSDictionary *stroke in self.strokes) {
         NSArray *points=stroke[@"Points"];
         if (!points.count) continue;
@@ -1106,10 +1352,9 @@ static BOOL paintCanvasGlyph(NSString *symbol, NSPoint lo, NSPoint hi, NSColor *
                     [self location:points[i-1] square:square],ink)) return;
             } else if ([points[start][@"Fill"] boolValue] && i-start>=4 &&
                 NSEqualPoints([self location:points[start] square:square], [self location:points[i-1] square:square])) {
-                [path closePath];
-                [path fill];
+                paintCanvasPath(stack,path,ink,YES,hasCanvasOutline(points,start,i));
             } else {
-                [path stroke];
+                paintCanvasPath(stack,path,ink,NO,NO);
             }
             if (i<points.count) {
                 start=i;

@@ -53,6 +53,9 @@ func reviewCases() []scenario {
 	cases = append(cases, collectionCases()...)
 	cases = append(cases, overlayTransfer)
 	cases = append(cases, sceneActivityCases()...)
+	cases = append(cases, spatialTransferCases()...)
+	cases = append(cases, permissionTransferCases()...)
+	cases = append(cases, geometryTransferCases()...)
 	return append(cases, routes...)
 }
 
@@ -245,6 +248,11 @@ func reviewEvidence(t *testing.T, dir string, tc scenario) []judgeTurn {
 			if tc.name == recallCase.name && (i == 3 || i == 6) || tc.name == archive.name && (i == 4 || i == 7) {
 				r.Observation = "Fresh process after restart"
 			}
+			out[i] = r
+			continue
+		}
+		if strings.HasPrefix(tr.effect, "transfer_") || strings.HasPrefix(tr.effect, "geometry_") {
+			describeSpatialTransfer(&r, ink.Scene{Marks: record.Final})
 			out[i] = r
 			continue
 		}

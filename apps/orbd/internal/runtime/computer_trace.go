@@ -153,20 +153,24 @@ func (s tracedScreen) Snapshot(ctx context.Context, o perception.CaptureOptions)
 }
 
 type traceControl struct {
-	ScrollY      string `json:"scroll_y,omitempty"`
-	NativeSelect bool   `json:"native_select,omitempty"`
-	ID           int    `json:"id"`
-	Role         string `json:"role"`
-	Label        string `json:"label,omitempty"`
-	Selected     bool   `json:"selected,omitempty"`
-	Sidebar      bool   `json:"sidebar,omitempty"`
-	Focused      bool   `json:"focused,omitempty"`
-	State        string `json:"state,omitempty"`
-	Icon         bool   `json:"icon,omitempty"`
+	ReadOnly      bool   `json:"read_only,omitempty"`
+	KeyboardInput bool   `json:"keyboard_input,omitempty"`
+	ScrollY       string `json:"scroll_y,omitempty"`
+	NativeSelect  bool   `json:"native_select,omitempty"`
+	ID            int    `json:"id"`
+	Role          string `json:"role"`
+	Label         string `json:"label,omitempty"`
+	Selected      bool   `json:"selected,omitempty"`
+	Sidebar       bool   `json:"sidebar,omitempty"`
+	Focused       bool   `json:"focused,omitempty"`
+	State         string `json:"state,omitempty"`
+	Icon          bool   `json:"icon,omitempty"`
 }
 
 func controlSummary(app string, data json.RawMessage) traceControl {
 	var it struct {
+		ReadOnly                   bool   `json:"read_only"`
+		KeyboardInput              bool   `json:"keyboard_input"`
 		ScrollY                    string `json:"scroll_y"`
 		NativeSelect               bool   `json:"native_select"`
 		ID                         int
@@ -175,7 +179,7 @@ func controlSummary(app string, data json.RawMessage) traceControl {
 		VisualOnly                 bool `json:"visual_only"`
 	}
 	_ = json.Unmarshal(data, &it)
-	c := traceControl{ID: it.ID, Role: allowed(it.Role, "AXButton AXRow AXCell AXListItem AXOutlineRow AXStaticText AXScrollArea AXImage AXScrollBar AXCheckBox AXRadioButton AXSwitch AXToggleButton AXComboBox AXTextField AXTextArea AXMenuItem AXPopUpButton AXSlider AXList AXTable AXOutline"), Selected: it.Selected, Sidebar: it.Sidebar, Focused: it.Focused, Icon: it.VisualOnly}
+	c := traceControl{ReadOnly: it.ReadOnly, KeyboardInput: it.KeyboardInput, ID: it.ID, Role: allowed(it.Role, "AXButton AXRow AXCell AXListItem AXOutlineRow AXStaticText AXScrollArea AXImage AXScrollBar AXCheckBox AXRadioButton AXSwitch AXToggleButton AXComboBox AXTextField AXTextArea AXMenuItem AXPopUpButton AXSlider AXList AXTable AXOutline"), Selected: it.Selected, Sidebar: it.Sidebar, Focused: it.Focused, Icon: it.VisualOnly}
 	if c.Role == "AXScrollArea" || c.Role == "AXTextArea" {
 		// Accept only the host's bounded format. Never record a raw value.
 		if y, ok := strings.CutSuffix(it.ScrollY, "%"); ok && len(y) <= 5 {
@@ -216,7 +220,7 @@ func traceStatus(status string) string {
 	case "display_changed", "display_disabled", "display_unconfirmed", "display_unavailable":
 		return name
 	}
-	return allowed(name, "off inactive interrupted stopped app_frontmost app_not_found app_unverified observed input_delivered highlighted cleared edit_verified edit_not_verified saved own_window pane_unverified no_accessible_window screen_changed stale_context unexpected_app window_not_ready manual_input invalid_step invalid_step_limit repeated_input_limit button_unverified delivery_unknown declined_or_expired user_takeover_or_screen_changed window_changed_after_input toggle_unverified selection_unverified target_unverified capture_failed capture_unavailable")
+	return allowed(name, "off inactive interrupted stopped app_frontmost app_not_found app_unverified observed input_delivered highlighted cleared edit_verified edit_not_verified submission_unverified saved own_window pane_unverified no_accessible_window screen_changed stale_context unexpected_app window_not_ready manual_input invalid_step invalid_step_limit repeated_input_limit button_unverified delivery_unknown declined_or_expired user_takeover_or_screen_changed window_changed_after_input toggle_unverified selection_unverified target_unverified capture_failed capture_unavailable")
 }
 
 // sendInk and clearDisplay consume the host response themselves. Only
@@ -286,6 +290,20 @@ func (t *computerTrace) step(turn realtime.ToolTurn, step protocol.ComputerStep,
 	blocked := failure == nil && status != "display_unconfirmed" && (!host || status == "screen_changed" || status == "declined_or_expired" || status == "user_takeover_or_screen_changed" ||
 		status == "stale_context" || status == "manual_input" || status == "unexpected_app" || status == "window_not_ready")
 	logger := t.log
+	// Never log the explanation, model arguments, or the field value. A
+	// protocol cause survives even if the older status bucket is "other".
+	if r, ok := result.(map[string]any); ok && failure == nil {
+		if rejected, ok := r["failure"].(protocol.ComputerFailure); ok && rejected.Valid() {
+			logger = logger.With("failure", rejected)
+			if !host && status == "other" {
+				status = rejected.Code
+			}
+			if reason == "" {
+				reason = rejected.Code
+			}
+			blocked = rejected.Delivery == "not_sent"
+		}
+	}
 	if turn.DisplayDrawing && op == protocol.DisplayInk && status == "ink_ready" {
 		binding := "independent"
 		switch {
@@ -320,4 +338,13 @@ func (t *computerTrace) task(response, initial, final string, retries int) {
 		final = "none"
 	}
 	t.log.Info("task_review", "response", traceID(response), "initial_issue", allowed(initial, issues), "last_issue", allowed(final, issues), "reply_retries", retries)
+}
+
+// A retry count alone cannot distinguish a rejected answer from an
+// interruption or an unusable provider response. Keep no dialogue text.
+func (t *computerTrace) draft(response, issue string) {
+	if t == nil {
+		return
+	}
+	t.log.Info("draft_review", "response", traceID(response), "issue", allowed(issue, "relevance spatial_relation unsupported_claim time_reference action_status unanswered_question invalid_review withheld lead_limit desktop_empty desktop_private desktop_withheld desktop_invalid_review desktop_readout_failed"))
 }

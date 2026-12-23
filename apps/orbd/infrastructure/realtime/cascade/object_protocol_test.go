@@ -17,7 +17,7 @@ func TestMemberMissingEnvelopeSharesOneRepair(t *testing.T) {
 	}
 	task := objectTask{catalog: c, plan: &canvasPlan{Request: "Move the umbrella to the top of its column."}}
 	const edit = `{"id":4,"cell":"b2"}`
-	const accept = `{"decision":"accept"}`
+	const accept = `{"authority":"unconditional","decision":"accept"}`
 	const invalid = "missing private data"
 	for _, tc := range []struct {
 		name           string
@@ -28,8 +28,8 @@ func TestMemberMissingEnvelopeSharesOneRepair(t *testing.T) {
 		{"missing review envelope", []string{edit}, []string{"", accept}, unverifiedChange, ""},
 		{"only one repair", []string{invalid, edit}, []string{invalid}, invalidProposal, unverifiedChange},
 		{"still no decision", []string{edit}, []string{invalid, invalid}, unverifiedChange, unverifiedChange},
-		{"review still vetoes", []string{edit}, []string{invalid, `{"decision":"wrong_direction"}`}, unverifiedChange, wrongDirection},
-		{"no retry on invalid structured decision", []string{edit}, []string{`{"decision":"accept","extra":1}`}, "", unverifiedChange},
+		{"review still vetoes", []string{edit}, []string{invalid, `{"authority":"unconditional","decision":"wrong_direction"}`}, unverifiedChange, wrongDirection},
+		{"no retry on invalid structured decision", []string{edit}, []string{`{"authority":"unconditional","decision":"accept","extra":1}`}, "", unverifiedChange},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &scriptModel{objectVerdicts: tc.reviews}

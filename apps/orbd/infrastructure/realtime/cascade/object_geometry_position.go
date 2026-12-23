@@ -5,6 +5,10 @@ import (
 	"strings"
 )
 
+// A measured address is an additional destination handle. Scaling or
+// translating across a cell boundary cannot switch the units of a shift.
+func (o inkObject) usesCellUnits() bool { return o.Cell != "" && !o.absoluteCell }
+
 // Choose exactly one coordinate frame. Relations are resolved against this
 // catalog, before any mutation. A gap is measured in cell spacings on a grid
 // and in design units between bounding edges on a free canvas.
@@ -15,7 +19,7 @@ func (c *objectCatalog) position(o *inkObject, d objectDelta) bool {
 			return false
 		}
 		x, y := o.X, o.Y
-		if o.Cell != "" {
+		if o.usesCellUnits() {
 			x, y = o.Column, o.Row
 		}
 		switch d.Shift {
@@ -30,16 +34,16 @@ func (c *objectCatalog) position(o *inkObject, d objectDelta) bool {
 		default:
 			return false
 		}
-		if o.Cell != "" {
+		if o.usesCellUnits() {
 			return o.place(c.grid, x, y)
 		}
-		return o.translate(x, y)
+		return o.moveFree(c.grid, x, y)
 	case d.Relation != "" || d.ToID != 0 || d.Gap != 0:
 		if d.ToID == o.ID || d.Cell != "" || d.Row != 0 || d.Column != 0 || d.X != nil || d.Y != nil || d.Gap < 0 || d.Gap > 1000 {
 			return false
 		}
 		for _, ref := range c.Objects {
-			if ref.ID == d.ToID && (ref.Cell == "") == (o.Cell == "") {
+			if ref.ID == d.ToID && ref.usesCellUnits() == o.usesCellUnits() {
 				return o.relative(c.grid, ref, d.Relation, d.Gap)
 			}
 		}
@@ -59,7 +63,7 @@ func (c *objectCatalog) position(o *inkObject, d objectDelta) bool {
 	case d.Column != 0 || d.Row != 0:
 		return o.Cell != "" && d.X == nil && d.Y == nil && o.place(c.grid, d.Column, d.Row)
 	case d.X != nil || d.Y != nil:
-		return o.Cell == "" && d.X != nil && d.Y != nil && o.translate(*d.X, *d.Y)
+		return (o.Cell == "" || o.absoluteCell) && d.X != nil && d.Y != nil && o.moveFree(c.grid, *d.X, *d.Y)
 	default:
 		return true
 	}
@@ -73,7 +77,7 @@ func (o *inkObject) relative(g *tileGrid, ref inkObject, relation string, gap in
 	right := (ref.Width+1)/2 + o.Width/2 + gap
 	above := ref.Height/2 + (o.Height+1)/2 + gap
 	below := (ref.Height+1)/2 + o.Height/2 + gap
-	if o.Cell != "" {
+	if o.usesCellUnits() {
 		x, y = ref.Column, ref.Row
 		left, right, above, below = gap+1, gap+1, gap+1, gap+1
 	}
@@ -93,10 +97,10 @@ func (o *inkObject) relative(g *tileGrid, ref inkObject, relation string, gap in
 	default:
 		return false
 	}
-	if o.Cell != "" {
+	if o.usesCellUnits() {
 		return o.place(g, x, y)
 	}
-	return o.translate(x, y)
+	return o.moveFree(g, x, y)
 }
 
 // Preserve the original curve commands. Only absolute coordinate pairs

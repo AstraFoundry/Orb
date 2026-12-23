@@ -117,7 +117,7 @@ func TestContinueOnlyWithExactReadback(t *testing.T) {
 	}
 }
 
-func TestPlannedReplacementsAreOrdinaryReviewedCalls(t *testing.T) {
+func TestPlannedReplacementsAreOrdinaryReviewedCallsV2(t *testing.T) {
 	for _, tc := range []struct{ name, receipt string }{
 		{"complete", viewReceipt("1st\nsecond", 1)},
 		{"drift", viewReceipt("1st\nsecond\nmore", 1)},
@@ -167,6 +167,14 @@ func TestPlannedReplacementsAreOrdinaryReviewedCalls(t *testing.T) {
 				want = 2
 			}
 			waitEvent(t, s, realtime.ResponseDone)
+			if tc.name == "drift" {
+				// A tool-free explanation may not continue the invalidated plan.
+				req := model.requests()
+				if len(req) != 2 || len(req[1].Tools) > 0 || req[1].WindowPreview != nil {
+					t.Fatal("drift gained an action or new observation")
+				}
+				want = 2
+			}
 			if n := len(model.requests()); n != want {
 				t.Fatalf("got %d planner calls, want %d", n, want)
 			}

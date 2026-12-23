@@ -36,7 +36,7 @@ func TestFailureFollowUpAcrossTurns(t *testing.T) {
 			release := text(`{"decision":"release"}`)
 			explanation := editIssueDetail(tc.issue)
 			if tc.issue == wrongDirection {
-				model.objectVerdicts = []string{`{"decision":"accept"}`, `{"reference":"independent","decision":"accept"}`, `{"reference":"independent","decision":"wrong_distance"}`, `{"reference":"independent","decision":"wrong_direction"}`}
+				model.objectVerdicts = []string{`{"authority":"unconditional","decision":"accept"}`, `{"reference":"independent","authority":"unconditional","decision":"accept"}`, `{"authority":"unconditional","reference":"independent","decision":"wrong_distance"}`, `{"authority":"unconditional","reference":"independent","decision":"wrong_direction"}`}
 				model.script = append(model.script, call("edit_object", `{"id":4,"cell":"c2"}`))
 			} else if tc.issue != targetOccupied && tc.issue != noTarget {
 				model.script = append(model.script, call("edit_object", tc.patch))

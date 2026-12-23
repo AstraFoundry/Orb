@@ -90,6 +90,7 @@ type fieldEvidence struct {
 	Role, Value, Label           string
 	Focused, Truncated, Disabled bool
 	ReadOnly                     bool `json:"read_only"`
+	KeyboardInput                bool `json:"keyboard_input"`
 	VisualOnly                   bool `json:"visual_only"`
 	Search                       bool `json:"search_field"`
 	Address                      bool `json:"address_bar"`
@@ -166,7 +167,10 @@ func (c turnContext) conflictsWithField(turn []llm.Message, call llm.ToolCall) b
 			// case. Do not classify it as Searchable or grant auto-browse.
 			sole := step.Op != "click" && len(view.Items) == 1 && protocol.BrowserApp(view.App) &&
 				item.Role == "AXTextField" && item.Label != "" && item.Label != item.Role
-			if field.ID != 0 || !item.eligible(query && !sole) {
+			// A reviewed line can satisfy a field-only request. It cannot
+			// authorize a web query, replacement or submission.
+			keyboard := item.KeyboardInput && item.ReadOnly && item.ID > 0 && item.Focused && !item.Disabled && !item.VisualOnly && item.Role == "AXTextArea" && step.Op == "type" && fieldOnly && !query
+			if field.ID != 0 || !keyboard && !item.eligible(query && !sole) {
 				return true
 			}
 			field = item
@@ -177,6 +181,9 @@ func (c turnContext) conflictsWithField(turn []llm.Message, call llm.ToolCall) b
 	}
 	if step.Op == "click" {
 		return false
+	}
+	if field.KeyboardInput {
+		return step.Op != "type" || query || !field.ReadOnly
 	}
 	if field.Truncated {
 		return true

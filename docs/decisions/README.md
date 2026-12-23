@@ -75,5 +75,7 @@ Write an ADR when a decision:
 | [`059-movement-history.md`](059-movement-history.md) | Retain a movement outcome across restarts | Proposed |
 | [`060-collection-edits.md`](060-collection-edits.md) | Edit a set of members in one confirmed drawing | Proposed |
 | [`061-scene-activity.md`](061-scene-activity.md) | Separate compositing from activity rules | Proposed |
+| [`062-spatial-observation.md`](062-spatial-observation.md) | Preserve the authored frame during observation and repair | Proposed |
+| [`063-desktop-input-evidence.md`](063-desktop-input-evidence.md) | Separate desktop input delivery from its effects | Proposed |
 
 Use [`adr-template.md`](adr-template.md) when adding the next sequential ADR. Never reuse a number.

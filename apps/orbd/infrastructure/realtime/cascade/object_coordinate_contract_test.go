@@ -91,8 +91,8 @@ func TestPositionRepairStillRequiresIndependentReview(t *testing.T) {
 		t.Fatal("invalid fixture")
 	}
 	for _, tc := range []struct{ request, decision, issue string }{
-		{"Descend one cell.", `{"decision":"accept"}`, ""},
-		{"Stay at this altitude.", `{"decision":"wrong_effect"}`, wrongEffect},
+		{"Descend one cell.", `{"authority":"unconditional","decision":"accept"}`, ""},
+		{"Stay at this altitude.", `{"authority":"unconditional","decision":"wrong_effect"}`, wrongEffect},
 	} {
 		task := objectTask{catalog: c, plan: &canvasPlan{Request: tc.request}}
 		m := &scriptModel{objectVerdicts: []string{tc.decision}, script: [][]llm.Delta{

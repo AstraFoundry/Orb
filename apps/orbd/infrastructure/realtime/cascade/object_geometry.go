@@ -38,6 +38,7 @@ type inkObject struct {
 	Width               int    `json:"width,omitempty"`
 	Height              int    `json:"height,omitempty"`
 	Fill                bool   `json:"fill,omitempty"`
+	absoluteCell        bool   // address measured on a free path, never a local projection
 	path                string
 	primitivePointsJSON string // original free shape until its path changes
 }
@@ -56,10 +57,16 @@ func (o inkObject) MarshalJSON() ([]byte, error) {
 		paint = &symbolPaint{Color: o.Color}
 		o.Color = ""
 	}
+	var absolute *freeBounds
+	if o.absoluteCell {
+		absolute = o.freeBounds()
+		o.X, o.Y = 0, 0
+	}
 	return json.Marshal(struct {
 		item
-		Paint *symbolPaint `json:"paint,omitempty"`
-	}{item(o), paint})
+		Paint    *symbolPaint `json:"paint,omitempty"`
+		Absolute *freeBounds  `json:"absolute_bounds,omitempty"`
+	}{item(o), paint, absolute})
 }
 
 type objectDelta struct {
@@ -98,9 +105,16 @@ func (o *inkObject) place(g *tileGrid, column, row int) bool {
 	if g == nil || column < 1 || row < 1 || column > g.columns || row > g.rows {
 		return false
 	}
+	if o.absoluteCell {
+		return o.moveAbsoluteCell(g, column, row)
+	}
+	o.setAddress(g, column, row)
+	return true
+}
+
+func (o *inkObject) setAddress(g *tileGrid, column, row int) {
 	o.Column, o.Row, o.RowFromBottom = column, row, g.rows+1-row
 	o.Cell = cellName(column, o.RowFromBottom)
-	return true
 }
 
 // A position is an address shortcut only when it identifies one member.
@@ -196,6 +210,7 @@ func newObjectCatalog(raw string, grid *tileGrid) (*objectCatalog, bool) {
 			if !o.measure(line) {
 				return nil, false
 			}
+			o.observeCell(grid)
 			add(o)
 		}
 		if len(c.Objects) > maxTiles {
@@ -283,20 +298,24 @@ func (c *objectCatalog) revise(o *inkObject, d objectDelta) string {
 		glyph, _ := utf8.DecodeRuneInString(d.Symbol)
 		o.Symbol, o.Name = d.Symbol, runenames.Name(glyph)
 	}
+	free := o.Cell == "" || o.absoluteCell
 	if d.Path != "" {
 		if o.Symbol != "" || len(d.Path) > 2048 {
 			return invalidGeometry
 		}
 		o.path, o.Kind, o.primitivePointsJSON = d.Path, "", ""
-		if !o.measureOutline(o.Cell != "") {
+		if !o.measureOutline(!free) {
 			return invalidGeometry
 		}
 	}
 	if d.ScalePercent != 0 {
-		if o.Cell != "" || d.Path != "" || d.ScalePercent < 1 || d.ScalePercent > 1000 || d.ScalePercent == 100 ||
+		if !free || d.Path != "" || d.ScalePercent < 1 || d.ScalePercent > 1000 || d.ScalePercent == 100 ||
 			!o.transform(o.X, o.Y, float64(d.ScalePercent)/100) || !o.measureOutline(false) {
 			return invalidGeometry
 		}
+	}
+	if free && (d.Path != "" || d.ScalePercent != 0) {
+		o.observeCell(c.grid)
 	}
 	if !c.position(o, d) {
 		return invalidPosition
@@ -375,11 +394,11 @@ func (c *objectCatalog) geometry() (string, bool) {
 			record["kind"], record["points"], record["fill"] = o.Kind, json.RawMessage(o.primitivePointsJSON), o.Fill
 		} else {
 			record["path"], record["fill"] = o.path, o.Fill
-			if o.Cell != "" {
+			if o.Cell != "" && !o.absoluteCell {
 				cells := []string{o.Cell}
 				for i < len(c.Objects) {
 					n := c.Objects[i]
-					if n.Cell == "" || n.path != o.path || n.Color != o.Color || n.Fill != o.Fill {
+					if n.Cell == "" || n.absoluteCell || n.path != o.path || n.Color != o.Color || n.Fill != o.Fill {
 						break
 					}
 					cells = append(cells, n.Cell)

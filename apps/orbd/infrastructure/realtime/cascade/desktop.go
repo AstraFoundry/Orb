@@ -252,6 +252,16 @@ func (s *session) launchCue(result string) string {
 	return application.Phrase(lang, "I couldn't confirm the app opened.", "我无法确认应用是否已打开。")
 }
 
+// Permission and physical takeover notices are local host decisions.
+// A failed task explanation cannot override a user's refusal.
+func safetyNotice(code string) bool {
+	switch code {
+	case "declined_or_expired", "manual_input", "unexpected_app", "user_takeover_or_screen_changed", "window_not_ready", "view_changed":
+		return true
+	}
+	return false
+}
+
 // Report terminal host decisions directly. A failed read does not tell us
 // which permission is missing. A delivery error does not prove no input was
 // sent. Never interpret words from an accessible label as a status.
@@ -327,7 +337,7 @@ func (s *session) desktopStopCueWithFinish(result string, turn []llm.Message, fi
 	case "invalid_step_limit":
 		return application.Phrase(lang, "I could not complete that step.", "这一步我没能完成。")
 	case "button_unverified":
-		return s.progressCue(turn)
+		return s.receiptProgress(turn)
 	case "capture_unavailable":
 		return application.Phrase(lang, "I cannot capture this window.", "无法截取当前窗口。")
 	case "capture_failed":
@@ -351,10 +361,6 @@ func windowReadFailure(hostError string) string {
 		return "Orb itself was in front, so the other app could not be inspected."
 	}
 	return ""
-}
-
-func (s *session) unverifiedCue() string {
-	return application.Phrase(application.Language(s.cfg.Language), "I cannot verify the change from the current window.", "当前窗口的信息不足以判断请求的操作是否生效。")
 }
 
 func singleRead(calls []llm.ToolCall) bool {
@@ -395,7 +401,7 @@ func windowTool(tool realtime.Tool, choice turnContext) realtime.Tool {
 	}
 	op = maps.Clone(op)
 	op["enum"] = slices.DeleteFunc(slices.Clone(values), func(value string) bool {
-		return guidance && !realtime.GuidanceOperation(value) || keyboard && !realtime.KeyboardOperation(value) || !capture.Matches(value)
+		return choice.Constraints.NoTextEntry && realtime.EntersText(value) || guidance && !realtime.GuidanceOperation(value) || keyboard && !realtime.KeyboardOperation(value) || !capture.Matches(value)
 	})
 	props = maps.Clone(props)
 	props["op"] = op
@@ -414,6 +420,9 @@ func windowTool(tool realtime.Tool, choice turnContext) realtime.Tool {
 		return tool
 	}
 	if !guidance {
+		if choice.Constraints.NoTextEntry {
+			tool.Description += " Text entry and replacement are disabled for this task."
+		}
 		return tool
 	}
 	for _, field := range []string{"old", "to", "key"} {
