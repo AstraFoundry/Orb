@@ -2,6 +2,14 @@
 DESKTOP := apps/desktop
 CORE    := packages/core
 ORBD    := apps/orbd
+ORBD_IMPL ?= rust
+ORBD_BIN := $(CURDIR)/$(ORBD)/target/release/orbd
+ORBD_STAGE := $(DESKTOP)/resources/darwin-arm64
+ifeq ($(ORBD_IMPL),go)
+ORBD_BIN := $(CURDIR)/$(ORBD)/target/rollback/orbd
+else ifneq ($(ORBD_IMPL),rust)
+$(error ORBD_IMPL must be rust or go)
+endif
 QTA     := qta
 SNAP    ?= $(CURDIR)/.workspace/snap
 VERSION := $(shell sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' $(DESKTOP)/mygo.json | head -n 1)
@@ -11,8 +19,8 @@ VERSION := $(shell sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' $(DESKTOP)/mygo.j
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
-run: ## Run Orb from source with the real core
-	cd $(DESKTOP) && go run .
+run: orbd-native ## Run Orb from source with the selected daemon
+	cd $(DESKTOP) && ORB_DAEMON_BINARY="$${ORB_DAEMON_BINARY:-$(ORBD_BIN)}" go run .
 
 preview: ## Run the interface on the scripted preview Orb
 	cd $(DESKTOP) && ORB_PREVIEW=1 go run .
@@ -42,14 +50,35 @@ test: ## Unit and headless UI tests
 auv: ## Stage the pinned computer driver and license
 	sh scripts/stage-auv.sh
 
-orbd: ## Build the always-on runtime into the app's resources
-	mkdir -p $(DESKTOP)/resources/darwin-arm64
-	cd $(ORBD) && CGO_ENABLED=1 go build -ldflags "-X main.buildVersion=$(VERSION)" -o ../desktop/resources/darwin-arm64/orbd .
+.PHONY: orbd-native check-orbd
+orbd-native: ## Build the native daemon without installing or starting it
+ifeq ($(ORBD_IMPL),go)
+	mkdir -p $(ORBD)/target/rollback
+	cd $(ORBD) && CGO_ENABLED=1 go build -ldflags "-X main.buildVersion=$(VERSION)" -o "$(ORBD_BIN)" .
+else
+	cd $(ORBD) && ORB_BUILD_VERSION="$(VERSION)" cargo build --locked --release --target-dir target
+endif
+
+orbd: orbd-native ## Stage the daemon for the native Apple silicon bundle
+ifeq ($(shell uname -s)-$(shell uname -m),Darwin-arm64)
+	mkdir -p $(ORBD_STAGE)
+	install -m 755 "$(ORBD_BIN)" $(ORBD_STAGE)/orbd
+else
+	@echo "Built $(ORBD_BIN). Bundling requires an Apple silicon Mac."
+endif
+
+check-orbd: ## Check the Rust daemon and its existing Go clients
+	cd $(ORBD) && cargo fmt --check
+	cd $(ORBD) && cargo clippy --locked --all-targets -- -D warnings
+	cd $(ORBD) && cargo test --locked --no-fail-fast
+	cd $(ORBD) && cargo build --locked --target-dir target
+	cd $(ORBD) && go test -tags rustinterop -count=1 ./tests/...
+	cd $(ORBD) && PYTHONDONTWRITEBYTECODE=1 python3 tests/process_test.py
 
 stop-orbd: ## Stop the current orbd without resetting data (quit Orb first to keep it stopped)
 	bash scripts/stop-orbd.sh
 
-check: vet test ## Vet and test everything
+check: check-orbd vet test ## Vet and test everything
 
 snapshots: ## Render every screen to .workspace/snap
 	mkdir -p $(SNAP)
