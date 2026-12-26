@@ -8,12 +8,13 @@ For a visual tour, start with the [architecture diagrams](#architecture-diagrams
 
 - [`project/`](project/README.md) — overview, product specification, and system architecture.
 - [`frontend/`](frontend/README.md) — Go + MyGo Feature-Sliced Design (FSD), Sunbeam design system, and UI patterns.
-- [`backend/`](backend/README.md) — Go Domain-Driven Design (DDD), ports, persistence, logging, and the Phase 1 backend plan.
+- [`backend/`](backend/README.md) — [Rust daemon migration](backend/rust-orbd.md), Go domain model, ports, persistence and logging.
 - [`operations/`](operations/README.md) — local development, environment variables, TCC permissions, and packaging.
 - [`quality/`](quality/README.md) — testing strategy, snapshots, integration gates, and code review.
 - [`plugins/`](plugins/README.md) — the plugin spec, the micro-frontend UI contract, and how Orb improves itself.
 - [`decisions/`](decisions/README.md) — architecture decision records (ADRs).
 - [`research/`](research/_brief.md) — primary research notes on voice harnesses, ACP agents, and reference teardowns.
+  - [Evaluating harness changes](research/evaluating-harness-changes.md) connects the [experiment protocol](quality/bounded-harness-experiment.md) to a [rejected candidate](quality/page-action-replay.md).
   - [Computer use on macOS](research/computer-use-harness.md) compares how desktop agents identify a target, check outcomes and handle focus.
   - [Conversation repair](research/conversation-repair.md) examines how Orb can preserve a correction across failed actions and interrupted speech.
 

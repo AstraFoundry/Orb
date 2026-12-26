@@ -44,7 +44,7 @@ flowchart TB
 
 The host connects to a separate daemon. Its workers can finish tasks while the UI is closed.
 
-[`connectDaemon`](apps/desktop/bootstrap/core.go#L25) · [`openEngine`](apps/orbd/internal/runtime/engine.go#L130)
+[Desktop connection](apps/desktop/bootstrap/core.go) · [Rust daemon](apps/orbd/src/main.rs) · [Go reference](apps/orbd/internal/runtime/engine.go) · [Migration status](docs/backend/rust-orbd.md)
 
 [Explore the architecture diagrams](docs/README.md#architecture-diagrams) · [Follow a voice request](docs/project/architecture.md#fast-talker--slow-thinker-delegation)
 
@@ -66,8 +66,13 @@ The host connects to a separate daemon. Its workers can finish tasks while the U
 
 ## Quick start
 
+> [!WARNING]
+> This branch builds the Rust development daemon by default. A [local replay](docs/quality/page-action-replay.md) reproduced duplicate and unauthorized window actions. Keep Rust trials in a disposable profile with simulated tools. Use `make preview` for a UI walkthrough, or select the previous Go implementation with `ORBD_IMPL=go`. An existing daemon can still own the profile.
+
 ### Prerequisites
 
+- Rust with Cargo, rustfmt and Clippy for the native daemon
+- Python 3.11 or later with `aiohttp` and `websockets>=15` for the process tests
 - Go 1.27.3 (`go.work` uses `go 1.27.3` with `GOTOOLCHAIN=auto`)
 - macOS 14+ on Apple silicon with Apple Command Line Tools
 - At least one ACP-capable local coding agent on `PATH` (for real sessions)
@@ -76,9 +81,10 @@ The host connects to a separate daemon. Its workers can finish tasks while the U
 ### Commands
 
 ```sh
-make run        # run the host from source with the live daemon
+make orbd-native  # build the daemon without starting or installing it
+make check-orbd   # test Rust, the Go client and local process fixtures
 make preview    # run the native interface on the scripted preview Orb (ORB_PREVIEW=1)
-make check      # vet and test all four workspace modules
+make check      # run the daemon checks and vet and test all four Go modules
 make snapshots  # render headless UI screenshots to .workspace/snap
 ```
 
@@ -106,7 +112,7 @@ See [Local development](docs/operations/local-dev.md) for environment variables,
 | `apps/desktop/bootstrap/` | Composition root: core wiring, windows, menu bar, global shortcut |
 | `apps/desktop/infrastructure/` | Audio, voice protection and daemon client |
 | `apps/desktop/ui/` | Native MyGo UI in Feature-Sliced Design (app, pages, widgets, features, entities, shared) |
-| `apps/orbd/` | Resident daemon, runtime, server and adapters |
+| `apps/orbd/` | Rust daemon in `src/`, Go compatibility packages and rollback executable source |
 | `qta/` | Acceptance cases and trial runner |
 | `docs/` | Architecture, product, frontend, backend, operations, quality, ADRs, research |
 | `scripts/` | Helper scripts |
