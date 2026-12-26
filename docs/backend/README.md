@@ -1,6 +1,8 @@
 # Backend
 
-Orb's backend follows **Domain-Driven Design (DDD)** in Go across three product modules: `packages/core` (`orb.local/core`) for pure domain and application logic, `apps/orbd` (`orb.local/orbd`) for the resident daemon and infrastructure adapters, and `apps/desktop` (`orb.local/desktop`) for the desktop host composition root and client bridge.
+The [Rust daemon](rust-orbd.md) owns the resident process in this development build. Its [entry point](../../apps/orbd/src/main.rs) speaks the existing protocol to the Go desktop. See the migration record for the known authorization gap, verification results and rollback instructions.
+
+The Go architecture below describes three product modules. `packages/core` holds domain and application logic, `apps/orbd` retains the previous daemon and packages that clients still import, and `apps/desktop` composes the native host and client bridge.
 
 ## Documents
 

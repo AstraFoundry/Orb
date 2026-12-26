@@ -2,6 +2,8 @@
 
 ## Toolchain
 
+- **Rust 1.89 or newer** with Cargo, rustfmt and Clippy. Keep the checked-in `apps/orbd/Cargo.lock`. The native daemon also uses a C compiler for bundled SQLite.
+- **Python 3.11 or newer** with `aiohttp` and `websockets` 15 or newer for the isolated process checks.
 - **Go 1.27.3** with `cgo` enabled. `go.work` pins `go 1.27.3` and joins `packages/core`, `apps/desktop`, `apps/orbd` and `qta`.
 - **macOS 14+ on Apple silicon** with Apple Command Line Tools (`xcode-select --install`).
 - **MyGo CLI** is declared as a Go tool in `apps/desktop/go.mod` (`tool github.com/egoist/mygo/cmd/mygo`) and invoked via `go tool mygo`.
@@ -10,11 +12,20 @@
 
 ### From source
 
-```sh
-make run
-```
+The [Rust daemon](../backend/rust-orbd.md) is under development. A [scripted replay](../quality/page-action-replay.md) exposed a gap in page write authorization. Keep the daemon away from real tools and user data during review.
 
-Runs `cd apps/desktop && go run .`. The [live bootstrap](../../apps/desktop/bootstrap/core.go) connects to the resident daemon or starts it if absent.
+| Command | Effect |
+| --- | --- |
+| `make orbd-native` | Build `apps/orbd/target/release/orbd` with locked dependencies. Nothing starts or installs. |
+| `make check-orbd` | Run formatting, lint, unit tests, Go interoperability checks and isolated process tests. |
+| `make orbd` | Build the daemon and stage it for bundling on an Apple silicon Mac. |
+| `make orbd-native ORBD_IMPL=go` | Build the previous daemon at `apps/orbd/target/rollback/orbd`. |
+
+### Daemon selection
+
+`make run` builds the selected daemon, sets `ORB_DAEMON_BINARY` and runs the desktop. A caller-supplied binary path takes precedence. The [desktop bootstrap](../../apps/desktop/bootstrap/core.go) reuses a running owner of the same profile, even after you switch builds. Use `make run ORBD_IMPL=go` for the previous implementation once that owner has closed.
+
+For an isolated process review, use a temporary home with no credentials, no installed agents on its path, and a new private `ORB_DATA_DIR`. The [process fixture](../../apps/orbd/tests/loopback.py) configures an isolated home and local providers. Keep a backup of a closed profile before any migration trial. Include Markdown files, surface revisions and plugin generations alongside SQLite.
 
 ### Scripted preview
 

@@ -25,6 +25,16 @@ On macOS run `bash scripts/test-stop-orbd.sh` from the root. It starts a real da
 make check
 ```
 
+### Rust daemon checks
+
+From the repository root, run `make check-orbd` to check the daemon independently. Install the [development prerequisites](../operations/local-dev.md#toolchain) first. The full `make check` target runs these checks before the original Go targets.
+
+1. Cargo checks formatting, runs Clippy with warnings denied, tests the locked crate and builds a debug executable.
+2. The [Go desktop client tests](../../apps/orbd/tests/interop/daemon_test.go) exercise the Rust process over loopback. The [database tests](../../apps/orbd/tests/dbinterop/store_test.go) invoke the Rust driver marked ignored in standalone test output. They pass temporary SQLite databases between implementations.
+3. The [Python process tests](../../apps/orbd/tests/process_test.py) use disposable homes, an ACP peer and a local model endpoint. They check permission identity, interruption, process cleanup and durable results.
+
+The [page action study](page-action-replay.md) used a separate development replay. A successful process test cannot establish language understanding or authorize deployment. Native permissions, audio devices and production providers require separate review on an Apple silicon Mac.
+
 ### Returning to a goal
 
 Run the offline regression from the repository root with the Go workspace enabled.

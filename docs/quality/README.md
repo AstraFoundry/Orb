@@ -4,6 +4,9 @@ This section defines Orb's testing strategy, verification commands, and review s
 
 ## Documents
 
+- [Bounded harness experiments](bounded-harness-experiment.md) covers the task brief, evidence and independent review.
+- [When one review becomes two](page-action-replay.md) explains why a candidate with more favorable verdicts lost a legitimate action.
+
 - [Window readiness and skipped commands](duplex/recovery/README.md) — paired desktop cases, scripted replanning and native button effects.
 - [Freehand drawing and live pictures](duplex/ink/README.md) on isolated Linux windows.
 
@@ -36,7 +39,7 @@ See [test boundaries](#test-boundaries) for the evidence each check supplies.
 Before handing off or merging any change:
 
 - Run `gofmt` on changed Go files.
-- Run `make check` (`go vet` and `go test` in `packages/core`, `apps/orbd`, `apps/desktop`, and `qta`).
+- Run `make check` for the [Rust daemon checks](testing.md#rust-daemon-checks) and the four Go modules.
 - Run `make snapshots` when UI code changes and visually inspect the rendered PNGs in light and dark appearances.
 - Keep secrets, audio recordings, and `.workspace/` scratch files out of the repository.
 - Update documentation in the same change set when behavior, boundaries, or commands change.
@@ -47,7 +50,8 @@ Before handing off or merging any change:
 
 ```mermaid
 flowchart LR
-    C["make check"] -->|runs| U["Go vet and module tests"]
+    C["make check"] -->|runs| R["Rust and Go interoperability checks"]
+    C -->|runs| U["Go vet and module tests"]
     C -->|runs| Q["Ready hermetic QTA cases"]
     S["make snapshots"] -->|renders| P["Headless MyGo frames"]
     L["Opt-in live runs"] -->|exercise| A["Provider and agent integration"]
